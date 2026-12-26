@@ -60,7 +60,7 @@
 .equ MB_DMA_SCR3,     0x0070	/* 8B-aligned DMA scratch */
 .equ MB_WAKE_ONE,     0x0078	/* 8B-aligned BE32 = 1 for UBUS_SLV_ITR */
 
-/* Role 1 (tx_qos_engine) private SRAM map */
+/* Role 1 (tx_qos_engine + Fastpath 6x32-Slot Burst Pacer) private SRAM map */
 .equ TX_HOST_CNT,     0x0080	/* 8B per-port host TX seq (mirrored to Core 0 0x188) */
 .equ TX_C0_SNAP,      0x0088	/* 24B read from Core 0 0x82c00180 (seq/host/fp) */
 .equ TX_Q_CONS,       0x00a0	/* 4 x BE32 consumer byte offsets for Q0..Q3 */
@@ -68,12 +68,23 @@
 .equ TX_CUR_Q,        0x00b4	/* scratch */
 .equ TX_CUR_BUDGET,   0x00b8	/* scratch */
 .equ TX_DID_WORK,     0x00bc	/* scratch */
+.equ TX_HAD_BLOCKED,  0x00c0	/* 1 if any port/queue deferred on busy egress port */
+.equ TX_BLOCK_BUDGET, 0x00c4	/* bounded retry counter for deferred queues/SBPM free */
+.equ FP_C1_HEAD,      0x0100	/* 8B (6B used): per-port consumer idx (0..255) -> C0 0x1110 */
+.equ FP_C1_TX_CNT,    0x0108	/* 8B (6B used): per-port fastpath TX seq -> C0 0x0190 */
+.equ FP_C1_FREE_HEAD, 0x0110	/* 8B (6B used): per-port SBPM free ring head (0..255) */
+.equ FP_C1_FREE_TAIL, 0x0118	/* 8B (6B used): per-port SBPM free ring tail (0..255) */
+.equ FP_C1_STAT_FREED,0x0120	/* 8B: [+0]=BE32 freed count -> C0 0x0310 */
+.equ FP_C1_DIRTY,     0x0128	/* 4B: 1 if HEAD/TX_CNT/FREED changed this pass */
+.equ FP_C1_INITED,    0x012c	/* 4B: 1 after initial sync of FP_TX_CNT & FREED from C0 */
+.equ FP_C1_FREE_RING, 0x0200	/* 6 ports x 8 slots x 4B = 192B (0x0200..0x02bf) */
 .equ TX_RED_RING,     0x0600	/* 32 x 8B: [+0]=0x80000000|fpm_idx, [+4]=len */
 .equ TX_Q0_BASE,      0x0800	/* 32 x 16B: RT/Control/DNS */
 .equ TX_Q1_BASE,      0x0a00	/* 32 x 16B: Proxy/Interactive */
 .equ TX_Q2_BASE,      0x0c00	/* 32 x 16B: Default */
 .equ TX_Q3_BASE,      0x0e00	/* 32 x 16B: Bulk */
 .equ TX_Q_MASK,       0x01f0	/* 32 slots x 16B = 0x200 mask */
+.equ FP_C1_TXQ_BASE,  0x2000	/* 6 ports x 64 slots x 16B = 6,144B (0x2000..0x37ff) */
 
 /* Role 2 (l7_dpi) private SRAM map */
 .equ DPI_CONS_IDX,    0x0080	/* 0..31 consumer into coherent DDR ring */
@@ -189,9 +200,261 @@ role_tx_qos:
 	movi.hi.z r24, 0x4243			/* "BCM6" */
 	movi.lo   r24, 0x4d36
 	st.w	r24, [MB_MAGIC]
+	movi	r8, 4096
+	st.w	r8, [TX_BLOCK_BUDGET]
+
+	/* One-time sync of Core 0 FP_TX_CNT (0x0190) & FP_STAT_FREED (0x0310) */
+	ld.w	r8, [FP_C1_INITED]
+	nop
+	cbnz.0	r8, txq_outer
+	movi	r8, TX_C0_SNAP
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x0180
+	movi	r27, 0
+	dma_rd.imm r8, r26, mode=1, len=24, flags=0x07
+	nop
+	nop
+	ld.d	r12, [TX_C0_SNAP + 16]		/* 8B FP_TX_CNT[0..7] */
+	nop
+	st.d	r12, [FP_C1_TX_CNT]
+	movi	r8, FP_C1_STAT_FREED
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x0310
+	movi	r27, 0
+	dma_rd.imm r8, r26, mode=1, len=4, flags=0x07
+	nop
+	nop
+	movi	r8, 1
+	st.w	r8, [FP_C1_INITED]
 
 txq_outer:
 	st.w	r0, [TX_DID_WORK]
+	st.w	r0, [TX_HAD_BLOCKED]
+
+	/* =================================================================
+	 * Phase 1: Per-Port 32-Slot Fastpath Burst Pacer & SBPM Freer
+	 *   Single 8B DMA read refreshes ALL 6 ports' BBH_TX hw_seq at once!
+	 * ================================================================= */
+	movi	r8, TX_C0_SNAP
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x0180
+	movi	r27, 0
+	dma_rd.imm r8, r26, mode=1, len=8, flags=0x07
+	nop
+	nop
+
+	movi	r18, 0				/* port = 0..5 */
+fp_c1_port:
+	/* 1. Drain completed SBPM chains in FP_C1_FREE_RING[port] */
+	movi	r8,  TX_C0_SNAP
+	movi	r14, FP_C1_FREE_HEAD
+	movi	r21, FP_C1_FREE_TAIL
+	add	r8,  r8,  r18
+	add	r14, r14, r18
+	add	r21, r21, r18
+	ld.b	r27, [r8]			/* hw_seq */
+	nop
+	ld.b	r10, [r14]			/* free_head */
+	ld.b	r26, [r21]			/* free_tail */
+	nop
+fp_c1_drain_loop:
+	sub	r8,  r26, r10
+	andi	r8,  r8,  0xff
+	cbz.0	r8,  fp_c1_drain_done
+
+	movi	r12, 0
+	ins	r12, r18, 3, 0, 5
+	ins	r12, r10, 3, 0, 2
+	movi	r13, FP_C1_FREE_RING
+	add	r12, r12, r13
+	nop
+	nop
+	ld.w	r13, [r12]
+	nop
+
+	ext	r8,  r13, 8, 16, 0		/* done_seq */
+	sub	r12, r27, r8
+	andi	r12, r12, 0x80
+	cbnz.0	r12, fp_c1_drain_done
+
+	ext	r13, r13, 14, 0, 0		/* bn0_first */
+	movi	r8,  BB_ID_DISPATCHER_REORDER
+	ins	r13, r8,  6,  0, 14
+	movi	r12, 0
+	movi	r8,  BB_ID_SBPM
+	bb_msg	r0,  r8,  r12, b14=0, b13=1, cmd=0x06
+
+	addi	r10, r10, 1
+	andi	r10, r10, 0xff
+	st.b	r10, [r14]
+	ld.w	r8,  [FP_C1_STAT_FREED]
+	ld.w	r9,  [FP_C1_DIRTY]
+	movi	r12, 1
+	addi	r8,  r8,  1
+	addi	r9,  r9,  1
+	st.w	r8,  [FP_C1_STAT_FREED]
+	st.w	r9,  [FP_C1_DIRTY]
+	st.w	r12, [TX_DID_WORK]
+	jmp.0	fp_c1_drain_loop
+
+fp_c1_drain_done:
+	sub	r26, r26, r10
+	andi	r26, r26, 0xff			/* r26 = in_free */
+	cbz.0	r26, fp_c1_chk_q
+	movi	r8,  1
+	st.w	r8,  [TX_HAD_BLOCKED]		/* keep polling until all SBPM freed */
+
+fp_c1_chk_q:
+	movi	r25, 6				/* burst budget: up to 6 pkts/port/pass */
+
+fp_c1_emit_loop:
+	movi	r14, FP_C1_HEAD
+	add	r14, r14, r18
+	nop
+	nop
+	ld.b	r10, [r14]			/* head (0..255) */
+	movi	r22, FP_C1_TXQ_BASE
+	ins	r22, r18, 3, 0, 10		/* port << 10 (64 slots/port) */
+	ins	r22, r10, 6, 0, 4		/* (head & 63) << 4 */
+	nop
+	nop
+	ld.w	r15, [r22 + 12]			/* W1 (Beat 1 LAST word; 0 == empty) */
+	nop
+	cbz.0	r15, fp_c1_next_port
+
+	/* Zero-torn-read double guard: verify Beat 0 (W2 @ +0, W3 @ +4) also landed! */
+	ld.w	r12, [r22 + 0]
+	ld.w	r13, [r22 + 4]
+	nop
+	cbz.0	r12, fp_c1_port_busy
+	cbz.0	r13, fp_c1_port_busy
+
+	/* Check FP_C1_FREE_RING headroom (r26 < 6) */
+	cmpi	r26, 6
+	bhs.0	fp_c1_port_busy
+
+	/* Check BBH_TX headroom: in_flight = (host_cnt + fp_cnt - hw_seq) & 0xff < 5 */
+	movi	r12, TX_HOST_CNT
+	movi	r13, FP_C1_TX_CNT
+	add	r12, r12, r18
+	add	r13, r13, r18
+	nop
+	nop
+	ld.b	r19, [r12]			/* host_cnt */
+	ld.b	r20, [r13]			/* fp_cnt */
+	nop
+	add	r8,  r19, r20
+	sub	r8,  r8,  r27			/* hw_seq */
+	andi	r8,  r8,  0xff
+	nop					/* 1-cycle ALU->bset hazard */
+	bset.0	r8,  7,   fp_c1_resync		/* hw ahead -> self-heal */
+	cmpi	r8,  5
+	bhs.0	fp_c1_port_busy
+	jmp.0	fp_c1_do_emit
+
+fp_c1_resync:
+	sub	r20, r27, r19
+	andi	r20, r20, 0xff
+
+fp_c1_do_emit:
+	/* Pop committed W2 (+0) & W3 (+4) and zero ALL 3 non-zero words before release */
+	ld.w	r12, [r22 + 0]
+	ld.w	r13, [r22 + 4]
+	st.w	r0,  [r22 + 0]
+	st.w	r0,  [r22 + 4]
+	st.w	r0,  [r22 + 12]
+	addi	r10, r10, 1
+	andi	r10, r10, 0xff
+	st.b	r10, [r14]			/* commit FP_C1_HEAD[port]++ */
+
+	/* Transmit to BBH_TX_LAN (r14:r15 = 0:W1, r12:r13 = W2:W3, r10 = egress) */
+	movi	r14, 0
+	movi	r10, 0x20
+	ins	r10, r18, 4, 0, 6
+	bb_msg	r12, r10, r14, b14=1, b13=0, cmd=0x01
+
+	/* Commit FP_C1_TX_CNT[port]++ & record bn0 in FP_C1_FREE_RING */
+	movi	r14, FP_C1_TX_CNT
+	movi	r21, FP_C1_FREE_TAIL
+	add	r14, r14, r18
+	add	r21, r21, r18
+	addi	r20, r20, 1
+	andi	r20, r20, 0xff
+	ld.b	r10, [r21]
+	st.b	r20, [r14]
+
+	add	r8,  r20, r19			/* done_seq = host_cnt + fp_cnt */
+	ext	r12, r13, 14, 0, 0		/* bn0_first from W3[13:0] */
+	ins	r12, r8,  8,  0, 16		/* (done_seq << 16) | bn0_first */
+
+	movi	r14, 0
+	ins	r14, r18, 3, 0, 5
+	ins	r14, r10, 3, 0, 2
+	movi	r8,  FP_C1_FREE_RING
+	add	r14, r14, r8
+	addi	r10, r10, 1
+	andi	r10, r10, 0xff
+	st.w	r12, [r14]
+	st.b	r10, [r21]
+
+	/* Update Core 1 telemetry & flags */
+	ld.w	r8,  [MB_PKTS]
+	ld.w	r9,  [MB_OPS]
+	ld.w	r14, [FP_C1_DIRTY]
+	movi	r12, 1
+	addi	r8,  r8,  1
+	addi	r9,  r9,  1
+	addi	r14, r14, 1
+	st.w	r8,  [MB_PKTS]
+	st.w	r9,  [MB_OPS]
+	st.w	r14, [FP_C1_DIRTY]
+	st.w	r12, [TX_DID_WORK]
+	st.w	r12, [TX_HAD_BLOCKED]
+
+	addi	r26, r26, 1
+	subi	r25, r25, 1
+	cbnz.0	r25, fp_c1_emit_loop
+	jmp.0	fp_c1_next_port
+
+fp_c1_port_busy:
+	movi	r8,  1
+	st.w	r8,  [TX_HAD_BLOCKED]
+
+fp_c1_next_port:
+	addi	r18, r18, 1
+	cmpi	r18, 6
+	blo.0	fp_c1_port
+
+	/* Batched writeback: mirror HEAD/TX_CNT/FREED to Core 0 every >=8 ops
+	 * OR whenever idle (TX_DID_WORK == 0) so steady-state VPB traffic drops 8x! */
+	ld.w	r8, [FP_C1_DIRTY]
+	ld.w	r9, [TX_DID_WORK]
+	cbz.0	r8, fp_c1_sync_done
+	cbz.0	r9, fp_c1_do_sync		/* idle pass -> flush exact counters! */
+	cmpi	r8, 8
+	blo.0	fp_c1_sync_done
+fp_c1_do_sync:
+	st.w	r0,  [FP_C1_DIRTY]
+	movi	r8,  FP_C1_HEAD
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x1110
+	movi	r27, 0
+	dma_wr.imm r8, r26, mode=1, len=8, flags=0x00
+	movi	r8,  FP_C1_TX_CNT
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x0190
+	movi	r27, 0
+	dma_wr.imm r8, r26, mode=1, len=8, flags=0x00
+	movi	r8,  FP_C1_STAT_FREED
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x0310
+	movi	r27, 0
+	dma_wr.imm r8, r26, mode=1, len=4, flags=0x17
+	nop
+	nop
+fp_c1_sync_done:
+
+	/* Phase 2: Host TX 4-Queue SP/WRR + HW CNPL trTCM */
 	movi	r18, 0				/* q = 0 (RT/Control) */
 	movi	r19, 16				/* WRR quantum: Q0=16, Q1=8, Q2=4, Q3=2 */
 
@@ -328,20 +591,21 @@ txq_red_free_sbpm:
 	jmp.0	txq_slot_advance
 
 txq_pace_start:
-	/* Pace BBH_TX PD FIFO (<5 in-flight, leaving margin for Core 0 fastpath!) */
-	movi	r25, 0x4000			/* bounded wait for link-down safety */
+	/* Non-blocking pace BBH_TX PD FIFO (<5 in-flight): yield max 8 tries then
+	 * defer to next priority queue so a slow 100M port NEVER blocks Q0/Q1! */
+	movi	r25, 8
 txq_pace_loop:
 	movi	r8, TX_C0_SNAP
 	movi.hi.z r26, 0x82c0
-	movi.lo   r26, 0x0180			/* Core 0 TX_SEQ_CTR / HOST_TX / FP_TX */
+	movi.lo   r26, 0x0180			/* Core 0 TX_SEQ_CTR (8B) */
 	movi	r27, 0
-	dma_rd.imm r8, r26, mode=1, len=24, flags=0x07
+	dma_rd.imm r8, r26, mode=1, len=8, flags=0x07
 	nop
 	nop
 
 	movi	r26, TX_C0_SNAP			/* +0..5 = hw_seq */
 	movi	r27, TX_HOST_CNT		/* Core 1 authoritative host_cnt */
-	movi	r28, TX_C0_SNAP + 16		/* +16..21 = Core 0 fp_cnt */
+	movi	r28, FP_C1_TX_CNT		/* Core 1 authoritative fp_cnt */
 	add	r26, r26, r22
 	add	r27, r27, r22
 	add	r28, r28, r22
@@ -367,12 +631,17 @@ txq_chk_room:
 	cmpi	r9, 5
 	blo.0	txq_emit
 
-	cbz.0	r25, txq_sleep_now		/* link-down guard -> wakeable sleep */
+	cbz.0	r25, txq_defer_queue		/* slow port busy -> serve Q0..Q3 first! */
 	subi	r25, r25, 1
 	call	worker_yield_helper
 	nop
 	nop
 	jmp.0	txq_pace_loop
+
+txq_defer_queue:
+	movi	r8, 1
+	st.w	r8, [TX_HAD_BLOCKED]
+	jmp.0	txq_queue_done
 
 txq_resync_cnt:
 	sub	r29, r26, r28
@@ -448,8 +717,22 @@ txq_queue_done:
 
 	ld.w	r8, [TX_DID_WORK]
 	nop
-	cbnz.0	r8, txq_outer
-	.nop	2
+	cbz.0	r8, txq_chk_blocked
+	movi	r8, 4096
+	st.w	r8, [TX_BLOCK_BUDGET]
+	jmp.0	txq_outer
+
+txq_chk_blocked:
+	ld.w	r8, [TX_HAD_BLOCKED]
+	ld.w	r9, [TX_BLOCK_BUDGET]
+	cbz.0	r8, txq_sleep_now
+	cbz.0	r9, txq_sleep_now
+	subi	r9, r9, 1
+	st.w	r9, [TX_BLOCK_BUDGET]
+	call	worker_yield_helper
+	nop
+	nop
+	jmp.0	txq_outer
 
 txq_sleep_now:
 	ctx_sleep 0x0080, 7

@@ -2067,8 +2067,8 @@ static int bcm6856_worker_load_fw_locked(struct bcm6856_rnr_dev *rnr, u32 core)
 	for (i = 0; i < BCM6856_RNR_WORKER_FW_WORD_COUNT; i++)
 		writel_relaxed((__force u32)cpu_to_be32(bcm6856_rnr_worker_fw[i]), inst + i * 4U);
 
-	/* Zero first 4 KiB of private Data SRAM (0x0000..0x0fff: mailbox + rings + tables) */
-	for (i = 0; i < 1024U; i++)
+	/* Zero full 16 KiB of private Data SRAM (0x0000..0x3fff: mailbox + rings + burst queues) */
+	for (i = 0; i < 4096U; i++)
 		writel_relaxed(0, mem + i * 4U);
 	for (i = 0; i < 384U; i++)
 		writel_relaxed(0, cntxt + i * 4U);
@@ -2109,8 +2109,10 @@ static void bcm6856_worker_detach_role_locked(struct bcm6856_rnr_dev *rnr, u32 c
 	u8 old = rnr->cores[core].role;
 
 	if (old == BCM6856_ROLE_TX_QOS && core == 1) {
+		rnr->dispatch_mask &= ~BIT(1);
+		bcm6856_xrdp_set_dispatch_mask(rnr->dispatch_mask);
 		bcm6856_xrdp_set_tx_core(false, NULL, NULL);
-		usleep_range(500, 1000);
+		usleep_range(1500, 2000);
 	} else if (old == BCM6856_ROLE_L7_DPI && core == 2) {
 		bcm6856_xrdp_set_dpi_core(false, NULL, NULL, NULL, 0);
 		usleep_range(200, 500);
@@ -2260,6 +2262,8 @@ static int bcm6856_worker_set_role_locked(struct bcm6856_rnr_dev *rnr, u32 core,
 			rnr->cores[core].role = BCM6856_ROLE_IDLE;
 			return ret;
 		}
+		rnr->dispatch_mask |= BIT(1);
+		bcm6856_xrdp_set_dispatch_mask(rnr->dispatch_mask);
 		return 0;
 	}
 

@@ -115,6 +115,9 @@
 .equ TAP_INNER_ET,          0x1094	/* BE32 inner EtherType for Core 5/6 tap */
 .equ TAP_C3_RD_BUF,         0x1098	/* 8B-aligned 4B sync readback of Core 3 slot+4 */
 .equ TAP_DESC_BUF,          0x10a0	/* 64B 8B-aligned inter-core DMA staging buf */
+.equ FP_TXQ_HEAD_OFF,       0x1110	/* 6B per-port Core 1 mirrored consumer idx (0..255) */
+.equ FP_TXQ_TAIL_OFF,       0x1118	/* 6B per-port Core 0 producer idx (0..255) */
+.equ FP_TXQ_DESC_BUF,       0x1120	/* 16B 8B-aligned dedicated async PD buffer -> Core 1 */
 
 /* Protocol constants */
 .equ ETH_P_IP,              0x0800
@@ -528,7 +531,8 @@ fp_v4_hit_fakeip:
 	beq.0	fp_quic_hw_drop
 
 fp_v4_fakeip_chk_bypass:
-	bset.0	r26, 0, fp_fakeip_slow
+	bclr.0	r26, 0, fp_v4_build_key
+	jmp.0	fp_fakeip_slow
 
 fp_v4_build_key:
 	/* Stage 20-byte NATC Table 0 request at FP_NATC_IN (0x02c8) */
@@ -556,15 +560,41 @@ fp_v4_build_key:
 	/* Inspect natc_control (+0) and res_flags/egress_port/nat_flags (+4) */
 	ld.w	r8,  [FP_NATC_OUT + 0]
 	ld.w	r12, [FP_NATC_OUT + 4]
-	bclr.0	r8, 30, fp_miss_slow
+	bset.0	r8, 30, fp_v4_hit_ok
+	jmp.0	fp_miss_slow
+fp_v4_hit_ok:
 	ext	r21, r12, 8, 24, 0		/* r21 = res_flags */
 	ext	r29, r12, 8, 16, 0		/* r29 = egress_port (0..5) */
-	bclr.0	r21, 0, fp_miss_slow		/* VALID == 0 -> slowpath */
+	bset.0	r21, 0, fp_v4_valid_ok		/* VALID == 0 -> slowpath */
+	jmp.0	fp_miss_slow
+fp_v4_valid_ok:
 	ext	r30, r12, 8, 8, 0		/* r30 = nat_flags */
 	cmpi	r29, 6
 	bhs.0	fp_miss_slow
 
-	/* Wait for BBH_TX headroom & drain completed SBPM chains */
+	/* Check Core 1 2-Core Parallel Burst Pacer (FP_DISPATCH_MASK bit 1) */
+	ld.w	r8,  [FP_DISPATCH_MASK_OFF]
+	nop
+	bclr.0	r8,  1, fp_v4_legacy_wait
+
+	/* Zero-HOL non-blocking check against Core 1 64-slot per-port burst ring (cap 56) */
+	movi	r12, FP_TXQ_TAIL_OFF
+	movi	r13, FP_TXQ_HEAD_OFF
+	add	r12, r12, r29
+	add	r13, r13, r29
+	nop
+	nop
+	ld.b	r12, [r12]
+	ld.b	r13, [r13]
+	nop
+	sub	r8,  r12, r13
+	andi	r8,  r8,  0xff
+	cmpi	r8,  56
+	bhs.0	fp_txfull_drop
+	jmp.0	fp_tx_ready
+
+fp_v4_legacy_wait:
+	/* Fallback when Core 1 tx_qos_engine is offline: direct BBH_TX pacing */
 	movi	r22, 512
 fp_tx_wait:
 	call	fp_drain_port
@@ -842,7 +872,29 @@ fp_v6_build_key:
 	cmpi	r29, 6
 	bhs.0	fp_v6_miss_slow
 
-	/* Backpressure wait for BBH_TX headroom & SBPM drain */
+	/* Check Core 1 2-Core Parallel Burst Pacer (FP_DISPATCH_MASK bit 1) */
+	ld.w	r8,  [FP_DISPATCH_MASK_OFF]
+	nop
+	bclr.0	r8,  1, fp_v6_legacy_wait
+
+	/* Zero-HOL non-blocking check against Core 1 64-slot per-port burst ring (cap 56) */
+	movi	r12, FP_TXQ_TAIL_OFF
+	movi	r13, FP_TXQ_HEAD_OFF
+	add	r12, r12, r29
+	add	r13, r13, r29
+	nop
+	nop
+	ld.b	r12, [r12]
+	ld.b	r13, [r13]
+	nop
+	sub	r8,  r12, r13
+	andi	r8,  r8,  0xff
+	cmpi	r8,  56
+	bhs.0	fp_txfull_drop
+	jmp.0	fp_v6_tx_ready
+
+fp_v6_legacy_wait:
+	/* Fallback when Core 1 tx_qos_engine is offline: direct BBH_TX pacing */
 	movi	r22, 512
 fp_v6_tx_wait:
 	call	fp_drain_port
@@ -1082,8 +1134,54 @@ fp_l2_set_sop:
 	ins	r25, r30, 8, 0, 18
 
 /* Shared BBH_TX forward & accounting:
- * r25 = (new_sop << 18) | bn0_first, r27 = new_pkt_len, r28 = hit_stat_off */
+ * r25 = (new_sop << 18) | bn0_first, r27 = new_pkt_len, r28 = hit_stat_off, r29 = port */
 fp_tx_emit:
+	ld.w	r8,  [FP_DISPATCH_MASK_OFF]
+	nop
+	bclr.0	r8,  1, fp_tx_emit_direct
+
+	/* 2-Core Parallel Pipeline: async 16B PD -> Core 1 FP_C1_TXQ[port][tail&63]
+	 * at 0x82c22000..0x82c237ff and wake Core 1 (0x82d01004 <- 0).
+	 * Uses dedicated FP_TXQ_DESC_BUF (never shared with TAP_DESC_BUF) so async
+	 * flags=0x00 fires in 1 cycle with ZERO Core 0 stall! Core 1 verifies all 3
+	 * non-zero words (W2@+0, W3@+4, W1@+12) before emit (100% torn-read proof). */
+	ext	r22, r15, 21, 0, 0		/* nblk[20:14] | old_pkt_len */
+	ins	r22, r27, 14, 0, 0		/* overwrite pkt_len with new_pkt_len */
+	ori	r22, r22, 0x80000000		/* W1 (non-zero owner, written LAST @ +12) */
+	ext	r12, r18, 18, 0, 0
+	ori	r12, r12, 0x40000000		/* W2 (always bit30=1 @ +0) */
+	ori	r13, r25, 0x40000000		/* W3 (always bit30=1 @ +4) */
+	st.w	r12, [FP_TXQ_DESC_BUF + 0]
+	st.w	r13, [FP_TXQ_DESC_BUF + 4]
+	st.w	r0,  [FP_TXQ_DESC_BUF + 8]
+	st.w	r22, [FP_TXQ_DESC_BUF + 12]
+
+	movi	r21, FP_TXQ_TAIL_OFF
+	add	r21, r21, r29
+	ld.w	r8,  [r28]			/* IPv4 or IPv6 hit counter */
+	nop
+	ld.b	r10, [r21]			/* tail (0..255) */
+	addi	r8,  r8,  1
+	st.w	r8,  [r28]			/* commit hit counter */
+	movi.hi.z r12, 0x82c2
+	movi.lo   r12, 0x2000
+	ins	r12, r29, 3, 0, 10		/* port << 10 (64 slots x 16B = 1024B/port) */
+	ins	r12, r10, 6, 0, 4		/* (tail & 63) << 4 */
+	movi	r13, 0
+	addi	r10, r10, 1
+	andi	r10, r10, 0xff
+	st.b	r10, [r21]			/* commit FP_TXQ_TAIL[port]++ */
+	movi	r8,  FP_TXQ_DESC_BUF
+	dma_wr.imm r8, r12, mode=1, len=16, flags=0x00
+
+	movi	r8,  TAP_WAKE_ZERO
+	movi.hi.z r12, 0x82d0
+	movi.lo   r12, 0x1004
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+	jmp.0	rx_dsptchr_done
+
+fp_tx_emit_direct:
 	mov	r22, r15
 	movi	r14, 0
 	ext	r15, r22, 21, 0, 0		/* nblk[20:14] | old_pkt_len */
@@ -1254,6 +1352,9 @@ fp_slow_drain:
 	nop
 
 fp_slow_drain_notap:
+	ld.w	r10, [FP_DISPATCH_MASK_OFF]
+	nop
+	bset.0	r10, 1, fp_slow_skip_drain
 	ld.b	r29, [FP_DRAIN_RR_OFF]
 	nop
 	call	fp_drain_port
@@ -1265,10 +1366,11 @@ fp_slow_drain_notap:
 	movi	r29, 0
 fp_rr_store:
 	st.b	r29, [FP_DRAIN_RR_OFF]
-
-	/* Zero-Poll Host RX Handoff -> Core 3 (rx_dma_engine) when bit 3 active */
 	ld.w	r10, [FP_DISPATCH_MASK_OFF]
 	nop
+
+fp_slow_skip_drain:
+	/* Zero-Poll Host RX Handoff -> Core 3 (rx_dma_engine) when bit 3 active */
 	bset.0	r10, 3, fp_c3_rx_handoff
 	jmp.0	rx_slowpath
 
