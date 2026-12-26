@@ -1,0 +1,27 @@
+#!/bin/sh /etc/rc.common
+START=92
+STOP=10
+
+start() {
+	if [ ! -e /sys/kernel/bcm6856_pon/optical ] && [ -x /usr/sbin/bcm6856-bob-init ] && [ -e /dev/i2c-0 ]; then
+		/usr/sbin/bcm6856-bob-init --boot >/dev/null 2>&1 || true
+	fi
+	[ -d /sys/kernel/bcm6856_rnr ] || return 0
+	/usr/sbin/bcm6856-rnr-ctl apply >/dev/null 2>&1 || true
+	if [ -x /usr/sbin/bcm6856-mihomo-tune ]; then
+		/usr/sbin/bcm6856-mihomo-tune apply >/dev/null 2>&1 || true
+	fi
+}
+
+stop() {
+	if [ -w /sys/kernel/bcm6856_xrdp/offload_enabled ]; then
+		echo 0 > /sys/kernel/bcm6856_xrdp/offload_enabled 2>/dev/null || true
+	fi
+	if [ -w /sys/kernel/bcm6856_rnr/enable ]; then
+		echo 0 > /sys/kernel/bcm6856_rnr/enable 2>/dev/null || true
+	fi
+}
+
+reload_service() {
+	start
+}

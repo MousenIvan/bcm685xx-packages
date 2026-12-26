@@ -1,0 +1,2027 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "%d / %d checks passed (laser verified OFF)."
+msgstr ""
+
+msgid "%d passed · %d failed · %d warn/skip · Laser TX: Verified OFF"
+msgstr ""
+
+msgid "%d ports up"
+msgstr ""
+
+msgid "%d/%d Features"
+msgstr ""
+
+msgid "%d/%d Features Active"
+msgstr ""
+
+msgid "%d/8 Banks (%s)"
+msgstr ""
+
+msgid "%d/8 Online · Core 0 PC %s · Hits %s / Freed %s (%s) · Miss %s · Non-IP %s · TX-Full %s"
+msgstr ""
+
+msgid "%s Custom override (Factory: %s). Clear or restore factory value to use the factory partition."
+msgstr ""
+
+msgid "%s Custom override. Clear to restore default."
+msgstr ""
+
+msgid "%s Loaded from factory partition (%s). Edit to override."
+msgstr ""
+
+msgid "%s · %s (PSK: %s, Bcast: %s)"
+msgstr ""
+
+msgid "0 (Blocked)"
+msgstr ""
+
+msgid "0 (Safe OFF)"
+msgstr ""
+
+msgid "0x0701 (FiberHome / Alt HGU)"
+msgstr ""
+
+msgid "0x0a01 (Standard / Huawei / ZTE)"
+msgstr ""
+
+msgid "0x86 (Compatibility)"
+msgstr ""
+
+msgid "0xa0 (G.988 Default)"
+msgstr ""
+
+msgid "0xb0 (XG-PON1 Extended)"
+msgstr ""
+
+msgid "0xb2 (ALCL / G.988 Amd.2)"
+msgstr ""
+
+msgid "0xff01 (Nokia ALCL HGU)"
+msgstr ""
+
+msgid "1 (Enabled)"
+msgstr ""
+
+msgid "100% pure-source assembled microcode · 16 HW threads/core (128 total)"
+msgstr ""
+
+msgid "10G EPON (Asymmetric)"
+msgstr ""
+
+msgid "10G Laser Eye-Safety Interlock & SFF-8472 Alarms"
+msgstr ""
+
+msgid "10G PON Laser Eye-Safety Warning"
+msgstr ""
+
+msgid "112 HW Threads"
+msgstr ""
+
+msgid "11:11:11 (CTC Standard)"
+msgstr ""
+
+msgid "16-Byte All-Zero Key (Default)"
+msgstr ""
+
+msgid "16-VIQ Task Dispatch"
+msgstr ""
+
+msgid "16-bit Vendor Product Code reported in OMCI ONU2-G (ME 257) Attribute 3."
+msgstr ""
+
+msgid "16K Hash + 1K Cache"
+msgstr ""
+
+msgid "2 MiB PSRAM + DDR"
+msgstr ""
+
+msgid "256/512-bit L2/VLAN/PPPoE Classify"
+msgstr ""
+
+msgid "256b %s/%s · 512b %s/%s"
+msgstr ""
+
+msgid "288 Queues"
+msgstr ""
+
+msgid "28b/36b Cnt"
+msgstr ""
+
+msgid "4-byte ASCII Vendor ID reported in OMCI ONU-G (ME 256) and CTC OAM."
+msgstr ""
+
+msgid "4×4096 DDR Tables · L3/L2B/IPv6/NAT"
+msgstr ""
+
+msgid "5-Layer L0–L4 Registration Diagnostics"
+msgstr ""
+
+msgid "5-Tuple"
+msgstr ""
+
+msgid "8-Bank Key"
+msgstr ""
+
+msgid "8-Core GEN4 · %s hits / %s flows"
+msgstr ""
+
+msgid "8-Core Runner GEN4"
+msgstr ""
+
+msgid "8-Core Runner GEN4 v41 Programmable Cluster (%d/8 Online · 1.4 GHz)"
+msgstr ""
+
+msgid "8× Runner GEN4 v41 @ 1.4 GHz · 16 HW threads/core = 128 threads"
+msgstr ""
+
+msgid "AES-CMAC Zero Fallback"
+msgstr ""
+
+msgid "ALL CHECKS PASSED"
+msgstr ""
+
+msgid "ALL LAYERS PASS (L0–L4)"
+msgstr ""
+
+msgid "Absent"
+msgstr ""
+
+msgid "Actionable Hint"
+msgstr ""
+
+msgid "Activated · Awaiting Services"
+msgstr ""
+
+msgid "Activated · Services Configured"
+msgstr ""
+
+msgid "Activation State"
+msgstr ""
+
+msgid "Activation state: %s"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "Active %s / 16,384 · Added +%s / Deleted -%s / Err %s · Bound %d ports (%s)"
+msgstr ""
+
+msgid "Active %s · +%s / -%s · Err %s"
+msgstr ""
+
+msgid "Active PON Identity"
+msgstr ""
+
+msgid "Active Protocol"
+msgstr ""
+
+msgid "Active Runtime"
+msgstr ""
+
+msgid "All"
+msgstr ""
+
+msgid "All Protocols"
+msgstr ""
+
+msgid "All authentication parameters are optional. Fields left empty automatically inherit verified factory defaults from ubi_factory NVMEM."
+msgstr ""
+
+msgid "All checks passed."
+msgstr ""
+
+msgid "Allowed"
+msgstr ""
+
+msgid "Anti-Rogue-ONU Protection: Even after confirming here, the kernel safety interlock will automatically refuse emission on dark fiber (LOS=1) or without valid OLT TDMA MAC timing so a rogue continuous wave cannot disrupt other subscribers on the PON splitter."
+msgstr ""
+
+msgid "Anti-Rogue-ONU interlock active"
+msgstr ""
+
+msgid "Any"
+msgstr ""
+
+msgid "Apply Error"
+msgstr ""
+
+msgid "Apply Preset"
+msgstr ""
+
+msgid "Arb %s · Cyc %s · Err %s"
+msgstr ""
+
+msgid "Armed (TX Permitted on OLT Grant)"
+msgstr ""
+
+msgid "Auth: %s"
+msgstr ""
+
+msgid "Authenticated"
+msgstr ""
+
+msgid "Authentication"
+msgstr ""
+
+msgid "Authentication Failed (%s)"
+msgstr ""
+
+msgid "Authentication Mode"
+msgstr ""
+
+msgid "Auto"
+msgstr ""
+
+msgid "Auto (Standard G.988 / CTC 3.0)"
+msgstr ""
+
+msgid "Auto Detect"
+msgstr ""
+
+msgid "Awaiting Activation"
+msgstr ""
+
+msgid "Awaiting Provisioning"
+msgstr ""
+
+msgid "Awaiting initial read"
+msgstr ""
+
+msgid "BBH_RX → CPU_RX Slow-path RX"
+msgstr ""
+
+msgid "BBH_RX_LAN (VIQ 0–5) · BBH_RX_WAN (VIQ 6/13) → Runner Thread Wakeup · BBH_TX Egress"
+msgstr ""
+
+msgid "BCM68560 MAC supports 1G EPON; TEWA-1108V BOSA optics are filtered for 1577/1270 nm 10G PON."
+msgstr ""
+
+msgid "BCM68560 MAC supports GPON; TEWA-1108V BOSA optics are filtered for 1577/1270 nm 10G PON."
+msgstr ""
+
+msgid "BLOCKED @ %s"
+msgstr ""
+
+msgid "BOSA Calibration Backup CRC32"
+msgstr ""
+
+msgid "BOSA Calibration Primary CRC32"
+msgstr ""
+
+msgid "BOSA I2C laser enable error"
+msgstr ""
+
+msgid "BOSA Model"
+msgstr ""
+
+msgid "BOSA calibration missing or invalid"
+msgstr ""
+
+msgid "BOSA transceiver not present"
+msgstr ""
+
+msgid "Bad CRC32 frame dropped"
+msgstr ""
+
+msgid "Bad CRC32 frame not rejected"
+msgstr ""
+
+msgid "Baseline (0x0A)"
+msgstr ""
+
+msgid "Bias"
+msgstr ""
+
+msgid "Bidirectional"
+msgstr ""
+
+msgid "BoB Chip Type"
+msgstr ""
+
+msgid "BoB FCSN"
+msgstr ""
+
+msgid "Board ID"
+msgstr ""
+
+msgid "Boot eye-safety lock (Default OFF)"
+msgstr ""
+
+msgid "Bound %d ports (%s)"
+msgstr ""
+
+msgid "Bypassed"
+msgstr ""
+
+msgid "Bypasses OAM/OMCI service-ready gating for legacy or pure-MAC OLTs that do not send explicit auth success."
+msgstr ""
+
+msgid "Byte alignment used for LOID/Password in EPON CTC OAM Auth Response."
+msgstr ""
+
+msgid "Byte alignment used for LOID/Password in OMCI ME 0xFFFA (G.988/CTC)."
+msgstr ""
+
+msgid "CLASS 1 / 1M INVISIBLE LASER RADIATION (1270 nm)"
+msgstr ""
+
+msgid "CLEARED (A2h 0x6E[6]=0)"
+msgstr ""
+
+msgid "CPU (Brahma-B53 ×2): TC_SETUP_FT → NATC/Runner IMEM · Slow-path RX/TX"
+msgstr ""
+
+msgid "CPU Bypass"
+msgstr ""
+
+msgid "CPU RX"
+msgstr ""
+
+msgid "CPU TX"
+msgstr ""
+
+msgid "CPU · Brahma-B53 ×2 (1.5 GHz) · Linux Netfilter / Control Plane"
+msgstr ""
+
+msgid "CPU_TX → BBH_TX Slow-path TX"
+msgstr ""
+
+msgid "CRC Mismatch"
+msgstr ""
+
+msgid "CRC32 Verified"
+msgstr ""
+
+msgid "CTC 54-Byte Identity Block"
+msgstr ""
+
+msgid "Cancel (Keep Eye-Safe OFF)"
+msgstr ""
+
+msgid "Carrier Authentication Reference"
+msgstr ""
+
+msgid "Carrier Profile"
+msgstr ""
+
+msgid "Check"
+msgstr ""
+
+msgid "China Mobile (CMCC)"
+msgstr ""
+
+msgid "China Mobile XG-PON"
+msgstr ""
+
+msgid "China Telecom (CTC)"
+msgstr ""
+
+msgid "China Telecom / Unicom / Mobile Logical ONU Identifier (up to 24 bytes)."
+msgstr ""
+
+msgid "China Telecom 10G-EPON"
+msgstr ""
+
+msgid "China Unicom (CU)"
+msgstr ""
+
+msgid "China Unicom (CUC)"
+msgstr ""
+
+msgid "China Unicom EPON / Huawei"
+msgstr ""
+
+msgid "Class 1/1M 1270 nm eye-safety & anti-rogue-ONU protection keeps TX locked OFF until explicitly confirmed and downstream OLT signal is present."
+msgstr ""
+
+msgid "Clear"
+msgstr ""
+
+msgid "Clear Identity Overrides"
+msgstr ""
+
+msgid "Clear Log"
+msgstr ""
+
+msgid "Clear Log Failed"
+msgstr ""
+
+msgid "Clears custom UCI overrides for OLT profile, SN, EPON MAC, Vendor ID, OAM Model, Equipment ID, HW/SW versions, and OMCC version so the device falls back to read-only ubi_factory NVMEM values. Authentication credentials (LOID/passwords) are preserved."
+msgstr ""
+
+msgid "Clears custom UCI overrides for SN, EPON MAC, Vendor ID, OAM Model, Equipment ID, and HW/SW versions so the device falls back to read-only ubi_factory NVMEM values. Authentication credentials (LOID/passwords) are preserved."
+msgstr ""
+
+msgid "Click \"Run Hardware & OMCI Self-Test\" to execute the full diagnostic check suite."
+msgstr ""
+
+msgid "Click a preset to apply field-proven OLT compatibility options and immediately reload the driver & daemon. Your LOID, SN, MAC, and passwords are NEVER overwritten."
+msgstr ""
+
+msgid "Commonly uses LOID (empty password) or GPON SN + PLOAM/Registration ID depending on province. For 10G-EPON OLTs, verify EPON MAC matches the original gateway."
+msgstr ""
+
+msgid "Completed"
+msgstr ""
+
+msgid "Config Status"
+msgstr ""
+
+msgid "Configuration saved, but live apply returned: %s"
+msgstr ""
+
+msgid "Configure Identity & Auth"
+msgstr ""
+
+msgid "Configured"
+msgstr ""
+
+msgid "Configured Mode"
+msgstr ""
+
+msgid "Configured: %s"
+msgstr ""
+
+msgid "Configures 10G-EPON Asymmetric for China Unicom / Huawei OLTs: Huawei OUI bc:61:4e, 0xE7 dynamic auth compatibility, 54-byte Huawei SN block, and auto auth fallback."
+msgstr ""
+
+msgid "Configures 10G-EPON Asymmetric, CTC 2.1/3.0 OAM (OUI 11:11:11), 54-byte CTC SN format, leading-zero LOID padding, and LOID auth mode."
+msgstr ""
+
+msgid "Configures Extended OMCI (0x0B), OMCC 0xb0, ME 332 dual-mode (ITU-16 + ZTE-17) with zero16 fallback, ME 247:0 stub, standard CTC OUI 11:11:11, and IPTV fraglist-GRO protection."
+msgstr ""
+
+msgid "Configures XG-PON1 for China Mobile lines: Password/Registration ID auth mode (hides CTC 0xFFFA), OMCC 0xb0, Extended OMCI (0x0B), and zero16 PSK fallback."
+msgstr ""
+
+msgid "Connected"
+msgstr ""
+
+msgid "Control characters are not allowed."
+msgstr ""
+
+msgid "Controls whether CTC LOID ME 0xFFFA is exposed (hidden on pure Password/SN lines to avoid false OLT rejection) and EPON OAM auth fallback."
+msgstr ""
+
+msgid "Core %d"
+msgstr ""
+
+msgid "Core 0 · NATC Fastpath Engine"
+msgstr ""
+
+msgid "Cores 1–7 Programmable Pool"
+msgstr ""
+
+msgid "Critical SFF-8472 optical alarm active"
+msgstr ""
+
+msgid "Ctrl %s · WRED Drop %s"
+msgstr ""
+
+msgid "DDR Idx"
+msgstr ""
+
+msgid "DONE"
+msgstr ""
+
+msgid "Daemon Active"
+msgstr ""
+
+msgid "Dark fiber (LOS=1)"
+msgstr ""
+
+msgid "Deferred Alloc-IDs"
+msgstr ""
+
+msgid "Delta %d"
+msgstr ""
+
+msgid "Detail"
+msgstr ""
+
+msgid "Device Info"
+msgstr ""
+
+msgid "Device SN"
+msgstr ""
+
+msgid "Diagnostic Code"
+msgstr ""
+
+msgid "Diagnostic Tools"
+msgstr ""
+
+msgid "Diagnostics"
+msgstr ""
+
+msgid "Direction"
+msgstr ""
+
+msgid "Disable Fraglist GRO on PON Interfaces"
+msgstr ""
+
+msgid "Disable OMCI Enhanced Security (Class 332)"
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+msgid "Disc: %s"
+msgstr ""
+
+msgid "Disconnected"
+msgstr ""
+
+msgid "Down"
+msgstr ""
+
+msgid "Download Snapshot"
+msgstr ""
+
+msgid "Downloaded redacted diagnostic snapshot: %s"
+msgstr ""
+
+msgid "Downstream: PON (BBH_RX_WAN) → DSPTCHR (VIQ 6/13) → Runner (↔ NATC/SBPM) → UNIMAC → LAN"
+msgstr ""
+
+msgid "Driver & Protocol Raw Snapshot (Redacted JSON)"
+msgstr ""
+
+msgid "Driver has not provided a valid link state yet. Check the system log."
+msgstr ""
+
+msgid "Dropped RX / TX"
+msgstr ""
+
+msgid "EPON CTC OAM"
+msgstr ""
+
+msgid "EPON CTC OAM Model identifier (up to 16 bytes)."
+msgstr ""
+
+msgid "EPON Churning / DBA / MPCP Dereg"
+msgstr ""
+
+msgid "EPON IEEE 802.3ah / CTC 3.0 / Huawei 0xE7 OAM Suite"
+msgstr ""
+
+msgid "EPON Logical Links"
+msgstr ""
+
+msgid "EPON MAC Address"
+msgstr ""
+
+msgid "EPON OAM Auth Info (c7/0005)"
+msgstr ""
+
+msgid "EPON OAM Discovery / CTC / Auth"
+msgstr ""
+
+msgid "EPON OAM LOID Padding"
+msgstr ""
+
+msgid "EPON OAM ONU-SN Format (c7/0001)"
+msgstr ""
+
+msgid "EPON OAM Organization OUI"
+msgstr ""
+
+msgid "EPON OAM RX / TX / VLANs / 0xE7"
+msgstr ""
+
+msgid "EPON Pure MAC Authentication"
+msgstr ""
+
+msgid "Egress Port"
+msgstr ""
+
+msgid "Enable 1270 nm Laser TX"
+msgstr ""
+
+msgid "Enable Extended OMCI (0x0B)"
+msgstr ""
+
+msgid "Enable Laser TX…"
+msgstr ""
+
+msgid "Enable Optical Link"
+msgstr ""
+
+msgid "Enabled (rx-gro-list off)"
+msgstr ""
+
+msgid "Enables Extended OMCI (0x0B), OMCC 0xb0, Huawei private ME 350/351/0xFF32 compatibility, SN||SN default PSK fallback, VEIP 0x0a01, and IPTV fraglist-GRO protection."
+msgstr ""
+
+msgid "Enables Huawei private OMCI MEs (350/351/0xFF32/0xFF42), relaxed short Create handling, and EPON 0xE7 / 88-byte LOID compatibility."
+msgstr ""
+
+msgid "Enabling optical TX energizes the Semtech GN28L97B 1270 nm upstream burst laser. Invisible infrared radiation can cause permanent eye injury. NEVER inspect an unterminated fiber end-face or open SC/APC receptacle with the naked eye or optical magnifiers."
+msgstr ""
+
+msgid "Encrypted"
+msgstr ""
+
+msgid "Encryption"
+msgstr ""
+
+msgid "Enter a 16-bit hex value (e.g. 0x0a01) or integer between 0 and 65535."
+msgstr ""
+
+msgid "Enter a 3-byte OUI formatted as XX:XX:XX."
+msgstr ""
+
+msgid "Enter a valid MAC address (XX:XX:XX:XX:XX:XX)."
+msgstr ""
+
+msgid "Enter an OMCC version between 0x80 and 0xb4, or leave empty to use the factory/default value."
+msgstr ""
+
+msgid "Enter if required by your ISP, up to 4 bytes (e.g. CTC / CU / CMCC)."
+msgstr ""
+
+msgid "Enter only the parameters required by your ISP. Changes take effect after Save & Apply; the optical link may briefly reconnect."
+msgstr ""
+
+msgid "Enter the 32-char hex key when required by your ISP for G.988 Class 332 enhanced security."
+msgstr ""
+
+msgid "Enter up to %d ASCII bytes or up to %d even-length hex characters."
+msgstr ""
+
+msgid "Equipment ID"
+msgstr ""
+
+msgid "Errors"
+msgstr ""
+
+msgid "Export Redacted MIB Dump"
+msgstr ""
+
+msgid "Exported redacted MIB & OAM dump: %s"
+msgstr ""
+
+msgid "ExtVLAN / OAM VLAN Rules"
+msgstr ""
+
+msgid "Extended (0x0B)"
+msgstr ""
+
+msgid "Extended (0x0B) Ready"
+msgstr ""
+
+msgid "Extended OMCI (0x0B) Framing & Get/GetNext Suite"
+msgstr ""
+
+msgid "Eye-Safety Confirmation Interlock"
+msgstr ""
+
+msgid "Eye-Safety Guarantee: All self-tests are strictly non-intrusive and NEVER enable or fire the 1270 nm optical laser. Checks validate kernel sysfs, I2C DDMI, NVMEM calibration CRC32, WAN SerDes/PMI, OMCI MIB readiness, and hardware TX interlocks."
+msgstr ""
+
+msgid "Eye-safety confirmation required"
+msgstr ""
+
+msgid "Eye-safety lock engaged"
+msgstr ""
+
+msgid "FAIL"
+msgstr ""
+
+msgid "FP_FREE_RING Delta %d"
+msgstr ""
+
+msgid "FP_FREE_RING Zero-Leak"
+msgstr ""
+
+msgid "Factory NVMEM (ubi_factory)"
+msgstr ""
+
+msgid "Factory NVMEM (ubi_factory) is strictly read-only and never written by ImmortalWrt. Clear any override in Line & Authentication to restore factory defaults."
+msgstr ""
+
+msgid "Factory NVMEM (ubi_factory) vs Active Runtime Identity"
+msgstr ""
+
+msgid "Factory Read-Only"
+msgstr ""
+
+msgid "Factory: %s"
+msgstr ""
+
+msgid "Failed to collect MIB dump from bcm6856-omcid."
+msgstr ""
+
+msgid "Failed to read PON identity."
+msgstr ""
+
+msgid "Failed to read PON status."
+msgstr ""
+
+msgid "Failed to read network status; historical data is not shown as live state."
+msgstr ""
+
+msgid "Failed to read status; no live data yet."
+msgstr ""
+
+msgid "Fallback PSK strategy when OMCI Enhanced Auth PSK is empty and OLT initiates ME 332 mutual authentication."
+msgstr ""
+
+msgid "Fallback: %s"
+msgstr ""
+
+msgid "FiberHome AN5516 / AN6000"
+msgstr ""
+
+msgid "Filter / Input VLAN"
+msgstr ""
+
+msgid "Filter IP / port / iface…"
+msgstr ""
+
+msgid "Filter events…"
+msgstr ""
+
+msgid "Firmware"
+msgstr ""
+
+msgid "Firmware info not provided"
+msgstr ""
+
+msgid "First-packet learning & TC_SETUP_FT flow programming · Slow-path control frames"
+msgstr ""
+
+msgid "For Class 1/1M 1270 nm eye-safety and anti-rogue-ONU protection, laser_tx_enable is managed with an explicit confirmation interlock on the Status page."
+msgstr ""
+
+msgid "Force Data-Path Service Ready"
+msgstr ""
+
+msgid "Fraglist GRO Protection"
+msgstr ""
+
+msgid "Frequently authenticates via GPON/XG-PON SN + PLOAM Password / Registration ID. Match Vendor ID and Equipment ID if OLT enforces strict ONU-G checks."
+msgstr ""
+
+msgid "From A2h 0x60/0x61"
+msgstr ""
+
+msgid "From active driver mode"
+msgstr ""
+
+msgid "Front-Panel LEDs"
+msgstr ""
+
+msgid "GEM / Alloc / ExtVLAN Rules"
+msgstr ""
+
+msgid "GEM / Alloc Count"
+msgstr ""
+
+msgid "GEM Port ID"
+msgstr ""
+
+msgid "GN28L97B Soft TX Disable"
+msgstr ""
+
+msgid "GPIO 12 (TX_EN)"
+msgstr ""
+
+msgid "GPON SN (ITU-T)"
+msgstr ""
+
+msgid "GPON legacy PLOAM password (G.984, up to 10 ASCII bytes or 20 hex chars)."
+msgstr ""
+
+msgid "GPON legacy PLOAM password (G.984, up to 10 bytes or 20 hex chars)."
+msgstr ""
+
+msgid "General & Mode"
+msgstr ""
+
+msgid "Grant access to BCM6856 Optical PON status, identity, configuration, and diagnostics"
+msgstr ""
+
+msgid "HALT"
+msgstr ""
+
+msgid "HALTED"
+msgstr ""
+
+msgid "HGU (Home Gateway Unit)"
+msgstr ""
+
+msgid "HIGH (1 · Enabled)"
+msgstr ""
+
+msgid "HW Counters"
+msgstr ""
+
+msgid "HW Flow Counters & Dual-Bucket Policers"
+msgstr ""
+
+msgid "HW Off"
+msgstr ""
+
+msgid "HW Offload Off"
+msgstr ""
+
+msgid "HW On"
+msgstr ""
+
+msgid "Hardware & OMCI Self-Test Runner"
+msgstr ""
+
+msgid "Hardware Acceleration & Offload"
+msgstr ""
+
+msgid "Hardware Identity"
+msgstr ""
+
+msgid "Hardware Notes"
+msgstr ""
+
+msgid "Hardware Subsystems (SBPM / QM / FPM / TCAM / CNPL)"
+msgstr ""
+
+msgid "Hardware Version"
+msgstr ""
+
+msgid "Hardware anti-rogue-ONU protection tripped and locked optical TX OFF. Check Diagnostics."
+msgstr ""
+
+msgid "Hardware interlock prevented laser emission: %s"
+msgstr ""
+
+msgid "Hardware interlock rejected TX enable"
+msgstr ""
+
+msgid "Hardware self-test passed (laser remained strictly OFF)."
+msgstr ""
+
+msgid "Hardware self-test reported failures. Check Diagnostics."
+msgstr ""
+
+msgid "Hit Bytes"
+msgstr ""
+
+msgid "Hit Packets"
+msgstr ""
+
+msgid "Hits %s · Freed %s · Miss %s · Non-IP %s · TX-Full %s"
+msgstr ""
+
+msgid "Huawei 54-Byte Identity Block"
+msgstr ""
+
+msgid "Huawei MA5800 XG-PON"
+msgstr ""
+
+msgid "Huawei OLT Compatibility Mode"
+msgstr ""
+
+msgid "I acknowledge the Class 1/1M 1270 nm invisible laser hazard, confirm the SC/APC fiber is securely connected to a live OLT port, and authorize arming optical TX."
+msgstr ""
+
+msgid "IDLE"
+msgstr ""
+
+msgid "ISSUES DETECTED"
+msgstr ""
+
+msgid "ITU-T G.987 XG-PON1 Registration ID (up to 36 ASCII bytes or 72 even-length hex chars)."
+msgstr ""
+
+msgid "ITU-T G.987 XG-PON1 Registration ID (up to 36 bytes)."
+msgstr ""
+
+msgid "ITU-T SN"
+msgstr ""
+
+msgid "Identity overrides can be set under Line & Authentication; leave empty to restore factory values."
+msgstr ""
+
+msgid "Identity overrides cleared; factory NVMEM defaults restored and applied."
+msgstr ""
+
+msgid "Idle Laser TX Safe-OFF Verification"
+msgstr ""
+
+msgid "Info"
+msgstr ""
+
+msgid "Inspect 5-layer L0–L4 registration verdicts, BCM68560 WAN_TOP RESCAL / PMI registers, OMCI / EPON OAM stack telemetry, non-intrusive hardware self-tests, and event logs."
+msgstr ""
+
+msgid "Inspect BCM68560 WAN_TOP RESCAL / PMI registers, XRDP WAN counters, OMCI MIB telemetry, non-intrusive hardware self-tests, and event logs."
+msgstr ""
+
+msgid "Inspect Hardware Flow Table (%d active entries)"
+msgstr ""
+
+msgid "Inspect Hardware Flow Table (0 active flows)"
+msgstr ""
+
+msgid "Interface Up"
+msgstr ""
+
+msgid "Kernel"
+msgstr ""
+
+msgid "Kernel /dev/bcm6856_oam Loopback"
+msgstr ""
+
+msgid "Kernel /dev/bcm6856_omci Loopback"
+msgstr ""
+
+msgid "Kernel PON Driver Self-Test"
+msgstr ""
+
+msgid "Kernel driver unavailable"
+msgstr ""
+
+msgid "Kernel sysfs selftest unavailable"
+msgstr ""
+
+msgid "Kernel/hardware safety interlock rejected the request: %s"
+msgstr ""
+
+msgid "L0 Optical / BOSA"
+msgstr ""
+
+msgid "L1 SerDes / PHY"
+msgstr ""
+
+msgid "L2 PON MAC / PLOAM / MPCP"
+msgstr ""
+
+msgid "L3 Protocol Control (OMCI / OAM)"
+msgstr ""
+
+msgid "L4 Data-Path (T-CONT / GEM / VLAN)"
+msgstr ""
+
+msgid "LAN + 40 T-CONT WAN Shaper / WRED"
+msgstr ""
+
+msgid "LAN · UNIMAC P0/1/2/5"
+msgstr ""
+
+msgid "LOCKED"
+msgstr ""
+
+msgid "LOCKED (A2h 0x6E[6]=1)"
+msgstr ""
+
+msgid "LOID Auth State"
+msgstr ""
+
+msgid "LOID Authentication"
+msgstr ""
+
+msgid "LOID Password"
+msgstr ""
+
+msgid "LOS Blinking"
+msgstr ""
+
+msgid "LOS Off"
+msgstr ""
+
+msgid "LOS Red"
+msgstr ""
+
+msgid "LOW (0 · Safe OFF)"
+msgstr ""
+
+msgid "Laser / Safety"
+msgstr ""
+
+msgid "Laser Shutoff Error"
+msgstr ""
+
+msgid "Laser TX Active"
+msgstr ""
+
+msgid "Laser TX Blocked by Hardware Interlock"
+msgstr ""
+
+msgid "Laser TX Control"
+msgstr ""
+
+msgid "Laser TX Enable Rejected"
+msgstr ""
+
+msgid "Laser TX Eye-Safety Control"
+msgstr ""
+
+msgid "Laser TX enable command accepted. Check live interlock status below."
+msgstr ""
+
+msgid "Laser TX safely disabled and locked OFF."
+msgstr ""
+
+msgid "Laser TX: Armed (%s)"
+msgstr ""
+
+msgid "Laser TX: Emitting (1270 nm)"
+msgstr ""
+
+msgid "Laser TX: Shut Off (Eye-Safe · %s)"
+msgstr ""
+
+msgid "Last Auth Failure"
+msgstr ""
+
+msgid "Last OMCI Message"
+msgstr ""
+
+msgid "Layer"
+msgstr ""
+
+msgid "Leading Null Pad"
+msgstr ""
+
+msgid "Leading Null Pad (CTC Default)"
+msgstr ""
+
+msgid "Leave empty for default"
+msgstr ""
+
+msgid "Leave empty for factory MAC"
+msgstr ""
+
+msgid "Leave empty to mirror primary version"
+msgstr ""
+
+msgid "Line & Authentication"
+msgstr ""
+
+msgid "Line Configuration"
+msgstr ""
+
+msgid "Line Protocol"
+msgstr ""
+
+msgid "Line Rate"
+msgstr ""
+
+msgid "Line registration and authentication do not guarantee Internet connectivity; check WAN status in Interfaces."
+msgstr ""
+
+msgid "Link Up"
+msgstr ""
+
+msgid "Live PON / OMCI Event Log"
+msgstr ""
+
+msgid "ME 332 Default PSK Mode"
+msgstr ""
+
+msgid "ME 332 Enhanced Security"
+msgstr ""
+
+msgid "MIB Data Sync"
+msgstr ""
+
+msgid "MIB Dump Failed"
+msgstr ""
+
+msgid "Manage Interfaces"
+msgstr ""
+
+msgid "Manage Runner Offload"
+msgstr ""
+
+msgid "Managed Entities (me_count)"
+msgstr ""
+
+msgid "Managed Entities / GEM / T-CONT"
+msgstr ""
+
+msgid "Managed Entities / MIB Data Sync"
+msgstr ""
+
+msgid "Managed Entity ID for Virtual Ethernet Interface Point (ME 329). Use 0xff01 for Nokia ALCL 7360 ISAM HGU templates."
+msgstr ""
+
+msgid "Master switch for BCM6856 optical PON initialization and OMCI/OAM daemon."
+msgstr ""
+
+msgid "Maximum %d bytes allowed."
+msgstr ""
+
+msgid "Mode / Action"
+msgstr ""
+
+msgid "Model"
+msgstr ""
+
+msgid "Multicast VLANs"
+msgstr ""
+
+msgid "NAT / Rewrite"
+msgstr ""
+
+msgid "NATC Fastpath"
+msgstr ""
+
+msgid "NATC Flow Engine"
+msgstr ""
+
+msgid "NATC Ready"
+msgstr ""
+
+msgid "NOT DONE"
+msgstr ""
+
+msgid "Native burst-mode 2.5G upstream driver on Semtech GN28L97B + BCM68560 WAN SerDes."
+msgstr ""
+
+msgid "No LOID auth result received"
+msgstr ""
+
+msgid "No LOS"
+msgstr ""
+
+msgid "No NATC hardware flow entries match the current filter."
+msgstr ""
+
+msgid "No TDMA MAC (Anti-Rogue-ONU)"
+msgstr ""
+
+msgid "No TX Fault"
+msgstr ""
+
+msgid "No active T-CONT, GEM port, or VLAN rules provisioned by OLT yet."
+msgstr ""
+
+msgid "No core telemetry"
+msgstr ""
+
+msgid "No downstream optical signal"
+msgstr ""
+
+msgid "No incoming optical signal detected. Check the fiber and uplink."
+msgstr ""
+
+msgid "No matching PON / OMCI events recorded."
+msgstr ""
+
+msgid "No physical link"
+msgstr ""
+
+msgid "No physical network ports reported."
+msgstr ""
+
+msgid "No service network interfaces configured."
+msgstr ""
+
+msgid "Nokia ALCL 7360 HGU"
+msgstr ""
+
+msgid "None"
+msgstr ""
+
+msgid "None (TX Permitted)"
+msgstr ""
+
+msgid "None / Untagged"
+msgstr ""
+
+msgid "Not Locked (None)"
+msgstr ""
+
+msgid "Not Ready"
+msgstr ""
+
+msgid "Not disabled by default. Enable only if the line does not support enhanced security; independent of OMCC version."
+msgstr ""
+
+msgid "Not present in factory partition; using fallback: %s."
+msgstr ""
+
+msgid "Not provided"
+msgstr ""
+
+msgid "O5 means the optical link is activated; service usability still depends on OLT provisioning and WAN configuration."
+msgstr ""
+
+msgid "O7 Emergency Stop"
+msgstr ""
+
+msgid "O7 Emergency Stop (OLT Disabled ONU)"
+msgstr ""
+
+msgid "OAM Model ID"
+msgstr ""
+
+msgid "OK"
+msgstr ""
+
+msgid "OLT Compatibility Profile"
+msgstr ""
+
+msgid "OLT LOID Auth"
+msgstr ""
+
+msgid "OLT Vendor"
+msgstr ""
+
+msgid "OLT Vendor / Profile / Type"
+msgstr ""
+
+msgid "OLT deactivated this ONU via Disable_SN (O7 Emergency Stop). Verify SN, Vendor ID, and OLT authorization."
+msgstr ""
+
+msgid "OMCC Version"
+msgstr ""
+
+msgid "OMCI & Device Identity"
+msgstr ""
+
+msgid "OMCI & EPON OAM Stack Telemetry"
+msgstr ""
+
+msgid "OMCI / OAM Data-Path (T-CONT / GEM / VLAN)"
+msgstr ""
+
+msgid "OMCI CRC Errors"
+msgstr ""
+
+msgid "OMCI CTC LOID Auth (ME 65300)"
+msgstr ""
+
+msgid "OMCI Corrupted CRC32 Reject"
+msgstr ""
+
+msgid "OMCI Create/Get GEM CTP (ME 268)"
+msgstr ""
+
+msgid "OMCI Enhanced Auth PSK"
+msgstr ""
+
+msgid "OMCI Framing"
+msgstr ""
+
+msgid "OMCI Framing / Version"
+msgstr ""
+
+msgid "OMCI Get ONU-G (ME 256)"
+msgstr ""
+
+msgid "OMCI Get ONU2-G (ME 257)"
+msgstr ""
+
+msgid "OMCI LOID Padding"
+msgstr ""
+
+msgid "OMCI ME 332 Enhanced Security (ITU-16 / ZTE-17 / Dual-Algo)"
+msgstr ""
+
+msgid "OMCI MIB Reset (ME 2)"
+msgstr ""
+
+msgid "OMCI MIB Upload + Next"
+msgstr ""
+
+msgid "OMCI Operator ID"
+msgstr ""
+
+msgid "OMCI RX / TX"
+msgstr ""
+
+msgid "OMCI RX / TX (Ext 0x0B RX / TX)"
+msgstr ""
+
+msgid "OMCI RX / TX Frames"
+msgstr ""
+
+msgid "OMCI Stack & MIB Counters"
+msgstr ""
+
+msgid "OMCI Stack Self-Test"
+msgstr ""
+
+msgid "OMCI Status"
+msgstr ""
+
+msgid "ONLINE"
+msgstr ""
+
+msgid "ONU"
+msgstr ""
+
+msgid "ONU Device Type"
+msgstr ""
+
+msgid "ONU MAC Address"
+msgstr ""
+
+msgid "ONU Serial Number (SN)"
+msgstr ""
+
+msgid "OUI negotiated in EPON Extended OAM Info TLV (strictly decoupled from MPCP MAC)."
+msgstr ""
+
+msgid "Off"
+msgstr ""
+
+msgid "Offload Mode"
+msgstr ""
+
+msgid "One-Click OLT & Carrier Compatibility Presets"
+msgstr ""
+
+msgid "Open Diagnostics →"
+msgstr ""
+
+msgid "Open Laser Control on Status Page →"
+msgstr ""
+
+msgid "Optical Calibration"
+msgstr ""
+
+msgid "Optical Calibration / Telemetry"
+msgstr ""
+
+msgid "Optical PON"
+msgstr ""
+
+msgid "Optical PON disabled"
+msgstr ""
+
+msgid "Optical PON is administratively disabled in configuration."
+msgstr ""
+
+msgid "Optical TX"
+msgstr ""
+
+msgid "Optical TX Fault"
+msgstr ""
+
+msgid "Optical TX Fault latched"
+msgstr ""
+
+msgid "Optical Temperature"
+msgstr ""
+
+msgid "Optical Transceiver Hardware Capability"
+msgstr ""
+
+msgid "Optical link, hardware offload, and service networks at a glance. Interface up does not imply Internet reachability."
+msgstr ""
+
+msgid "Optical module reported TX Fault. Check Diagnostics."
+msgstr ""
+
+msgid "Optional"
+msgstr ""
+
+msgid "Optional 10-byte (or 20-char hex) credential returned for EPON CTC OAM branch 0xc7 leaf 0x0005."
+msgstr ""
+
+msgid "Optional password paired with LOID (up to 12 bytes)."
+msgstr ""
+
+msgid "Optional secondary software image version reported in OMCI Software Image ME 7 instance 1 (up to 14 bytes)."
+msgstr ""
+
+msgid "PASS"
+msgstr ""
+
+msgid "PC %s · Thr %s"
+msgstr ""
+
+msgid "PD Dispatch ↓"
+msgstr ""
+
+msgid "PLL Locked"
+msgstr ""
+
+msgid "PLL Unlocked"
+msgstr ""
+
+msgid "PLOAM Password"
+msgstr ""
+
+msgid "PLOAM Password / Registration ID"
+msgstr ""
+
+msgid "PMI 0x0800d0b9 / d0b1 / d100"
+msgstr ""
+
+msgid "PMI Bus Status"
+msgstr ""
+
+msgid "PMI Fault"
+msgstr ""
+
+msgid "PMI Ready"
+msgstr ""
+
+msgid "PON / LIVE OPTICAL LINK"
+msgstr ""
+
+msgid "PON / OMCI event log cleared."
+msgstr ""
+
+msgid "PON Activated"
+msgstr ""
+
+msgid "PON Blinking"
+msgstr ""
+
+msgid "PON Green"
+msgstr ""
+
+msgid "PON Off"
+msgstr ""
+
+msgid "PON Standard"
+msgstr ""
+
+msgid "PON configuration saved and applied to BCM6856 driver & OMCI daemon."
+msgstr ""
+
+msgid "PON · BBH_WAN"
+msgstr ""
+
+msgid "PON-Tag / Deactivate Reason"
+msgstr ""
+
+msgid "Parameter"
+msgstr ""
+
+msgid "Physical Ports & Cumulative Traffic"
+msgstr ""
+
+msgid "Ping / Traceroute / DNS"
+msgstr ""
+
+msgid "Please enter a 32-char hexadecimal key."
+msgstr ""
+
+msgid "Please enter a non-zero unicast MAC address, or leave empty to use the factory identity."
+msgstr ""
+
+msgid "Please enter a valid 12-char SN or 16-char hex SN."
+msgstr ""
+
+msgid "Policy / State"
+msgstr ""
+
+msgid "Port / Entity"
+msgstr ""
+
+msgid "Port MAC Addresses"
+msgstr ""
+
+msgid "Preserves the native factory identity and calibration import flow. This page does not write MTD/UBI partitions or read identity data from other devices."
+msgstr ""
+
+msgid "Preset \"%s\" applied cleanly (LOID, SN, MAC, and passwords were preserved)."
+msgstr ""
+
+msgid "Primary Verdict: "
+msgstr ""
+
+msgid "Protected Control: "
+msgstr ""
+
+msgid "Proto"
+msgstr ""
+
+msgid "Protocol / Device"
+msgstr ""
+
+msgid "Pure-C Crypto Vectors (AES-CMAC / HMAC-SHA-256 / MD5 / CRC32)"
+msgstr ""
+
+msgid "Quick Presets / Reset"
+msgstr ""
+
+msgid "READY"
+msgstr ""
+
+msgid "RESCAL DONE"
+msgstr ""
+
+msgid "RESCAL PENDING"
+msgstr ""
+
+msgid "RUN"
+msgstr ""
+
+msgid "RX / TX"
+msgstr ""
+
+msgid "RX LOS"
+msgstr ""
+
+msgid "RX LOS · Laser OFF"
+msgstr ""
+
+msgid "RX Power"
+msgstr ""
+
+msgid "Re-Apply Preset"
+msgstr ""
+
+msgid "Read-Only NVMEM"
+msgstr ""
+
+msgid "Reads the active hardware identity and ubi_factory NVMEM calibration without writing to factory partitions or exporting credentials."
+msgstr ""
+
+msgid "Ready"
+msgstr ""
+
+msgid "Recommended ON. Automatically disables rx-gro-list via ethtool on PON/IPTV interfaces to prevent 4K multicast IPTV packet loss."
+msgstr ""
+
+msgid "Refresh Flows"
+msgstr ""
+
+msgid "Refresh Log"
+msgstr ""
+
+msgid "Refresh Status"
+msgstr ""
+
+msgid "Refresh failed; the state below is from the last successful read, not live."
+msgstr ""
+
+msgid "Refreshing…"
+msgstr ""
+
+msgid "Registered · OLT Authenticated"
+msgstr ""
+
+msgid "Registered · Services Configured"
+msgstr ""
+
+msgid "Registration & Authentication"
+msgstr ""
+
+msgid "Reported via carrier capability ME (0xFFF9 / 0xFFB1) and VEIP/UNI topology."
+msgstr ""
+
+msgid "Response format for EPON CTC OAM ONU-SN (0xc7/0x0001)."
+msgstr ""
+
+msgid "Restore Factory NVMEM Identity"
+msgstr ""
+
+msgid "Result"
+msgstr ""
+
+msgid "Rogue ONU Alarm"
+msgstr ""
+
+msgid "Run Hardware & OMCI Self-Test"
+msgstr ""
+
+msgid "Run Hardware Self-Test"
+msgstr ""
+
+msgid "Runner Hardware Offload"
+msgstr ""
+
+msgid "Rx / Tx Power"
+msgstr ""
+
+msgid "Rx Optical Power"
+msgstr ""
+
+msgid "Rx Signal"
+msgstr ""
+
+msgid "SBPM + FPM Zero-Copy Pool"
+msgstr ""
+
+msgid "SBPM BAC %s / %s (%s)"
+msgstr ""
+
+msgid "SBPM BAC %s/%s (2 MiB PSRAM) · QM WRED %s · FPM %s tok · TCAM %d/8 Banks (%s) · CNPL %s err"
+msgstr ""
+
+msgid "SBPM Delta (%s / %s)"
+msgstr ""
+
+msgid "SBPM Zero-Leak (Hits == Freed)"
+msgstr ""
+
+msgid "SBU (Single Business Unit)"
+msgstr ""
+
+msgid "SFF-8472 Alarm / Warning Flags"
+msgstr ""
+
+msgid "SFU (Single Family Unit / Bridge)"
+msgstr ""
+
+msgid "SKIP"
+msgstr ""
+
+msgid "SN || SN (Huawei Default)"
+msgstr ""
+
+msgid "SW Off"
+msgstr ""
+
+msgid "SW On"
+msgstr ""
+
+msgid "Sampling…"
+msgstr ""
+
+msgid "See Diagnostics for details."
+msgstr ""
+
+msgid "Select according to your ISP line. Semtech GN28L97B supports 1577/1270 nm XG-PON1 and 10G-EPON Asymmetric (XGS-PON 10G/10G TX is unsupported by hardware)."
+msgstr ""
+
+msgid "Select an OLT compatibility profile or use one-click buttons under Quick Presets / Reset to populate recommended parameters."
+msgstr ""
+
+msgid "Selects ALCL 7360 ISAM HGU template: VEIP 0xff01, OMCC 0xb2, Extended OMCI (0x0B), Circuit Pack 0xFFFF / ANI-G 0x8001, and IPTV fraglist-GRO protection."
+msgstr ""
+
+msgid "Selects carrier-specific OMCI/OAM extensions such as ME 0xFFF9 (CTC) vs ME 0xFFB1 (CUC)."
+msgstr ""
+
+msgid "Self-Test Failed"
+msgstr ""
+
+msgid "Self-Test Passed"
+msgstr ""
+
+msgid "Self-test finished: %d passed, %d failed (laser remained strictly OFF)."
+msgstr ""
+
+msgid "SerDes PLL Lock"
+msgstr ""
+
+msgid "Service Networks"
+msgstr ""
+
+msgid "Service Ready"
+msgstr ""
+
+msgid "Service State"
+msgstr ""
+
+msgid "Short 8-Byte SN"
+msgstr ""
+
+msgid "Showing %d of %d"
+msgstr ""
+
+msgid "Shut Off"
+msgstr ""
+
+msgid "Shut Off Laser TX"
+msgstr ""
+
+msgid "Shut Off Laser TX (Safe)"
+msgstr ""
+
+msgid "Snapshot Failed"
+msgstr ""
+
+msgid "Snapshots and MIB dumps automatically redact LOID password, PLOAM password, Registration ID, OMCI PSK, and OAM auth info before download."
+msgstr ""
+
+msgid "SoC"
+msgstr ""
+
+msgid "Software Version"
+msgstr ""
+
+msgid "Software flowtable / CPU forwarding"
+msgstr ""
+
+msgid "Source"
+msgstr ""
+
+msgid "Speed"
+msgstr ""
+
+msgid "Standard kernel forwarding (via CPU)"
+msgstr ""
+
+msgid "Standby / Idle"
+msgstr ""
+
+msgid "Standby Fallback"
+msgstr ""
+
+msgid "Standby Software Version (ME 7:1)"
+msgstr ""
+
+msgid "Standby · Laser OFF"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "Status Unavailable"
+msgstr ""
+
+msgid "Subsystem"
+msgstr ""
+
+msgid "Support"
+msgstr ""
+
+msgid "Supported"
+msgstr ""
+
+msgid "Supported by GN28L97B dual-rate receiver and 1.25G/2.5G upstream burst TX driver."
+msgstr ""
+
+msgid "Supports 12-char SN or 16-char hex."
+msgstr ""
+
+msgid "Supports ITU-T G.988 Extended OMCI (Device ID 0x0B, variable length up to 1980 bytes) alongside Baseline 0x0A."
+msgstr ""
+
+msgid "System"
+msgstr ""
+
+msgid "System Log"
+msgstr ""
+
+msgid "T-CONT / Alloc-ID"
+msgstr ""
+
+msgid "T-CONT / GEM Ports"
+msgstr ""
+
+msgid "T-CONT Entity"
+msgstr ""
+
+msgid "TC_SETUP_FT → NATC + Runner IMEM"
+msgstr ""
+
+msgid "TX Alarm"
+msgstr ""
+
+msgid "TX Block Reason"
+msgstr ""
+
+msgid "TX Fault"
+msgstr ""
+
+msgid "TX Hardware Capability"
+msgstr ""
+
+msgid "TX Power"
+msgstr ""
+
+msgid "Target / Output VLAN"
+msgstr ""
+
+msgid "Temp"
+msgstr ""
+
+msgid "Temperature"
+msgstr ""
+
+msgid "Temperature, voltage, and optical power come from Semtech GN28L97B A2h; — is shown when TX/RX is off or absent."
+msgstr ""
+
+msgid "The NATC hardware flow table is currently empty (0 active flows). Flows appear automatically once routed/NAT traffic is offloaded via TC_SETUP_FT."
+msgstr ""
+
+msgid "The snapshot only contains runtime state read by this page and automatically redacts LOID password, PLOAM password, Registration ID, and OMCI PSK before download."
+msgstr ""
+
+msgid "Trailing Null Pad"
+msgstr ""
+
+msgid "Trailing Null Pad (Default)"
+msgstr ""
+
+msgid "Tx Bias"
+msgstr ""
+
+msgid "Tx Optical Power"
+msgstr ""
+
+msgid "Typically authenticates via LOID (and optional LOID Password) in XG-PON1 or 10G-EPON Asym. GPON SN prefix is 4-char vendor + 8 hex digits (e.g. TYGCxxxxxxxx). OMCC 0xa0 or 0xb0."
+msgstr ""
+
+msgid "UG0 %s · FPM %s tok"
+msgstr ""
+
+msgid "UNAVAILABLE"
+msgstr ""
+
+msgid "UNLOCKED"
+msgstr ""
+
+msgid "Unable to query L0–L4 diagnostic verdict from luci.bcm6856-pon diagnose RPC."
+msgstr ""
+
+msgid "Unable to query luci.bcm6856-pon diagnostics RPC."
+msgstr ""
+
+msgid "Unarmed hardware TX detected (Safety Trip)"
+msgstr ""
+
+msgid "Unassigned"
+msgstr ""
+
+msgid "Unavailable"
+msgstr ""
+
+msgid "Unconfigured"
+msgstr ""
+
+msgid "Unconfirmed TX enable rejected as required"
+msgstr ""
+
+msgid "Unconfirmed TX enable was not rejected"
+msgstr ""
+
+msgid "Unset"
+msgstr ""
+
+msgid "Unsupported"
+msgstr ""
+
+msgid "Unsupported by Semtech GN28L97B hardware: TX burst laser driver is rated up to 2.5G US only (not 10G US)."
+msgstr ""
+
+msgid "Untagged (0)"
+msgstr ""
+
+msgid "Up"
+msgstr ""
+
+msgid "Up / Down Rates"
+msgstr ""
+
+msgid "Up to 14 bytes in ITU-T modes, up to 16 bytes in EPON modes."
+msgstr ""
+
+msgid "Up to 20 bytes reported in OMCI ONU2-G (ME 257)."
+msgstr ""
+
+msgid "Updated %s"
+msgstr ""
+
+msgid "Updated %s · 5s refresh"
+msgstr ""
+
+msgid "Uploaded %s ME records"
+msgstr ""
+
+msgid "Upstream: LAN (UNIMAC) → BBH_RX/DSPTCHR → Runner Core 0 (↔ NATC/TCAM/CNPL) → QM/BBH_TX → PON"
+msgstr ""
+
+msgid "Used for EPON / 10G-EPON MPCP registration."
+msgstr ""
+
+msgid "User disabled"
+msgstr ""
+
+msgid "Uses native device configuration. Modify only ISP-required parameters; the optical link may briefly reconnect when applied."
+msgstr ""
+
+msgid "Usually 1."
+msgstr ""
+
+msgid "Usually keep the factory or default value. Try 0x80 or 0x86 if the OLT rejects OMCI provisioning."
+msgstr ""
+
+msgid "VEIP Entity ID (ME 329)"
+msgstr ""
+
+msgid "VLANs: %d"
+msgstr ""
+
+msgid "Valid"
+msgstr ""
+
+msgid "Vcc"
+msgstr ""
+
+msgid "Vendor / Equipment"
+msgstr ""
+
+msgid "Vendor ID"
+msgstr ""
+
+msgid "Vendor ID (OMCI / OAM)"
+msgstr ""
+
+msgid "Vendor Product Code (ONU2-G Attr 3)"
+msgstr ""
+
+msgid "Verified"
+msgstr ""
+
+msgid "Voltage"
+msgstr ""
+
+msgid "WAN SerDes & XRDP WAN Telemetry"
+msgstr ""
+
+msgid "WAN SerDes RESCAL / PMI"
+msgstr ""
+
+msgid "WAN_TOP RESCAL"
+msgstr ""
+
+msgid "WAN_TOP laser_oe"
+msgstr ""
+
+msgid "WARN"
+msgstr ""
+
+msgid "WARN @ %s"
+msgstr ""
+
+msgid "Waiting"
+msgstr ""
+
+msgid "Warnings"
+msgstr ""
+
+msgid "Wavelength Limited"
+msgstr ""
+
+msgid "Wavelengths"
+msgstr ""
+
+msgid "XG-PON (10G DS / 2.5G US)"
+msgstr ""
+
+msgid "XGS-PON (Unsupported TX)"
+msgstr ""
+
+msgid "XRDP BBUS Hardware Accelerator Bus (Runner-Invoked Lookups, Counters & Queue Enqueue)"
+msgstr ""
+
+msgid "XRDP BBUS: Parallel HW Accelerators (NATC / TCAM / CNPL / QM) invoked by Runner"
+msgstr ""
+
+msgid "XRDP Capabilities & Board Peripherals"
+msgstr ""
+
+msgid "ZTE C300/C600 XG-PON"
+msgstr ""
+
+msgid "Zero-Copy PSRAM R/W & Free ↑↓"
+msgstr ""
+
+msgid "Zero-Leak"
+msgstr ""
+
+msgid "[Board Default]"
+msgstr ""
+
+msgid "[Factory]"
+msgstr ""
+
+msgid "[Overridden]"
+msgstr ""
+
+msgid "[Runtime]"
+msgstr ""
+
+msgid "bc:61:4e (Huawei Private OAM)"
+msgstr ""
+
+msgid "bcm6856-rnr-offload not loaded"
+msgstr ""
+
+msgid "none"
+msgstr ""
+
+msgid "ubi_factory NVMEM calibration status"
+msgstr ""
+
+msgid "ubi_factory Primary"
+msgstr ""
+
+msgid "ubi_factory primary · DDMI available"
+msgstr ""
+
+msgid "↑ %d flows"
+msgstr ""
+
+msgid "↑ Upstream"
+msgstr ""
+
+msgid "↓ %s hits"
+msgstr ""
+
+msgid "↓ Downstream"
+msgstr ""

@@ -1,0 +1,239 @@
+#!/usr/bin/env ucode
+/* SPDX-License-Identifier: GPL-2.0-only */
+/*
+ * Pure-source Semtech GN28L97B 10G PON BoB (I2C0 0x51) eye-safe initializer.
+ *
+ * ZERO calibration blobs are embedded in firmware or source code.
+ * If the user places their board's own factory calibration table at
+ *   /etc/bcm6856/bob/GN2XL95_datas
+ * this tool verifies its IEEE 802.3 CRC32 header (<crc=0xXXXXXXXX>), loads
+ * A2h pages 0x00 and 0x80..0x83 onto /dev/i2c-0 0x51 when uninitialized,
+ * enables the internal DDM ADC (page 0x80 reg 0x82 |= 0x04), and ALWAYS
+ * enforces SFF-8472 Soft TX Disable (A2h 0x6e |= 0x40) so the optical laser
+ * remains strictly eye-safe OFF.
+ */
+'use strict';
+
+import * as fs from 'fs';
+
+const I2C_BUS = '0';
+const I2C_ADDR = '0x51';
+const CAL_PATH = '/etc/bcm6856/bob/GN2XL95_datas';
+
+function run_cmd(cmd) {
+	let p = fs.popen(cmd, 'r');
+	if (!p)
+		return null;
+	let out = p.read('all');
+	let rc = p.close();
+	return { rc, out: out ? trim(out) : '' };
+}
+
+function i2c_get(reg) {
+	let r = run_cmd(sprintf('i2cget -y -f %s %s 0x%02x 2>/dev/null', I2C_BUS, I2C_ADDR, reg));
+	if (!r || r.rc != 0 || !match(r.out, /^0x[0-9a-fA-F]{1,2}$/))
+		return null;
+	return hex(r.out);
+}
+
+function i2c_set(reg, val) {
+	let r = run_cmd(sprintf('i2cset -y -f %s %s 0x%02x 0x%02x 2>/dev/null', I2C_BUS, I2C_ADDR, reg, val & 0xff));
+	return !!(r && r.rc == 0);
+}
+
+/* Standard IEEE 802.3 reflected CRC32 (matches ~crc32(raw[20:]) & 0xffffffff) */
+function make_crc32_table() {
+	let tbl = [];
+	for (let i = 0; i < 256; i++) {
+		let c = i;
+		for (let b = 0; b < 8; b++)
+			c = (c & 1) ? (0xedb88320 ^ ((c >> 1) & 0x7fffffff)) : ((c >> 1) & 0x7fffffff);
+		push(tbl, c & 0xffffffff);
+	}
+	return tbl;
+}
+
+function inv_crc32(buf) {
+	let tbl = make_crc32_table();
+	let crc = 0xffffffff;
+	let n = length(buf);
+	for (let i = 0; i < n; i++) {
+		let b = ord(buf, i);
+		crc = tbl[(crc ^ b) & 0xff] ^ ((crc >> 8) & 0x00ffffff);
+	}
+	/* Return ~zlib.crc32(buf) = crc before final XOR! */
+	return crc & 0xffffffff;
+}
+
+function enforce_laser_off() {
+	i2c_set(0x7f, 0x00);
+	let v = i2c_get(0x6e);
+	if (v == null)
+		return { ok: false, error: 'i2c0:0x51 unreadable' };
+	if (!(v & 0x40)) {
+		if (!i2c_set(0x6e, v | 0x40))
+			return { ok: false, error: 'failed to set Soft TX Disable (0x6e |= 0x40)' };
+		v = i2c_get(0x6e);
+	}
+	return { ok: !!(v != null && (v & 0x40)), reg_6e: v };
+}
+
+function ensure_ddm_adc() {
+	if (!i2c_set(0x7f, 0x80))
+		return false;
+	let v = i2c_get(0x82);
+	if (v != null && !(v & 0x04))
+		i2c_set(0x82, v | 0x04);
+	i2c_set(0x7f, 0x00);
+	return true;
+}
+
+function parse_cal_file(raw) {
+	if (!raw || length(raw) < 32)
+		return { ok: false, error: 'calibration file too short' };
+	let m = match(raw, /^<crc=0x([0-9a-fA-F]{8})>/);
+	if (!m)
+		return { ok: false, error: 'missing <crc=0xXXXXXXXX> header' };
+	let expected = hex('0x' + m[1]) & 0xffffffff;
+	let actual = inv_crc32(substr(raw, 20));
+	if (actual != expected)
+		return {
+			ok: false,
+			error: sprintf('CRC32 mismatch: expected=0x%08x actual=0x%08x', expected, actual)
+		};
+
+	let entries = [];
+	for (let line in split(raw, '\n')) {
+		let hit = match(line, /A2,([0-9a-fA-F]{2}),([0-9a-fA-F]{2}),([0-9a-fA-F]{2})/);
+		if (!hit)
+			continue;
+		push(entries, {
+			page: hex('0x' + hit[1]),
+			reg: hex('0x' + hit[2]),
+			val: hex('0x' + hit[3])
+		});
+	}
+	if (!length(entries))
+		return { ok: false, error: 'no A2 register entries found' };
+	return { ok: true, crc: sprintf('0x%08x', expected), entries };
+}
+
+function already_calibrated(entries) {
+	i2c_set(0x7f, 0x00);
+	let checked = 0;
+	for (let e in entries) {
+		if (e.page == 0 && (e.reg == 0x04 || e.reg == 0x08 || e.reg == 0x0c)) {
+			let cur = i2c_get(e.reg);
+			if (cur == null || cur != e.val)
+				return false;
+			checked++;
+		}
+	}
+	return checked >= 3;
+}
+
+function apply_cal(force) {
+	let safe0 = enforce_laser_off();
+	if (!safe0.ok)
+		return { ok: false, stage: 'pre-safe', error: safe0.error };
+
+	let raw = fs.readfile(CAL_PATH);
+	if (raw == null) {
+		ensure_ddm_adc();
+		let safe_end = enforce_laser_off();
+		return {
+			ok: safe_end.ok,
+			action: 'laser_safe_only',
+			calibration_file: CAL_PATH,
+			calibration_present: false,
+			laser_off: safe_end.ok,
+			reg_6e: safe_end.reg_6e
+		};
+	}
+
+	let parsed = parse_cal_file(raw);
+	if (!parsed.ok) {
+		return {
+			ok: false,
+			stage: 'crc',
+			calibration_file: CAL_PATH,
+			error: parsed.error,
+			laser_off: safe0.ok
+		};
+	}
+
+	if (!force && already_calibrated(parsed.entries)) {
+		ensure_ddm_adc();
+		let safe_end = enforce_laser_off();
+		return {
+			ok: safe_end.ok,
+			action: 'already_initialized',
+			crc: parsed.crc,
+			entries: length(parsed.entries),
+			laser_off: safe_end.ok,
+			reg_6e: safe_end.reg_6e
+		};
+	}
+
+	let cur_page = -1;
+	let written = 0;
+	for (let e in parsed.entries) {
+		/* Never write live read-only DDM registers or page-select directly */
+		if (e.page == 0x00 && ((e.reg >= 0x60 && e.reg <= 0x6d) || e.reg == 0x7f))
+			continue;
+		if (e.page != cur_page) {
+			if (!i2c_set(0x7f, e.page))
+				return { ok: false, stage: 'page_select', page: e.page };
+			cur_page = e.page;
+		}
+		let v = e.val;
+		/* Eye safety: NEVER allow Soft TX Disable bit 6 (0x40) to clear */
+		if (e.page == 0x00 && e.reg == 0x6e)
+			v |= 0x40;
+		if (e.page == 0x80 && e.reg == 0x82)
+			v |= 0x04;
+		if (i2c_set(e.reg, v))
+			written++;
+	}
+
+	ensure_ddm_adc();
+	let safe_end = enforce_laser_off();
+	return {
+		ok: safe_end.ok,
+		action: 'loaded',
+		crc: parsed.crc,
+		entries: length(parsed.entries),
+		written,
+		laser_off: safe_end.ok,
+		reg_6e: safe_end.reg_6e
+	};
+}
+
+let mode = ARGV[0] || '--boot';
+let res;
+
+if (!fs.stat('/dev/i2c-0')) {
+	res = { ok: false, error: '/dev/i2c-0 unavailable' };
+} else if (mode == '--ensure-safe') {
+	res = enforce_laser_off();
+} else if (mode == '--force' || mode == '--apply') {
+	res = apply_cal(true);
+} else if (mode == '--boot') {
+	res = apply_cal(false);
+} else if (mode == '--status') {
+	let v6e = i2c_get(0x6e);
+	res = {
+		ok: v6e != null,
+		i2c: 'i2c0:0x51',
+		calibration_file: CAL_PATH,
+		calibration_present: !!fs.stat(CAL_PATH),
+		reg_6e: v6e != null ? sprintf('0x%02x', v6e) : null,
+		laser_off: !!(v6e != null && (v6e & 0x40))
+	};
+} else {
+	warn('Usage: bcm6856-bob-init [--boot|--force|--ensure-safe|--status]\n');
+	exit(1);
+}
+
+print(sprintf('%J\n', res));
+exit(res && res.ok ? 0 : 1);

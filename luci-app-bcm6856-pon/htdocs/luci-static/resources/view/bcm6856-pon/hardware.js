@@ -1,0 +1,301 @@
+'use strict';
+'require view';
+'require dom';
+'require ui';
+'require bcm6856-pon.common as pon';
+
+function normCmp(val, ci) {
+	var s = String(val == null ? '' : val).trim();
+	return ci ? s.toLowerCase() : s;
+}
+
+function sourceBadge(facVal, actVal, ci, readonly, srcHint) {
+	if (readonly)
+		return pon.badge(_('Factory Read-Only'), 'muted');
+	if (!pon.isSet(actVal))
+		return pon.badge(_('Unset'), 'muted');
+	if (srcHint === 'uci')
+		return pon.badge(_('[Overridden]'), 'warn');
+	if (srcHint === 'factory')
+		return pon.badge(_('[Factory]'), 'good');
+	if (srcHint === 'default')
+		return pon.badge(_('[Board Default]'), 'muted');
+	if (pon.isSet(facVal) && normCmp(facVal, ci) === normCmp(actVal, ci))
+		return pon.badge(_('[Factory]'), 'good');
+	if (!pon.isSet(facVal))
+		return pon.badge(_('[Board Default]'), 'muted');
+	return pon.badge(_('[Overridden]'), 'warn');
+}
+
+function crcBadge(crc, valid) {
+	if (!pon.isSet(crc) && valid === undefined)
+		return pon.badge(_('Absent'), 'muted');
+	if (valid === false)
+		return pon.badge(_('CRC Mismatch'), 'danger');
+	return pon.badge(_('CRC32 Verified'), 'good');
+}
+
+return view.extend({
+	fetchData: function() {
+		return Promise.all([
+			pon.callFactoryIdentity().catch(function() { return null; }),
+			pon.callStatus().catch(function() { return null; }),
+			pon.callOptical().catch(function() { return null; }),
+			pon.callBoard().catch(function() { return {}; }),
+			pon.callNetworkDevices().catch(function() { return null; })
+		]).then(function(res) {
+			return {
+				factoryRes: res[0],
+				statusRes: res[1],
+				opticalRes: res[2],
+				board: res[3] || {},
+				netDevs: res[4]
+			};
+		});
+	},
+
+	load: function() {
+		pon.ensureCss();
+		return this.fetchData();
+	},
+
+	buildBody: function(data) {
+		var fRes = (data && data.factoryRes) || {};
+		var sRes = (data && data.statusRes) || {};
+		var oRes = Object.assign({}, sRes.optical || {}, (data && data.opticalRes) || {});
+		var board = (data && data.board) || {};
+
+		var rawKv = pon.parseKvRaw(fRes.raw);
+		var fac = Object.assign({}, rawKv, fRes.factory || fRes.nvmem || {});
+		var sources = fRes.sources || {};
+		var cfg = (sRes.config && typeof sRes.config === 'object') ? sRes.config : {};
+		var hw = (sRes.hardware && typeof sRes.hardware === 'object') ? sRes.hardware : {};
+		var rt = Object.assign({}, fRes.runtime || fRes.active || sRes.identity || {});
+		var cal = Object.assign({}, rawKv, hw, fRes.calibration || sRes.calibration || oRes.calibration || {});
+
+		var boardFac = pon.pick(fac, [ 'board_id', 'board', 'board_name' ]) || fRes.board;
+		var boardAct = pon.pick(rt, [ 'board_id', 'board', 'board_name' ]) || boardFac;
+		var devSnFac = pon.pick(fac, [ 'device_sn', 'dev_sn', 'sn' ]);
+		var devSnAct = pon.pick(rt, [ 'device_sn', 'dev_sn', 'sn' ]) || devSnFac;
+		var gponSnFac = pon.pick(fac, [ 'gpon_sn', 'serial_number', 'pon_sn' ]);
+		var gponSnAct = pon.pick(rt, [ 'serial_number', 'gpon_sn', 'pon_sn' ]) || gponSnFac;
+		var eponMacFac = pon.pick(fac, [ 'epon_mac', 'onu_mac', 'base_mac', 'pon_mac', 'mac' ]);
+		var eponMacAct = pon.pick(rt, [ 'onu_mac', 'epon_mac', 'pon_mac', 'mac' ]) || eponMacFac;
+		var bobChipFac = pon.pick(fac, [ 'bob_chiptype', 'bob_chip_type', 'bob_chip', 'chip_type', 'transceiver' ]);
+		var bobChipAct = pon.pick(oRes, [ 'part', 'chip_type', 'model' ]) || bobChipFac || 'Semtech GN28L97B';
+		var bobFcsnFac = pon.pick(fac, [ 'bob_fcsn', 'fcsn' ]);
+		var bobFcsnAct = pon.pick(rt, [ 'bob_fcsn', 'fcsn' ]) || bobFcsnFac;
+
+		var priCrc = pon.pick(cal, [ 'cal_primary_crc32', 'primary_crc32', 'bosa_cal_crc32', 'crc32' ]);
+		var priValid = cal.primary_valid !== undefined ? pon.flag(cal.primary_valid) :
+			(fRes.bosa_cal_valid !== undefined && fRes.bosa_cal_valid !== null ? pon.flag(fRes.bosa_cal_valid) :
+				(fac.bosa_cal_valid !== undefined && fac.bosa_cal_valid !== null ? pon.flag(fac.bosa_cal_valid) :
+					(pon.isSet(priCrc) ? true : undefined)));
+		var bakCrc = pon.pick(cal, [ 'cal_backup_crc32', 'backup_crc32', 'bosa_bak_crc32' ]);
+		var bakValid = cal.backup_valid !== undefined ? pon.flag(cal.backup_valid) : (pon.isSet(bakCrc) ? true : undefined);
+
+		var vendorFac = pon.pick(fac, [ 'vendor_id' ]);
+		var vendorAct = pon.pick(rt, [ 'vendor_id' ]) || vendorFac;
+		var oamModelFac = pon.pick(fac, [ 'oam_model' ]);
+		var oamModelAct = pon.pick(rt, [ 'oam_model' ]) || oamModelFac;
+		var equipFac = pon.pick(fac, [ 'equipment_id' ]);
+		var equipAct = pon.pick(rt, [ 'equipment_id' ]) || equipFac;
+		var hwVerFac = pon.pick(fac, [ 'hardware_version', 'hw_version' ]);
+		var hwVerAct = pon.pick(rt, [ 'hardware_version', 'hw_version' ]) || hwVerFac;
+		var swVerFac = pon.pick(fac, [ 'software_version', 'sw_version' ]);
+		var swVerAct = pon.pick(rt, [ 'software_version', 'sw_version' ]) || swVerFac;
+
+		var hasActiveMode = pon.isSet(sRes.active_mode) && String(sRes.active_mode).toLowerCase() !== 'none';
+		var activeModeStr = hasActiveMode ? pon.modeLabel(sRes.active_mode) : _('Not Locked (None)');
+		var cfgModeStr = pon.modeLabel(sRes.configured_mode || sRes.mode || cfg.mode);
+		var txHwCap = pon.textVal(sRes.tx_hw_cap || (sRes.kernel_status && sRes.kernel_status.tx_hw_cap), '2.5g_us_1577_1270nm');
+
+		/* Top 3-card summary grid */
+		var topCards = pon.grid([
+			pon.card(_('Device Info'), null, pon.rows([
+				[ _('Model'), board.model || 'Tianyi TEWA-1108V (2.5G)' ],
+				[ _('SoC'), 'Broadcom BCM68560_B1 (XRDP GEN4)' ],
+				[ _('System'), board.system || 'ARMv8 Cortex-A53' ],
+				[ _('Kernel'), pon.value(board.kernel) ],
+				[ _('Firmware'), (board.release && board.release.description) || _('Not provided') ]
+			])),
+			pon.card(_('Active PON Identity'), null, [
+				pon.rows([
+					[ 'ONU MAC', pon.value(eponMacAct) ],
+					[ _('ITU-T SN'), pon.value(gponSnAct) ],
+					[ _('Active Protocol'), activeModeStr ],
+					[ _('Configured Mode'), cfgModeStr ],
+					[ _('TX Hardware Capability'), E('span', { class: 'tyf-mono' }, [ txHwCap ]) ],
+					[ _('Vendor / Equipment'), E('span', {}, [
+						pon.value(vendorAct) + ' / ' + pon.value(equipAct),
+						' ',
+						sourceBadge(vendorFac, vendorAct, false, false, sources.vendor_id)
+					]) ]
+				]),
+				pon.note(_('Identity overrides can be set under Line & Authentication; leave empty to restore factory values.')),
+				pon.link(_('Configure Identity & Auth'), 'admin/onu/config')
+			]),
+			pon.card(_('Optical Calibration / Telemetry'), null, [
+				pon.rows([
+					[ _('Config Status'), priValid === true ? _('Configured') : (priValid === false ? _('Unconfigured') : _('Not provided')) ],
+					[ _('BOSA Model'), pon.value(bobChipAct) ],
+					[ _('Temperature'), pon.fmtTemp(oRes.temperature_c) ],
+					[ _('Voltage'), pon.fmtVolt(oRes.voltage_v) ],
+					[ _('Tx Bias'), pon.fmtMa(oRes.tx_bias_ma) ],
+					[ _('Tx Optical Power'), pon.fmtDbm(oRes.tx_power_dbm) ],
+					[ _('Rx Optical Power'), pon.fmtDbm(oRes.rx_power_dbm) ]
+				]),
+				pon.note(_('Temperature, voltage, and optical power come from Semtech GN28L97B A2h; — is shown when TX/RX is off or absent.'))
+			])
+		]);
+
+		/* Factory NVMEM vs Active Runtime Identity comparison table */
+		var idRows = [
+			{ name: _('Board ID'), fac: boardFac, act: boardAct, ci: false, ro: true },
+			{ name: _('Device SN'), fac: devSnFac, act: devSnAct, ci: false, ro: true },
+			{ name: _('GPON SN (ITU-T)'), fac: gponSnFac, act: gponSnAct, ci: true, ro: false, src: sources.serial_number },
+			{ name: _('EPON MAC Address'), fac: eponMacFac, act: eponMacAct, ci: true, ro: false, src: sources.onu_mac },
+			{ name: _('BoB Chip Type'), fac: bobChipFac, act: bobChipAct, ci: false, ro: true },
+			{ name: _('BoB FCSN'), fac: bobFcsnFac, act: bobFcsnAct, ci: false, ro: true },
+			{ name: _('Vendor ID (OMCI / OAM)'), fac: vendorFac, act: vendorAct, ci: false, ro: false, src: sources.vendor_id },
+			{ name: _('OAM Model ID'), fac: oamModelFac, act: oamModelAct, ci: false, ro: false, src: sources.oam_model },
+			{ name: _('Equipment ID'), fac: equipFac, act: equipAct, ci: false, ro: false, src: sources.equipment_id },
+			{ name: _('Hardware Version'), fac: hwVerFac, act: hwVerAct, ci: false, ro: false, src: sources.hardware_version },
+			{ name: _('Software Version'), fac: swVerFac, act: swVerAct, ci: false, ro: false, src: sources.software_version }
+		];
+
+		var trs = idRows.map(function(r) {
+			return E('tr', {}, [
+				E('td', {}, [ E('strong', {}, [ r.name ]) ]),
+				E('td', { class: 'tyf-mono' }, [ pon.value(r.fac) ]),
+				E('td', { class: 'tyf-mono' }, [ pon.value(r.act) ]),
+				E('td', {}, [ sourceBadge(r.fac, r.act, r.ci, r.ro, r.src) ])
+			]);
+		});
+
+		trs.push(E('tr', {}, [
+			E('td', {}, [ E('strong', {}, [ _('BOSA Calibration Primary CRC32') ]) ]),
+			E('td', { class: 'tyf-mono' }, [ pon.textVal(priCrc, priValid === true ? _('Verified') : '—') ]),
+			E('td', { class: 'tyf-mono' }, [ pon.textVal(cal.active_source || cal.source, _('ubi_factory Primary')) ]),
+			E('td', {}, [ crcBadge(priCrc, priValid) ])
+		]));
+		trs.push(E('tr', {}, [
+			E('td', {}, [ E('strong', {}, [ _('BOSA Calibration Backup CRC32') ]) ]),
+			E('td', { class: 'tyf-mono' }, [ pon.value(bakCrc) ]),
+			E('td', { class: 'tyf-mono' }, [ pon.isSet(bakCrc) ? _('Standby Fallback') : '—' ]),
+			E('td', {}, [ crcBadge(bakCrc, bakValid) ])
+		]));
+
+		var compareCard = pon.card(
+			_('Factory NVMEM (ubi_factory) vs Active Runtime Identity'),
+			pon.badge(_('Read-Only NVMEM'), 'good'),
+			[
+				E('div', { class: 'tyf-fe-table-wrap', style: 'max-height:none' }, [
+					E('table', { class: 'tyf-fe-table' }, [
+						E('thead', {}, [
+							E('tr', {}, [
+								E('th', {}, [ _('Parameter') ]),
+								E('th', {}, [ _('Factory NVMEM (ubi_factory)') ]),
+								E('th', {}, [ _('Active Runtime') ]),
+								E('th', {}, [ _('Source') ])
+							])
+						]),
+						E('tbody', {}, trs)
+					])
+				]),
+				pon.note(_('Factory NVMEM (ubi_factory) is strictly read-only and never written by ImmortalWrt. Clear any override in Line & Authentication to restore factory defaults.'))
+			]
+		);
+
+		/* Optical Transceiver Hardware Capability Table */
+		var capRows = [
+			[ 'XG-PON1 (ITU-T G.987)', '10 Gbps DS / 2.5 Gbps US', '1577 nm / 1270 nm', pon.badge(_('Supported'), 'good'), _('Native burst-mode 2.5G upstream driver on Semtech GN28L97B + BCM68560 WAN SerDes.') ],
+			[ '10G-EPON Asymmetric (802.3av)', '10 Gbps DS / 1.25 Gbps US', '1577 nm / 1270 nm', pon.badge(_('Supported'), 'good'), _('Supported by GN28L97B dual-rate receiver and 1.25G/2.5G upstream burst TX driver.') ],
+			[ 'GPON (ITU-T G.984)', '2.5 Gbps DS / 1.25 Gbps US', '1490 nm / 1310 nm', pon.badge(_('Wavelength Limited'), 'warn'), _('BCM68560 MAC supports GPON; TEWA-1108V BOSA optics are filtered for 1577/1270 nm 10G PON.') ],
+			[ 'EPON (IEEE 802.3ah)', '1.25 Gbps DS / 1.25 Gbps US', '1490 nm / 1310 nm', pon.badge(_('Wavelength Limited'), 'warn'), _('BCM68560 MAC supports 1G EPON; TEWA-1108V BOSA optics are filtered for 1577/1270 nm 10G PON.') ],
+			[ 'XGS-PON (ITU-T G.9807.1)', '10 Gbps DS / 10 Gbps US', '1577 nm / 1270 nm', pon.badge(_('Unsupported'), 'danger'), _('Unsupported by Semtech GN28L97B hardware: TX burst laser driver is rated up to 2.5G US only (not 10G US).') ]
+		];
+
+		var capCard = pon.card(
+			_('Optical Transceiver Hardware Capability'),
+			pon.badge('Semtech GN28L97B · 1577/1270 nm · ' + txHwCap, 'good'),
+			[
+				E('div', { class: 'tyf-fe-table-wrap', style: 'max-height:none' }, [
+					E('table', { class: 'tyf-fe-table' }, [
+						E('thead', {}, [
+							E('tr', {}, [
+								E('th', {}, [ _('PON Standard') ]),
+								E('th', {}, [ _('Line Rate') ]),
+								E('th', {}, [ _('Wavelengths') ]),
+								E('th', {}, [ _('Support') ]),
+								E('th', {}, [ _('Hardware Notes') ])
+							])
+						]),
+						E('tbody', {}, capRows.map(function(r) {
+							return E('tr', {}, [
+								E('td', {}, [ E('strong', {}, [ r[0] ]) ]),
+								E('td', { class: 'tyf-mono' }, [ r[1] ]),
+								E('td', { class: 'tyf-mono' }, [ r[2] ]),
+								E('td', {}, [ r[3] ]),
+								E('td', {}, [ r[4] ])
+							]);
+						}))
+					])
+				])
+			]
+		);
+
+		/* Port MAC Addresses card */
+		var portList = pon.collectPorts(data && data.netDevs, null);
+		var macCard = portList.length ? pon.card(
+			_('Port MAC Addresses'),
+			null,
+			pon.rows(portList.map(function(p) {
+				return [ p.role ? (p.name + ' (' + p.role + ')') : p.name, pon.value(p.mac) ];
+			}))
+		) : null;
+
+		return E('div', {}, [
+			(!data || (!data.factoryRes && !data.statusRes))
+				? E('p', { class: 'alert-message warning' }, [ _('Failed to read PON identity.') ])
+				: null,
+			topCards,
+			compareCard,
+			capCard,
+			macCard,
+			pon.note(_('Preserves the native factory identity and calibration import flow. This page does not write MTD/UBI partitions or read identity data from other devices.'))
+		]);
+	},
+
+	render: function(initial) {
+		var self = this;
+		var boardModel = (initial && initial.board && initial.board.model) || 'Tianyi TEWA-1108V (2.5G)';
+		var liveHost = E('div', { class: 'tyf-live' }, [ this.buildBody(initial) ]);
+		var updatedEl = E('span', { class: 'tyf-updated' }, [
+			_('Updated %s').format(new Date().toLocaleTimeString())
+		]);
+
+		function refresh() {
+			return self.fetchData().then(function(next) {
+				dom.content(liveHost, self.buildBody(next));
+				updatedEl.textContent = _('Updated %s').format(new Date().toLocaleTimeString());
+			});
+		}
+
+		return E('div', { class: 'tyf-pon cbi-map' }, [
+			pon.style(),
+			pon.pageHeader(
+				boardModel,
+				_('Hardware Identity'),
+				_('Reads the active hardware identity and ubi_factory NVMEM calibration without writing to factory partitions or exporting credentials.'),
+				updatedEl,
+				ui.createHandlerFn(self, refresh)
+			),
+			liveHost
+		]);
+	},
+
+	handleSaveApply: null,
+	handleSave: null,
+	handleReset: null
+});

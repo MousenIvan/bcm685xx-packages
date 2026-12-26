@@ -1,0 +1,71 @@
+#!/usr/bin/env ucode
+/* SPDX-License-Identifier: GPL-2.0-only */
+'use strict';
+
+import * as pon from 'bcm6856.pon';
+
+return {
+	'luci.bcm6856-pon': {
+		status: {
+			call: function() {
+				return pon.status();
+			}
+		},
+		optical: {
+			call: function() {
+				return pon.optical();
+			}
+		},
+		factory_identity: {
+			call: function() {
+				return pon.factory_identity();
+			}
+		},
+		set_laser: {
+			args: { enable: true, confirm_eye_safety: true },
+			call: function(req) {
+				return pon.set_laser(req.args.enable, req.args.confirm_eye_safety);
+			}
+		},
+		apply: {
+			call: function() {
+				return pon.apply_config();
+			}
+		},
+		events: {
+			call: function() {
+				return pon.get_events();
+			}
+		},
+		clear_events: {
+			call: function() {
+				return pon.clear_events();
+			}
+		},
+		diagnostics: {
+			call: function() {
+				return pon.redacted_snapshot();
+			}
+		},
+		diagnose: {
+			call: function() {
+				return pon.diagnose();
+			}
+		},
+		mib_dump: {
+			call: function() {
+				return pon.mib_dump();
+			}
+		},
+		selftest: {
+			call: function() {
+				return pon.run_selftest();
+			}
+		},
+		omci_status: {
+			call: function() {
+				return pon.omci_status();
+			}
+		}
+	}
+};

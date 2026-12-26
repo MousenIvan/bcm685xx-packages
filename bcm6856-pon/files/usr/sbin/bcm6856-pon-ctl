@@ -1,0 +1,215 @@
+#!/usr/bin/ucode
+/* SPDX-License-Identifier: GPL-2.0-only */
+/* CLI control, L0-L4 diagnostics, MIB dump, and telemetry utility for BCM68560_B1 PON stack. */
+'use strict';
+
+import * as pon from 'bcm6856.pon';
+
+function has_flag(flag) {
+	for (let i = 1; i < length(ARGV); i++) {
+		if (ARGV[i] == flag)
+			return true;
+	}
+	return false;
+}
+
+function first_pos_arg(start_idx) {
+	for (let i = start_idx; i < length(ARGV); i++) {
+		if (substr(ARGV[i], 0, 1) != '-')
+			return ARGV[i];
+	}
+	return null;
+}
+
+function fmt_num(v, unit, prec) {
+	if (v == null)
+		return '--';
+	return sprintf('%.' + prec + 'f %s', v, unit);
+}
+
+let cmd = ARGV[0] || 'status';
+let as_json = has_flag('--json');
+let res;
+
+switch (cmd) {
+case 'status':
+	res = pon.status();
+	if (as_json) {
+		print(sprintf('%J\n', res));
+	} else {
+		let omci = res.omci || {};
+		let es = omci.enhanced_security || {};
+		let oam = omci.oam || {};
+		printf('Driver loaded : %s\n', res.driver_loaded ? 'yes' : 'no');
+		printf('Enabled       : %s\n', res.enabled ? 'yes' : 'no');
+		printf('Mode          : active=%s (configured=%s, cap=%s)\n',
+			res.active_mode || 'none', res.configured_mode || res.mode, res.tx_hw_cap || '--');
+		printf('ONU State     : %s (ONU-ID: %s, link_up: %s, service_ready: %s, O7_stop: %s)\n',
+			res.onu_state, res.onu_id != null ? ('' + res.onu_id) : '--',
+			res.link_up ? 'yes' : 'no', res.service_ready ? 'yes' : 'no',
+			res.o7_emergency_stop ? 'YES' : 'no');
+		printf('Optical LOS   : %s  TX Fault: %s  Rogue: %s\n',
+			res.los ? 'YES' : 'no', res.tx_fault ? 'YES' : 'no',
+			res.rogue_alarm ? 'YES' : 'no');
+		printf('Laser TX      : %s (allow=%s, block=%s)\n',
+			res.laser_tx_enabled ? 'ON' : 'OFF',
+			res.laser_tx_allow ? '1' : '0', res.tx_block_reason);
+		printf('RX / TX Power : %s / %s\n',
+			fmt_num(res.optical.rx_power_dbm, 'dBm', 2),
+			fmt_num(res.optical.tx_power_dbm, 'dBm', 2));
+		printf('OMCI Daemon   : %s (framing=%s, ME=%d, RX=%d, TX=%d, LOID=%s, ME332=%s/%s, OLT=%s)\n',
+			omci.running ? 'running' : 'stopped',
+			omci.omci_framing || 'unknown',
+			omci.me_count || 0, omci.rx_frames || 0, omci.tx_frames || 0,
+			omci.loid_auth_state || 'idle',
+			es.state || 'idle', es.algo || 'none',
+			omci.olt_vendor || '--');
+		if (omci.last_auth_failure)
+			printf('OMCI Auth Err : %s\n', omci.last_auth_failure);
+		printf('EPON CTC OAM  : ready=%s disc=%s ctc=%s auth=%s rx=%d tx=%d vlans=%d e7=%s\n',
+			oam.ready ? 'yes' : 'no',
+			oam.discovery_state || 'idle', oam.ctc_version || '--',
+			oam.auth_state || 'idle', oam.rx_frames || 0, oam.tx_frames || 0,
+			oam.vlan_count || 0, oam.huawei_e7_state || 'idle');
+	}
+	break;
+
+case 'diag':
+	res = pon.diagnose();
+	if (as_json) {
+		print(sprintf('%J\n', res));
+	} else {
+		printf('Verdict       : %s [%s] (%s)\n',
+			res.verdict_status, res.verdict_layer, res.verdict_code);
+		printf('Summary       : %s\n', res.summary);
+		printf('------------------------------------------------------------------------\n');
+		for (let lay in res.layers) {
+			printf('%-3s %-33s %-4s  [%s] %s\n',
+				lay.layer, lay.name, lay.status, lay.code, lay.hint);
+		}
+	}
+	break;
+
+case 'optical':
+	res = pon.optical();
+	if (as_json) {
+		print(sprintf('%J\n', res));
+	} else {
+		printf('Transceiver   : %s (%s) present=%s\n',
+			res.part, res.i2c_addr, res.present ? 'yes' : 'no');
+		printf('Temperature   : %s\n', fmt_num(res.temperature_c, 'C', 1));
+		printf('Supply VCC    : %s\n', fmt_num(res.voltage_v, 'V', 3));
+		printf('TX Bias       : %s\n', fmt_num(res.tx_bias_ma, 'mA', 2));
+		printf('TX Power      : %s\n', fmt_num(res.tx_power_dbm, 'dBm', 2));
+		printf('RX Power      : %s\n', fmt_num(res.rx_power_dbm, 'dBm', 2));
+		printf('LOS / TX_FLT  : %s / %s  TX_DIS: %s\n',
+			res.los ? 'YES' : 'no', res.tx_fault ? 'YES' : 'no',
+			res.tx_disable ? 'YES' : 'no');
+		printf('Alarms (%s) : %s\n', res.alarm_flags,
+			length(res.alarms) ? join(', ', res.alarms) : 'none');
+		printf('Warnings(%s): %s\n', res.warning_flags,
+			length(res.warnings) ? join(', ', res.warnings) : 'none');
+	}
+	break;
+
+case 'identity':
+	res = pon.factory_identity();
+	if (as_json) {
+		print(sprintf('%J\n', res));
+	} else {
+		printf('Board         : %s\n', res.board);
+		printf('Factory Avail : %s\n', res.available ? 'yes' : 'no');
+		printf('ONU MAC       : %s (active: %s)\n', res.onu_mac || '--', res.runtime.onu_mac || '--');
+		printf('GPON Serial   : %s (active: %s)\n', res.serial_number || '--', res.runtime.serial_number || '--');
+		printf('Vendor ID     : %s (active: %s)\n', res.factory.vendor_id || '--', res.runtime.vendor_id || '--');
+		printf('Equipment ID  : %s (active: %s)\n', res.factory.equipment_id || '--', res.runtime.equipment_id || '--');
+		printf('SW Version    : %s\n', res.runtime.software_version || '--');
+		printf('BoB Chip/FCSN : %s / %s\n', res.bob_chiptype || '--', res.bob_fcsn || '--');
+	}
+	break;
+
+case 'apply':
+	res = pon.apply_config({ no_laser: has_flag('--no-laser') });
+	print(sprintf('%J\n', res));
+	break;
+
+case 'laser': {
+	let sub = ARGV[1];
+	if (sub == 'on') {
+		res = pon.set_laser(true, has_flag('--confirm-eye-safety'));
+	} else if (sub == 'off') {
+		res = pon.set_laser(false, false);
+	} else {
+		warn('Usage: bcm6856-pon-ctl laser <on --confirm-eye-safety | off>\n');
+		exit(1);
+	}
+	print(sprintf('%J\n', res));
+	break;
+}
+
+case 'selftest':
+	res = pon.run_selftest();
+	if (as_json) {
+		print(sprintf('%J\n', res));
+	} else {
+		printf('Overall       : %s\n', res.passed ? 'PASS' : 'FAIL');
+		for (let c in res.checks) {
+			printf('  [%-4s] %-10s %s (%s)\n',
+				uc(c.status || 'skip'), c.category || 'pon', c.name || 'check', c.detail || '');
+		}
+	}
+	break;
+
+case 'mib-dump':
+	res = pon.mib_dump();
+	print(sprintf('%J\n', res));
+	break;
+
+case 'collect': {
+	let outpath = first_pos_arg(1);
+	res = pon.collect_bundle(outpath);
+	if (as_json) {
+		print(sprintf('%J\n', res));
+	} else if (res.ok) {
+		printf('Redacted support bundle saved: %s (%d bytes, mode 0600)\n', res.path, res.bytes);
+	} else {
+		warn(sprintf('Failed to collect bundle: %s\n', res.error || 'unknown'));
+	}
+	break;
+}
+
+case 'events':
+	if (has_flag('--clear')) {
+		res = pon.clear_events();
+		print(sprintf('%J\n', res));
+	} else {
+		res = pon.get_events();
+		if (as_json) {
+			print(sprintf('%J\n', res));
+		} else if (!length(res.events)) {
+			print('No PON events recorded.\n');
+		} else {
+			for (let ev in res.events)
+				printf('[%s] %s/%s %s: %s\n',
+					ev.ts_ms || 0, ev.level || 'info',
+					ev.source || 'pon', ev.event || 'event', ev.detail || '');
+		}
+	}
+	break;
+
+case 'leds-sync':
+	res = pon.sync_leds(null);
+	print(sprintf('%J\n', res));
+	break;
+
+case 'snapshot':
+	res = pon.redacted_snapshot();
+	print(sprintf('%J\n', res));
+	break;
+
+default:
+	warn('Usage: bcm6856-pon-ctl <status|diag|optical|identity|apply [--no-laser]|laser <on --confirm-eye-safety|off>|selftest|mib-dump|collect [outpath]|events [--clear]|leds-sync|snapshot> [--json]\n');
+	exit(1);
+}
+
+exit(res && res.ok === false ? 1 : 0);

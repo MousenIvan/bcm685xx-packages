@@ -1,0 +1,399 @@
+#!/usr/bin/env ucode
+// SPDX-License-Identifier: GPL-2.0-only
+'use strict';
+
+import { open, popen, access, stat, glob, readfile } from 'fs';
+import { cursor } from 'uci';
+
+const SYS_DIR = '/sys/class/fxs/fxs0';
+const RUN_DIR = '/var/run/bcm6856-fxs';
+const H248_STATUS_FILE = RUN_DIR + '/h248_status.json';
+const SIP_STATUS_FILE = RUN_DIR + '/sip_status.json';
+
+function read_text(path) {
+	let s = readfile(path);
+	return s != null ? trim(s) : null;
+}
+
+function write_text(path, val) {
+	let f = open(path, 'w');
+	if (!f)
+		return false;
+	let n = f.write(val);
+	let fl = (n != null && n >= 0) ? f.flush() : null;
+	f.close();
+	return (n != null && n >= 0 && fl != null);
+}
+
+function parse_stats(raw) {
+	let out = {};
+	if (!raw)
+		return out;
+	for (let line in split(raw, /\r?\n/)) {
+		let s = trim(line);
+		if (!length(s))
+			continue;
+		let ci = index(s, ':');
+		if (ci > 0) {
+			out[trim(substr(s, 0, ci))] = trim(substr(s, ci + 1));
+			continue;
+		}
+		for (let tok in split(s, /\s+/)) {
+			let ei = index(tok, '=');
+			if (ei > 0)
+				out[substr(tok, 0, ei)] = substr(tok, ei + 1);
+		}
+	}
+	return out;
+}
+
+function run_cmd(argv) {
+	if (type(argv) != 'array' || length(argv) == 0)
+		return { ok: false, code: -1, output: '' };
+	let p = popen(argv, 'r');
+	if (!p)
+		return { ok: false, code: -1, output: '' };
+	let out = p.read('all') || '';
+	let rc = p.close();
+	return { ok: (rc === 0), code: rc, output: trim(out) };
+}
+
+function tail_lines(raw, max_lines) {
+	if (!raw)
+		return '';
+	let lines = split(trim(raw), /\r?\n/);
+	if (length(lines) <= max_lines)
+		return join('\n', lines);
+	return join('\n', slice(lines, length(lines) - max_lines));
+}
+
+function scan_fxs_daemons() {
+	let found = { h248: false, sip: false };
+	for (let p in (glob('/proc/[0-9]*/comm') || [])) {
+		let c = trim(readfile(p) || '');
+		if (c == 'fxs-h248d') found.h248 = true;
+		else if (c == 'fxs-sipd') found.sip = true;
+	}
+	return found;
+}
+
+function read_json_file(path) {
+	let raw = read_text(path);
+	if (!raw)
+		return null;
+	try {
+		return json(raw);
+	} catch (e) {
+		return null;
+	}
+}
+
+function read_h248_cfg() {
+	let u = cursor();
+	let sec = u.get_all('bcm6856_h248', 'main') || {};
+	return {
+		enabled: sec.enabled || '0',
+		interface: sec.interface || 'voip',
+		local_ip: sec.local_ip || '',
+		local_port: sec.local_port || '2944',
+		mgc_ip: sec.mgc_ip || '',
+		mgc_port: sec.mgc_port || '2944',
+		backup_mgc_ip: sec.backup_mgc_ip || '',
+		backup_mgc_port: sec.backup_mgc_port || '2944',
+		mid: sec.mid || '',
+		mid_format: sec.mid_format || 'angle',
+		term_id: sec.term_id || 'USER0010100',
+		rtp_prefix: sec.rtp_prefix || 'RTP/',
+		rtp_port: sec.rtp_port || '9000',
+		codec: sec.codec || 'pcma',
+		ac_profile: sec.ac_profile || 'cn',
+		dial_tone: sec.dial_tone || 'dial',
+		cid_format: sec.cid_format || 'mdmf',
+		proto_ver: sec.proto_ver || '2',
+		digit_timeout: sec.digit_timeout || '4',
+		max_digits: sec.max_digits || '11',
+		keepalive: sec.keepalive || '180',
+		use_timestamp: sec.use_timestamp || '1',
+		symmetric_rtp: sec.symmetric_rtp || '0',
+		allow_handoff: sec.allow_handoff || '0',
+		verbose: sec.verbose || '0'
+	};
+}
+
+function read_sip_cfg() {
+	let u = cursor();
+	let sec = u.get_all('bcm6856_sip', 'main') || {};
+	return {
+		enabled: sec.enabled || '0',
+		interface: sec.interface || 'voip',
+		local_ip: sec.local_ip || '',
+		local_port: sec.local_port || '5060',
+		server: sec.server || '',
+		server_port: sec.server_port || '5060',
+		p_preferred_identity: sec.p_preferred_identity || '0',
+		strict_port: sec.strict_port || '1',
+		telephone_event_pt: sec.telephone_event_pt || '0',
+		cid_format: sec.cid_format || 'sdmf',
+		immediate: sec.immediate || '',
+		user_agent: sec.user_agent || 'fxs-sipd/1.0',
+		backup_server_port: sec.backup_server_port || '5060',
+		backup_server: sec.backup_server || '',
+		outbound_proxy: sec.outbound_proxy || '',
+		outbound_proxy_port: sec.outbound_proxy_port || '5060',
+		domain: sec.domain || '',
+		username: sec.username || '',
+		auth_username: sec.auth_username || '',
+		/* Never return the password itself to the dashboard. */
+		password_set: !!(sec.password && length(sec.password) > 0),
+		expires: sec.expires || '3600',
+		rtp_port: sec.rtp_port || '9000',
+		codec: sec.codec || 'pcma',
+		ac_profile: sec.ac_profile || 'cn',
+		dial_tone: sec.dial_tone || 'dial',
+		digit_timeout: sec.digit_timeout || '4',
+		max_digits: sec.max_digits || '11',
+		keepalive: sec.keepalive || '180',
+		symmetric_rtp: sec.symmetric_rtp || '0',
+		verbose: sec.verbose || '0'
+	};
+}
+
+let _bin_cache = null;
+function get_bins() {
+	if (_bin_cache != null)
+		return _bin_cache;
+	_bin_cache = {
+		h248: access('/usr/bin/fxs-h248d', 'x') === true,
+		sip: access('/usr/bin/fxs-sipd', 'x') === true,
+		ctl: access('/usr/bin/bcm6856-fxs-ctl', 'x') === true
+			? '/usr/bin/bcm6856-fxs-ctl'
+			: (access('/usr/sbin/bcm6856-fxs-ctl', 'x') === true ? '/usr/sbin/bcm6856-fxs-ctl' : null),
+		logread: access('/sbin/logread', 'x') === true
+			? '/sbin/logread'
+			: (access('/usr/sbin/logread', 'x') === true ? '/usr/sbin/logread' : null)
+	};
+	return _bin_cache;
+}
+
+return {
+	'luci.bcm6856-fxs': {
+		status: {
+			call: function() {
+				let present = (stat(SYS_DIR) != null);
+				let st = present ? parse_stats(read_text(SYS_DIR + '/stats')) : {};
+				let chip = present ? (read_text(SYS_DIR + '/chip') || '') : '';
+				let chip_id = present ? (read_text(SYS_DIR + '/chip_id') || '') : '';
+				let bus = present ? (read_text(SYS_DIR + '/bus') || 'ISI-CS7') : '';
+				let vbat_mv = present ? int(read_text(SYS_DIR + '/vbat_mv') || '0') : 0;
+				let state = present ? (read_text(SYS_DIR + '/state') || 'standby') : 'absent';
+				let hook = present ? (read_text(SYS_DIR + '/hook') === '1') : false;
+				let ring_raw = present ? (read_text(SYS_DIR + '/ring') || 'off') : 'off';
+				let ring_preset = present ? (read_text(SYS_DIR + '/ring_preset') || 'cn_25hz') : 'cn_25hz';
+				let tone = present ? (read_text(SYS_DIR + '/tone') || 'off') : 'off';
+				let dial_tone = present ? (read_text(SYS_DIR + '/dial_tone') || 'dial') : 'dial';
+				let ac_profile = present ? (read_text(SYS_DIR + '/ac_profile') || 'cn') : 'cn';
+				let highpass = present ? (read_text(SYS_DIR + '/highpass') === '1') : true;
+				let auto_mode = present ? (read_text(SYS_DIR + '/auto_mode') === '1') : true;
+				let loopback = present ? (read_text(SYS_DIR + '/loopback') === '1') : false;
+				let tx_gain_db = present ? int(read_text(SYS_DIR + '/tx_gain_db') || '0') : 0;
+				let rx_gain_db = present ? int(read_text(SYS_DIR + '/rx_gain_db') || '0') : 0;
+				let alsa_cards = read_text('/proc/asound/cards') || '';
+				let has_alsa = (index(lc(alsa_cards), 'fxs') >= 0 || index(lc(alsa_cards), 'bcm6856') >= 0);
+
+				let bins = get_bins();
+				let procs = scan_fxs_daemons();
+
+				let h248_running = bins.h248 && procs.h248;
+				let h248_cfg = bins.h248 ? read_h248_cfg() : null;
+				let h248_live = h248_running ? read_json_file(H248_STATUS_FILE) : null;
+
+				let sip_running = bins.sip && procs.sip;
+				let sip_cfg = bins.sip ? read_sip_cfg() : null;
+				let sip_live = sip_running ? read_json_file(SIP_STATUS_FILE) : null;
+
+				return {
+					present: present,
+					chrdev: (stat('/dev/fxs0') != null),
+					alsa: has_alsa,
+					chip: chip,
+					chip_id: chip_id,
+					bus: bus,
+					vbat_mv: vbat_mv,
+					channels: present ? 1 : 0,
+					state: state,
+					hook: hook,
+					ring: (ring_raw !== 'off' && ring_raw !== '0'),
+					ring_mode: ring_raw,
+					ring_preset: ring_preset,
+					tone: tone,
+					dial_tone: dial_tone,
+					ac_profile: ac_profile,
+					highpass: highpass,
+					auto_mode: auto_mode,
+					loopback: loopback,
+					tx_gain_db: tx_gain_db,
+					rx_gain_db: rx_gain_db,
+					rx_frames: int(st.rx_frames || '0'),
+					tx_frames: int(st.tx_frames || '0'),
+					rx_overruns: int(st.rx_overruns || '0'),
+					tx_underruns: int(st.tx_underruns || '0'),
+					dma_errors: int(st.dma_errors || '0'),
+					irq_count: int(st.irq_count || '0'),
+					h248: {
+						installed: bins.h248,
+						running: h248_running,
+						config: h248_cfg,
+						live: h248_live
+					},
+					sip: {
+						installed: bins.sip,
+						running: sip_running,
+						config: sip_cfg,
+						live: sip_live
+					}
+				};
+			}
+		},
+		set_hw: {
+			args: {
+				ac_profile: '',
+				highpass: '',
+				dial_tone: '',
+				auto_mode: '',
+				tone: '',
+				ring: '',
+				ring_preset: '',
+				state: '',
+				tx_gain_db: '',
+				rx_gain_db: ''
+			},
+			call: function(req) {
+				if (stat(SYS_DIR) == null)
+					return { ok: false, error: 'FXS hardware not present' };
+
+				let procs = scan_fxs_daemons();
+				if (procs.sip)
+					return { ok: false, error: 'Stop SIP before changing the line settings' };
+				if (procs.h248)
+					return { ok: false, error: 'Stop H.248 before changing the line settings' };
+
+				let a = req.args || {};
+				let ok = true;
+				if (a.ac_profile && index(['600r', 'cn', 'raw'], a.ac_profile) >= 0)
+					ok = write_text(SYS_DIR + '/ac_profile', a.ac_profile) && ok;
+				if (a.highpass !== '' && index(['0', '1'], '' + a.highpass) >= 0)
+					ok = write_text(SYS_DIR + '/highpass', '' + a.highpass) && ok;
+				if (a.dial_tone && index(['dial', 'us_dial', 'jp_dial', 'off'], a.dial_tone) >= 0)
+					ok = write_text(SYS_DIR + '/dial_tone', a.dial_tone) && ok;
+				if (a.auto_mode !== '' && index(['0', '1'], '' + a.auto_mode) >= 0)
+					ok = write_text(SYS_DIR + '/auto_mode', '' + a.auto_mode) && ok;
+				if (a.tone && index(['off', 'dial', 'us_dial', 'jp_dial', 'busy', 'ringback', 'ced', '1khz'], a.tone) >= 0)
+					ok = write_text(SYS_DIR + '/tone', a.tone) && ok;
+				if (a.ring !== '' && a.ring != null) {
+					const ring_map = { '0': 'off', '1': 'cadence', '2': 'cont', 'off': 'off', 'cadence': 'cadence', 'cont': 'cont' };
+					let rv = ring_map['' + a.ring];
+					if (rv)
+						ok = write_text(SYS_DIR + '/ring', rv) && ok;
+				}
+				if (a.ring_preset && index(['cn_25hz', 'us_20hz'], a.ring_preset) >= 0)
+					ok = write_text(SYS_DIR + '/ring_preset', a.ring_preset) && ok;
+				if (a.state && index(['disconnect', 'standby', 'active', 'polrev'], a.state) >= 0)
+					ok = write_text(SYS_DIR + '/state', a.state) && ok;
+				if (a.tx_gain_db !== '' && a.tx_gain_db != null && match('' + a.tx_gain_db, /^-?[0-9]+$/)) {
+					let tg = int(a.tx_gain_db);
+					if (tg >= -24 && tg <= 12)
+						ok = write_text(SYS_DIR + '/tx_gain_db', '' + tg) && ok;
+				}
+				if (a.rx_gain_db !== '' && a.rx_gain_db != null && match('' + a.rx_gain_db, /^-?[0-9]+$/)) {
+					let rg = int(a.rx_gain_db);
+					if (rg >= -24 && rg <= 12)
+						ok = write_text(SYS_DIR + '/rx_gain_db', '' + rg) && ok;
+				}
+
+				return { ok: ok };
+			}
+		},
+		selftest: {
+			call: function() {
+				if (stat('/dev/fxs0') == null)
+					return { ok: false, output: '/dev/fxs0 not found' };
+				let procs = scan_fxs_daemons();
+				if (procs.h248)
+					return { ok: false, output: 'Stop fxs-h248d before running hardware loopback self-test' };
+				if (procs.sip)
+					return { ok: false, output: 'Stop fxs-sipd before running hardware loopback self-test' };
+				let ctl = get_bins().ctl;
+				if (!ctl)
+					return { ok: false, output: 'bcm6856-fxs-ctl not installed' };
+				return run_cmd([ctl, 'loopback-test']);
+			}
+		},
+		h248_control: {
+			args: { action: 'restart' },
+			call: function(req) {
+				if (access('/etc/init.d/bcm6856-fxs-h248', 'x') !== true)
+					return { ok: false, error: 'bcm6856-fxs-h248 not installed' };
+				let act = req.args.action || 'restart';
+				if (index(['start', 'stop', 'restart', 'reload'], act) < 0)
+					return { ok: false, error: 'Invalid action' };
+				let procs = scan_fxs_daemons();
+				if (act !== 'stop' && procs.sip)
+					return { ok: false, error: 'Stop SIP voice service (fxs-sipd) before starting H.248 voice' };
+				return run_cmd(['/etc/init.d/bcm6856-fxs-h248', act]);
+			}
+		},
+		sip_save: {
+			args: { settings: {} },
+			call: function(req) {
+				let settings = req.args.settings;
+				let config = 'bcm6856_sip';
+				let u = cursor();
+				if (type(settings) != 'object' || !u.get(config, 'main'))
+					return { ok: false, error: 'Missing SIP settings' };
+				let procs = scan_fxs_daemons();
+				if (settings.enabled == '1' && procs.h248)
+					return { ok: false, error: 'Release the FXS line before enabling SIP' };
+				let allowed = read_sip_cfg();
+				for (let key, value in settings) {
+					if ((key != 'password' && !(key in allowed)) || key == 'password_set' ||
+					    type(value) != 'string' || length(value) > 255 || match(value, /[\r\n]/))
+						return { ok: false, error: 'Invalid SIP option' };
+					if (key == 'password' && !length(value))
+						continue;
+					if (length(value)) {
+						if (!u.set(config, 'main', key, value))
+							return { ok: false, error: 'Failed to set SIP option' };
+					} else if (u.get(config, 'main', key) != null) {
+						u.delete(config, 'main', key);
+					}
+				}
+				return { ok: u.commit(config) };
+			}
+		},
+		sip_control: {
+			args: { action: 'restart' },
+			call: function(req) {
+				if (access('/etc/init.d/bcm6856-fxs-sip', 'x') !== true)
+					return { ok: false, error: 'bcm6856-fxs-sip not installed' };
+				let act = req.args.action || 'restart';
+				if (index(['start', 'stop', 'restart', 'reload'], act) < 0)
+					return { ok: false, error: 'Invalid action' };
+				let procs = scan_fxs_daemons();
+				if (act !== 'stop' && procs.h248)
+					return { ok: false, error: 'Stop H.248 voice service (fxs-h248d) before starting SIP voice' };
+				return run_cmd(['/etc/init.d/bcm6856-fxs-sip', act]);
+			}
+		},
+		get_log: {
+			call: function() {
+				let lr = get_bins().logread;
+				let h248 = lr ? run_cmd([lr, '-e', 'fxs-h248d']) : { output: '' };
+				let sip = lr ? run_cmd([lr, '-e', 'fxs-sipd']) : { output: '' };
+				return {
+					h248_log: tail_lines(h248.output, 80),
+					sip_log: tail_lines(sip.output, 80)
+				};
+			}
+		}
+	}
+};

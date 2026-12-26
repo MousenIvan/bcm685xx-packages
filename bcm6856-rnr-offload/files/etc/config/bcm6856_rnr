@@ -1,0 +1,43 @@
+config global 'global'
+	option enabled '1'
+	option mode 'natc_fastpath'
+	option profile 'balanced'
+
+config natc 'natc'
+	option key_len '16'
+	option table_entries '8192'
+
+config proxy 'proxy'
+	option fakeip_bypass '1'
+	option drop_quic '0'
+	option ipv6_fastpath '1'
+
+config feature 'natc_l3'
+	option enabled '1'
+
+config feature 'natc_l2b'
+	option enabled '1'
+
+config feature 'ipv6_offload'
+	option enabled '1'
+
+config feature 'vlan_rewrite'
+	option enabled '1'
+
+config feature 'pppoe_offload'
+	option enabled '1'
+
+config feature 'hw_counters'
+	option enabled '1'
+
+config feature 'fakeip_guard'
+	option enabled '1'
+
+config cores 'cores'
+	option core1 'tx_qos_engine'
+	option core2 'l7_dpi'
+	option core3 'rx_dma_engine'
+	option core4 'hash_l2_fdb'
+	option core5 'idle'
+	option core6 'idle'
+	option core7 'idle'

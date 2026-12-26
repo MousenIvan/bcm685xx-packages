@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-only
+obj-m += bcm6856_pon.o
+bcm6856_pon-y := bcm6856_pon_main.o bcm6856_pon_bob.o bcm6856_pon_serdes.o
+ccflags-y += -I$(src) -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Werror

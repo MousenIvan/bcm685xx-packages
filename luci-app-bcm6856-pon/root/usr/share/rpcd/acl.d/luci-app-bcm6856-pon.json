@@ -1,0 +1,44 @@
+{
+	"luci-app-bcm6856-pon": {
+		"description": "Grant access to BCM6856 Optical PON status, identity, configuration, and diagnostics",
+		"read": {
+			"ubus": {
+				"luci.bcm6856-pon": [
+					"status",
+					"optical",
+					"factory_identity",
+					"events",
+					"diagnostics",
+					"diagnose",
+					"mib_dump",
+					"omci_status"
+				],
+				"luci.bcm6856-rnr": [
+					"status",
+					"flows"
+				],
+				"system": [
+					"board"
+				],
+				"network.interface": [
+					"dump"
+				],
+				"luci-rpc": [
+					"getNetworkDevices"
+				]
+			},
+			"uci": [ "pon", "firewall" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.bcm6856-pon": [
+					"set_laser",
+					"apply",
+					"clear_events",
+					"selftest"
+				]
+			},
+			"uci": [ "pon" ]
+		}
+	}
+}

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Build artifacts, kernel intermediates, and local reference material
+reference_readonly/
+reference/
+.sources/
+*.o
+*.a
+*.so
+*.elf
+*.map
+*.d
+!*.d/
+*.ko
+*.mod
+*.mod.c
+*.cmd
+.module-common.o
+modules.order
+Module.symvers
+build/
+output/
+target/
+__pycache__/
+*.pyc
+*.pyo
+*.swp
+*.orig
+*.rej
+*~
+.DS_Store

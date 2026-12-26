@@ -1,0 +1,1973 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: luci-app-bcm6856-rnr 1.0.0\n"
+"PO-Revision-Date: 2026-12-25 16:30+0800\n"
+"Last-Translator: TEWA-1108V OpenWrt Team\n"
+"Language-Team: Chinese (Simplified)\n"
+"Language: zh_Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "%d / %d Cores"
+msgstr "%d / %d 核心"
+
+msgid "%d / %d Flows"
+msgstr "%d / %d 条流"
+
+msgid "%d Bound Ports"
+msgstr "%d 绑定口"
+
+msgid "%d HW Counters (%s)"
+msgstr "%d 路硬件计数器 (%s)"
+
+msgid "%d ISA Instructions · Zero Blobs"
+msgstr "%d 条 ISA 指令 · 零闭源固件"
+
+msgid "%d MHz PLL · %d HW Threads"
+msgstr "%d MHz PLL · %d 硬件线程"
+
+msgid "%d Physical Ports"
+msgstr "%d 个物理网口"
+
+msgid "%d Ports Up"
+msgstr "已连 %d 口"
+
+msgid "%d Threads"
+msgstr "%d 线程"
+
+msgid "%d idle Runner core(s) halted cleanly"
+msgstr "已安全休眠 %d 个空闲 Runner 核心"
+
+msgid "%d/%d Heartbeats Active · Hit Rate %s"
+msgstr "%d/%d 核心心跳活跃 · 命中率 %s"
+
+msgid "%d/8 Banks"
+msgstr "%d/8 Bank"
+
+msgid "%s (+urngd)"
+msgstr "%s（含 urngd）"
+
+msgid "%s (urngd removed)"
+msgstr "%s（已移除 urngd）"
+
+msgid "%s 8-Core %s Cluster"
+msgstr "%s 8 核 %s 协处理器集群"
+
+msgid "%s DDR"
+msgstr "%s 次 DDR"
+
+msgid "%s TX"
+msgstr "%s 包发送"
+
+msgid "%s free"
+msgstr "空闲 %s"
+
+msgid "%s guarded"
+msgstr "%s 旁路防护"
+
+msgid "%s hits"
+msgstr "%s 次命中"
+
+msgid "%s lookups · %s faults"
+msgstr "共 %s 次查表 · %s 故障"
+
+msgid "%s ops · %s µs"
+msgstr "%s 次运算 · %s µs"
+
+msgid "%s pkts"
+msgstr "%s 包"
+
+msgid "100% Pure-Source ISA"
+msgstr "100% 纯源码 ISA"
+
+msgid "16,384 Blocks · Zero-Leak Free Ring"
+msgstr "16,384 块 · 零泄漏释放环"
+
+msgid "160 HW Queues"
+msgstr "160 硬件队列"
+
+msgid "19-Domain BPCM Hardware Power Gating"
+msgstr "19 域 BPCM 硬件电源门控矩阵"
+
+msgid "1K Cache + 8K DDR · 288 Queues"
+msgstr "1K Cache + 8K DDR · 288 队列"
+
+msgid "1K Cache Slots"
+msgstr "缓存 1K 槽"
+
+msgid "2,044 PSRAM BNs · 65K FPM DDR TX"
+msgstr "2,044 PSRAM 块 · 65K FPM DDR 发送"
+
+msgid "2.5G Balanced"
+msgstr "2.5G 路由均衡"
+
+msgid "255.5K PSRAM + 428K RNR (SBPM Used %s)"
+msgstr "255.5K PSRAM + 428K RNR (SBPM 已用 %s)"
+
+msgid "288 HW Queues"
+msgstr "288 硬件队列"
+
+msgid "288 Queues"
+msgstr "288 队列"
+
+msgid "2M PSRAM + 428K RNR (SBPM Used %s)"
+msgstr "2M PSRAM + 428K RNR（SBPM 已用 %s）"
+
+msgid "3-Port HW LAN LED Offload"
+msgstr "3 口硬件 LAN LED 卸载"
+
+msgid "32-byte key IPv6 forwarding offload in NATC table 0"
+msgstr "NATC 表 0 中基于 32 字节键的 IPv6 转发卸载"
+
+msgid "32-byte key native IPv6 forwarding offload in NATC Table 1"
+msgstr "NATC 表 1 中基于 32 字节键的原生 IPv6 硬件转发卸载"
+
+msgid "4-Core Pool ~%s Mpps"
+msgstr "4 核集群约 %s Mpps"
+
+msgid "5-Tuple"
+msgstr "五元组"
+
+msgid "512 MiB DDR3 memory controller"
+msgstr "512 MiB DDR3 内存控制器"
+
+msgid "64-Slot Host TX Ring"
+msgstr "64 槽位主机 TX 环"
+
+msgid "802.1Q VLAN push/pop actions via TC_SETUP_FT"
+msgstr "经由 TC_SETUP_FT 的 802.1Q VLAN 标签压入/剥离"
+
+msgid "8K DDR Tables"
+msgstr "8K DDR 表"
+
+msgid "8× Runner GEN4 Cluster"
+msgstr "8× Runner GEN4 集群"
+
+msgid "8× Runner SRAM + Context"
+msgstr "8× Runner SRAM + 上下文"
+
+msgid "ADC"
+msgstr "ADC 原值"
+
+msgid "ADC %s · HOT 105°C · CRIT 130°C"
+msgstr "ADC %s · 预警 105°C · 过热 130°C"
+
+msgid "ALU / Bitfield Compute Verify"
+msgstr "ALU / 位域算力校验"
+
+msgid "ARM CCI-400 S3 Snoop"
+msgstr "ARM CCI-400 S3 缓存一致"
+
+msgid "ARMv8 PMUv3 Counters"
+msgstr "ARMv8 PMUv3 性能计数器"
+
+msgid "Absent"
+msgstr "未检测到"
+
+msgid "Action failed"
+msgstr "操作失败"
+
+msgid "Active"
+msgstr "活动"
+
+msgid "Active (eth1..3 · 0x148)"
+msgstr "已启用（eth1..3 · 0x148）"
+
+msgid "Active Cores"
+msgstr "活跃核心"
+
+msgid "Active NATC Flows"
+msgstr "活跃 NATC 流"
+
+msgid "Active NATC Flows (v4 + v6)"
+msgstr "活跃 NATC 流表 (IPv4 + IPv6)"
+
+msgid "Active NATC Hardware Flows"
+msgstr "活跃 NATC 硬件流表"
+
+msgid "Active NATC Hardware Flows & Physical Ports"
+msgstr "活跃 NATC 硬件流表与物理端口"
+
+msgid "Active NATC Verified %s · Miss %s · Ctrl %s"
+msgstr "活跃 NATC 校验 %s · 未命中 %s · 控制 %s"
+
+msgid "Active · %s dropped"
+msgstr "已启用 · 已拦截 %s 包"
+
+msgid "Added +%s · Deleted -%s · Err %s"
+msgstr "已建 +%s · 已删 -%s · 错误 %s"
+
+msgid "All"
+msgstr "全部"
+
+msgid "Always On"
+msgstr "常供电"
+
+msgid "Apply"
+msgstr "应用"
+
+msgid "Applying %s…"
+msgstr "正在应用 %s…"
+
+msgid "Applying role…"
+msgstr "正在应用角色…"
+
+msgid "Architecture"
+msgstr "架构实现"
+
+msgid "Armed · IRQ %d · cnt=%d"
+msgstr "已布防 · 中断 %d · 触发 %d 次"
+
+msgid "Auto BPCM Off"
+msgstr "测后自动断电"
+
+msgid "Auto-Free ON"
+msgstr "硬件自动释放"
+
+msgid "BBUS parallel hardware accelerators (NATC / TCAM / CNPL / QM) and zero-copy PSRAM/DDR pools"
+msgstr "BBUS 并行硬件加速器（NATC / TCAM / CNPL / QM）与零拷贝 PSRAM/DDR 缓冲池"
+
+msgid "BCM68560_B1 NATC hardware flow offload & Phase A zero-PSRAM host datapath (32 MiB FPM DDR TX + GIC_SPI 128 IRQ)"
+msgstr "BCM68560_B1 NATC 硬件流卸载与零 PSRAM 主机数据通路（32 MiB FPM DDR 发送 + GIC_SPI 128 硬中断）"
+
+msgid "BCM68560_B1 PMC v3.1 / PVT sensor telemetry, 19-domain BPCM hardware power gating, CCI-400 S3 & Dying Gasp"
+msgstr "BCM68560_B1 PMC v3.1 / PVT 传感器遥测、19 域 BPCM 硬件电源门控、CCI-400 S3 与掉电保护"
+
+msgid "BPCM Domain Power Control"
+msgstr "BPCM 硬件电源域控制"
+
+msgid "BPCM Off"
+msgstr "BPCM 断电"
+
+msgid "BPCM Off %d/%d"
+msgstr "BPCM 断电 %d/%d"
+
+msgid "BPCM Power-Gate Sleep"
+msgstr "BPCM 断电休眠"
+
+msgid "BPCM Power-Gated"
+msgstr "BPCM 断电节能"
+
+msgid "BPCM Power-Gated Domains"
+msgstr "BPCM 硬件断电域"
+
+msgid "BPCM control failed"
+msgstr "BPCM 电源控制失败"
+
+msgid "BPCM domain %s -> %s"
+msgstr "BPCM 电源域 %s -> %s"
+
+msgid "BPCM domain table unavailable (bcm6856_sys not loaded)."
+msgstr "BPCM 电源域表不可用（bcm6856_sys 内核模块未加载）。"
+
+msgid "BPCM power-gated OFF (zero leakage)"
+msgstr "BPCM 硬件断电休眠（零漏电）"
+
+msgid "Bit %s"
+msgstr "位 %s"
+
+msgid "Blocks 198.18.0.0/15 & port 53 from polluting NATC flow tables"
+msgstr "阻止 198.18.0.0/15 与 53 端口写入 NATC 硬件流表，防止缓存污染"
+
+msgid "Bound"
+msgstr "已绑定"
+
+msgid "Brahma-B53 ARMv8 AES-CE · 6.5 Gbps"
+msgstr "Brahma-B53 ARMv8 AES-CE 硬件加速 · 6.5 Gbps"
+
+msgid "Bus / Reset GPIO"
+msgstr "总线 / 复位 GPIO"
+
+msgid "Bypassed %s pkts"
+msgstr "已旁路 %s 包"
+
+msgid "CACHE_FLUSH readback of 28b pkt / 36b byte counters"
+msgstr "周期性 CACHE_FLUSH 回读 28 位报文 / 36 位字节计数"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Checksum"
+msgstr "校验"
+
+msgid "Clean-Room Microcode"
+msgstr "洁净室微码"
+
+msgid "Clear all active hardware-offloaded entries from NATC DDR table 0? Active connections will smoothly re-learn via TC_SETUP_FT."
+msgstr "确认清空 NATC DDR 表 0 中所有活跃硬件卸载流？现有连接将通过 TC_SETUP_FT 自动平滑重新学习。"
+
+msgid "Click Run Core 7 Silicon Bench to wake Core 7 on demand, measure real ALU MIPS and dual-stack NATC lookup latency, then automatically return Core 7 to BPCM power-gated sleep."
+msgstr "点击「运行核心 7 硅片实测」将按需经 BPCM 唤醒核心 7，在 1.40 GHz 硅片上实测 ALU 吞吐与双栈 NATC 硬件查表延迟，完成后自动断电归零功耗。"
+
+msgid "Click Run NATC HW Self-Test to verify NATC DDR table lookup and CACHE_FLUSH counter readback."
+msgstr "点击「运行 NATC 硬件自检」以校验 NATC DDR 查表与 CACHE_FLUSH 计数器回读功能。"
+
+msgid "Cluster Avg Load"
+msgstr "集群平均负载"
+
+msgid "Cluster Profiles & Silicon Benchmark"
+msgstr "集群场景档位与硅片算力实测"
+
+msgid "Cluster profile switched to %s"
+msgstr "集群场景档位已切换为 %s"
+
+msgid "Coherency & Power Protection"
+msgstr "缓存一致与掉电保护"
+
+msgid "Complete luci.bcm6856-rnr status payload (XRDP + NATC + Phase A sys)"
+msgstr "完整 luci.bcm6856-rnr 状态报文（XRDP + NATC + 平台温控基建）"
+
+msgid "Confirm"
+msgstr "确认"
+
+msgid "Core"
+msgstr "核心"
+
+msgid "Core %d"
+msgstr "核心 %d"
+
+msgid "Core %d Self-Test"
+msgstr "核心 %d 自检"
+
+msgid "Core %d role set to %s"
+msgstr "核心 %d 角色已切换为 %s"
+
+msgid "Core & WAN (0x1013) hardware-protected"
+msgstr "主核心与 WAN 域 (0x1013) 硬件锁定受保护"
+
+msgid "Core 0"
+msgstr "核心 0"
+
+msgid "Core 0 NATC fastpath cannot be halted"
+msgstr "核心 0 NATC 硬件快路径受保护，不可停机"
+
+msgid "Core 0 fastpath is protected"
+msgstr "核心 0 快路径受保护"
+
+msgid "Core 0 only, Cores 1–7 BPCM zero-leak off"
+msgstr "仅留核心 0，核心 1–7 全部 BPCM 零漏电断电"
+
+msgid "Core 0 skips NATC for 198.18.0.0/15 & port 53 so mihomo Fake-IP traffic escalates cleanly to TPROXY without cache pollution"
+msgstr "核心 0 对 198.18.0.0/15 与 53 端口跳过 NATC 查表，使 mihomo Fake-IP 流量无污染直达 TPROXY"
+
+msgid "Core 7 ALU / Bitfield"
+msgstr "核心 7 ALU / 位域算力"
+
+msgid "Core 7 On-Demand Silicon Benchmark"
+msgstr "核心 7 按需硅片算力实测"
+
+msgid "Core 7 silicon benchmark failed"
+msgstr "核心 7 硅片实测失败"
+
+msgid "Core 7 silicon benchmark passed (auto-returned to BPCM sleep)"
+msgstr "核心 7 硅片实测通过（已自动恢复 BPCM 断电休眠）"
+
+msgid "Core Load"
+msgstr "核心占用率"
+
+msgid "Core halted"
+msgstr "核心已休眠"
+
+msgid "Core reset completed"
+msgstr "核心重置完成"
+
+msgid "Core started"
+msgstr "核心已启动"
+
+msgid "Cores 0–3 active, Cores 4–7 BPCM off"
+msgstr "核心 0–3 在线，核心 4–7 BPCM 硬件断电"
+
+msgid "Cores 0–5 active + Fake-IP QUIC HW drop"
+msgstr "核心 0–5 在线 + 开启 Fake-IP QUIC 线速拦截"
+
+msgid "Critical"
+msgstr "过热告警"
+
+msgid "DDR Idx"
+msgstr "DDR 索引"
+
+msgid "DT Ready"
+msgstr "设备树就绪"
+
+msgid "Decoupled"
+msgstr "读写锁解耦"
+
+msgid "Delta"
+msgstr "差值"
+
+msgid "Device Tree / Driver"
+msgstr "设备树 / 驱动状态"
+
+msgid "Direct HW Offload %s%%"
+msgstr "直连硬件卸载率 %s%%"
+
+msgid "Direct hardware counters from NATC (IPv4 Tbl0 + IPv6 Tbl1), FPM 32 MiB DDR pool, SBPM 255.5 KiB PSRAM, QM, TCAM, and CNPL"
+msgstr "直读 NATC（IPv4 表 0 + IPv6 表 1）、FPM 32 MiB DDR 池、SBPM 255.5 KiB PSRAM、QM、TCAM 与 CNPL 硬件计数器"
+
+msgid "Disabled"
+msgstr "已禁用"
+
+msgid "Disabling NATC flow engine…"
+msgstr "正在关闭 NATC 流表引擎…"
+
+msgid "Domain"
+msgstr "电源域"
+
+msgid "Down"
+msgstr "断开"
+
+msgid "Download JSON Snapshot"
+msgstr "下载 JSON 快照"
+
+msgid "Dual-Stack NATC Fastpath"
+msgstr "双栈 NATC 快路径"
+
+msgid "Dying Gasp (GIC_SPI 29)"
+msgstr "Dying Gasp 掉电保护（SPI 29）"
+
+msgid "Dying Gasp Armed"
+msgstr "掉电保护已布防"
+
+msgid "Dying Gasp IRQ %s · Triggers %s"
+msgstr "掉电保护中断 %s · 触发 %s 次"
+
+msgid "Dying Gasp Off"
+msgstr "掉电保护未启用"
+
+msgid "EWMA %s pps · Peak %s pps · Offload %s%% · %s µs"
+msgstr "均速 %s pps · 峰值 %s pps · 卸载率 %s%% · 耗时 %s µs"
+
+msgid "Egress Port"
+msgstr "出口端口"
+
+msgid "Enabled"
+msgstr "已启用"
+
+msgid "Enabling NATC flow engine…"
+msgstr "正在启用 NATC 流表引擎…"
+
+msgid "Enabling NATC hardware fastpath…"
+msgstr "正在启用 NATC 硬件快路径…"
+
+msgid "Errors / Drops"
+msgstr "异常 / 丢弃"
+
+msgid "Executing NATC hardware table add / lookup / delete verification…"
+msgstr "正在执行 NATC 硬件流表添加 / 查表 / 删除校验…"
+
+msgid "FAIL"
+msgstr "失败"
+
+msgid "FPM 32 MiB Active"
+msgstr "FPM 32 MiB 已启用"
+
+msgid "FPM 32 MiB DDR TX"
+msgstr "FPM 32 MiB DDR 发送"
+
+msgid "FPM Avail Tokens · WRED Drops %s"
+msgstr "FPM 可用令牌 · WRED 丢弃 %s"
+
+msgid "FPM Idle"
+msgstr "FPM 空闲"
+
+msgid "FPM Tokens & QM"
+msgstr "FPM 令牌与 QM"
+
+msgid "FP_FREE_RING Zero-Leak"
+msgstr "FP_FREE_RING 零泄漏"
+
+msgid "FT Bound"
+msgstr "流表已绑定"
+
+msgid "FW %s"
+msgstr "微码 %s"
+
+msgid "Failed to flush flows"
+msgstr "清空流表失败"
+
+msgid "Failed to sleep idle cores"
+msgstr "休眠空闲核心失败"
+
+msgid "Failed to switch offload state"
+msgstr "切换硬件卸载状态失败"
+
+msgid "Failed to toggle Si32192 SLIC reset"
+msgstr "切换 Si32192 语音芯片复位状态失败"
+
+msgid "Failed to update Runner policy"
+msgstr "更新 Runner 快路径策略失败"
+
+msgid "Failed to update feature"
+msgstr "更新卸载特性失败"
+
+msgid "Fake-IP & DNS HW Bypass"
+msgstr "Fake-IP 与 DNS 硬件直通旁路"
+
+msgid "Fake-IP & DNS Lock"
+msgstr "Fake-IP 与 DNS 防污染锁"
+
+msgid "Fake-IP 198.18 Guard"
+msgstr "Fake-IP 198.18 防护"
+
+msgid "Fake-IP 198.18.0.0/15"
+msgstr "Fake-IP 198.18.0.0/15"
+
+msgid "Fake-IP QUIC HW Dropper"
+msgstr "Fake-IP QUIC 线速硬件拦截"
+
+msgid "Fake-IP Zero-Leak HW Guard"
+msgstr "Fake-IP 防泄漏哨兵"
+
+msgid "Fake-IP/DNS Probes %s Clean · Leaks %s · NATC %s"
+msgstr "Fake-IP/DNS 探针 %s 次纯净 · 泄漏 %s · NATC %s"
+
+msgid "Fanless Eco"
+msgstr "无风扇静音节能"
+
+msgid "Fault"
+msgstr "故障"
+
+msgid "Filter IP / port / iface…"
+msgstr "筛选 IP / 端口 / 接口…"
+
+msgid "Flow & Proxy EWMA Telemetry"
+msgstr "流表与代理遥测"
+
+msgid "Flush"
+msgstr "清空"
+
+msgid "Flush Flows"
+msgstr "清空流表"
+
+msgid "Flush NATC Flow Table"
+msgstr "清空 NATC 流表"
+
+msgid "Flush NATC Flows"
+msgstr "清空 NATC 流表"
+
+msgid "Flush failed"
+msgstr "清空流表失败"
+
+msgid "Flushing NATC hardware flow table…"
+msgstr "正在清空 NATC 硬件流表…"
+
+msgid "Forwarding & Host Offload"
+msgstr "转发与主机加速"
+
+msgid "Full Duplex"
+msgstr "全双工"
+
+msgid "Full Performance"
+msgstr "全核性能满血"
+
+msgid "Full RPC JSON Telemetry Snapshot"
+msgstr "完整 RPC JSON 遥测快照"
+
+msgid "GN28L97B BoB Optical DDM"
+msgstr "GN28L97B BoB 光模块 DDM"
+
+msgid "Global Used %s / %s · UG0 %s"
+msgstr "全局已用 %s / %s · UG0 %s"
+
+msgid "Grant access to BCM6856 Runner & NATC transparent offload dashboard"
+msgstr "授予访问 BCM6856 Runner 与 NATC 透明硬件卸载管理页面的权限"
+
+msgid "Guarded %s flows"
+msgstr "已拦截入表 %s 条流"
+
+msgid "HSSPI CS1 · GPIO %s · PCM/ISI %s · IRQ %s · ROM DSP"
+msgstr "HSSPI CS1 · GPIO %s · PCM/ISI %s · IRQ %s · ROM DSP"
+
+msgid "HW Block"
+msgstr "硬件引擎"
+
+msgid "HW Cycle Profiler Active"
+msgstr "硬件周期剖析已启用"
+
+msgid "HW Flow Counters"
+msgstr "硬件流计数"
+
+msgid "HW LED bit 3 (GPIO 48)"
+msgstr "硬件 LED 位 3 (GPIO 48)"
+
+msgid "HW LED bit 6 (GPIO 51)"
+msgstr "硬件 LED 位 6 (GPIO 51)"
+
+msgid "HW LED bit 8 (GPIO 53)"
+msgstr "硬件 LED 位 8 (GPIO 53)"
+
+msgid "HW Offload"
+msgstr "硬件卸载"
+
+msgid "HW Packets / Bytes"
+msgstr "硬件报文 / 字节"
+
+msgid "HW Profiler Standby"
+msgstr "硬件剖析待命"
+
+msgid "Half Duplex"
+msgstr "半双工"
+
+msgid "Halt & Sleep"
+msgstr "停机休眠"
+
+msgid "Halt Runner Core %d and put it into sleep state?"
+msgstr "确认停止 Runner 核心 %d 并使其进入休眠状态？"
+
+msgid "Halt all idle Runner worker cores (Cores 1–7) that are not actively serving a role? Core 0 fastpath stays protected."
+msgstr "确认休眠所有当前空闲的 Runner 工作核心（核心 1–7）？核心 0 硬件快路径将保持受保护运行。"
+
+msgid "Halt worker core"
+msgstr "休眠工作核心"
+
+msgid "Halted"
+msgstr "已停机"
+
+msgid "Halted · PC %s · Ready for pure-source worker"
+msgstr "已停机 · PC %s · 纯源码工作核待命"
+
+msgid "Halting core…"
+msgstr "正在休眠核心…"
+
+msgid "Hardware Acceleration"
+msgstr "芯片硬件加速"
+
+msgid "Hardware Block"
+msgstr "硬件模块"
+
+msgid "Hardware Entropy (RNG)"
+msgstr "硬件真随机数（RNG）"
+
+msgid "Hardware Function"
+msgstr "硬件功能模块"
+
+msgid "Hardware L2 bridging via NATC + XRDP TCAM lookup"
+msgstr "通过 NATC + XRDP TCAM 查表实现硬件二层桥接"
+
+msgid "Hardware Offload Capabilities"
+msgstr "硬件卸载能力矩阵"
+
+msgid "Hardware PPPoE session framing for WAN acceleration"
+msgstr "用于 WAN 加速的硬件 PPPoE 会话封装卸载"
+
+msgid "Hardware Pipeline (XRDP)"
+msgstr "硬件管线 (XRDP)"
+
+msgid "Hardware VLAN"
+msgstr "硬件 VLAN"
+
+msgid "Hardware island power-gating via PMC v3.1 PMB; core buses and WAN SerDes/QEGPHY (0x1013) are locked against gating"
+msgstr "通过 PMC v3.1 PMB 实现片上硬件岛独立断电；核心总线与 WAN SerDes/QEGPHY (0x1013) 已锁定防误断电"
+
+msgid "Heartbeat"
+msgstr "心跳"
+
+msgid "Heartbeat Active"
+msgstr "心跳活跃"
+
+msgid "Heartbeat Guard & Monitor"
+msgstr "心跳守护与监控"
+
+msgid "Heartbeat Stalled"
+msgstr "心跳停滞"
+
+msgid "Heartbeat count: %s"
+msgstr "心跳计数：%s"
+
+msgid "Heartbeats"
+msgstr "心跳计数"
+
+msgid "Hit Rate %s · Tbl0 %s / Tbl1 %s"
+msgstr "命中率 %s · 表 0 %s / 表 1 %s"
+
+msgid "Host Bridge"
+msgstr "主机桥接"
+
+msgid "Host Bridge Mode"
+msgstr "主机桥接模式"
+
+msgid "IPv6 Dual-Stack Fastpath"
+msgstr "IPv6 双栈硬件快路径"
+
+msgid "IPv6 Offload"
+msgstr "IPv6 卸载"
+
+msgid "IPv6 Offload (Tbl 1)"
+msgstr "IPv6 硬件卸载 (表 1)"
+
+msgid "IRQ %d NAPI"
+msgstr "IRQ %d 硬中断"
+
+msgid "IRQs"
+msgstr "次"
+
+msgid "Idle"
+msgstr "空闲"
+
+msgid "Inactive"
+msgstr "未激活"
+
+msgid "Keyhole kh=2 (0xffb20130)"
+msgstr "通道 kh=2 (0xffb20130)"
+
+msgid "L3 Forward"
+msgstr "三层转发"
+
+msgid "LOS / Telemetry Source"
+msgstr "光信号丢失 / 遥测来源"
+
+msgid "Laser OFF (Safe)"
+msgstr "激光关闭（安全）"
+
+msgid "Laser ON"
+msgstr "激光开启"
+
+msgid "Laser Safety"
+msgstr "激光器安全状态"
+
+msgid "Last Boot Reset Cause"
+msgstr "上次启动复位原因"
+
+msgid "Legacy"
+msgstr "传统单槽"
+
+msgid "Level"
+msgstr "电压电平"
+
+msgid "Live Detail"
+msgstr "实时明细"
+
+msgid "Live NATC DDR table 0 flow entries with 28-bit packet / 36-bit byte hardware counters"
+msgstr "实时 NATC DDR 表 0 硬件流条目（含 28 位报文 / 36 位字节硬件计数）"
+
+msgid "Live NATC DDR table 0 flow entries, UNIMAC physical links, and board companion hardware"
+msgstr "实时 NATC DDR 表 0 硬件流条目、UNIMAC 物理网口链路与板载外设状态"
+
+msgid "Live Register Detail"
+msgstr "实时寄存器明细"
+
+msgid "Live link speed, traffic counters, TC_SETUP_FT flowtable bindings, and hardware LED mapping"
+msgstr "实时链路速率、收发统计、TC_SETUP_FT 流表绑定与硬件 LED 映射"
+
+msgid "Load %s · %d Flows"
+msgstr "负载 %s · %d 条流"
+
+msgid "Lock-free hardware ADC telemetry via PROCMON PMB keyhole 2"
+msgstr "经 PROCMON PMB 通道 2 无锁读取硬件 ADC 电压遥测"
+
+msgid "Lock-free kernel sysfs telemetry"
+msgstr "内核 sysfs 无锁实时遥测"
+
+msgid "MMIO Base"
+msgstr "MMIO 基址"
+
+msgid "Mask %s"
+msgstr "掩码 %s"
+
+msgid "Master Core 0 NATC fastpath & nftables TC_SETUP_FT switch"
+msgstr "核心 0 NATC 硬件快路径与 nftables TC_SETUP_FT 总开关"
+
+msgid "Measured"
+msgstr "实测值"
+
+msgid "Microcode / State"
+msgstr "微码 / 状态"
+
+msgid "Miss %s · DDR Req %s · Evict %s"
+msgstr "未命中 %s · DDR 请求 %s · 驱逐 %s"
+
+msgid "N/A"
+msgstr "不可用"
+
+msgid "NAT / Rewrite"
+msgstr "NAT / 改写"
+
+msgid "NATC Cache Hits %s · Fastpath Hits %s · Drops %s"
+msgstr "NATC 缓存命中 %s · 快路径命中 %s · 丢弃 %s"
+
+msgid "NATC Dual-Stack Flow Auditor"
+msgstr "NATC 双栈巡检"
+
+msgid "NATC Dual-Stack Latency"
+msgstr "NATC 双栈查表延迟"
+
+msgid "NATC Fastpath"
+msgstr "NATC 硬件快路径"
+
+msgid "NATC Flow Engine"
+msgstr "NATC 流表引擎"
+
+msgid "NATC Hardware Fastpath"
+msgstr "NATC 硬件快路径"
+
+msgid "NATC Hardware Flow Self-Test"
+msgstr "NATC 硬件流表自检"
+
+msgid "NATC L2 Bridge"
+msgstr "NATC 二层桥接"
+
+msgid "NATC L3 IPv4"
+msgstr "NATC 三层 IPv4"
+
+msgid "NATC Projected Rate"
+msgstr "NATC 单核推算速率"
+
+msgid "NATC Ready"
+msgstr "NATC 就绪"
+
+msgid "NATC Shadow Health Patrol"
+msgstr "NATC 旁路健康巡检"
+
+msgid "NATC Standby"
+msgstr "NATC 待机"
+
+msgid "NATC Tbl0 IPv4 + Tbl1 IPv6"
+msgstr "NATC 表 0 IPv4 + 表 1 IPv6"
+
+msgid "NATC flow engine disabled"
+msgstr "NATC 流表引擎已关闭"
+
+msgid "NATC flow engine enabled"
+msgstr "NATC 流表引擎已启用"
+
+msgid "NATC hardware fastpath enabled"
+msgstr "NATC 硬件快路径已启用"
+
+msgid "NATC hardware flow table flushed"
+msgstr "NATC 硬件流表已清空"
+
+msgid "NATC hardware self-test failed"
+msgstr "NATC 硬件自检失败"
+
+msgid "NATC hardware self-test passed"
+msgstr "NATC 硬件自检通过"
+
+msgid "NATC hardware self-test skipped"
+msgstr "NATC 硬件自检已跳过"
+
+msgid "NATC table 0 flushed"
+msgstr "NATC 表 0 已清空"
+
+msgid "Native IPv6 TCP/UDP L3 routing offloaded via NATC Table 1 (32-byte key, 8,192 flows, zero checksum recompute)"
+msgstr "经由 NATC 表 1 硬件卸载原生 IPv6 TCP/UDP 三层路由（32 字节键、8,192 条流、免重算校验和）"
+
+msgid "No DDM"
+msgstr "无 DDM 遥测"
+
+msgid "No RX"
+msgstr "无接收光"
+
+msgid "No Runner core telemetry reported."
+msgstr "暂未上报 Runner 核心遥测数据。"
+
+msgid "No XRDP hardware telemetry available."
+msgstr "暂无 XRDP 硬件模块遥测数据。"
+
+msgid "No active NATC hardware flows match the current filter."
+msgstr "当前筛选条件下无匹配的 NATC 活跃硬件流。"
+
+msgid "No active PVT voltage rails detected."
+msgstr "未检测到活跃的 PVT 电压轨。"
+
+msgid "No active hardware-offloaded flows in NATC table 0. Flows appear automatically via nftables TC_SETUP_FT."
+msgstr "NATC 表 0 中暂无活跃硬件卸载流。流量经 nftables TC_SETUP_FT 卸载后将自动出现。"
+
+msgid "No active idle worker core needed halting"
+msgstr "当前没有需要休眠的空闲工作核心"
+
+msgid "No core records reported."
+msgstr "暂无核心诊断记录。"
+
+msgid "No data"
+msgstr "暂无数据"
+
+msgid "Normal"
+msgstr "正常"
+
+msgid "Not Run"
+msgstr "未运行"
+
+msgid "OFF"
+msgstr "关闭"
+
+msgid "ON"
+msgstr "开启"
+
+msgid "ON (%d/%d)"
+msgstr "供电中 (%d/%d)"
+
+msgid "Off"
+msgstr "关闭"
+
+msgid "Off (QUIC Allowed)"
+msgstr "关闭 (放行 QUIC)"
+
+msgid "Offline"
+msgstr "离线"
+
+msgid "Offload Features & Role Control"
+msgstr "卸载特性与角色控制"
+
+msgid "On-Chip SRAM Patrol"
+msgstr "片上 SRAM 巡检"
+
+msgid "On-Chip Zero-Wait Memory"
+msgstr "片上零等待内存"
+
+msgid "On-Chip Zero-Wait Memory Layout (%s KiB Total)"
+msgstr "片上零等待内存布局 (共 %s KiB)"
+
+msgid "Online"
+msgstr "在线"
+
+msgid "Online Cores"
+msgstr "在线核心"
+
+msgid "Open ONU Status"
+msgstr "跳转 ONU 状态"
+
+msgid "Optical BOSA"
+msgstr "光模块 BOSA"
+
+msgid "Optical BOSA (GN28L97B)"
+msgstr "光口 BOSA（GN28L97B）"
+
+msgid "PASS"
+msgstr "通过"
+
+msgid "PC / Ret"
+msgstr "PC / 返回"
+
+msgid "PCIe Gen2 port 0 (unpopulated on PCB)"
+msgstr "PCIe Gen2 端口 0（主板未焊接）"
+
+msgid "PCIe Gen2 port 1 (unpopulated on PCB)"
+msgstr "PCIe Gen2 端口 1（主板未焊接）"
+
+msgid "PCIe Gen2 port 2 (unpopulated on PCB)"
+msgstr "PCIe Gen2 端口 2（主板未焊接）"
+
+msgid "PCM / ISI GPIOs"
+msgstr "PCM / ISI 语音引脚"
+
+msgid "PMB Addr"
+msgstr "PMB 地址"
+
+msgid "PMC v3.1 / PVT Voltage Rails"
+msgstr "PMC v3.1 / PVT 电压轨"
+
+msgid "POWER-GATED OFF"
+msgstr "硬件已断电"
+
+msgid "PPPoE Encap"
+msgstr "PPPoE 封装"
+
+msgid "Peak"
+msgstr "峰值"
+
+msgid "Phase A hardware offloads, brownout laser safety, and power-saving controls"
+msgstr "底层硬件加速基建、掉电光模块保护与节能门控"
+
+msgid "Phase B heterogenous split: direct IPv4/IPv6 at 2.5G wire-speed in Runner NATC, Fake-IP proxy traffic to Brahma-B53 ARMv8 AES-CE"
+msgstr "异构分流架构：直连 IPv4/IPv6 由 Runner NATC 2.5G 线速转发，Fake-IP 代理流量直送 Brahma-B53 ARMv8 AES-CE 硬件加解密"
+
+msgid "Platform Hardware Infrastructure"
+msgstr "平台基建与安全硬件"
+
+msgid "Policy %s"
+msgstr "策略掩码 %s"
+
+msgid "Pool %s · Fail %s"
+msgstr "物理池 %s · 失败 %s"
+
+msgid "Pool 1 ON"
+msgstr "池 1 已开启"
+
+msgid "Pool Active"
+msgstr "池已就绪"
+
+msgid "Port %s"
+msgstr "端口 %s"
+
+msgid "Port 0 · Internal QEGPHY 1G"
+msgstr "端口 0 · 内置千兆电口 QEGPHY"
+
+msgid "Port 1 · Internal QEGPHY 1G"
+msgstr "端口 1 · 内置千兆电口 QEGPHY"
+
+msgid "Port 2 · Internal QEGPHY 1G"
+msgstr "端口 2 · 内置千兆电口 QEGPHY"
+
+msgid "Port 5 · SGMIIPLUS2 -> YT8821C 2.5G"
+msgstr "端口 5 · SGMIIPLUS2 -> YT8821C 2.5G 电口"
+
+msgid "Power Control"
+msgstr "电源开关"
+
+msgid "Power OFF"
+msgstr "断电休眠"
+
+msgid "Power ON"
+msgstr "上电开启"
+
+msgid "Power ON BPCM hardware domain %s (%s)?"
+msgstr "确认对 BPCM 硬件电源域 %s (%s) 上电开启？"
+
+msgid "Power State"
+msgstr "供电状态"
+
+msgid "Power-gate OFF BPCM hardware domain %s (%s) to save power and reduce SoC temperature?"
+msgstr "确认对 BPCM 硬件电源域 %s (%s) 断电休眠以降低功耗与芯片温度？"
+
+msgid "Primary Counter"
+msgstr "主计数"
+
+msgid "Processed / Ops"
+msgstr "已处理 / 操作数"
+
+msgid "Prod %s · Cons %s"
+msgstr "生产指针 %s · 消费指针 %s"
+
+msgid "Profile switch failed"
+msgstr "场景档位切换失败"
+
+msgid "Protected"
+msgstr "受保护"
+
+msgid "Proto"
+msgstr "协议"
+
+msgid "Pure-Source ISA v41 · %d MHz"
+msgstr "纯源码 ISA v41 · %d MHz"
+
+msgid "Pure-source ROM DSP (zero PRAM blobs)"
+msgstr "纯源码 ROM DSP（零闭源 PRAM 固件）"
+
+msgid "Putting idle Runner cores to sleep…"
+msgstr "正在休眠空闲 Runner 核心…"
+
+msgid "RX IRQ Affinity: CPU %s"
+msgstr "接收硬中断亲和：CPU %s"
+
+msgid "Rail"
+msgstr "电压轨"
+
+msgid "Real-time per-core microcode execution counters, watchdog heartbeats, and NATC verification"
+msgstr "每核心实时微码执行计数、看门狗心跳遥测与 NATC 硬件校验"
+
+msgid "Refresh"
+msgstr "刷新"
+
+msgid "Released"
+msgstr "已释放"
+
+msgid "Reset"
+msgstr "重置"
+
+msgid "Reset Core %d"
+msgstr "重置核心 %d"
+
+msgid "Reset Held (-100V Off)"
+msgstr "复位保持（-100V 关闭）"
+
+msgid "Reset Runner Core %d now? Its current worker microcode will re-initialize."
+msgstr "确认立即重置 Runner 核心 %d？该核心当前运行的工作微码将重新初始化。"
+
+msgid "Reset Runner core"
+msgstr "重置 Runner 核心"
+
+msgid "Reset failed"
+msgstr "重置失败"
+
+msgid "Reset: %s"
+msgstr "复位：%s"
+
+msgid "Resetting core…"
+msgstr "正在重置核心…"
+
+msgid "Role"
+msgstr "角色"
+
+msgid "Role applied"
+msgstr "角色已应用"
+
+msgid "Role update failed"
+msgstr "角色更新失败"
+
+msgid "Routed/NAT IPv4 5-tuple hardware cache & DDR Table 0 (16B)"
+msgstr "路由/NAT IPv4 五元组硬件缓存与 DDR 表 0 (16B)"
+
+msgid "Routed/NAT IPv4 5-tuple hardware cache & DDR offload"
+msgstr "路由/NAT IPv4 五元组硬件缓存与 DDR 卸载"
+
+msgid "Run Core 7 Silicon Bench"
+msgstr "运行核心 7 硅片实测"
+
+msgid "Run NATC HW Self-Test"
+msgstr "运行 NATC 硬件自检"
+
+msgid "Run Test"
+msgstr "开始自检"
+
+msgid "Run pure-source ALU & heartbeat verification on Runner Core %d?"
+msgstr "确认在 Runner 核心 %d 上运行纯源码 ALU 算力与心跳自检？"
+
+msgid "Run worker core self-test"
+msgstr "运行工作核心自检"
+
+msgid "Runner / NATC Offload"
+msgstr "Runner / NATC 卸载"
+
+msgid "Runner 8-Core Micro-App Live Telemetry"
+msgstr "Runner 8 核微应用实时遥测"
+
+msgid "Runner Active"
+msgstr "Runner 运行中"
+
+msgid "Runner Coprocessor"
+msgstr "Runner 协处理器"
+
+msgid "Runner Core 0 — live Ethernet & NATC fastpath (Protected)"
+msgstr "Runner 核心 0 — 以太网与 NATC 硬件快路径（受保护）"
+
+msgid "Runner Core 1 — programmable coprocessor worker"
+msgstr "Runner 核心 1 — 可编程协处理器工作核"
+
+msgid "Runner Core 2 — programmable coprocessor worker"
+msgstr "Runner 核心 2 — 可编程协处理器工作核"
+
+msgid "Runner Core 3 — programmable coprocessor worker"
+msgstr "Runner 核心 3 — 可编程协处理器工作核"
+
+msgid "Runner Core 4 — programmable coprocessor worker"
+msgstr "Runner 核心 4 — 可编程协处理器工作核"
+
+msgid "Runner Core 5 — programmable coprocessor worker"
+msgstr "Runner 核心 5 — 可编程协处理器工作核"
+
+msgid "Runner Core 6 — programmable coprocessor worker"
+msgstr "Runner 核心 6 — 可编程协处理器工作核"
+
+msgid "Runner Core 7 — programmable coprocessor worker"
+msgstr "Runner 核心 7 — 可编程协处理器工作核"
+
+msgid "Running"
+msgstr "运行中"
+
+msgid "Running core self-test…"
+msgstr "正在执行核心自检…"
+
+msgid "Running…"
+msgstr "运行中…"
+
+msgid "SBPM 255.5 KiB PSRAM"
+msgstr "SBPM 255.5 KiB 片上内存"
+
+msgid "SBPM Fallback: %s · Err: %s"
+msgstr "SBPM 回退：%s · 错误：%s"
+
+msgid "SBPM On-Chip Buffers"
+msgstr "SBPM 片上缓冲"
+
+msgid "SBPM TX"
+msgstr "SBPM 发送"
+
+msgid "SKIP"
+msgstr "跳过"
+
+msgid "SW Crypto"
+msgstr "软件加解密"
+
+msgid "Secondary Counter"
+msgstr "次计数"
+
+msgid "Self-Test"
+msgstr "自检"
+
+msgid "Self-test failed"
+msgstr "自检失败"
+
+msgid "Self-test passed"
+msgstr "自检通过"
+
+msgid "Self-test passed (%s)"
+msgstr "自检通过 (%s)"
+
+msgid "Self-test skipped"
+msgstr "自检已跳过"
+
+msgid "Sensors"
+msgstr "传感器"
+
+msgid "Si32192 FXS SLIC Power-Down (GPIO 24)"
+msgstr "Si32192 FXS 语音芯片断电（GPIO 24）"
+
+msgid "Si32192 FXS SLIC held in HW reset (GPIO 24 LOW, -100V DC-DC off)"
+msgstr "Si32192 FXS 语音芯片已保持硬件复位（GPIO 24 拉低，-100V DC-DC 关闭）"
+
+msgid "Si32192 FXS SLIC released from reset (GPIO 24 HIGH)"
+msgstr "Si32192 FXS 语音芯片已释放复位（GPIO 24 拉高）"
+
+msgid "Si32192 SLIC Reset"
+msgstr "Si32192 语音芯片复位"
+
+msgid "Si32192-FM1 FXS Voice"
+msgstr "Si32192-FM1 FXS 语音"
+
+msgid "Silicon Proof"
+msgstr "硅片自证结果"
+
+msgid "Sleep"
+msgstr "休眠"
+
+msgid "Sleep Core %d"
+msgstr "休眠核心 %d"
+
+msgid "Sleep Idle Cores"
+msgstr "休眠空闲核心"
+
+msgid "Sleep Now"
+msgstr "立即休眠"
+
+msgid "Sleeping"
+msgstr "休眠"
+
+msgid "SoC Die"
+msgstr "SoC 结温"
+
+msgid "SoC Die Temperature"
+msgstr "SoC 芯片结温"
+
+msgid "SoC master clock & reset fabric"
+msgstr "SoC 主时钟与复位控制总线"
+
+msgid "Stalls / Faults"
+msgstr "停顿 / 异常"
+
+msgid "Standby"
+msgstr "待机"
+
+msgid "Start"
+msgstr "开启"
+
+msgid "Start Core %d"
+msgstr "开启核心 %d"
+
+msgid "Start worker core"
+msgstr "启动工作核心"
+
+msgid "Starting core…"
+msgstr "正在开启核心…"
+
+msgid "State"
+msgstr "状态"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "Stopped"
+msgstr "已停机"
+
+msgid "Switch Runner BPCM power profiles in one click or run on-demand Core 7 silicon ALU & NATC lookup benchmarks"
+msgstr "一键切换 Runner 8 核 BPCM 功耗档位，或按需唤醒核心 7 执行真实硅片 ALU 与双栈 NATC 查表压测"
+
+msgid "Switched to host-bridge mode"
+msgstr "已切换至主机桥接模式"
+
+msgid "Switching cluster profile to %s…"
+msgstr "正在切换集群场景档位为 %s…"
+
+msgid "System PLL (1500 MHz Brahma-B53)"
+msgstr "系统主 PLL（1500 MHz Brahma-B53）"
+
+msgid "TC_SETUP_FT Bound"
+msgstr "已绑定 TC_SETUP_FT"
+
+msgid "TX / RX Optical Power"
+msgstr "发射 / 接收光功率"
+
+msgid "Tbl0 Cache Hits"
+msgstr "Tbl0 缓存命中"
+
+msgid "Tbl0 IPv4 + Tbl1 IPv6 · 160 Queues"
+msgstr "表 0 IPv4 + 表 1 IPv6 · 160 队列"
+
+msgid "Telemetry Only Mode"
+msgstr "只读遥测模式"
+
+msgid "Temperature / Supply"
+msgstr "温度 / 供电电压"
+
+msgid "Thermal & Power Gating"
+msgstr "主机基建与温控"
+
+msgid "Thermal & Power Sensors"
+msgstr "温控与电源传感器"
+
+msgid "Toggle BCM68560_B1 NATC hardware offload capabilities and Core 0 fastpath master switch"
+msgstr "切换 BCM68560_B1 NATC 硬件卸载特性与核心 0 硬件快路径总开关"
+
+msgid "Toggle failed"
+msgstr "切换失败"
+
+msgid "Toggle transparent Linux TC_SETUP_FT flow offload features backed by NATC DDR table 0"
+msgstr "切换基于 NATC DDR 表 0/1 的透明 Linux TC_SETUP_FT 硬件流卸载能力"
+
+msgid "Total %d Domains"
+msgstr "共 %d 个电源域"
+
+msgid "UART / GPIO / SPI / NAND / I2C peripherals"
+msgstr "UART / GPIO / SPI / NAND / I2C 基础外设"
+
+msgid "UBUS_SLV Host RX IRQ"
+msgstr "UBUS_SLV 主机 RX 硬中断"
+
+msgid "UNIMAC 2.5G/1G physical interfaces, SGMIIPLUS2 SerDes, BBUS accelerators (NATC / TCAM / CNPL / QM / FPM / SBPM) & raw telemetry"
+msgstr "UNIMAC 2.5G/1G 物理网口、SGMIIPLUS2 SerDes、BBUS 硬件加速器（NATC / TCAM / CNPL / QM / FPM / SBPM）与原始遥测"
+
+msgid "UNIMAC Physical Ethernet Ports"
+msgstr "UNIMAC 物理以太网口"
+
+msgid "USB 3.0 controller (unpopulated on TEWA-1108V PCB)"
+msgstr "USB 3.0 控制器（TEWA-1108V 主板未焊出接口）"
+
+msgid "Unable to query luci.bcm6856-rnr RPC backend"
+msgstr "无法查询 luci.bcm6856-rnr RPC 后端"
+
+msgid "Unable to query luci.bcm6856-rnr.sys_status"
+msgstr "无法查询 luci.bcm6856-rnr.sys_status 后端接口"
+
+msgid "Unarmed"
+msgstr "未布防"
+
+msgid "Unbound"
+msgstr "未绑定"
+
+msgid "Update failed"
+msgstr "更新失败"
+
+msgid "Updated Core 0 policy %s -> %s"
+msgstr "已更新核心 0 快路径策略 %s -> %s"
+
+msgid "Updated feature %s"
+msgstr "已更新卸载特性 %s"
+
+msgid "Updating BPCM domain %s…"
+msgstr "正在切换 BPCM 电源域 %s…"
+
+msgid "Use NATC Hardware Self-Test for Core 0"
+msgstr "核心 0 请使用下方 NATC 硬件流表自检"
+
+msgid "VLAN %s · PPPoE %s"
+msgstr "VLAN %s · PPPoE %s"
+
+msgid "WAN / QEGPHY / SGMIIPLUS2 SerDes (feeds eth0..eth3 — Protected)"
+msgstr "WAN / 内置千兆 QEGPHY / SGMIIPLUS2 SerDes（驱动 eth0..eth3，受保护）"
+
+msgid "Wake and start Runner Core %d with its assigned microcode?"
+msgstr "确认唤醒并启动 Runner 核心 %d 运行当前分配的微码？"
+
+msgid "Waking Core 7 via BPCM and running silicon ALU + NATC benchmark…"
+msgstr "正在经 BPCM 唤醒核心 7 并运行硅片 ALU + NATC 查表实测…"
+
+msgid "Warm"
+msgstr "偏高"
+
+msgid "Wire-speed drops UDP/443 destined to 198.18.0.0/15 on Core 0 (0% CPU) to force TCP/443 HTTP/2 + GRO + XTLS-Vision"
+msgstr "核心 0 线速丢弃发往 198.18.0.0/15 的 UDP/443 QUIC（0% CPU 占用），促使代理回落至 TCP/443 HTTP/2 + GRO + XTLS-Vision"
+
+msgid "XRDP / Runner 1400 MHz PLL"
+msgstr "XRDP / Runner 1400 MHz 时钟 PLL"
+
+msgid "XRDP Datapath Pipeline & On-Chip Zero-Wait Memory Layout"
+msgstr "XRDP 数据通路管线 & 片上零等待内存布局"
+
+msgid "XRDP Hardware Accelerators & Buffer Pool Engine"
+msgstr "XRDP 硬件加速器与缓冲池引擎"
+
+msgid "XRDP Registers & Diagnostic Telemetry"
+msgstr "XRDP 寄存器与诊断遥测"
+
+msgid "XRDP Silicon Accelerator Engines"
+msgstr "XRDP 硅片硬件加速引擎"
+
+msgid "XRDP shared NATC / SBPM / QM / BBH fabric"
+msgstr "XRDP 共享 NATC / SBPM / QM / BBH 硬件总线"
+
+msgid "Zero Idle Poll"
+msgstr "空载零轮询"
+
+msgid "Zero Leakage"
+msgstr "零漏电休眠"
+
+msgid "Zero-Leak"
+msgstr "零泄漏"
+
+msgid "Zero-Leakage Power Savings"
+msgstr "零漏电硬件断电节能比例"
+
+msgid "Zero-copy 802.1Q VLAN push/pop via BBH_TX SOP shift"
+msgstr "经由 BBH_TX SOP 偏移实现零拷贝 802.1Q VLAN 压入/剥离"
+
+msgid "Zero-copy PPPoE 8B session encap/decap for FTTH WAN acceleration"
+msgstr "零拷贝 8B PPPoE 会话封装/解封装，加速宽带拨号 WAN"
+
+msgid "Zone 0 Reg"
+msgstr "Zone 0 寄存器"
+
+msgid "bcm6856_natc kernel module is not loaded."
+msgstr "bcm6856_natc 内核模块未加载。"
+
+msgid "bcm6856_natc kernel module is not loaded. Hardware offload telemetry and controls are unavailable."
+msgstr "bcm6856_natc 内核模块未加载，硬件卸载遥测与控制暂不可用。"
+
+msgid "bcm6856_sys kernel module is not loaded. Install kmod-bcm6856-sys to enable PVT/BPCM/CCI/Dying Gasp."
+msgstr "bcm6856_sys 内核模块未加载，请安装 kmod-bcm6856-sys 以启用 PVT / BPCM / CCI / 掉电保护。"
+
+msgid "hrtimer"
+msgstr "软定时器"
+
+msgid "hrtimer Poll"
+msgstr "软定时器轮询"
+
+msgid "mihomo Transparent Proxy & Dual-Stack Fastpath"
+msgstr "mihomo 透明代理与双栈硬件快路径"
+
+msgid "nft TPROXY Missing"
+msgstr "缺少 nft TPROXY"
+
+msgid "nft TPROXY Ready"
+msgstr "nft TPROXY 已就绪"
+
+msgid "ns/lkp"
+msgstr "ns/次"
+
+msgid "pkts"
+msgstr "包"
+
+msgid "slots"
+msgstr "槽"
+
+msgid "v4 %s · v6 %s"
+msgstr "IPv4 %s · IPv6 %s"
+
+msgid "v4 %s · v6 %s · %s"
+msgstr "IPv4 %s · IPv6 %s · %s"
+
+msgid "v4 %s · v6 %s · Fake-IP %s · QUIC Drop %s · Freed %s"
+msgstr "IPv4 %s · IPv6 %s · Fake-IP 旁路 %s · QUIC 拦截 %s · 已释放 %s"
+
+msgid "v4 %s · v6 %s · VLAN %s · PPPoE %s · Fake-IP %s · Freed %s"
+msgstr "IPv4 %s · IPv6 %s · VLAN %s · PPPoE %s · Fake-IP %s · 已释放 %s"
+
+msgid "v6 Hits %s · Miss %s"
+msgstr "IPv6 命中 %s · 未命中 %s"
+
+msgid "CNPL Hardware QoS Policer"
+msgstr "CNPL 硬件 QoS 限速监管"
+
+msgid "HASH On-Chip FDB Auditor"
+msgstr "HASH 片上 FDB 硬件审计"
+
+msgid "Cores 0–5 active (CNPL QoS + HASH FDB) + QUIC HW drop"
+msgstr "核心 0–5 全开 (含 CNPL 硬件 QoS + HASH 片上 FDB) + QUIC 硬件拦截"
+
+msgid "Policed %s pps · Drop %s%% · Active %s · Headroom %s%%"
+msgstr "限速流量 %s pps · 丢弃率 %s%% · 活跃策略 %s · 令牌余量 %s%%"
+
+msgid "HASH Hit %s%% · FDB Entries %s · Verified %s"
+msgstr "HASH 命中 %s%% · FDB 表项 %s · 已校验 %s"
+
+msgid "Applying CNPL trTCM policer on %s (%d Mbps)…"
+msgstr "正在为 %s 下发 CNPL trTCM 硬件限速 (%d Mbps)…"
+
+msgid "Removing CNPL policer on %s (Unlimited)…"
+msgstr "正在解除 %s 的 CNPL 硬件限速 (不限速)…"
+
+msgid "Failed to update CNPL policer"
+msgstr "更新 CNPL 硬件限速策略失败"
+
+msgid "CNPL hardware policer active on %s (%d Mbps)"
+msgstr "CNPL 硬件限速已在 %s 生效 (%d Mbps)"
+
+msgid "CNPL hardware policer cleared on %s (Unlimited)"
+msgstr "已解除 %s 的 CNPL 硬件限速 (恢复不限速)"
+
+msgid "trTCM Active"
+msgstr "trTCM 运行中"
+
+msgid "%s G/Y"
+msgstr "%s 绿/黄"
+
+msgid "%s active"
+msgstr "%s 活跃"
+
+msgid "%s red"
+msgstr "%s 红丢"
+
+msgid "%s verified"
+msgstr "%s 已校验"
+
+msgid "Direct hardware counters from NATC (IPv4 Tbl0 + IPv6 Tbl1), FPM 32 MiB DDR pool, SBPM 255.5 KiB PSRAM, QM, TCAM, CNPL QoS, and HASH FDB"
+msgstr "直接读取 NATC (IPv4 表 0 + IPv6 表 1)、FPM 32 MiB DDR 池、SBPM 255.5 KiB 片上内存、QM、TCAM、CNPL QoS 与 HASH FDB 实时硬件计数"
+
+msgid "Unlimited"
+msgstr "不限速"
+
+msgid "%d / %d Mbps"
+msgstr "%d / %d Mbps"
+
+msgid "Testing hardware trTCM Green -> Yellow -> Red & PER_UP refill…"
+msgstr "正在校验硬件 trTCM 绿 → 黄 → 红染色及 PER_UP 自动回填…"
+
+msgid "Verifies silicon token-bucket color transition (Green -> Yellow -> Red) and 3.998 ms hardware PER_UP automatic refill."
+msgstr "校验芯片级令牌桶三色切换 (绿 → 黄 → 红) 与 3.998 ms 硬件周期令牌自动回填。"
+
+msgid "Testing 60-bit L2 FDB CAM write, silicon search, context readback & RAM verify…"
+msgstr "正在校验 60 位 L2 FDB CAM 写入、硬件查找、上下文回读与 RAM 校验…"
+
+msgid "Verifies 60-bit (12b VID + 48b MAC) on-chip CAM match, 6B context readback, RAM engine write, and clean delete."
+msgstr "校验 60 位 (12b VID + 48b MAC) 片上 CAM 硬件匹配、6B 上下文回读、RAM 引擎写入及干净删除。"
+
+msgid "CNPL 96-Policer Hardware QoS (trTCM)"
+msgstr "CNPL 96 路硬件令牌桶 QoS (trTCM)"
+
+msgid "Port"
+msgstr "端口"
+
+msgid "CIR / PIR Rate"
+msgstr "承诺 / 峰值速率"
+
+msgid "G / Y / R Packets"
+msgstr "绿 / 黄 / 红 计数"
+
+msgid "Rate Limit Control"
+msgstr "硬件限速控制"
+
+msgid "CNPL hardware policer engine not initialized."
+msgstr "CNPL 硬件令牌桶限速引擎未初始化。"
+
+msgid "CNPL Hardware Policer Self-Test"
+msgstr "CNPL 硬件令牌桶自检"
+
+msgid "Run CNPL Self-Test"
+msgstr "运行 CNPL 硬件自检"
+
+msgid "PER_UP %d µs"
+msgstr "硬件回填 %d µs"
+
+msgid "PER_UP Off"
+msgstr "回填已关闭"
+
+msgid "RFC 2698 dual-bucket hardware token-bucket shaping (0x82e48000, 12 KiB SRAM, 0% overhead when unlimited)"
+msgstr "RFC 2698 双桶硬件令牌桶限速 (0x82e48000，12 KiB SRAM，不限速时零开销)"
+
+msgid "HASH 2,112-Entry On-Chip L2 FDB Engine"
+msgstr "HASH 2,112 项片上 L2 FDB 硬件引擎"
+
+msgid "Hardware Capacity"
+msgstr "硬件表容量"
+
+msgid "%d RAM + %d CAM = %d Entries"
+msgstr "%d RAM + %d CAM = %d 项"
+
+msgid "Key Format / Latency"
+msgstr "键值格式 / 延迟"
+
+msgid "60-bit (12b VID + 48b MAC) · Zero DDR Access"
+msgstr "60 位 (12b VID + 48b MAC) · 零 DDR 访问"
+
+msgid "Active CAM Slots / Audits"
+msgstr "活跃 CAM 槽位 / 审计"
+
+msgid "%s verified / %s miss"
+msgstr "%s 命中校验 / %s 未命中"
+
+msgid "HW Multi-Hit Errors"
+msgstr "硬件多重命中异常"
+
+msgid "HASH Silicon FDB Self-Test"
+msgstr "HASH 片上 FDB 硬件自检"
+
+msgid "Run HASH Self-Test"
+msgstr "运行 HASH 硬件自检"
+
+msgid "Table 1 Active"
+msgstr "表 1 已激活"
+
+msgid "4-engine CRC16 hash RAM + 64-entry overflow CAM (0x82e20000) audited by Core 5 in Performance profile"
+msgstr "4 引擎 CRC16 哈希 RAM + 64 项溢出 CAM (0x82e20000)，满血性能档由核心 5 实时巡检"
+
+msgid "Kernel Crypto (AES-CE / ChaCha20)"
+msgstr "内核加密加速 (AES-CE / ChaCha20)"
+
+msgid "AES-CE + ChaCha20-Poly1305 Ready"
+msgstr "AES-CE + ChaCha20-Poly1305 已就绪"
+
+msgid "AES-CE Only"
+msgstr "仅 AES-CE"
+
+msgid "Software"
+msgstr "纯软件"
+
+msgid "Hardware Watchdogs (WDT0 / WDT1)"
+msgstr "硬件看门狗 (WDT0 / WDT1)"
+
+msgid "Dual Watchdog (WDT0 + WDT1)"
+msgstr "双硬件看门狗 (WDT0 + WDT1)"
+
+msgid "WDT0 Only"
+msgstr "仅 WDT0"
+
+
+msgid "4-Queue TX QoS & CNPL"
+msgstr "4队列 TX QoS 与 CNPL"
+
+msgid "L7 DPI & Domain Audit"
+msgstr "L7 DPI 与域名审计"
+
+msgid "Zero-Poll RX DMA Engine"
+msgstr "零轮询 RX DMA 引擎"
+
+msgid "HASH HW L2 FDB Engine"
+msgstr "HASH 硬件 L2 FDB"
+
+msgid "14-Check DoS HW Shield"
+msgstr "14项硬件防攻击护盾"
+
+msgid "IPTV M2U & VXLAN/GRE"
+msgstr "IPTV 组播与 VXLAN/GRE"
+
+msgid "RFC2544 Wire-Speed Pktgen"
+msgstr "RFC2544 线速发包器"
+
+msgid "Add suffix rule (e.g. netflix.com)…"
+msgstr "添加域名后缀规则（如 netflix.com）…"
+
+msgid "%d/%d Packet Engines Ready · Hit Rate %s"
+msgstr "%d/%d 报文引擎就绪 · 命中率 %s"
+
+msgid "Waking Core 7 via BPCM and transmitting %s × %sB RFC2544 frames via BBH_TX…"
+msgstr "正在经 BPCM 唤醒核心 7 并通过 BBH_TX 线速发送 %s × %sB RFC2544 帧…"
+
+msgid "Core 7 RFC2544 wire-speed burst passed: %s Mbps (%s kpps), UniMAC TX +%s, zero FPM leak"
+msgstr "核心 7 RFC2544 线速发包通过：%s Mbps (%s kpps)，UniMAC 硬件发包 +%s，FPM 零泄漏"
+
+msgid "Core 7 RFC2544 packet generator failed"
+msgstr "核心 7 RFC2544 硬件发包失败"
+
+msgid "Cores 0–4 active (NATC + TX QoS + L7 DPI + RX DMA + HASH FDB), Cores 5–7 BPCM off"
+msgstr "核心 0–4 在线（NATC + TX QoS + L7 DPI + RX DMA + HASH FDB），核心 5–7 BPCM 断电"
+
+msgid "Cores 0–6 active (+ 14-Check DoS Shield + IPTV M2U/VXLAN + QUIC HW drop), Core 7 on-demand"
+msgstr "核心 0–6 全开（+ 14项硬件防攻击 + IPTV 组播/VXLAN + QUIC 拦截），核心 7 按需唤醒"
+
+msgid "Wire-Speed Throughput"
+msgstr "线速硬件吞吐"
+
+msgid "%s · %s B · %s µs"
+msgstr "%s · %s B · %s µs"
+
+msgid "Hardware Packet Rate"
+msgstr "硬件发包包率"
+
+msgid "%s kpps · 0%% ARM CPU"
+msgstr "%s kpps · 0%% ARM CPU 占用"
+
+msgid "UniMAC HW MIB Delta"
+msgstr "UniMAC 硬件 MIB 校验"
+
+msgid "Core 7 BBH_TX Sent %s"
+msgstr "核心 7 BBH_TX 发出 %s 包"
+
+msgid "RFC2544 Hardware Proof"
+msgstr "RFC2544 硬件自证"
+
+msgid "Zero FPM Leak"
+msgstr "FPM 零泄漏"
+
+msgid "fpm_free_dis=1 · Auto BPCM Off"
+msgstr "单帧零泄漏复用 · 测后自动断电"
+
+msgid "Wakes Core 7 on demand to transmit real RFC2544 Ethernet/UDP frames directly via BBH_TX (0% ARM CPU, zero FPM leaks), verifies hardware UniMAC TX MIB counters, and automatically powers Core 7 back OFF."
+msgstr "按需经 BPCM 唤醒核心 7，直接驱动 BBH_TX 线速发送真实 RFC2544 以太网/UDP 报文（0% ARM CPU、FPM 零泄漏），实时核对 UniMAC 硬件发包计数并在完成后自动断电归零功耗。"
+
+msgid "Core 7 On-Demand RFC2544 Wire-Speed Packet Generator"
+msgstr "核心 7 按需线速 RFC2544 硬件发包器"
+
+msgid "BBH_TX Direct"
+msgstr "BBH_TX 硬件直发"
+
+msgid "Transmitting…"
+msgstr "正在发包…"
+
+msgid "Run RFC2544 Burst"
+msgstr "运行线速发包"
+
+msgid "Cluster Profiles & Core 7 Hardware Instruments"
+msgstr "集群场景档位与核心 7 硬件压测仪"
+
+msgid "Switch 8-core packet-plane BPCM profiles or run on-demand Core 7 RFC2544 wire-speed packet generation & silicon ALU/NATC benchmarks"
+msgstr "一键切换 8 核真实报文面 BPCM 功耗档位，或按需唤醒核心 7 运行 RFC2544 线速发包与硅片 ALU/NATC 实测"
+
+msgid "Packets handled: %s"
+msgstr "已处理真实报文：%s"
+
+msgid "Processing · +%s/s"
+msgstr "处理中 · +%s/s"
+
+msgid "Processing"
+msgstr "报文处理中"
+
+msgid "Packet-Driven Ready"
+msgstr "报文驱动待命"
+
+msgid "Engine Fault"
+msgstr "引擎异常"
+
+msgid "Packets"
+msgstr "已处理报文"
+
+msgid "Land Attack"
+msgstr "Land 同源攻击"
+
+msgid "Blat Attack"
+msgstr "Blat 同端口攻击"
+
+msgid "TCP Xmas"
+msgstr "TCP Xmas 扫描"
+
+msgid "TCP Null"
+msgstr "TCP Null 扫描"
+
+msgid "SYN+FIN/RST"
+msgstr "TCP SYN+FIN/RST 畸形"
+
+msgid "Bad IPv4 IHL/Frag"
+msgstr "IPv4 畸形头/分片"
+
+msgid "ICMP Ping-of-Death"
+msgstr "ICMP 死亡之Ping"
+
+msgid "Bogon Source IP"
+msgstr "Bogon 非法源 IP"
+
+msgid "SYN/Port Scan"
+msgstr "SYN/端口扫描"
+
+msgid "Smurf / Fraggle"
+msgstr "Smurf / Fraggle 放大"
+
+msgid "IPv6 Anomaly"
+msgstr "IPv6 异常头"
+
+msgid "TLS SNI %s"
+msgstr "TLS SNI %s"
+
+msgid "HTTP %s"
+msgstr "HTTP %s"
+
+msgid "DNS %s"
+msgstr "DNS %s"
+
+msgid "QUIC %s"
+msgstr "QUIC %s"
+
+msgid "SSH %s"
+msgstr "SSH %s"
+
+msgid "P2P/STUN %s"
+msgstr "P2P/STUN %s"
+
+msgid "Rule Hits %s"
+msgstr "规则命中 %s"
+
+msgid "No suffix rules configured"
+msgstr "暂未配置域名后缀规则"
+
+msgid "Add Rule"
+msgstr "添加规则"
+
+msgid "DPI suffix rule added: %s"
+msgstr "已添加 DPI 域名规则：%s"
+
+msgid "Failed to add DPI rule"
+msgstr "添加 DPI 规则失败"
+
+msgid "Clear"
+msgstr "清空"
+
+msgid "DPI suffix rules cleared"
+msgstr "已清空 DPI 域名规则"
+
+msgid "Seq"
+msgstr "序号"
+
+msgid "Protocol"
+msgstr "协议"
+
+msgid "Extracted Domain / SNI"
+msgstr "提取域名 / SNI"
+
+msgid "Flow Endpoints"
+msgstr "五元组端点"
+
+msgid "Core 2 L7 DPI is active and waiting for first-packet TLS ClientHello / DNS / HTTP / SSH traffic."
+msgstr "核心 2 L7 DPI 引擎已就绪，正等待首包 TLS ClientHello / DNS / HTTP / SSH 真实流量。"
+
+msgid "Core 2 (L7 DPI) is currently sleeping. Enable Core 2 or switch to Balanced / Performance profile to inspect live TLS SNI, HTTP Host & DNS QNAME in silicon."
+msgstr "核心 2 (L7 DPI) 当前处于断电休眠状态。开启核心 2 或切换至「均衡/满血」档位即可在硅片中实时解析 TLS SNI、HTTP Host 与 DNS 域名。"
+
+msgid "Core 2 · Real-Time L7 DPI & Domain Audit"
+msgstr "核心 2 · 实时 L7 DPI 与域名审计"
+
+msgid "%s Inspected"
+msgstr "已解析 %s 包"
+
+msgid "Pure Runner GEN4 first-packet 240B parser (TLS SNI / HTTP Host / DNS QNAME / QUIC / SSH / P2P) with 16-rule suffix matching"
+msgstr "纯 Runner GEN4 汇编首包 240B 协议解析（TLS SNI / HTTP Host / DNS 域名 / QUIC / SSH / P2P），支持 16 条后缀规则实时匹配"
+
+msgid "MAC Anti-Spoof Lock enabled"
+msgstr "已启用 MAC 防欺骗锁定"
+
+msgid "MAC Anti-Spoof Lock disabled"
+msgstr "已关闭 MAC 防欺骗锁定"
+
+msgid "Anti-Spoof"
+msgstr "防欺骗"
+
+msgid "Core 4 HASH L2 FDB flushed"
+msgstr "已清空核心 4 HASH 二层 MAC 转发表"
+
+msgid "HASH Hits %s"
+msgstr "HASH 命中 %s"
+
+msgid "Learned %s"
+msgstr "已学习 %s"
+
+msgid "Port Moves %s"
+msgstr "端口漂移 %s"
+
+msgid "Spoof Alerts %s"
+msgstr "防欺骗告警 %s"
+
+msgid "CAM %s / 48"
+msgstr "CAM %s / 48"
+
+msgid "CAM"
+msgstr "槽位"
+
+msgid "MAC Address"
+msgstr "MAC 地址"
+
+msgid "VLAN"
+msgstr "VLAN"
+
+msgid "HW Hits"
+msgstr "硬件命中"
+
+msgid "Moves"
+msgstr "漂移"
+
+msgid "Core 4 HASH L2 FDB is active and waiting for ingress Ethernet frames from Core 0."
+msgstr "核心 4 HASH 硬件二层转发表已就绪，正等待核心 0 硬件直推入站以太网帧。"
+
+msgid "Core 4 (HASH L2 FDB) is currently sleeping. Enable Core 4 to learn and verify L2 MACs directly in the 0x82e20800 hardware HASH CAM."
+msgstr "核心 4 (HASH 二层转发表) 当前已断电休眠。开启核心 4 即可由核心 0 硬件直推学习二层 MAC 并写入 0x82e20800 片上 HASH CAM。"
+
+msgid "Core 4 · Hardware HASH On-Chip L2 FDB"
+msgstr "核心 4 · 硬件 HASH 片上二层转发表"
+
+msgid "%s MACs"
+msgstr "已学 %s 个 MAC"
+
+msgid "Zero-CPU ingress MAC learning, hardware CAM lookup (0x82e20800), port-move tracking & anti-spoof"
+msgstr "零 ARM CPU 入站 MAC 学习、0x82e20800 片上硬件 CAM 查表、端口漂移追踪与防欺骗告警"
+
+msgid "Clean (no anomaly detected)"
+msgstr "安全（暂未检测到畸形或攻击报文）"
+
+msgid "Core 5 · 14-Check Hardware DoS Shield"
+msgstr "核心 5 · 14 项硬件防攻击护盾"
+
+msgid "Inspected / Alerts"
+msgstr "已检测报文 / 告警数"
+
+msgid "SYN Seen / Scan Alerts"
+msgstr "SYN 报文 / 端口扫描告警"
+
+msgid "Land+Blat / Xmas+Null / SYN+FIN"
+msgstr "Land+Blat / Xmas+Null / SYN+FIN"
+
+msgid "Bad Frag / PoD / Bogon / Smurf / v6"
+msgstr "畸形分片 / PoD / Bogon / Smurf / v6"
+
+msgid "Last Alert"
+msgstr "最近告警"
+
+msgid "Sleeping (enable Core 5 or switch to Full Performance profile for 14-check wire-speed anomaly inspection)."
+msgstr "已断电休眠（开启核心 5 或切换至「全核满血」档位即可启用 14 项硬件线速异常报文检测）。"
+
+msgid "%s Alerts"
+msgstr "%s 次告警"
+
+msgid "Clean"
+msgstr "安全"
+
+msgid "Core 6 · IPTV M2U & VXLAN/GRE Tunnel Engine"
+msgstr "核心 6 · IPTV 组播与 VXLAN/GRE 隧道引擎"
+
+msgid "Tunnel & Mcast Packets"
+msgstr "组播与隧道报文"
+
+msgid "IPv4 Mcast / M2U Replicas / Subs"
+msgstr "IPv4 组播 / M2U 匹配 / 订阅户"
+
+msgid "IGMP / IPv6 Multicast"
+msgstr "IGMP / IPv6 组播"
+
+msgid "VXLAN (UDP/4789) / GRE / 6in4"
+msgstr "VXLAN (4789) / GRE / 6in4"
+
+msgid "Last Group / VNI"
+msgstr "最近组播组 / VNI"
+
+msgid "Sleeping (enable Core 6 or switch to Full Performance profile for IPTV multicast & VXLAN/GRE/MAP-T classification)."
+msgstr "已断电休眠（开启核心 6 或切换至「全核满血」档位即可启用 IPTV 组播转单播与 VXLAN/GRE/MAP-T 隧道识别）。"
+
+msgid "%s Frames"
+msgstr "%s 帧"
+
+msgid "Q0 %s · Q1 %s · Q2 %s · Q3 %s · CNPL G:%s Y:%s R:%s · %s"
+msgstr "Q0 %s · Q1 %s · Q2 %s · Q3 %s · CNPL 绿:%s 黄:%s 红:%s · %s"
+
+msgid "SNI %s · HTTP %s · DNS %s · QUIC %s · SSH %s · P2P %s · Rules %s"
+msgstr "SNI %s · HTTP %s · DNS %s · QUIC %s · SSH %s · P2P %s · 规则 %s"
+
+msgid "RX %s · SBPM Blks %s · Freed %s · IRQs %s · MaxChain %s"
+msgstr "接收 %s · SBPM 块 %s · 已释放 %s · 中断 %s · 最大链长 %s"
+
+msgid "HASH Hits %s · Learned %s · Moves %s · Spoof %s · CAM %s/48"
+msgstr "HASH 命中 %s · 已学 %s · 漂移 %s · 欺骗 %s · CAM %s/48"
+
+msgid "SYN %s · Land %s · Xmas/Null %s · BadFrag %s · Scan %s · Bogon %s"
+msgstr "SYN %s · Land %s · Xmas/Null %s · 畸形分片 %s · 扫描 %s · Bogon %s"
+
+msgid "Mcast %s · M2U %s · IGMP %s · VXLAN %s (VNI %s) · GRE %s"
+msgstr "组播 %s · M2U %s · IGMP %s · VXLAN %s (VNI %s) · GRE %s"
+
+msgid "On-Demand RFC2544 BBH_TX + Silicon ALU/NATC Bench"
+msgstr "按需 RFC2544 BBH_TX 线速发包 + 硅片 ALU/NATC 实测"
+
+msgid "Runner 8-Core Packet-Plane Telemetry"
+msgstr "Runner 8 核真实报文面遥测"
+
+msgid "HW Ops"
+msgstr "硬件操作数"
+
+msgid "Real-time per-core packet-plane execution counters (100% live traffic driven, zero timer polling)"
+msgstr "每核心实时报文面执行统计（100% 真实网络报文驱动，彻底移除定时轮询任务）"
+
+msgid "4-engine CRC16 hash RAM + 64-entry overflow CAM (0x82e20000), packet-driven L2 FDB learned directly by Runner Core 4"
+msgstr "4 引擎 CRC16 哈希 RAM + 64 项溢出 CAM (0x82e20000)，由 Runner 核心 4 报文驱动直接学习片上二层转发表"

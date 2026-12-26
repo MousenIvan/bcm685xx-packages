@@ -1,0 +1,49 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Native ImmortalWrt LuCI System Overview architecture & temperature line
+# for Broadcom BCM68560_B1 (Tianyi TEWA-1108V).
+
+fmt_mc() {
+	local mc="$1" d
+	case "$mc" in
+	''|*[!0-9-]*) return 1 ;;
+	esac
+	[ "$mc" -gt -50000 ] && [ "$mc" -lt 150000 ] || return 1
+	if [ "$mc" -ge 0 ]; then
+		d=$(( (mc + 50) / 100 ))
+		printf '%d.%d°C' $((d / 10)) $((d % 10))
+	else
+		d=$(( (-mc + 50) / 100 ))
+		printf '-%d.%d°C' $((d / 10)) $((d % 10))
+	fi
+}
+
+soc_temp=""
+if [ -r /sys/class/thermal/thermal_zone0/temp ]; then
+	read -r t < /sys/class/thermal/thermal_zone0/temp 2>/dev/null
+	soc_temp="$(fmt_mc "$t")"
+fi
+
+bosa_temp=""
+if [ -r /sys/kernel/bcm6856_pon/optical ]; then
+	present=0
+	bmc=""
+	while IFS='=' read -r k v; do
+		case "$k" in
+		present) present="$v" ;;
+		temperature_mc) bmc="$v" ;;
+		esac
+	done < /sys/kernel/bcm6856_pon/optical
+	[ "$present" = "1" ] && bosa_temp="$(fmt_mc "$bmc")"
+fi
+
+temp_str=""
+if [ -n "$soc_temp" ] && [ -n "$bosa_temp" ]; then
+	temp_str=", SoC ${soc_temp} / BOSA ${bosa_temp}"
+elif [ -n "$soc_temp" ]; then
+	temp_str=", ${soc_temp}"
+elif [ -n "$bosa_temp" ]; then
+	temp_str=", BOSA ${bosa_temp}"
+fi
+
+printf 'Broadcom BCM68560 · 2× Brahma-B53 (1.50 GHz%s)' "$temp_str"

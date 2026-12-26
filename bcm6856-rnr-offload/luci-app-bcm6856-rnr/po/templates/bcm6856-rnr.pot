@@ -1,0 +1,1614 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8"
+
+msgid "%d / %d Cores"
+msgstr ""
+
+msgid "%d / %d Flows"
+msgstr ""
+
+msgid "%d Bound Ports"
+msgstr ""
+
+msgid "%d HW Counters (%s)"
+msgstr ""
+
+msgid "%d ISA Instructions · Zero Blobs"
+msgstr ""
+
+msgid "%d MHz PLL · %d HW Threads"
+msgstr ""
+
+msgid "%d Physical Ports"
+msgstr ""
+
+msgid "%d Ports Up"
+msgstr ""
+
+msgid "%d Threads"
+msgstr ""
+
+msgid "%d idle Runner core(s) halted cleanly"
+msgstr ""
+
+msgid "%d/%d Heartbeats Active · Hit Rate %s"
+msgstr ""
+
+msgid "%d/8 Banks"
+msgstr ""
+
+msgid "%s (+urngd)"
+msgstr ""
+
+msgid "%s (urngd removed)"
+msgstr ""
+
+msgid "%s 8-Core %s Cluster"
+msgstr ""
+
+msgid "%s DDR"
+msgstr ""
+
+msgid "%s TX"
+msgstr ""
+
+msgid "%s free"
+msgstr ""
+
+msgid "%s guarded"
+msgstr ""
+
+msgid "%s hits"
+msgstr ""
+
+msgid "%s lookups · %s faults"
+msgstr ""
+
+msgid "%s ops · %s µs"
+msgstr ""
+
+msgid "%s pkts"
+msgstr ""
+
+msgid "100% Pure-Source ISA"
+msgstr ""
+
+msgid "16,384 Blocks · Zero-Leak Free Ring"
+msgstr ""
+
+msgid "160 HW Queues"
+msgstr ""
+
+msgid "19-Domain BPCM Hardware Power Gating"
+msgstr ""
+
+msgid "1K Cache + 8K DDR · 288 Queues"
+msgstr ""
+
+msgid "1K Cache Slots"
+msgstr ""
+
+msgid "2,044 PSRAM BNs · 65K FPM DDR TX"
+msgstr ""
+
+msgid "2.5G Balanced"
+msgstr ""
+
+msgid "255.5K PSRAM + 428K RNR (SBPM Used %s)"
+msgstr ""
+
+msgid "288 HW Queues"
+msgstr ""
+
+msgid "288 Queues"
+msgstr ""
+
+msgid "2M PSRAM + 428K RNR (SBPM Used %s)"
+msgstr ""
+
+msgid "3-Port HW LAN LED Offload"
+msgstr ""
+
+msgid "32-byte key IPv6 forwarding offload in NATC table 0"
+msgstr ""
+
+msgid "32-byte key native IPv6 forwarding offload in NATC Table 1"
+msgstr ""
+
+msgid "4-Core Pool ~%s Mpps"
+msgstr ""
+
+msgid "5-Tuple"
+msgstr ""
+
+msgid "512 MiB DDR3 memory controller"
+msgstr ""
+
+msgid "64-Slot Host TX Ring"
+msgstr ""
+
+msgid "802.1Q VLAN push/pop actions via TC_SETUP_FT"
+msgstr ""
+
+msgid "8K DDR Tables"
+msgstr ""
+
+msgid "8× Runner GEN4 Cluster"
+msgstr ""
+
+msgid "8× Runner SRAM + Context"
+msgstr ""
+
+msgid "ADC"
+msgstr ""
+
+msgid "ADC %s · HOT 105°C · CRIT 130°C"
+msgstr ""
+
+msgid "ALU / Bitfield Compute Verify"
+msgstr ""
+
+msgid "ARM CCI-400 S3 Snoop"
+msgstr ""
+
+msgid "ARMv8 PMUv3 Counters"
+msgstr ""
+
+msgid "Absent"
+msgstr ""
+
+msgid "Action failed"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "Active (eth1..3 · 0x148)"
+msgstr ""
+
+msgid "Active Cores"
+msgstr ""
+
+msgid "Active NATC Flows"
+msgstr ""
+
+msgid "Active NATC Flows (v4 + v6)"
+msgstr ""
+
+msgid "Active NATC Hardware Flows"
+msgstr ""
+
+msgid "Active NATC Hardware Flows & Physical Ports"
+msgstr ""
+
+msgid "Active NATC Verified %s · Miss %s · Ctrl %s"
+msgstr ""
+
+msgid "Active · %s dropped"
+msgstr ""
+
+msgid "Added +%s · Deleted -%s · Err %s"
+msgstr ""
+
+msgid "All"
+msgstr ""
+
+msgid "Always On"
+msgstr ""
+
+msgid "Apply"
+msgstr ""
+
+msgid "Applying %s…"
+msgstr ""
+
+msgid "Applying role…"
+msgstr ""
+
+msgid "Architecture"
+msgstr ""
+
+msgid "Armed · IRQ %d · cnt=%d"
+msgstr ""
+
+msgid "Auto BPCM Off"
+msgstr ""
+
+msgid "Auto-Free ON"
+msgstr ""
+
+msgid "BBUS parallel hardware accelerators (NATC / TCAM / CNPL / QM) and zero-copy PSRAM/DDR pools"
+msgstr ""
+
+msgid "BCM68560_B1 NATC hardware flow offload & Phase A zero-PSRAM host datapath (32 MiB FPM DDR TX + GIC_SPI 128 IRQ)"
+msgstr ""
+
+msgid "BCM68560_B1 PMC v3.1 / PVT sensor telemetry, 19-domain BPCM hardware power gating, CCI-400 S3 & Dying Gasp"
+msgstr ""
+
+msgid "BPCM Domain Power Control"
+msgstr ""
+
+msgid "BPCM Off"
+msgstr ""
+
+msgid "BPCM Off %d/%d"
+msgstr ""
+
+msgid "BPCM Power-Gate Sleep"
+msgstr ""
+
+msgid "BPCM Power-Gated"
+msgstr ""
+
+msgid "BPCM Power-Gated Domains"
+msgstr ""
+
+msgid "BPCM control failed"
+msgstr ""
+
+msgid "BPCM domain %s -> %s"
+msgstr ""
+
+msgid "BPCM domain table unavailable (bcm6856_sys not loaded)."
+msgstr ""
+
+msgid "BPCM power-gated OFF (zero leakage)"
+msgstr ""
+
+msgid "Bit %s"
+msgstr ""
+
+msgid "Blocks 198.18.0.0/15 & port 53 from polluting NATC flow tables"
+msgstr ""
+
+msgid "Bound"
+msgstr ""
+
+msgid "Brahma-B53 ARMv8 AES-CE · 6.5 Gbps"
+msgstr ""
+
+msgid "Bus / Reset GPIO"
+msgstr ""
+
+msgid "Bypassed %s pkts"
+msgstr ""
+
+msgid "CACHE_FLUSH readback of 28b pkt / 36b byte counters"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Checksum"
+msgstr ""
+
+msgid "Clean-Room Microcode"
+msgstr ""
+
+msgid "Clear all active hardware-offloaded entries from NATC DDR table 0? Active connections will smoothly re-learn via TC_SETUP_FT."
+msgstr ""
+
+msgid "Click Run Core 7 Silicon Bench to wake Core 7 on demand, measure real ALU MIPS and dual-stack NATC lookup latency, then automatically return Core 7 to BPCM power-gated sleep."
+msgstr ""
+
+msgid "Click Run NATC HW Self-Test to verify NATC DDR table lookup and CACHE_FLUSH counter readback."
+msgstr ""
+
+msgid "Cluster Avg Load"
+msgstr ""
+
+msgid "Cluster Profiles & Silicon Benchmark"
+msgstr ""
+
+msgid "Cluster profile switched to %s"
+msgstr ""
+
+msgid "Coherency & Power Protection"
+msgstr ""
+
+msgid "Complete luci.bcm6856-rnr status payload (XRDP + NATC + Phase A sys)"
+msgstr ""
+
+msgid "Confirm"
+msgstr ""
+
+msgid "Core"
+msgstr ""
+
+msgid "Core %d"
+msgstr ""
+
+msgid "Core %d Self-Test"
+msgstr ""
+
+msgid "Core %d role set to %s"
+msgstr ""
+
+msgid "Core & WAN (0x1013) hardware-protected"
+msgstr ""
+
+msgid "Core 0"
+msgstr ""
+
+msgid "Core 0 NATC fastpath cannot be halted"
+msgstr ""
+
+msgid "Core 0 fastpath is protected"
+msgstr ""
+
+msgid "Core 0 only, Cores 1–7 BPCM zero-leak off"
+msgstr ""
+
+msgid "Core 0 skips NATC for 198.18.0.0/15 & port 53 so mihomo Fake-IP traffic escalates cleanly to TPROXY without cache pollution"
+msgstr ""
+
+msgid "Core 7 ALU / Bitfield"
+msgstr ""
+
+msgid "Core 7 On-Demand Silicon Benchmark"
+msgstr ""
+
+msgid "Core 7 silicon benchmark failed"
+msgstr ""
+
+msgid "Core 7 silicon benchmark passed (auto-returned to BPCM sleep)"
+msgstr ""
+
+msgid "Core Load"
+msgstr ""
+
+msgid "Core halted"
+msgstr ""
+
+msgid "Core reset completed"
+msgstr ""
+
+msgid "Core started"
+msgstr ""
+
+msgid "Cores 0–3 active, Cores 4–7 BPCM off"
+msgstr ""
+
+msgid "Cores 0–5 active + Fake-IP QUIC HW drop"
+msgstr ""
+
+msgid "Critical"
+msgstr ""
+
+msgid "DDR Idx"
+msgstr ""
+
+msgid "DT Ready"
+msgstr ""
+
+msgid "Decoupled"
+msgstr ""
+
+msgid "Delta"
+msgstr ""
+
+msgid "Device Tree / Driver"
+msgstr ""
+
+msgid "Direct HW Offload %s%%"
+msgstr ""
+
+msgid "Direct hardware counters from NATC (IPv4 Tbl0 + IPv6 Tbl1), FPM 32 MiB DDR pool, SBPM 255.5 KiB PSRAM, QM, TCAM, and CNPL"
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+msgid "Disabling NATC flow engine…"
+msgstr ""
+
+msgid "Domain"
+msgstr ""
+
+msgid "Down"
+msgstr ""
+
+msgid "Download JSON Snapshot"
+msgstr ""
+
+msgid "Dual-Stack NATC Fastpath"
+msgstr ""
+
+msgid "Dying Gasp (GIC_SPI 29)"
+msgstr ""
+
+msgid "Dying Gasp Armed"
+msgstr ""
+
+msgid "Dying Gasp IRQ %s · Triggers %s"
+msgstr ""
+
+msgid "Dying Gasp Off"
+msgstr ""
+
+msgid "EWMA %s pps · Peak %s pps · Offload %s%% · %s µs"
+msgstr ""
+
+msgid "Egress Port"
+msgstr ""
+
+msgid "Enabled"
+msgstr ""
+
+msgid "Enabling NATC flow engine…"
+msgstr ""
+
+msgid "Enabling NATC hardware fastpath…"
+msgstr ""
+
+msgid "Errors / Drops"
+msgstr ""
+
+msgid "Executing NATC hardware table add / lookup / delete verification…"
+msgstr ""
+
+msgid "FAIL"
+msgstr ""
+
+msgid "FPM 32 MiB Active"
+msgstr ""
+
+msgid "FPM 32 MiB DDR TX"
+msgstr ""
+
+msgid "FPM Avail Tokens · WRED Drops %s"
+msgstr ""
+
+msgid "FPM Idle"
+msgstr ""
+
+msgid "FPM Tokens & QM"
+msgstr ""
+
+msgid "FP_FREE_RING Zero-Leak"
+msgstr ""
+
+msgid "FT Bound"
+msgstr ""
+
+msgid "FW %s"
+msgstr ""
+
+msgid "Failed to flush flows"
+msgstr ""
+
+msgid "Failed to sleep idle cores"
+msgstr ""
+
+msgid "Failed to switch offload state"
+msgstr ""
+
+msgid "Failed to toggle Si32192 SLIC reset"
+msgstr ""
+
+msgid "Failed to update Runner policy"
+msgstr ""
+
+msgid "Failed to update feature"
+msgstr ""
+
+msgid "Fake-IP & DNS HW Bypass"
+msgstr ""
+
+msgid "Fake-IP & DNS Lock"
+msgstr ""
+
+msgid "Fake-IP 198.18 Guard"
+msgstr ""
+
+msgid "Fake-IP 198.18.0.0/15"
+msgstr ""
+
+msgid "Fake-IP QUIC HW Dropper"
+msgstr ""
+
+msgid "Fake-IP Zero-Leak HW Guard"
+msgstr ""
+
+msgid "Fake-IP/DNS Probes %s Clean · Leaks %s · NATC %s"
+msgstr ""
+
+msgid "Fanless Eco"
+msgstr ""
+
+msgid "Fault"
+msgstr ""
+
+msgid "Filter IP / port / iface…"
+msgstr ""
+
+msgid "Flow & Proxy EWMA Telemetry"
+msgstr ""
+
+msgid "Flush"
+msgstr ""
+
+msgid "Flush Flows"
+msgstr ""
+
+msgid "Flush NATC Flow Table"
+msgstr ""
+
+msgid "Flush NATC Flows"
+msgstr ""
+
+msgid "Flush failed"
+msgstr ""
+
+msgid "Flushing NATC hardware flow table…"
+msgstr ""
+
+msgid "Forwarding & Host Offload"
+msgstr ""
+
+msgid "Full Duplex"
+msgstr ""
+
+msgid "Full Performance"
+msgstr ""
+
+msgid "Full RPC JSON Telemetry Snapshot"
+msgstr ""
+
+msgid "GN28L97B BoB Optical DDM"
+msgstr ""
+
+msgid "Global Used %s / %s · UG0 %s"
+msgstr ""
+
+msgid "Grant access to BCM6856 Runner & NATC transparent offload dashboard"
+msgstr ""
+
+msgid "Guarded %s flows"
+msgstr ""
+
+msgid "HSSPI CS1 · GPIO %s · PCM/ISI %s · IRQ %s · ROM DSP"
+msgstr ""
+
+msgid "HW Block"
+msgstr ""
+
+msgid "HW Cycle Profiler Active"
+msgstr ""
+
+msgid "HW Flow Counters"
+msgstr ""
+
+msgid "HW LED bit 3 (GPIO 48)"
+msgstr ""
+
+msgid "HW LED bit 6 (GPIO 51)"
+msgstr ""
+
+msgid "HW LED bit 8 (GPIO 53)"
+msgstr ""
+
+msgid "HW Offload"
+msgstr ""
+
+msgid "HW Packets / Bytes"
+msgstr ""
+
+msgid "HW Profiler Standby"
+msgstr ""
+
+msgid "Half Duplex"
+msgstr ""
+
+msgid "Halt & Sleep"
+msgstr ""
+
+msgid "Halt Runner Core %d and put it into sleep state?"
+msgstr ""
+
+msgid "Halt all idle Runner worker cores (Cores 1–7) that are not actively serving a role? Core 0 fastpath stays protected."
+msgstr ""
+
+msgid "Halt worker core"
+msgstr ""
+
+msgid "Halted"
+msgstr ""
+
+msgid "Halted · PC %s · Ready for pure-source worker"
+msgstr ""
+
+msgid "Halting core…"
+msgstr ""
+
+msgid "Hardware Acceleration"
+msgstr ""
+
+msgid "Hardware Block"
+msgstr ""
+
+msgid "Hardware Entropy (RNG)"
+msgstr ""
+
+msgid "Hardware Function"
+msgstr ""
+
+msgid "Hardware L2 bridging via NATC + XRDP TCAM lookup"
+msgstr ""
+
+msgid "Hardware Offload Capabilities"
+msgstr ""
+
+msgid "Hardware PPPoE session framing for WAN acceleration"
+msgstr ""
+
+msgid "Hardware Pipeline (XRDP)"
+msgstr ""
+
+msgid "Hardware VLAN"
+msgstr ""
+
+msgid "Hardware island power-gating via PMC v3.1 PMB; core buses and WAN SerDes/QEGPHY (0x1013) are locked against gating"
+msgstr ""
+
+msgid "Heartbeat"
+msgstr ""
+
+msgid "Heartbeat Active"
+msgstr ""
+
+msgid "Heartbeat Guard & Monitor"
+msgstr ""
+
+msgid "Heartbeat Stalled"
+msgstr ""
+
+msgid "Heartbeat count: %s"
+msgstr ""
+
+msgid "Heartbeats"
+msgstr ""
+
+msgid "Hit Rate %s · Tbl0 %s / Tbl1 %s"
+msgstr ""
+
+msgid "Host Bridge"
+msgstr ""
+
+msgid "Host Bridge Mode"
+msgstr ""
+
+msgid "IPv6 Dual-Stack Fastpath"
+msgstr ""
+
+msgid "IPv6 Offload"
+msgstr ""
+
+msgid "IPv6 Offload (Tbl 1)"
+msgstr ""
+
+msgid "IRQ %d NAPI"
+msgstr ""
+
+msgid "IRQs"
+msgstr ""
+
+msgid "Idle"
+msgstr ""
+
+msgid "Inactive"
+msgstr ""
+
+msgid "Keyhole kh=2 (0xffb20130)"
+msgstr ""
+
+msgid "L3 Forward"
+msgstr ""
+
+msgid "LOS / Telemetry Source"
+msgstr ""
+
+msgid "Laser OFF (Safe)"
+msgstr ""
+
+msgid "Laser ON"
+msgstr ""
+
+msgid "Laser Safety"
+msgstr ""
+
+msgid "Last Boot Reset Cause"
+msgstr ""
+
+msgid "Legacy"
+msgstr ""
+
+msgid "Level"
+msgstr ""
+
+msgid "Live Detail"
+msgstr ""
+
+msgid "Live NATC DDR table 0 flow entries with 28-bit packet / 36-bit byte hardware counters"
+msgstr ""
+
+msgid "Live NATC DDR table 0 flow entries, UNIMAC physical links, and board companion hardware"
+msgstr ""
+
+msgid "Live Register Detail"
+msgstr ""
+
+msgid "Live link speed, traffic counters, TC_SETUP_FT flowtable bindings, and hardware LED mapping"
+msgstr ""
+
+msgid "Load %s · %d Flows"
+msgstr ""
+
+msgid "Lock-free hardware ADC telemetry via PROCMON PMB keyhole 2"
+msgstr ""
+
+msgid "Lock-free kernel sysfs telemetry"
+msgstr ""
+
+msgid "MMIO Base"
+msgstr ""
+
+msgid "Mask %s"
+msgstr ""
+
+msgid "Master Core 0 NATC fastpath & nftables TC_SETUP_FT switch"
+msgstr ""
+
+msgid "Measured"
+msgstr ""
+
+msgid "Microcode / State"
+msgstr ""
+
+msgid "Miss %s · DDR Req %s · Evict %s"
+msgstr ""
+
+msgid "N/A"
+msgstr ""
+
+msgid "NAT / Rewrite"
+msgstr ""
+
+msgid "NATC Cache Hits %s · Fastpath Hits %s · Drops %s"
+msgstr ""
+
+msgid "NATC Dual-Stack Flow Auditor"
+msgstr ""
+
+msgid "NATC Dual-Stack Latency"
+msgstr ""
+
+msgid "NATC Fastpath"
+msgstr ""
+
+msgid "NATC Flow Engine"
+msgstr ""
+
+msgid "NATC Hardware Fastpath"
+msgstr ""
+
+msgid "NATC Hardware Flow Self-Test"
+msgstr ""
+
+msgid "NATC L2 Bridge"
+msgstr ""
+
+msgid "NATC L3 IPv4"
+msgstr ""
+
+msgid "NATC Projected Rate"
+msgstr ""
+
+msgid "NATC Ready"
+msgstr ""
+
+msgid "NATC Shadow Health Patrol"
+msgstr ""
+
+msgid "NATC Standby"
+msgstr ""
+
+msgid "NATC Tbl0 IPv4 + Tbl1 IPv6"
+msgstr ""
+
+msgid "NATC flow engine disabled"
+msgstr ""
+
+msgid "NATC flow engine enabled"
+msgstr ""
+
+msgid "NATC hardware fastpath enabled"
+msgstr ""
+
+msgid "NATC hardware flow table flushed"
+msgstr ""
+
+msgid "NATC hardware self-test failed"
+msgstr ""
+
+msgid "NATC hardware self-test passed"
+msgstr ""
+
+msgid "NATC hardware self-test skipped"
+msgstr ""
+
+msgid "NATC table 0 flushed"
+msgstr ""
+
+msgid "Native IPv6 TCP/UDP L3 routing offloaded via NATC Table 1 (32-byte key, 8,192 flows, zero checksum recompute)"
+msgstr ""
+
+msgid "No DDM"
+msgstr ""
+
+msgid "No RX"
+msgstr ""
+
+msgid "No Runner core telemetry reported."
+msgstr ""
+
+msgid "No XRDP hardware telemetry available."
+msgstr ""
+
+msgid "No active NATC hardware flows match the current filter."
+msgstr ""
+
+msgid "No active PVT voltage rails detected."
+msgstr ""
+
+msgid "No active hardware-offloaded flows in NATC table 0. Flows appear automatically via nftables TC_SETUP_FT."
+msgstr ""
+
+msgid "No active idle worker core needed halting"
+msgstr ""
+
+msgid "No core records reported."
+msgstr ""
+
+msgid "No data"
+msgstr ""
+
+msgid "Normal"
+msgstr ""
+
+msgid "Not Run"
+msgstr ""
+
+msgid "OFF"
+msgstr ""
+
+msgid "ON"
+msgstr ""
+
+msgid "ON (%d/%d)"
+msgstr ""
+
+msgid "Off"
+msgstr ""
+
+msgid "Off (QUIC Allowed)"
+msgstr ""
+
+msgid "Offline"
+msgstr ""
+
+msgid "Offload Features & Role Control"
+msgstr ""
+
+msgid "On-Chip SRAM Patrol"
+msgstr ""
+
+msgid "On-Chip Zero-Wait Memory"
+msgstr ""
+
+msgid "On-Chip Zero-Wait Memory Layout (%s KiB Total)"
+msgstr ""
+
+msgid "Online"
+msgstr ""
+
+msgid "Online Cores"
+msgstr ""
+
+msgid "Open ONU Status"
+msgstr ""
+
+msgid "Optical BOSA"
+msgstr ""
+
+msgid "Optical BOSA (GN28L97B)"
+msgstr ""
+
+msgid "PASS"
+msgstr ""
+
+msgid "PC / Ret"
+msgstr ""
+
+msgid "PCIe Gen2 port 0 (unpopulated on PCB)"
+msgstr ""
+
+msgid "PCIe Gen2 port 1 (unpopulated on PCB)"
+msgstr ""
+
+msgid "PCIe Gen2 port 2 (unpopulated on PCB)"
+msgstr ""
+
+msgid "PCM / ISI GPIOs"
+msgstr ""
+
+msgid "PMB Addr"
+msgstr ""
+
+msgid "PMC v3.1 / PVT Voltage Rails"
+msgstr ""
+
+msgid "POWER-GATED OFF"
+msgstr ""
+
+msgid "PPPoE Encap"
+msgstr ""
+
+msgid "Peak"
+msgstr ""
+
+msgid "Phase A hardware offloads, brownout laser safety, and power-saving controls"
+msgstr ""
+
+msgid "Phase B heterogenous split: direct IPv4/IPv6 at 2.5G wire-speed in Runner NATC, Fake-IP proxy traffic to Brahma-B53 ARMv8 AES-CE"
+msgstr ""
+
+msgid "Platform Hardware Infrastructure"
+msgstr ""
+
+msgid "Policy %s"
+msgstr ""
+
+msgid "Pool %s · Fail %s"
+msgstr ""
+
+msgid "Pool 1 ON"
+msgstr ""
+
+msgid "Pool Active"
+msgstr ""
+
+msgid "Port %s"
+msgstr ""
+
+msgid "Port 0 · Internal QEGPHY 1G"
+msgstr ""
+
+msgid "Port 1 · Internal QEGPHY 1G"
+msgstr ""
+
+msgid "Port 2 · Internal QEGPHY 1G"
+msgstr ""
+
+msgid "Port 5 · SGMIIPLUS2 -> YT8821C 2.5G"
+msgstr ""
+
+msgid "Power Control"
+msgstr ""
+
+msgid "Power OFF"
+msgstr ""
+
+msgid "Power ON"
+msgstr ""
+
+msgid "Power ON BPCM hardware domain %s (%s)?"
+msgstr ""
+
+msgid "Power State"
+msgstr ""
+
+msgid "Power-gate OFF BPCM hardware domain %s (%s) to save power and reduce SoC temperature?"
+msgstr ""
+
+msgid "Primary Counter"
+msgstr ""
+
+msgid "Processed / Ops"
+msgstr ""
+
+msgid "Prod %s · Cons %s"
+msgstr ""
+
+msgid "Profile switch failed"
+msgstr ""
+
+msgid "Protected"
+msgstr ""
+
+msgid "Proto"
+msgstr ""
+
+msgid "Pure-Source ISA v41 · %d MHz"
+msgstr ""
+
+msgid "Pure-source ROM DSP (zero PRAM blobs)"
+msgstr ""
+
+msgid "Putting idle Runner cores to sleep…"
+msgstr ""
+
+msgid "RX IRQ Affinity: CPU %s"
+msgstr ""
+
+msgid "Rail"
+msgstr ""
+
+msgid "Real-time per-core microcode execution counters, watchdog heartbeats, and NATC verification"
+msgstr ""
+
+msgid "Refresh"
+msgstr ""
+
+msgid "Released"
+msgstr ""
+
+msgid "Reset"
+msgstr ""
+
+msgid "Reset Core %d"
+msgstr ""
+
+msgid "Reset Held (-100V Off)"
+msgstr ""
+
+msgid "Reset Runner Core %d now? Its current worker microcode will re-initialize."
+msgstr ""
+
+msgid "Reset Runner core"
+msgstr ""
+
+msgid "Reset failed"
+msgstr ""
+
+msgid "Reset: %s"
+msgstr ""
+
+msgid "Resetting core…"
+msgstr ""
+
+msgid "Role"
+msgstr ""
+
+msgid "Role applied"
+msgstr ""
+
+msgid "Role update failed"
+msgstr ""
+
+msgid "Routed/NAT IPv4 5-tuple hardware cache & DDR Table 0 (16B)"
+msgstr ""
+
+msgid "Routed/NAT IPv4 5-tuple hardware cache & DDR offload"
+msgstr ""
+
+msgid "Run Core 7 Silicon Bench"
+msgstr ""
+
+msgid "Run NATC HW Self-Test"
+msgstr ""
+
+msgid "Run Test"
+msgstr ""
+
+msgid "Run pure-source ALU & heartbeat verification on Runner Core %d?"
+msgstr ""
+
+msgid "Run worker core self-test"
+msgstr ""
+
+msgid "Runner / NATC Offload"
+msgstr ""
+
+msgid "Runner 8-Core Micro-App Live Telemetry"
+msgstr ""
+
+msgid "Runner Active"
+msgstr ""
+
+msgid "Runner Coprocessor"
+msgstr ""
+
+msgid "Runner Core 0 — live Ethernet & NATC fastpath (Protected)"
+msgstr ""
+
+msgid "Runner Core 1 — programmable coprocessor worker"
+msgstr ""
+
+msgid "Runner Core 2 — programmable coprocessor worker"
+msgstr ""
+
+msgid "Runner Core 3 — programmable coprocessor worker"
+msgstr ""
+
+msgid "Runner Core 4 — programmable coprocessor worker"
+msgstr ""
+
+msgid "Runner Core 5 — programmable coprocessor worker"
+msgstr ""
+
+msgid "Runner Core 6 — programmable coprocessor worker"
+msgstr ""
+
+msgid "Runner Core 7 — programmable coprocessor worker"
+msgstr ""
+
+msgid "Running"
+msgstr ""
+
+msgid "Running core self-test…"
+msgstr ""
+
+msgid "Running…"
+msgstr ""
+
+msgid "SBPM 255.5 KiB PSRAM"
+msgstr ""
+
+msgid "SBPM Fallback: %s · Err: %s"
+msgstr ""
+
+msgid "SBPM On-Chip Buffers"
+msgstr ""
+
+msgid "SBPM TX"
+msgstr ""
+
+msgid "SKIP"
+msgstr ""
+
+msgid "SW Crypto"
+msgstr ""
+
+msgid "Secondary Counter"
+msgstr ""
+
+msgid "Self-Test"
+msgstr ""
+
+msgid "Self-test failed"
+msgstr ""
+
+msgid "Self-test passed"
+msgstr ""
+
+msgid "Self-test passed (%s)"
+msgstr ""
+
+msgid "Self-test skipped"
+msgstr ""
+
+msgid "Sensors"
+msgstr ""
+
+msgid "Si32192 FXS SLIC Power-Down (GPIO 24)"
+msgstr ""
+
+msgid "Si32192 FXS SLIC held in HW reset (GPIO 24 LOW, -100V DC-DC off)"
+msgstr ""
+
+msgid "Si32192 FXS SLIC released from reset (GPIO 24 HIGH)"
+msgstr ""
+
+msgid "Si32192 SLIC Reset"
+msgstr ""
+
+msgid "Si32192-FM1 FXS Voice"
+msgstr ""
+
+msgid "Silicon Proof"
+msgstr ""
+
+msgid "Sleep"
+msgstr ""
+
+msgid "Sleep Core %d"
+msgstr ""
+
+msgid "Sleep Idle Cores"
+msgstr ""
+
+msgid "Sleep Now"
+msgstr ""
+
+msgid "Sleeping"
+msgstr ""
+
+msgid "SoC Die"
+msgstr ""
+
+msgid "SoC Die Temperature"
+msgstr ""
+
+msgid "SoC master clock & reset fabric"
+msgstr ""
+
+msgid "Stalls / Faults"
+msgstr ""
+
+msgid "Standby"
+msgstr ""
+
+msgid "Start"
+msgstr ""
+
+msgid "Start Core %d"
+msgstr ""
+
+msgid "Start worker core"
+msgstr ""
+
+msgid "Starting core…"
+msgstr ""
+
+msgid "State"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "Stopped"
+msgstr ""
+
+msgid "Switch Runner BPCM power profiles in one click or run on-demand Core 7 silicon ALU & NATC lookup benchmarks"
+msgstr ""
+
+msgid "Switched to host-bridge mode"
+msgstr ""
+
+msgid "Switching cluster profile to %s…"
+msgstr ""
+
+msgid "System PLL (1500 MHz Brahma-B53)"
+msgstr ""
+
+msgid "TC_SETUP_FT Bound"
+msgstr ""
+
+msgid "TX / RX Optical Power"
+msgstr ""
+
+msgid "Tbl0 Cache Hits"
+msgstr ""
+
+msgid "Tbl0 IPv4 + Tbl1 IPv6 · 160 Queues"
+msgstr ""
+
+msgid "Telemetry Only Mode"
+msgstr ""
+
+msgid "Temperature / Supply"
+msgstr ""
+
+msgid "Thermal & Power Gating"
+msgstr ""
+
+msgid "Thermal & Power Sensors"
+msgstr ""
+
+msgid "Toggle BCM68560_B1 NATC hardware offload capabilities and Core 0 fastpath master switch"
+msgstr ""
+
+msgid "Toggle failed"
+msgstr ""
+
+msgid "Toggle transparent Linux TC_SETUP_FT flow offload features backed by NATC DDR table 0"
+msgstr ""
+
+msgid "Total %d Domains"
+msgstr ""
+
+msgid "UART / GPIO / SPI / NAND / I2C peripherals"
+msgstr ""
+
+msgid "UBUS_SLV Host RX IRQ"
+msgstr ""
+
+msgid "UNIMAC 2.5G/1G physical interfaces, SGMIIPLUS2 SerDes, BBUS accelerators (NATC / TCAM / CNPL / QM / FPM / SBPM) & raw telemetry"
+msgstr ""
+
+msgid "UNIMAC Physical Ethernet Ports"
+msgstr ""
+
+msgid "USB 3.0 controller (unpopulated on TEWA-1108V PCB)"
+msgstr ""
+
+msgid "Unable to query luci.bcm6856-rnr RPC backend"
+msgstr ""
+
+msgid "Unable to query luci.bcm6856-rnr.sys_status"
+msgstr ""
+
+msgid "Unarmed"
+msgstr ""
+
+msgid "Unbound"
+msgstr ""
+
+msgid "Update failed"
+msgstr ""
+
+msgid "Updated Core 0 policy %s -> %s"
+msgstr ""
+
+msgid "Updated feature %s"
+msgstr ""
+
+msgid "Updating BPCM domain %s…"
+msgstr ""
+
+msgid "Use NATC Hardware Self-Test for Core 0"
+msgstr ""
+
+msgid "VLAN %s · PPPoE %s"
+msgstr ""
+
+msgid "WAN / QEGPHY / SGMIIPLUS2 SerDes (feeds eth0..eth3 — Protected)"
+msgstr ""
+
+msgid "Wake and start Runner Core %d with its assigned microcode?"
+msgstr ""
+
+msgid "Waking Core 7 via BPCM and running silicon ALU + NATC benchmark…"
+msgstr ""
+
+msgid "Warm"
+msgstr ""
+
+msgid "Wire-speed drops UDP/443 destined to 198.18.0.0/15 on Core 0 (0% CPU) to force TCP/443 HTTP/2 + GRO + XTLS-Vision"
+msgstr ""
+
+msgid "XRDP / Runner 1400 MHz PLL"
+msgstr ""
+
+msgid "XRDP Datapath Pipeline & On-Chip Zero-Wait Memory Layout"
+msgstr ""
+
+msgid "XRDP Hardware Accelerators & Buffer Pool Engine"
+msgstr ""
+
+msgid "XRDP Registers & Diagnostic Telemetry"
+msgstr ""
+
+msgid "XRDP Silicon Accelerator Engines"
+msgstr ""
+
+msgid "XRDP shared NATC / SBPM / QM / BBH fabric"
+msgstr ""
+
+msgid "Zero Idle Poll"
+msgstr ""
+
+msgid "Zero Leakage"
+msgstr ""
+
+msgid "Zero-Leak"
+msgstr ""
+
+msgid "Zero-Leakage Power Savings"
+msgstr ""
+
+msgid "Zero-copy 802.1Q VLAN push/pop via BBH_TX SOP shift"
+msgstr ""
+
+msgid "Zero-copy PPPoE 8B session encap/decap for FTTH WAN acceleration"
+msgstr ""
+
+msgid "Zone 0 Reg"
+msgstr ""
+
+msgid "bcm6856_natc kernel module is not loaded."
+msgstr ""
+
+msgid "bcm6856_natc kernel module is not loaded. Hardware offload telemetry and controls are unavailable."
+msgstr ""
+
+msgid "bcm6856_sys kernel module is not loaded. Install kmod-bcm6856-sys to enable PVT/BPCM/CCI/Dying Gasp."
+msgstr ""
+
+msgid "hrtimer"
+msgstr ""
+
+msgid "hrtimer Poll"
+msgstr ""
+
+msgid "mihomo Transparent Proxy & Dual-Stack Fastpath"
+msgstr ""
+
+msgid "nft TPROXY Missing"
+msgstr ""
+
+msgid "nft TPROXY Ready"
+msgstr ""
+
+msgid "ns/lkp"
+msgstr ""
+
+msgid "pkts"
+msgstr ""
+
+msgid "slots"
+msgstr ""
+
+msgid "v4 %s · v6 %s"
+msgstr ""
+
+msgid "v4 %s · v6 %s · %s"
+msgstr ""
+
+msgid "v4 %s · v6 %s · Fake-IP %s · QUIC Drop %s · Freed %s"
+msgstr ""
+
+msgid "v4 %s · v6 %s · VLAN %s · PPPoE %s · Fake-IP %s · Freed %s"
+msgstr ""
+
+msgid "v6 Hits %s · Miss %s"
+msgstr ""
+
+msgid "CNPL Hardware QoS Policer"
+msgstr ""
+
+msgid "HASH On-Chip FDB Auditor"
+msgstr ""
+
+msgid "Cores 0–5 active (CNPL QoS + HASH FDB) + QUIC HW drop"
+msgstr ""
+
+msgid "Policed %s pps · Drop %s%% · Active %s · Headroom %s%%"
+msgstr ""
+
+msgid "HASH Hit %s%% · FDB Entries %s · Verified %s"
+msgstr ""
+
+msgid "Applying CNPL trTCM policer on %s (%d Mbps)…"
+msgstr ""
+
+msgid "Removing CNPL policer on %s (Unlimited)…"
+msgstr ""
+
+msgid "Failed to update CNPL policer"
+msgstr ""
+
+msgid "CNPL hardware policer active on %s (%d Mbps)"
+msgstr ""
+
+msgid "CNPL hardware policer cleared on %s (Unlimited)"
+msgstr ""
+
+msgid "trTCM Active"
+msgstr ""
+
+msgid "%s G/Y"
+msgstr ""
+
+msgid "%s active"
+msgstr ""
+
+msgid "%s red"
+msgstr ""
+
+msgid "%s verified"
+msgstr ""
+
+msgid "Direct hardware counters from NATC (IPv4 Tbl0 + IPv6 Tbl1), FPM 32 MiB DDR pool, SBPM 255.5 KiB PSRAM, QM, TCAM, CNPL QoS, and HASH FDB"
+msgstr ""
+
+msgid "Unlimited"
+msgstr ""
+
+msgid "%d / %d Mbps"
+msgstr ""
+
+msgid "Testing hardware trTCM Green -> Yellow -> Red & PER_UP refill…"
+msgstr ""
+
+msgid "Verifies silicon token-bucket color transition (Green -> Yellow -> Red) and 3.998 ms hardware PER_UP automatic refill."
+msgstr ""
+
+msgid "Testing 60-bit L2 FDB CAM write, silicon search, context readback & RAM verify…"
+msgstr ""
+
+msgid "Verifies 60-bit (12b VID + 48b MAC) on-chip CAM match, 6B context readback, RAM engine write, and clean delete."
+msgstr ""
+
+msgid "CNPL 96-Policer Hardware QoS (trTCM)"
+msgstr ""
+
+msgid "Port"
+msgstr ""
+
+msgid "CIR / PIR Rate"
+msgstr ""
+
+msgid "G / Y / R Packets"
+msgstr ""
+
+msgid "Rate Limit Control"
+msgstr ""
+
+msgid "CNPL hardware policer engine not initialized."
+msgstr ""
+
+msgid "CNPL Hardware Policer Self-Test"
+msgstr ""
+
+msgid "Run CNPL Self-Test"
+msgstr ""
+
+msgid "PER_UP %d µs"
+msgstr ""
+
+msgid "PER_UP Off"
+msgstr ""
+
+msgid "RFC 2698 dual-bucket hardware token-bucket shaping (0x82e48000, 12 KiB SRAM, 0% overhead when unlimited)"
+msgstr ""
+
+msgid "HASH 2,112-Entry On-Chip L2 FDB Engine"
+msgstr ""
+
+msgid "Hardware Capacity"
+msgstr ""
+
+msgid "%d RAM + %d CAM = %d Entries"
+msgstr ""
+
+msgid "Key Format / Latency"
+msgstr ""
+
+msgid "60-bit (12b VID + 48b MAC) · Zero DDR Access"
+msgstr ""
+
+msgid "Active CAM Slots / Audits"
+msgstr ""
+
+msgid "%s verified / %s miss"
+msgstr ""
+
+msgid "HW Multi-Hit Errors"
+msgstr ""
+
+msgid "HASH Silicon FDB Self-Test"
+msgstr ""
+
+msgid "Run HASH Self-Test"
+msgstr ""
+
+msgid "Table 1 Active"
+msgstr ""
+
+msgid "4-engine CRC16 hash RAM + 64-entry overflow CAM (0x82e20000) audited by Core 5 in Performance profile"
+msgstr ""
+
+msgid "Kernel Crypto (AES-CE / ChaCha20)"
+msgstr ""
+
+msgid "AES-CE + ChaCha20-Poly1305 Ready"
+msgstr ""
+
+msgid "AES-CE Only"
+msgstr ""
+
+msgid "Software"
+msgstr ""
+
+msgid "Hardware Watchdogs (WDT0 / WDT1)"
+msgstr ""
+
+msgid "Dual Watchdog (WDT0 + WDT1)"
+msgstr ""
+
+msgid "WDT0 Only"
+msgstr ""
+

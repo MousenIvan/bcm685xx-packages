@@ -1,0 +1,1549 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * Clean-room BCM6856 (TEWA-1108V) Runner Core 0 Phase D Dual-Stack NATC
+ * Fastpath, Zero-Copy 802.1Q VLAN / PPPoE Encap-Decap & mihomo Fake-IP
+ * Proxy-Aware Microprogram.
+ *
+ * 100% pure source using exclusively silicon-proven GEN4 (v41) ISA opcodes:
+ *   - 8B-aligned PSRAM Sync DMA Read/Write (0xd2 / 0xd6, sop=0, 112B block0)
+ *   - Zero-copy BBH_TX SOP shifting for 802.1Q VLAN (+4/-4B) & PPPoE (+8/-8B)
+ *   - Hardware NATC Table 0 (16B IPv4) & Table 1 (32B IPv6) Lookup (0x48)
+ *   - Wire-speed Fake-IP (198.18.0.0/15) & DNS (:53) proxy fast-escalation
+ *   - Optional wire-speed Fake-IP QUIC (UDP/443) hardware dropper
+ *   - 64-slot FPM DDR Host TX Ring (Thr 1) + UBUS_SLV GIC_SPI 128 RX IRQ
+ * ZERO proprietary binary blobs, ZERO placeholder NOPs.
+ *
+ * Core 0 Data SRAM Map (offsets relative to RNR_MEM 0x82c00000):
+ *   0x0050..0x005f : Host TX BBH PD (legacy fallback)
+ *   0x0060..0x007f : Global regs r1..r7 init area ([0x0064] = 1)
+ *   0x0080..0x00bf : ENCAP_TBL (16 slots x 4 B BE: (vlan_id<<16)|pppoe_sid)
+ *   0x00dc..0x00df : Host TX egress dest word (legacy fallback)
+ *   0x0100..0x0103 : RX_IRQ_ITR_VAL (BE32 = 1)
+ *   0x0108..0x010b : RX_IRQ_ENABLE  (BE32: 1 = assert GIC_SPI 128 on host RX)
+ *   0x010c..0x010f : TX_RING_MODE   (BE32: 1 = 64-slot Host TX ring @ 0x0c00)
+ *   0x0110..0x0113 : TX_RING_CONS   (BE32: Thr 1 consumer offset telemetry)
+ *   0x0114..0x0117 : FP_POLICY_FLAGS (BE32: bit0=fakeip_bypass, bit1=drop_quic, bit2=ipv6_fp)
+ *   0x0118..0x011b : FP_STAT_V6_HITS (BE32: IPv6 NATC tbl1 HW-forwarded pkts)
+ *   0x011c..0x011f : FP_STAT_V6_MISS (BE32: IPv6 NATC tbl1 misses)
+ *   0x0120..0x0123 : FP_STAT_FAKEIP  (BE32: Fake-IP/DNS proxy bypasses)
+ *   0x0124..0x0127 : FP_STAT_QUIC_DROP (BE32: Fake-IP UDP/443 QUIC HW drops)
+ *   0x0128..0x012b : FP_STAT_VLAN    (BE32: 802.1Q VLAN HW-forwarded pkts)
+ *   0x012c..0x012f : FP_STAT_PPPOE   (BE32: PPPoE HW-forwarded pkts)
+ *   0x0130..0x013f : Fastpath per-packet L2 scratch (L3PTR, INEXT, INFLG, INTCI)
+ *   0x0140..0x014f : Thread 0 DSPTCHR Ingress PD (r16[15:0])
+ *   0x0180..0x0187 : BBH_TX HW completion byte counters [port 0..5]
+ *   0x0188..0x018f : Linux Host TX byte counters [port 0..5]
+ *   0x0190..0x0197 : Runner Fastpath TX byte counters [port 0..5]
+ *   0x0198..0x019b : FP_INIT_DONE
+ *   0x019c..0x019f : FP_ENABLE
+ *   0x01a0..0x01a3 : FP_STAT_HITS   (BE32: IPv4 packets HW-forwarded by Runner)
+ *   0x01a4..0x01a7 : FP_STAT_MISS   (BE32: IPv4 TCP/UDP NATC misses)
+ *   0x01a8..0x01ab : FP_STAT_NONIP  (BE32: non-IP/frag/TCP-ctrl/runt slowpath)
+ *   0x01ac..0x01af : FP_STAT_TXFULL (BE32: BBH_TX backpressure HW tail-drop)
+ *   0x01b0..0x01b7 : FP_FREE_HEAD[0..5]
+ *   0x01b8..0x01bf : FP_FREE_TAIL[0..5] + FP_DRAIN_RR (@ 0x01be)
+ *   0x01c0..0x023f : Trap save/restore frame (128 B)
+ *   0x0240..0x027f : PORT_SMAC_TBL (8 slots x 8 B BE MACs)
+ *   0x0280..0x028f : FP_SMAC_TMP   (8 B SMAC staging scratch during L2 shift)
+ *   0x02c8..0x02ef : FP_NATC_IN    (40 B: 4 B hdr + 16/32 B BE key, 8B-aligned)
+ *   0x02f0..0x030f : FP_NATC_OUT   (32 B: 4 B ctrl + 24 B res[8..31], 8B-aligned)
+ *   0x0310..0x0313 : FP_STAT_FREED (BE32: SBPM chains freed after BBH_TX done)
+ *   0x0320..0x03df : FP_FREE_RING  (6 ports x 8 slots x 4 B: (done_seq<<16)|bn0)
+ *   0x0400..0x07ff : RX_FLOW_TABLE (512 x 2 B)
+ *   0x0800..0x0bff : Host RX Ring  (64 x 16 B BE, r17)
+ *   0x0c00..0x0fff : Host TX Ring  (64 x 16 B BE, Thr 1 r18)
+ *   0x1000..0x106f : FP_BLK0_BUF   (112 B, 8B-aligned SBPM block 0 bytes 0..111;
+ *                                   ingress Eth starts at FP_ETH_IN = 0x1012)
+ *
+ * Entry Points (100% identical RNR_CNTXT[0]/[1] compatibility):
+ *   0x000 (byte 0x0000): vec_boot      -> boot_init
+ *   0x003 (byte 0x000c): vec_trap      -> trap_handler
+ *   0x055 (byte 0x0154): rx_entry      -> Thread 0 RX fastpath + slowpath
+ *   0x0c2 (byte 0x0308): tx_entry      -> Thread 1 Host TX -> BBH_TX
+ */
+
+/* Core 0 Data SRAM map */
+.equ SBPM_NULL,             0x3fff
+.equ GLOBALS_BASE,          0x0060
+.equ ENCAP_TBL_OFF,         0x0080
+.equ RX_IRQ_ITR_VAL_OFF,    0x0100
+.equ FP_DISPATCH_MASK_OFF,  0x0104	/* bit3=C3 rx_dma, bit4=C4 fdb, bit5=C5 dos, bit6=C6 m2u */
+.equ RX_IRQ_ENABLE_OFF,     0x0108
+.equ TX_RING_MODE_OFF,      0x010c
+.equ TX_RING_CONS_OFF,      0x0110
+.equ FP_POLICY_FLAGS_OFF,   0x0114
+.equ FP_STAT_V6_HITS_OFF,   0x0118
+.equ FP_STAT_V6_MISS_OFF,   0x011c
+.equ FP_STAT_FAKEIP_OFF,    0x0120
+.equ FP_STAT_QUIC_DROP_OFF, 0x0124
+.equ FP_STAT_VLAN_OFF,      0x0128
+.equ FP_STAT_PPPOE_OFF,     0x012c
+.equ FP_SCRATCH_L3PTR,      0x0130
+.equ FP_SCRATCH_INEXT,      0x0134
+.equ FP_SCRATCH_INFLG,      0x0138
+.equ FP_SCRATCH_INTCI,      0x013c
+.equ TX_SEQ_CTR_OFF,        0x0180
+.equ HOST_TX_CNT_OFF,       0x0188
+.equ FP_TX_CNT_OFF,         0x0190
+.equ FP_INIT_DONE_OFF,      0x0198
+.equ FP_ENABLE_OFF,         0x019c
+.equ FP_STAT_HITS_OFF,      0x01a0
+.equ FP_STAT_MISS_OFF,      0x01a4
+.equ FP_STAT_NONIP_OFF,     0x01a8
+.equ FP_STAT_TXFULL_OFF,    0x01ac
+.equ FP_FREE_HEAD_OFF,      0x01b0
+.equ FP_FREE_TAIL_OFF,      0x01b8
+.equ FP_DRAIN_RR_OFF,       0x01be
+.equ TRAP_SAVE_OFF,         0x01c0
+.equ PORT_SMAC_TBL,         0x0240
+.equ FP_SMAC_TMP,           0x0280
+.equ FP_NATC_IN,            0x02c0
+.equ FP_NATC_OUT,           0x02f0
+.equ FP_STAT_FREED_OFF,     0x0310
+.equ FP_FREE_RING_OFF,      0x0320
+.equ RX_RING_BYTES,         0x0400
+.equ RX_RING_ENTRY_SIZE,    0x0010
+.equ HOST_TX_RING_BASE,     0x0c00
+.equ HOST_TX_RING_MASK,     0x03f0
+.equ FP_BLK0_BUF,           0x1000
+.equ FP_ETH_IN,             0x1012	/* FP_BLK0_BUF + 18 (ingress sop=18) */
+.equ TAP_WAKE_ZERO,         0x1080	/* BE32 = 0 for peer CFG_CPU_WAKEUP */
+.equ TAP_C3_TAIL,           0x1084	/* Core 3 RX DMA ingress ring producer (0..63) */
+.equ TAP_C4_TAIL,           0x1088	/* Core 4 HASH L2 FDB ring producer (0..63) */
+.equ TAP_C5_TAIL,           0x108c	/* Core 5 DoS Shield ring producer (0..31) */
+.equ TAP_C6_TAIL,           0x1090	/* Core 6 M2U/Tunnel ring producer (0..31) */
+.equ TAP_INNER_ET,          0x1094	/* BE32 inner EtherType for Core 5/6 tap */
+.equ TAP_C3_RD_BUF,         0x1098	/* 8B-aligned 4B sync readback of Core 3 slot+4 */
+.equ TAP_DESC_BUF,          0x10a0	/* 64B 8B-aligned inter-core DMA staging buf */
+
+/* Protocol constants */
+.equ ETH_P_IP,              0x0800
+.equ ETH_P_IPV6,            0x86dd
+.equ ETH_P_8021Q,           0x8100
+.equ ETH_P_PPP_SES,         0x8864
+.equ PPPOE_VER_TYPE_CODE,   0x1100
+.equ PPP_IP,                0x0021
+.equ PPP_IPV6,              0x0057
+.equ IP_V4_IHL5,            0x45
+.equ IPPROTO_TCP,           6
+.equ IPPROTO_UDP,           17
+.equ MAX_FP_PKT_LEN,        1536
+.equ MIN_FP_PKT_LEN,        54
+.equ MIN_FP_V6_UDP_LEN,     62
+.equ MIN_FP_V6_TCP_LEN,     74
+.equ FAKEIP_SHIFT1_PREFIX,  0x6309	/* (0xc612 >> 1): 198.18.0.0/15 */
+.equ PORT_DNS,              53
+.equ PORT_HTTPS_QUIC,       443
+
+/* -------------------------------------------------------------------------
+ * Vector Table (words 0x000..0x005)
+ * ------------------------------------------------------------------------- */
+.org 0x000
+vec_boot:
+	jmp	boot_init
+	.nop	2
+
+.org 0x003
+vec_trap:
+	jmp	trap_handler
+	.nop	2
+
+/* -------------------------------------------------------------------------
+ * Boot Global Init (word 0x006)
+ * ------------------------------------------------------------------------- */
+.org 0x006
+boot_init:
+	ld.w	r1, [GLOBALS_BASE + 0x04]
+	ld.d	r2, [GLOBALS_BASE + 0x08]
+	ctx_sleep 0, 0
+	ld.d	r4, [GLOBALS_BASE + 0x10]	/* delay slot 1 */
+	ld.d	r6, [GLOBALS_BASE + 0x18]	/* delay slot 2 */
+
+/* -------------------------------------------------------------------------
+ * Helper Subroutine: sbpm_free_bn (word 0x00b)
+ * ------------------------------------------------------------------------- */
+sbpm_free_bn:
+	ext	r13, r19, 14, 0, 0
+	movi	r12, SBPM_NULL
+	cmp	r13, r12
+	beq.0	sbpm_free_ret
+	ins	r13, r8, 6, 0, 14
+	movi	r12, 0
+	ret.yield
+	movi	r8, BB_ID_SBPM			/* delay slot 1 */
+	bb_msg	r0, r8, r12, b14=0, b13=1, cmd=0x06 /* delay slot 2 */
+sbpm_free_ret:
+	ret
+	.nop	2
+
+/* -------------------------------------------------------------------------
+ * Trap / Debug Save-Restore Handler (word 0x01a)
+ * ------------------------------------------------------------------------- */
+.org 0x01a
+trap_handler:
+	st.w	r0,  [TRAP_SAVE_OFF + 0x00]
+	st.w	r1,  [TRAP_SAVE_OFF + 0x04]
+	st.d	r2,  [TRAP_SAVE_OFF + 0x08]
+	st.d	r4,  [TRAP_SAVE_OFF + 0x10]
+	st.d	r6,  [TRAP_SAVE_OFF + 0x18]
+	st.d	r8,  [TRAP_SAVE_OFF + 0x20]
+	st.d	r10, [TRAP_SAVE_OFF + 0x28]
+	st.d	r12, [TRAP_SAVE_OFF + 0x30]
+	st.d	r14, [TRAP_SAVE_OFF + 0x38]
+	st.d	r16, [TRAP_SAVE_OFF + 0x40]
+	st.d	r18, [TRAP_SAVE_OFF + 0x48]
+	st.d	r20, [TRAP_SAVE_OFF + 0x50]
+	st.d	r22, [TRAP_SAVE_OFF + 0x58]
+	st.d	r24, [TRAP_SAVE_OFF + 0x60]
+	st.d	r26, [TRAP_SAVE_OFF + 0x68]
+	st.d	r28, [TRAP_SAVE_OFF + 0x70]
+	st.d	r30, [TRAP_SAVE_OFF + 0x78]
+	rd_sr	0x800082
+	io_cfg	r0, 0x0000
+	ld.w	r0,  [TRAP_SAVE_OFF + 0x00]
+	ld.w	r1,  [TRAP_SAVE_OFF + 0x04]
+	ld.d	r2,  [TRAP_SAVE_OFF + 0x08]
+	ld.d	r4,  [TRAP_SAVE_OFF + 0x10]
+	ld.d	r6,  [TRAP_SAVE_OFF + 0x18]
+	ld.d	r8,  [TRAP_SAVE_OFF + 0x20]
+	ld.d	r10, [TRAP_SAVE_OFF + 0x28]
+	ld.d	r12, [TRAP_SAVE_OFF + 0x30]
+	ld.d	r14, [TRAP_SAVE_OFF + 0x38]
+	ld.d	r16, [TRAP_SAVE_OFF + 0x40]
+	ld.d	r18, [TRAP_SAVE_OFF + 0x48]
+	ld.d	r20, [TRAP_SAVE_OFF + 0x50]
+	ld.d	r22, [TRAP_SAVE_OFF + 0x58]
+	ld.d	r24, [TRAP_SAVE_OFF + 0x60]
+	ld.d	r26, [TRAP_SAVE_OFF + 0x68]
+	ld.d	r28, [TRAP_SAVE_OFF + 0x70]
+	ld.d	r30, [TRAP_SAVE_OFF + 0x78]
+	trap_ret
+	.nop	2
+
+/* -------------------------------------------------------------------------
+ * Thread 0 — RX Entry & Host Slowpath Bridge (word 0x055, byte 0x0154)
+ * ------------------------------------------------------------------------- */
+.org 0x055
+rx_entry:
+	movi	r4, 1
+	ld.d	r18, [r16 + 8]			/* W2 (r18), W3 (r19 = first_bn) */
+	ld.d	r14, [r16]			/* W0 (r14), W1 (r15 = len|bn_num|reorder) */
+	ext	r8, r18, 9, 18, 0		/* rx_flow_id (9b) */
+	bset.2	r18, 31, rx_drop_err		/* error bit -> drop & free SBPM */
+	ext	r24, r15, 10, 22, 0		/* delay 1: reorder_id (10b) */
+	shli	r20, r8, 1			/* delay 2: rx_flow_id * 2 */
+
+	/* Lookup rx_flow_table high byte at [0x0400 + rx_flow_id*2] */
+	addi	r14, r20, 0x0400
+	ld.w	r8, [FP_ENABLE_OFF]		/* AGU delay 1 */
+	nop					/* AGU delay 2 */
+	ld.b	r20, [r14]			/* byte[7:3] = src_port (0..5) */
+	nop					/* SRAM load-use delay */
+
+	/* Check runtime fastpath enable flag (0 = clean host-bridge bypass) */
+	cbnz.0	r8, rx_fp_start
+
+/* Slowpath: push untouched packet descriptor to ARM64 RX ring 0x82c00800 */
+rx_slowpath:
+	movi	r22, 0
+	movi	r23, 0
+	movi	r8, 0
+	movi	r13, 0
+	ins	r22, r4, 1, 0, 31		/* W2[31]    = valid */
+	ins	r22, r20, 5, 3, 25		/* W2[29:25] = src_port */
+	ins	r8, r19, 18, 0, 14		/* W0[31:14] = first_bn */
+	ins	r13, r15, 14, 0, 2		/* W1[15:2]  = packet_len */
+
+rx_wait_slot:
+	ld.w	r21, [r17 + 4]
+	nop
+	cbnz.0	r21, rx_ring_full, f20=1
+
+	st.d	r22, [r17 + 8]
+	st.w	r8,  [r17 + 0]
+	st.w	r13, [r17 + 4]
+
+	movi	r8, RX_RING_BYTES
+	addi	r17, r17, RX_RING_ENTRY_SIZE
+	andn	r17, r17, r8
+
+	/* Assert UBUS_SLV_ITR (0x82d9808c) bit 0 -> GIC_SPI 128 */
+	ld.w	r8, [RX_IRQ_ENABLE_OFF]
+	nop
+	cbz.0	r8, rx_dsptchr_done
+	movi	r8, RX_IRQ_ITR_VAL_OFF
+	movi.hi.z r12, 0x82d9
+	movi.lo	r12, 0x808c
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+	nop
+	nop
+
+rx_dsptchr_done:
+	movi	r10, BB_ID_DISPATCHER_REORDER
+	ins	r10, r9, 8, 0, 6
+	bb_msg	r0, r10, r0, b14=0, b13=0, cmd=0x09
+	movi	r14, 0
+	ins	r14, r11, 9, 0, 7
+	ins	r18, r4, 1, 0, 31
+	ins	r15, r20, 7, 3, 14
+	ins	r10, r24, 10, 0, 6
+	ctx_sleep rx_entry, 7
+	bb_msg	r18, r10, r14, b14=1, b13=0, cmd=0x08
+	nop
+
+rx_ring_full:
+	movi	r21, 2
+	ctx_sleep rx_wait_slot, 6
+	io_cfg	r21, 0x2e02
+	nop
+
+rx_drop_err:
+	addi	r14, r20, 0x0400
+	nop
+	nop
+	ld.b	r20, [r14]
+	nop
+	call	sbpm_free_bn
+	movi	r8, BB_ID_DISPATCHER_REORDER
+	nop
+	jmp.0	rx_dsptchr_done
+
+/* -------------------------------------------------------------------------
+ * Thread 1 — Host TX Handler (word 0x0c2, byte 0x0308 — exact compatibility)
+ * ------------------------------------------------------------------------- */
+.org 0x0c2
+tx_entry:
+	ld.w	r10, [TX_RING_MODE_OFF]
+	nop
+	cbnz.0	r10, tx_ring_drain
+	ld.d	r14, [r8]
+	ld.d	r12, [r8 + 8]
+	ld.w	r10, [r9]
+	bb_msg	r12, r10, r14, b14=1, b13=0, cmd=0x01
+	ctx_sleep tx_entry, 7
+	st.w	r0, [r8 + 4]
+	nop
+
+/* -------------------------------------------------------------------------
+ * Thread 0 — Phase D Dual-Stack + Zero-Copy VLAN/PPPoE + Fake-IP Fastpath
+ * Preserves: r4, r9, r11, r15, r16, r17, r18, r19, r20, r24 across all paths
+ * ------------------------------------------------------------------------- */
+.org 0x0d0
+rx_fp_start:
+	/* One-time Thread 0 NATC BBus IO_CFG & FP_FREE_RING init */
+	ld.w	r8, [FP_INIT_DONE_OFF]
+	nop
+	cbnz.0	r8, fp_io_ready
+	movi	r8, 0x0100
+	movi.hi	r8, 0x0001			/* r8 = 0x00010100 */
+	io_cfg	r8, 0x2402
+	io_cfg	r8, 0x2602
+	st.w	r0, [FP_FREE_HEAD_OFF + 0]
+	st.w	r0, [FP_FREE_HEAD_OFF + 4]
+	st.w	r0, [FP_FREE_TAIL_OFF + 0]
+	st.w	r0, [FP_FREE_TAIL_OFF + 4]
+	st.w	r0, [FP_STAT_FREED_OFF]
+	st.w	r0, [TAP_WAKE_ZERO]
+	st.w	r0, [TAP_C3_TAIL]
+	st.w	r0, [TAP_C4_TAIL]
+	st.w	r0, [TAP_C5_TAIL]
+	st.w	r0, [TAP_C6_TAIL]
+	st.w	r4, [FP_INIT_DONE_OFF]
+
+fp_io_ready:
+	/* Require 14 <= packet_len <= 1536 (allow ARP/short frames for C4/C5 taps) */
+	ext	r22, r15, 14, 0, 0		/* r22 = packet_len (14b) */
+	cmpi	r22, 14
+	blo.0	fp_nonip_slow_nodma
+	movi	r8, MAX_FP_PKT_LEN
+	cmp	r8, r22
+	blo.0	fp_nonip_slow_nodma
+
+	/* 8B-aligned Sync PSRAM DMA Read: bytes 0..111 from first_bn (sop=0)
+	 * -> FP_BLK0_BUF (0x1000). Covers sop(18)+Eth(14)+VLAN(4)+PPPoE(8)+IPv6(40)+TCP(20)=104B! */
+	movi	r8, FP_BLK0_BUF
+	ext	r25, r19, 14, 0, 0		/* r25 = bn0_first (sop = 0) */
+	dma_rd.imm r8, r25, mode=2, len=112, flags=0x07
+	nop
+	nop
+
+	/* Default L3 scratch before L2 walk (safe even for short non-IP frames) */
+	movi	r31, FP_ETH_IN + 14
+	st.w	r31, [FP_SCRATCH_L3PTR]
+	st.w	r0,  [FP_SCRATCH_INEXT]
+	ld.h	r8,  [FP_ETH_IN + 12]
+	nop
+	st.w	r8,  [TAP_INNER_ET]
+
+	/* Zero-CPU Inter-Core Tap -> Core 4 (HASH L2 FDB Learning & Anti-Spoof) */
+	ld.w	r12, [FP_DISPATCH_MASK_OFF]
+	nop
+	bclr.0	r12, 4, fp_skip_c4_tap
+	call	fp_tap_c4_fdb
+	nop
+	nop
+fp_skip_c4_tap:
+
+	/* Require >= 54 bytes for L3/L4 NATC fastpath (short ARP/ICMP -> slowpath+taps) */
+	cmpi	r22, MIN_FP_PKT_LEN
+	blo.0	fp_nonip_slow
+
+	/* Walk ingress L2 headers: optional 802.1Q VLAN (4B) + optional PPPoE (8B) */
+	movi	r21, FP_ETH_IN + 12		/* r21 = EtherType cursor (0x101e) */
+	movi	r26, 0				/* r26 = in_ext (0, 4, 8, 12) */
+	movi	r27, 0				/* r27 = in_flags (bit0=vlan, bit1=pppoe) */
+	ld.h	r8, [FP_ETH_IN + 12]
+	nop
+
+	/* Check 802.1Q VLAN (0x8100) */
+	movi	r12, ETH_P_8021Q
+	cmp	r8, r12
+	bne.0	fp_chk_pppoe
+	ld.h	r13, [FP_ETH_IN + 14]		/* original 16-bit VLAN TCI */
+	ld.h	r8,  [FP_ETH_IN + 16]		/* inner EtherType */
+	st.w	r13, [FP_SCRATCH_INTCI]
+	addi	r21, r21, 4
+	addi	r26, r26, 4
+	ori	r27, r27, 1			/* in_flags.bit0 = in_vlan */
+
+fp_chk_pppoe:
+	/* Check PPPoE Session (0x8864) */
+	movi	r12, ETH_P_PPP_SES
+	cmp	r8, r12
+	bne.0	fp_l2_done
+	nop					/* ensure r21 AGU ready */
+	nop
+	ld.h	r13, [r21 + 2]			/* ver_type_code (must be 0x1100) */
+	ld.h	r14, [r21 + 8]			/* PPP protocol (0x0021 v4 / 0x0057 v6) */
+	movi	r12, PPPOE_VER_TYPE_CODE
+	cmp	r13, r12
+	bne.0	fp_nonip_slow
+	addi	r21, r21, 8
+	addi	r26, r26, 8
+	ori	r27, r27, 2			/* in_flags.bit1 = in_pppoe */
+	movi	r12, PPP_IP
+	cmp	r14, r12
+	bne.0	fp_pppoe_chk_v6
+	movi	r8, ETH_P_IP
+	jmp.0	fp_l2_done
+fp_pppoe_chk_v6:
+	movi	r12, PPP_IPV6
+	cmp	r14, r12
+	bne.0	fp_nonip_slow
+	movi	r8, ETH_P_IPV6
+
+fp_l2_done:
+	/* r31 = l3_ptr = r21 + 2 (0x1020, 0x1024, 0x1028, or 0x102c — 4B aligned!) */
+	addi	r31, r21, 2
+	st.w	r31, [FP_SCRATCH_L3PTR]
+	st.w	r26, [FP_SCRATCH_INEXT]
+	st.w	r8,  [TAP_INNER_ET]
+
+	/* Verify packet length covers in_ext + minimum L3/L4 header */
+	addi	r13, r26, MIN_FP_PKT_LEN
+	cmp	r22, r13
+	blo.0	fp_nonip_slow
+
+	/* Dispatch IPv4 (0x0800) or IPv6 (0x86dd) */
+	movi	r12, ETH_P_IP
+	cmp	r8, r12
+	beq.0	fp_ipv4_parse
+	movi	r12, ETH_P_IPV6
+	cmp	r8, r12
+	beq.0	fp_ipv6_parse
+	jmp.0	fp_nonip_slow
+
+/* =========================================================================
+ * IPv4 Fastpath + Fake-IP (198.18.0.0/15) / DNS (:53) / QUIC (UDP/443) Guard
+ * r31 = l3_ptr (4B aligned), r27 = in_flags, r22 = pkt_len
+ * ========================================================================= */
+fp_ipv4_parse:
+	st.w	r27, [FP_SCRATCH_INFLG]		/* bit2 = 0 (IPv4) */
+	nop					/* AGU ready for r31 */
+	ld.b	r8,  [r31 + 0]			/* ver_ihl */
+	ld.h	r12, [r31 + 6]			/* IPv4 flags_frag */
+	cmpi	r8, IP_V4_IHL5
+	bne.0	fp_nonip_slow
+
+	/* Reject IPv4 fragments */
+	movi	r13, 0x3fff
+	and	r12, r12, r13
+	cbnz.0	r12, fp_nonip_slow
+
+	/* Load [ttl, proto] (+8), require TTL >= 2 and TCP(6) or UDP(17) */
+	ld.h	r23, [r31 + 8]			/* r23 = (ttl << 8) | proto */
+	nop
+	ext	r8, r23, 8, 8, 0		/* ttl */
+	ext	r28, r23, 8, 0, 0		/* r28 = ip_proto */
+	cmpi	r8, 2
+	blo.0	fp_nonip_slow
+
+	cmpi	r28, IPPROTO_TCP
+	beq.0	fp_v4_check_tcp
+	cmpi	r28, IPPROTO_UDP
+	bne.0	fp_nonip_slow
+	jmp.0	fp_v4_proxy_guard
+
+fp_v4_check_tcp:
+	/* Send TCP FIN (0x01), SYN (0x02), RST (0x04) to ARM64 conntrack */
+	ld.b	r8, [r31 + 33]			/* IP(20) + TCP flags(+13) */
+	nop
+	andi	r8, r8, 0x07
+	cbnz.0	r8, fp_nonip_slow
+
+fp_v4_proxy_guard:
+	/* Phase B Proxy Guard: read FP_POLICY_FLAGS + IPv4 upper halves & ports */
+	ld.w	r26, [FP_POLICY_FLAGS_OFF]
+	ld.h	r8,  [r31 + 12]			/* saddr_hi */
+	ld.h	r13, [r31 + 16]			/* daddr_hi */
+	ld.h	r10, [r31 + 20]			/* sport */
+	ld.h	r12, [r31 + 22]			/* dport */
+
+	/* Check Fake-IP 198.18.0.0/15: (addr_hi >> 1) == 0x6309 */
+	movi	r14, FAKEIP_SHIFT1_PREFIX
+	ext	r27, r13, 15, 1, 0		/* daddr_hi[15:1] */
+	cmp	r27, r14
+	beq.0	fp_v4_hit_fakeip
+	ext	r27, r8, 15, 1, 0		/* saddr_hi[15:1] */
+	cmp	r27, r14
+	beq.0	fp_v4_hit_fakeip
+
+	/* Check DNS port 53 (if FAKEIP_BYPASS policy bit0 == 1) */
+	bclr.0	r26, 0, fp_v4_build_key
+	cmpi	r10, PORT_DNS
+	beq.0	fp_fakeip_slow
+	cmpi	r12, PORT_DNS
+	beq.0	fp_fakeip_slow
+	jmp.0	fp_v4_build_key
+
+fp_v4_hit_fakeip:
+	/* Optional wire-speed Fake-IP QUIC (UDP/443) drop when policy bit1 == 1 */
+	bclr.0	r26, 1, fp_v4_fakeip_chk_bypass
+	cmpi	r28, IPPROTO_UDP
+	bne.0	fp_v4_fakeip_chk_bypass
+	movi	r14, PORT_HTTPS_QUIC
+	cmp	r12, r14
+	beq.0	fp_quic_hw_drop
+
+fp_v4_fakeip_chk_bypass:
+	bset.0	r26, 0, fp_fakeip_slow
+
+fp_v4_build_key:
+	/* Stage 20-byte NATC Table 0 request at FP_NATC_IN (0x02c8) */
+	st.w	r22, [FP_NATC_IN + 0]
+	movi.hi.z r27, 0x8000
+	ins	r27, r28, 8, 0, 16
+	st.w	r27, [FP_NATC_IN + 4]
+
+	st.h	r8,  [FP_NATC_IN + 8]		/* saddr_hi */
+	ld.h	r26, [r31 + 14]			/* saddr_lo */
+	st.h	r13, [FP_NATC_IN + 12]		/* daddr_hi */
+	ld.h	r14, [r31 + 18]			/* daddr_lo */
+	st.h	r26, [FP_NATC_IN + 10]
+	st.h	r14, [FP_NATC_IN + 14]
+	st.h	r10, [FP_NATC_IN + 16]		/* sport */
+	st.h	r12, [FP_NATC_IN + 18]		/* dport */
+
+	/* Hardware NATC Table 0 Lookup (16B key, sync auto-sleep) */
+	movi	r14, FP_NATC_IN
+	movi	r13, FP_NATC_OUT
+	natc_lkp.sync r14, r13
+	nop
+	nop
+
+	/* Inspect natc_control (+0) and res_flags/egress_port/nat_flags (+4) */
+	ld.w	r8,  [FP_NATC_OUT + 0]
+	ld.w	r12, [FP_NATC_OUT + 4]
+	bclr.0	r8, 30, fp_miss_slow
+	ext	r21, r12, 8, 24, 0		/* r21 = res_flags */
+	ext	r29, r12, 8, 16, 0		/* r29 = egress_port (0..5) */
+	bclr.0	r21, 0, fp_miss_slow		/* VALID == 0 -> slowpath */
+	ext	r30, r12, 8, 8, 0		/* r30 = nat_flags */
+	cmpi	r29, 6
+	bhs.0	fp_miss_slow
+
+	/* Wait for BBH_TX headroom & drain completed SBPM chains */
+	movi	r22, 512
+fp_tx_wait:
+	call	fp_drain_port
+	nop
+	nop
+	cmpi	r26, 6
+	bhs.0	fp_tx_yield
+
+	movi	r12, HOST_TX_CNT_OFF
+	movi	r13, FP_TX_CNT_OFF
+	add	r12, r12, r29
+	add	r13, r13, r29
+	nop
+	nop
+	ld.b	r12, [r12]
+	ld.b	r13, [r13]
+	nop
+	add	r12, r12, r13
+	sub	r12, r12, r27
+	andi	r12, r12, 0xff
+	cmpi	r12, 5
+	blo.0	fp_tx_ready
+fp_tx_yield:
+	cbz.0	r22, fp_txfull_drop
+	subi	r22, r22, 1
+	movi	r21, 2
+	ctx_sleep fp_tx_wait, 6
+	io_cfg	r21, 0x2e02
+	nop
+
+fp_tx_ready:
+	/* r31 = l3_ptr (still preserved!), reload res_flags into r22 (free now),
+	 * use r21 = 0xffff, r26 = ip_delta, r27 = l4_delta */
+	ld.b	r22, [FP_NATC_OUT + 4]		/* r22 = res_flags */
+	movi	r26, 0				/* ip_delta */
+	movi	r27, 0				/* l4_delta */
+	movi	r21, 0xffff
+
+	/* 1. IPv4 TTL decrement / set (res_flags.bit4) */
+	bclr.0	r22, 4, fp_skip_ttl
+	bset.0	r30, 5, fp_ttl_set
+	subi	r12, r23, 0x0100
+	jmp.0	fp_ttl_apply
+fp_ttl_set:
+	ld.b	r8,  [FP_NATC_OUT + 7]
+	mov	r12, r28
+	ins	r12, r8, 8, 0, 8
+fp_ttl_apply:
+	st.h	r12, [r31 + 8]
+	xor	r8,  r23, r21
+	add	r26, r26, r8
+	add	r26, r26, r12
+
+fp_skip_ttl:
+	/* 2. IPv4 SNAT (nat_flags.bit0) */
+	bclr.0	r30, 0, fp_skip_snat_ip
+	ld.h	r8,  [r31 + 12]
+	ld.h	r12, [r31 + 14]
+	ld.h	r13, [FP_NATC_OUT + 8]
+	ld.h	r14, [FP_NATC_OUT + 10]
+	st.h	r13, [r31 + 12]
+	st.h	r14, [r31 + 14]
+	xor	r8,  r8,  r21
+	xor	r12, r12, r21
+	add	r8,  r8,  r12
+	add	r8,  r8,  r13
+	add	r8,  r8,  r14
+	add	r26, r26, r8
+	add	r27, r27, r8
+
+fp_skip_snat_ip:
+	/* 3. IPv4 DNAT (nat_flags.bit1) */
+	bclr.0	r30, 1, fp_skip_dnat_ip
+	ld.h	r8,  [r31 + 16]
+	ld.h	r12, [r31 + 18]
+	ld.h	r13, [FP_NATC_OUT + 12]
+	ld.h	r14, [FP_NATC_OUT + 14]
+	st.h	r13, [r31 + 16]
+	st.h	r14, [r31 + 18]
+	xor	r8,  r8,  r21
+	xor	r12, r12, r21
+	add	r8,  r8,  r12
+	add	r8,  r8,  r13
+	add	r8,  r8,  r14
+	add	r26, r26, r8
+	add	r27, r27, r8
+
+fp_skip_dnat_ip:
+	/* 4. L4 Source Port NAT (nat_flags.bit2) */
+	bclr.0	r30, 2, fp_skip_snat_port
+	ld.h	r8,  [r31 + 20]
+	ld.h	r13, [FP_NATC_OUT + 16]
+	nop
+	st.h	r13, [r31 + 20]
+	xor	r8,  r8,  r21
+	add	r27, r27, r8
+	add	r27, r27, r13
+
+fp_skip_snat_port:
+	/* 5. L4 Destination Port NAT (nat_flags.bit3) */
+	bclr.0	r30, 3, fp_skip_dnat_port
+	ld.h	r8,  [r31 + 22]
+	ld.h	r13, [FP_NATC_OUT + 18]
+	nop
+	st.h	r13, [r31 + 22]
+	xor	r8,  r8,  r21
+	add	r27, r27, r8
+	add	r27, r27, r13
+
+fp_skip_dnat_port:
+	/* 6. Incremental IPv4 Header Checksum ([r31 + 10]) */
+	cbz.0	r26, fp_skip_ip_csum
+	ld.h	r8,  [r31 + 10]
+	nop
+	xor	r8,  r8,  r21
+	add	r8,  r8,  r26
+	ext	r12, r8,  16, 16, 0
+	ext	r8,  r8,  16, 0,  0
+	add	r8,  r8,  r12
+	ext	r12, r8,  16, 16, 0
+	ext	r8,  r8,  16, 0,  0
+	add	r8,  r8,  r12
+	xor	r8,  r8,  r21
+	st.h	r8,  [r31 + 10]
+
+fp_skip_ip_csum:
+	/* 7. Incremental L4 Checksum (TCP [r31 + 36] / UDP [r31 + 26]) */
+	cbz.0	r27, fp_v4_l2_go
+	cmpi	r28, IPPROTO_UDP
+	beq.0	fp_udp_csum
+
+	ld.h	r8,  [r31 + 36]
+	nop
+	xor	r8,  r8,  r21
+	add	r8,  r8,  r27
+	ext	r12, r8,  16, 16, 0
+	ext	r8,  r8,  16, 0,  0
+	add	r8,  r8,  r12
+	ext	r12, r8,  16, 16, 0
+	ext	r8,  r8,  16, 0,  0
+	add	r8,  r8,  r12
+	xor	r8,  r8,  r21
+	st.h	r8,  [r31 + 36]
+	jmp.0	fp_v4_l2_go
+
+fp_udp_csum:
+	ld.h	r8,  [r31 + 26]
+	nop
+	cbz.0	r8,  fp_v4_l2_go
+	xor	r8,  r8,  r21
+	add	r8,  r8,  r27
+	ext	r12, r8,  16, 16, 0
+	ext	r8,  r8,  16, 0,  0
+	add	r8,  r8,  r12
+	ext	r12, r8,  16, 16, 0
+	ext	r8,  r8,  16, 0,  0
+	add	r8,  r8,  r12
+	xor	r8,  r8,  r21
+	cbnz.0	r8,  fp_udp_store
+	mov	r8,  r21
+fp_udp_store:
+	st.h	r8,  [r31 + 26]
+
+fp_v4_l2_go:
+	movi	r28, FP_STAT_HITS_OFF
+	jmp.0	fp_build_egress_l2
+
+/* =========================================================================
+ * IPv6 NATC Table 1 (32-Byte Key) Zero-CPU Hardware Fastpath
+ * r31 = l3_ptr (4B aligned), r27 = in_flags, r26 = in_ext, r22 = pkt_len
+ * ========================================================================= */
+fp_ipv6_parse:
+	ori	r27, r27, 4			/* in_flags.bit2 = is_ipv6 */
+	st.w	r27, [FP_SCRATCH_INFLG]
+	ld.w	r14, [FP_POLICY_FLAGS_OFF]
+	addi	r13, r26, MIN_FP_V6_UDP_LEN
+	cmp	r22, r13
+	blo.0	fp_nonip_slow
+	bclr.0	r14, 2, fp_nonip_slow		/* IPV6_FP policy bit2 */
+
+	/* Verify IPv6 version == 6, hop_limit >= 2, nexthdr in {TCP(6), UDP(17)} */
+	ld.b	r8,  [r31 + 0]
+	ld.h	r23, [r31 + 6]			/* r23 = (nexthdr << 8) | hop_limit */
+	ext	r8,  r8, 4, 4, 0
+	cmpi	r8,  6
+	bne.0	fp_nonip_slow
+
+	ext	r28, r23, 8, 8, 0		/* r28 = nexthdr */
+	ext	r8,  r23, 8, 0, 0		/* hop_limit */
+	cmpi	r8,  2
+	blo.0	fp_nonip_slow
+
+	cmpi	r28, IPPROTO_TCP
+	beq.0	fp_v6_check_tcp
+	cmpi	r28, IPPROTO_UDP
+	bne.0	fp_nonip_slow
+	jmp.0	fp_v6_dns_guard
+
+fp_v6_check_tcp:
+	addi	r13, r26, MIN_FP_V6_TCP_LEN
+	cmp	r22, r13
+	blo.0	fp_nonip_slow
+	ld.b	r8,  [r31 + 53]			/* IPv6(40) + TCP flags(+13) */
+	nop
+	andi	r8,  r8, 0x07
+	cbnz.0	r8,  fp_nonip_slow
+
+fp_v6_dns_guard:
+	ld.h	r10, [r31 + 40]			/* sport */
+	ld.h	r12, [r31 + 42]			/* dport */
+	bclr.0	r14, 0, fp_v6_build_key
+	cmpi	r10, PORT_DNS
+	beq.0	fp_fakeip_slow
+	cmpi	r12, PORT_DNS
+	beq.0	fp_fakeip_slow
+
+fp_v6_build_key:
+	/* Header [FP_NATC_IN + 0] = (tbl_idx=1 << 27) | pkt_len */
+	movi.hi.z r8, 0x0800
+	or	r8, r8, r22
+	st.w	r8, [FP_NATC_IN + 0]
+
+	/* Key W0 (+4): 0x80000000 | (nexthdr << 16) | sport */
+	movi.hi.z r8, 0x8000
+	ins	r8, r28, 8, 0, 16
+	ins	r8, r10, 16, 0, 0
+	st.w	r8, [FP_NATC_IN + 4]
+
+	/* Load saddr6[0..7] -> r26 (s0), r27 (s1); copy saddr6[8..15] -> key[12..19] */
+	ld.w	r26, [r31 + 8]			/* s0 (4B aligned!) */
+	ld.w	r27, [r31 + 12]			/* s1 */
+	ld.w	r13, [r31 + 16]			/* s2 */
+	ld.w	r14, [r31 + 20]			/* s3 */
+	rori	r8,  r27, 13
+	xor	r8,  r26, r8			/* s_pfx = s0 ^ ror32(s1, 13) */
+	st.w	r8,  [FP_NATC_IN + 12]		/* key[8..11] */
+	st.w	r13, [FP_NATC_IN + 16]		/* key[12..15] */
+	st.w	r14, [FP_NATC_IN + 20]		/* key[16..19] */
+
+	/* Load daddr6[0..7] -> r26 (d0), r30 (d1); copy daddr6[8..15] -> key[24..31] */
+	ld.w	r26, [r31 + 24]			/* d0 */
+	ld.w	r30, [r31 + 28]			/* d1 */
+	ld.w	r13, [r31 + 32]			/* d2 */
+	ld.w	r14, [r31 + 36]			/* d3 */
+	rori	r8,  r30, 13
+	xor	r8,  r26, r8			/* d_pfx = d0 ^ ror32(d1, 13) */
+	st.w	r8,  [FP_NATC_IN + 24]		/* key[20..23] */
+	st.w	r13, [FP_NATC_IN + 28]		/* key[24..27] */
+	st.w	r14, [FP_NATC_IN + 32]		/* key[28..31] */
+
+	/* Key W1 (+8): (dport << 16) | x_chk; tmp = s1 ^ ror32(d1, 7) */
+	rori	r8,  r30, 7
+	xor	r8,  r27, r8
+	ext	r13, r8,  16, 16, 0
+	ext	r8,  r8,  16, 0,  0
+	xor	r8,  r8,  r13			/* x_chk (16b) */
+	ins	r8,  r12, 16, 0, 16		/* (dport << 16) | x_chk */
+	st.w	r8,  [FP_NATC_IN + 8]		/* key[4..7] */
+
+	/* Hardware NATC Table 1 Lookup (32B key: lo5=0x14, sync auto-sleep) */
+	movi	r14, FP_NATC_IN
+	movi	r13, FP_NATC_OUT
+	natc_lkp32.sync r14, r13
+	nop
+	nop
+
+	ld.w	r8,  [FP_NATC_OUT + 0]
+	ld.w	r12, [FP_NATC_OUT + 4]
+	bclr.0	r8, 30, fp_v6_miss_slow
+	ext	r21, r12, 8, 24, 0		/* res_flags */
+	ext	r29, r12, 8, 16, 0		/* egress_port */
+	bclr.0	r21, 0, fp_v6_miss_slow
+	cmpi	r29, 6
+	bhs.0	fp_v6_miss_slow
+
+	/* Backpressure wait for BBH_TX headroom & SBPM drain */
+	movi	r22, 512
+fp_v6_tx_wait:
+	call	fp_drain_port
+	nop
+	nop
+	cmpi	r26, 6
+	bhs.0	fp_v6_tx_yield
+
+	movi	r12, HOST_TX_CNT_OFF
+	movi	r13, FP_TX_CNT_OFF
+	add	r12, r12, r29
+	add	r13, r13, r29
+	nop
+	nop
+	ld.b	r12, [r12]
+	ld.b	r13, [r13]
+	nop
+	add	r12, r12, r13
+	sub	r12, r12, r27
+	andi	r12, r12, 0xff
+	cmpi	r12, 5
+	blo.0	fp_v6_tx_ready
+fp_v6_tx_yield:
+	cbz.0	r22, fp_txfull_drop
+	subi	r22, r22, 1
+	movi	r21, 2
+	ctx_sleep fp_v6_tx_wait, 6
+	io_cfg	r21, 0x2e02
+	nop
+
+fp_v6_tx_ready:
+	/* Decrement IPv6 hop_limit at [r31 + 7] (zero checksum needed!) */
+	ld.b	r22, [FP_NATC_OUT + 4]		/* res_flags */
+	nop
+	bclr.0	r22, 4, fp_v6_l2_go
+	subi	r23, r23, 1
+	st.h	r23, [r31 + 6]
+
+fp_v6_l2_go:
+	movi	r28, FP_STAT_V6_HITS_OFF
+
+/* =========================================================================
+ * Shared Zero-Copy Egress L2 Builder (DMAC/SMAC + 802.1Q VLAN + PPPoE)
+ * Inputs:
+ *   r22 = res_flags (bit1=VLAN_PUSH, bit2=VLAN_POP, bit3=PPPOE_PUSH,
+ *                    bit5=MANGLE_DMAC, bit6=MANGLE_SMAC)
+ *   r25 = bn0_first (sop = 0)
+ *   r28 = hit counter offset (FP_STAT_HITS_OFF or FP_STAT_V6_HITS_OFF)
+ *   r29 = egress_port (0..5)
+ *   r31 = l3_ptr (0x1020 + in_ext)
+ * ========================================================================= */
+fp_build_egress_l2:
+	ld.w	r14, [FP_SCRATCH_INFLG]		/* bit0=in_vlan, bit1=in_pppoe, bit2=is_ipv6 */
+	ld.w	r26, [FP_SCRATCH_INEXT]		/* in_ext (0, 4, 8, 12) */
+
+	/* 1. Determine out_has_vlan (r21) and out_has_pppoe (r23) */
+	movi	r21, 0
+	bset.0	r22, 1, fp_l2_set_ovlan		/* VLAN_PUSH -> out_has_vlan = 1 */
+	bclr.0	r14, 0, fp_l2_chk_opppoe	/* !in_vlan -> out_has_vlan = 0 */
+	bset.0	r22, 2, fp_l2_chk_opppoe	/* VLAN_POP -> out_has_vlan = 0 */
+fp_l2_set_ovlan:
+	movi	r21, 1
+
+fp_l2_chk_opppoe:
+	ext	r23, r22, 1, 3, 0		/* r23 = res_flags.bit3 (PPPOE_PUSH) */
+
+	/* 2. Compute out_ext (r10), new_eth_ptr (r12), new_sop (r30), new_pkt_len (r27) */
+	shli	r10, r21, 2
+	shli	r8,  r23, 3
+	add	r10, r10, r8			/* out_ext = ovlan*4 + opppoe*8 */
+	subi	r12, r31, 14
+	sub	r12, r12, r10			/* new_eth_ptr = l3_ptr - 14 - out_ext */
+	movi	r8,  FP_BLK0_BUF
+	sub	r30, r12, r8			/* r30 = new_sop (6..30, even) */
+	ext	r27, r15, 14, 0, 0		/* old pkt_len */
+	add	r27, r27, r10
+	sub	r27, r27, r26			/* r27 = new_pkt_len */
+
+	/* 3. Stage SMAC into FP_SMAC_TMP BEFORE writing new DMAC (pop safety!) */
+	bset.0	r22, 6, fp_l2_mangle_smac
+	ld.h	r8,  [FP_ETH_IN + 6]
+	ld.h	r10, [FP_ETH_IN + 8]
+	ld.h	r13, [FP_ETH_IN + 10]
+	st.h	r8,  [FP_SMAC_TMP + 0]
+	st.h	r10, [FP_SMAC_TMP + 2]
+	st.h	r13, [FP_SMAC_TMP + 4]
+	jmp.0	fp_l2_stage_dmac
+
+fp_l2_mangle_smac:
+	ld.b	r8,  [FP_NATC_OUT + 26]
+	movi	r13, PORT_SMAC_TBL
+	ins	r13, r8, 3, 0, 3
+	nop
+	nop
+	ld.h	r8,  [r13 + 0]
+	ld.h	r10, [r13 + 2]
+	ld.h	r26, [r13 + 4]
+	st.h	r8,  [FP_SMAC_TMP + 0]
+	st.h	r10, [FP_SMAC_TMP + 2]
+	st.h	r26, [FP_SMAC_TMP + 4]
+
+fp_l2_stage_dmac:
+	bset.0	r22, 5, fp_l2_mangle_dmac
+	ld.h	r8,  [FP_ETH_IN + 0]
+	ld.h	r10, [FP_ETH_IN + 2]
+	ld.h	r13, [FP_ETH_IN + 4]
+	jmp.0	fp_l2_write_macs
+
+fp_l2_mangle_dmac:
+	ld.h	r8,  [FP_NATC_OUT + 20]
+	ld.h	r10, [FP_NATC_OUT + 22]
+	ld.h	r13, [FP_NATC_OUT + 24]
+
+fp_l2_write_macs:
+	/* Write DMAC (6B) + SMAC (6B) at [r12 + 0..11] (r12 AGU ready!) */
+	st.h	r8,  [r12 + 0]
+	st.h	r10, [r12 + 2]
+	st.h	r13, [r12 + 4]
+	ld.h	r8,  [FP_SMAC_TMP + 0]
+	ld.h	r10, [FP_SMAC_TMP + 2]
+	ld.h	r13, [FP_SMAC_TMP + 4]
+	nop
+	st.h	r8,  [r12 + 6]
+	st.h	r10, [r12 + 8]
+	st.h	r13, [r12 + 10]
+	addi	r12, r12, 12			/* r12 = EtherType write cursor */
+
+	/* 4. Load ENCAP_TBL[encap_idx] -> r26 = (vid << 16) | sid */
+	ld.b	r8,  [FP_NATC_OUT + 27]		/* res.data[31] = encap_idx (0..15) */
+	movi	r13, ENCAP_TBL_OFF
+	ins	r13, r8, 4, 0, 2		/* ENCAP_TBL + (encap_idx & 0xf) * 4 */
+	nop
+	nop
+	ld.w	r26, [r13]			/* r26 = (vid << 16) | sid */
+	nop
+
+	/* 5. Write optional 802.1Q VLAN tag (4B) */
+	cbz.0	r21, fp_l2_chk_write_pppoe
+	bset.0	r22, 1, fp_l2_use_push_vid
+	ld.w	r10, [FP_SCRATCH_INTCI]
+	jmp.0	fp_l2_emit_vlan
+fp_l2_use_push_vid:
+	ext	r10, r26, 16, 16, 0		/* vid */
+fp_l2_emit_vlan:
+	movi	r8,  ETH_P_8021Q
+	st.h	r8,  [r12 + 0]
+	st.h	r10, [r12 + 2]
+	addi	r12, r12, 4
+	nop
+	nop
+
+fp_l2_chk_write_pppoe:
+	/* 6. Write optional PPPoE Session header (8B) or plain EtherType (2B) */
+	cbz.0	r23, fp_l2_emit_ethertype
+	/* Compute RFC 2516 PPPoE length = IP_len + 2 from [r31] (l3_ptr) */
+	bset.0	r14, 2, fp_l2_pppoe_v6
+	ld.h	r10, [r31 + 2]			/* IPv4 tot_len */
+	movi	r13, PPP_IP
+	addi	r10, r10, 2			/* ppp_len = tot_len + 2 */
+	jmp.0	fp_l2_emit_pppoe
+fp_l2_pppoe_v6:
+	ld.h	r10, [r31 + 4]			/* IPv6 payload_len */
+	movi	r13, PPP_IPV6
+	addi	r10, r10, 42			/* ppp_len = 40 + payload_len + 2 */
+fp_l2_emit_pppoe:
+	movi	r8,  ETH_P_PPP_SES
+	st.h	r8,  [r12 + 0]
+	movi	r8,  PPPOE_VER_TYPE_CODE
+	st.h	r8,  [r12 + 2]
+	ext	r8,  r26, 16, 0, 0		/* pppoe_sid */
+	st.h	r8,  [r12 + 4]
+	st.h	r10, [r12 + 6]			/* ppp_len */
+	st.h	r13, [r12 + 8]			/* 0x0021 or 0x0057 */
+	jmp.0	fp_l2_stats
+
+fp_l2_emit_ethertype:
+	movi	r8,  ETH_P_IP
+	bclr.0	r14, 2, fp_l2_store_et
+	movi	r8,  ETH_P_IPV6
+fp_l2_store_et:
+	st.h	r8,  [r12 + 0]
+
+fp_l2_stats:
+	/* 7. Increment VLAN / PPPoE hardware counters when applicable */
+	ext	r8,  r14, 1, 0, 0		/* in_vlan */
+	or	r8,  r8,  r21			/* in_vlan | out_has_vlan */
+	cbz.0	r8,  fp_l2_stat_pppoe
+	ld.w	r10, [FP_STAT_VLAN_OFF]
+	nop
+	addi	r10, r10, 1
+	st.w	r10, [FP_STAT_VLAN_OFF]
+fp_l2_stat_pppoe:
+	ext	r8,  r14, 1, 1, 0		/* in_pppoe */
+	or	r8,  r8,  r23			/* in_pppoe | out_has_pppoe */
+	cbz.0	r8,  fp_l2_dma_wb
+	ld.w	r10, [FP_STAT_PPPOE_OFF]
+	nop
+	addi	r10, r10, 1
+	st.w	r10, [FP_STAT_PPPOE_OFF]
+
+fp_l2_dma_wb:
+	/* 8. Single 8B-aligned PSRAM Writeback (sop=0, len=88 IPv4 / 56 IPv6) */
+	movi	r8,  FP_BLK0_BUF
+	bset.0	r14, 2, fp_l2_wb_v6
+	dma_wr.imm r8, r25, mode=2, len=88, flags=0x17
+	nop
+	nop
+	jmp.0	fp_l2_set_sop
+fp_l2_wb_v6:
+	dma_wr.imm r8, r25, mode=2, len=56, flags=0x17
+	nop
+	nop
+
+fp_l2_set_sop:
+	/* Encode new_sop (r30) into r25[25:18] for BBH_TX PD */
+	ins	r25, r30, 8, 0, 18
+
+/* Shared BBH_TX forward & accounting:
+ * r25 = (new_sop << 18) | bn0_first, r27 = new_pkt_len, r28 = hit_stat_off */
+fp_tx_emit:
+	mov	r22, r15
+	movi	r14, 0
+	ext	r15, r22, 21, 0, 0		/* nblk[20:14] | old_pkt_len */
+	ins	r15, r27, 14, 0, 0		/* overwrite pkt_len with new_pkt_len */
+	ori	r15, r15, 0x80000000
+	ext	r12, r18, 18, 0, 0
+	ori	r12, r12, 0x40000000
+	ori	r13, r25, 0x40000000
+	movi	r10, 0x20
+	ins	r10, r29, 4, 0, 6
+	bb_msg	r12, r10, r14, b14=1, b13=0, cmd=0x01
+	mov	r15, r22
+
+	movi	r14, FP_TX_CNT_OFF
+	movi	r13, HOST_TX_CNT_OFF
+	movi	r21, FP_FREE_TAIL_OFF
+	add	r14, r14, r29
+	add	r13, r13, r29
+	add	r21, r21, r29
+	ld.b	r8,  [r14]
+	ld.w	r12, [r28]			/* IPv4 or IPv6 hit counter */
+	ld.b	r13, [r13]
+	ld.b	r10, [r21]
+	addi	r8,  r8,  1
+	st.b	r8,  [r14]
+	addi	r12, r12, 1
+	st.w	r12, [r28]
+
+	add	r8,  r8,  r13
+	ext	r12, r25, 14, 0, 0
+	ins	r12, r8,  8,  0, 16
+
+	movi	r14, 0
+	ins	r14, r29, 3, 0, 5
+	ins	r14, r10, 3, 0, 2
+	movi	r8,  FP_FREE_RING_OFF
+	add	r14, r14, r8
+	addi	r10, r10, 1
+	andi	r10, r10, 0xff
+	st.w	r12, [r14]
+	st.b	r10, [r21]
+	jmp.0	rx_dsptchr_done
+
+/* -------------------------------------------------------------------------
+ * Helper Subroutine: fp_drain_port
+ * ------------------------------------------------------------------------- */
+fp_drain_port:
+	movi	r8,  TX_SEQ_CTR_OFF
+	movi	r14, FP_FREE_HEAD_OFF
+	movi	r21, FP_FREE_TAIL_OFF
+	add	r8,  r8,  r29
+	add	r14, r14, r29
+	add	r21, r21, r29
+	ld.b	r27, [r8]
+	nop
+	ld.b	r10, [r14]
+	ld.b	r26, [r21]
+	nop
+fp_drain_loop:
+	sub	r8,  r26, r10
+	andi	r8,  r8,  0xff
+	cbz.0	r8,  fp_drain_done
+
+	movi	r12, 0
+	ins	r12, r29, 3, 0, 5
+	ins	r12, r10, 3, 0, 2
+	movi	r13, FP_FREE_RING_OFF
+	add	r12, r12, r13
+	nop
+	nop
+	ld.w	r13, [r12]
+	nop
+
+	ext	r8,  r13, 8, 16, 0
+	sub	r12, r27, r8
+	andi	r12, r12, 0x80
+	cbnz.0	r12, fp_drain_done
+
+	ext	r13, r13, 14, 0, 0
+	movi	r8,  BB_ID_DISPATCHER_REORDER
+	ins	r13, r8,  6,  0, 14
+	movi	r12, 0
+	movi	r8,  BB_ID_SBPM
+	bb_msg	r0,  r8,  r12, b14=0, b13=1, cmd=0x06
+
+	addi	r10, r10, 1
+	andi	r10, r10, 0xff
+	st.b	r10, [r14]
+	ld.w	r8,  [FP_STAT_FREED_OFF]
+	nop
+	addi	r8,  r8,  1
+	st.w	r8,  [FP_STAT_FREED_OFF]
+	jmp.0	fp_drain_loop
+
+fp_drain_done:
+	sub	r26, r26, r10
+	andi	r26, r26, 0xff
+	ret
+	.nop	2
+
+/* Slowpath & drop diagnostic counters */
+fp_miss_slow:
+	ld.w	r8,  [FP_STAT_MISS_OFF]
+	nop
+	addi	r8,  r8,  1
+	st.w	r8,  [FP_STAT_MISS_OFF]
+	jmp.0	fp_slow_drain
+
+fp_v6_miss_slow:
+	ld.w	r8,  [FP_STAT_V6_MISS_OFF]
+	nop
+	addi	r8,  r8,  1
+	st.w	r8,  [FP_STAT_V6_MISS_OFF]
+	jmp.0	fp_slow_drain
+
+fp_fakeip_slow:
+	ld.w	r8,  [FP_STAT_FAKEIP_OFF]
+	nop
+	addi	r8,  r8,  1
+	st.w	r8,  [FP_STAT_FAKEIP_OFF]
+	jmp.0	fp_slow_drain
+
+fp_nonip_slow_nodma:
+	st.w	r0,  [TAP_INNER_ET]
+	ld.w	r8,  [FP_STAT_NONIP_OFF]
+	nop
+	addi	r8,  r8,  1
+	st.w	r8,  [FP_STAT_NONIP_OFF]
+	jmp.0	fp_slow_drain_notap
+
+fp_nonip_slow:
+	ld.w	r8,  [FP_STAT_NONIP_OFF]
+	nop
+	addi	r8,  r8,  1
+	st.w	r8,  [FP_STAT_NONIP_OFF]
+	jmp.0	fp_slow_drain
+
+fp_quic_hw_drop:
+	ld.w	r8,  [FP_STAT_QUIC_DROP_OFF]
+	nop
+	addi	r8,  r8,  1
+	st.w	r8,  [FP_STAT_QUIC_DROP_OFF]
+	jmp.0	fp_drop_sbpm_done
+
+fp_txfull_drop:
+	ld.w	r8,  [FP_STAT_TXFULL_OFF]
+	nop
+	addi	r8,  r8,  1
+	st.w	r8,  [FP_STAT_TXFULL_OFF]
+
+fp_drop_sbpm_done:
+	ext	r13, r19, 14, 0, 0
+	movi	r8,  BB_ID_DISPATCHER_REORDER
+	ins	r13, r8,  6,  0, 14
+	movi	r12, 0
+	movi	r8,  BB_ID_SBPM
+	bb_msg	r0,  r8,  r12, b14=0, b13=1, cmd=0x06
+	jmp.0	rx_dsptchr_done
+
+fp_slow_drain:
+	/* Zero-CPU Inter-Core Taps -> Core 5 (14-Check DoS Shield) & Core 6 (M2U/Tunnel) */
+	ld.w	r10, [FP_DISPATCH_MASK_OFF]
+	nop
+	andi	r12, r10, 0x60			/* bits 5 | 6 */
+	cbz.0	r12, fp_slow_drain_notap
+	call	fp_tap_c5_c6
+	nop
+	nop
+
+fp_slow_drain_notap:
+	ld.b	r29, [FP_DRAIN_RR_OFF]
+	nop
+	call	fp_drain_port
+	nop
+	nop
+	addi	r29, r29, 1
+	cmpi	r29, 6
+	blo.0	fp_rr_store
+	movi	r29, 0
+fp_rr_store:
+	st.b	r29, [FP_DRAIN_RR_OFF]
+
+	/* Zero-Poll Host RX Handoff -> Core 3 (rx_dma_engine) when bit 3 active */
+	ld.w	r10, [FP_DISPATCH_MASK_OFF]
+	nop
+	bset.0	r10, 3, fp_c3_rx_handoff
+	jmp.0	rx_slowpath
+
+/* -------------------------------------------------------------------------
+ * Inter-Core Hardware Subroutines (0% ARM CPU, Direct VPB dma_wr mode=1)
+ * Preserves: r4, r9, r11, r15, r16, r17, r18, r19, r20, r22, r24, r25
+ * ------------------------------------------------------------------------- */
+fp_tap_c4_fdb:
+	/* Pack 16B L2 event into TAP_DESC_BUF:
+	 *   +0: (1<<31) | (src_port<<24) | (vid<<12) | (pkt_len & 0xfff)
+	 *   +4..+9 : DMAC[0..5], +10..+15: SMAC[0..5] */
+	ld.h	r12, [FP_ETH_IN + 12]
+	movi	r13, 1				/* default VID = 1 */
+	movi	r14, ETH_P_8021Q
+	cmp	r12, r14
+	bne.0	c4_vid_ok
+	ld.h	r13, [FP_ETH_IN + 14]
+	nop
+	movi	r14, 0x0fff
+	and	r13, r13, r14
+c4_vid_ok:
+	movi.hi.z r12, 0x8000
+	ins	r12, r20, 5, 3, 24		/* src_port */
+	ins	r12, r13, 12, 0, 12		/* vid */
+	ins	r12, r22, 12, 0, 0		/* pkt_len */
+	st.w	r12, [TAP_DESC_BUF + 0]
+
+	ld.h	r12, [FP_ETH_IN + 0]
+	ld.h	r13, [FP_ETH_IN + 2]
+	ld.h	r14, [FP_ETH_IN + 4]
+	st.h	r12, [TAP_DESC_BUF + 4]
+	st.h	r13, [TAP_DESC_BUF + 6]
+	st.h	r14, [TAP_DESC_BUF + 8]
+	ld.h	r12, [FP_ETH_IN + 6]
+	ld.h	r13, [FP_ETH_IN + 8]
+	ld.h	r14, [FP_ETH_IN + 10]
+	st.h	r12, [TAP_DESC_BUF + 10]
+	st.h	r13, [TAP_DESC_BUF + 12]
+	st.h	r14, [TAP_DESC_BUF + 14]
+
+	/* Compute Core 4 ring slot: 0x82c80800 + (tail << 4) */
+	ld.w	r10, [TAP_C4_TAIL]
+	movi.hi.z r12, 0x82c8
+	movi.lo   r12, 0x0800
+	shli	r14, r10, 4
+	add	r12, r12, r14
+	movi	r13, 0
+	addi	r10, r10, 1
+	andi	r10, r10, 63
+	st.w	r10, [TAP_C4_TAIL]
+	movi	r10, TAP_DESC_BUF
+	dma_wr.imm r10, r12, mode=1, len=16, flags=0x17
+	nop
+	nop
+
+	/* Hardware wake Core 4 Thread 0: 0x82d04004 <- 0 (NEVER in ret delay slot!) */
+	movi	r10, TAP_WAKE_ZERO
+	movi.hi.z r12, 0x82d0
+	movi.lo   r12, 0x4004
+	movi	r13, 0
+	dma_wr.imm r10, r12, mode=1, len=4, flags=0x00
+	ret
+	.nop	2
+
+fp_tap_c5_c6:
+	/* Stage 64B header snapshot in TAP_DESC_BUF:
+	 *   +0: (1<<31) | (src_port<<24) | (pkt_len & 0xfff)
+	 *   +4: (in_ext<<16) | inner_et
+	 *   +8..+63: 56B raw L3+L4 header from [l3_ptr + 0..55] */
+	ld.w	r21, [FP_SCRATCH_L3PTR]
+	ld.w	r26, [FP_SCRATCH_INEXT]
+	ld.w	r27, [TAP_INNER_ET]
+	ext	r22, r15, 14, 0, 0		/* pkt_len */
+	movi.hi.z r12, 0x8000
+	ins	r12, r20, 5, 3, 24
+	ins	r12, r22, 12, 0, 0
+	st.w	r12, [TAP_DESC_BUF + 0]
+	ins	r27, r26, 16, 0, 16
+	st.w	r27, [TAP_DESC_BUF + 4]
+
+	/* Copy 56B (14 x 4B words) from [r21] -> [TAP_DESC_BUF + 8..63].
+	 * MUST use 0x30/0x34 [rB] (NOT 0x32/0x36 [rB+0]) because GEN4 0x32/0x36
+	 * masks rB[2:0] to 8B boundaries and would drop every odd 4B word! */
+	movi	r28, TAP_DESC_BUF + 8
+	movi	r29, 14
+	nop
+c56_copy_loop:
+	ld.w	r12, [r21]
+	addi	r21, r21, 4
+	nop
+	st.w	r12, [r28]
+	addi	r28, r28, 4
+	subi	r29, r29, 1
+	cbnz.0	r29, c56_copy_loop
+
+	/* Dispatch to Core 5 (dos_shield) if bit 5 set */
+	bclr.0	r10, 5, c56_chk_c6
+	ld.w	r14, [TAP_C5_TAIL]
+	movi.hi.z r12, 0x82ca
+	movi.lo   r12, 0x0800
+	shli	r28, r14, 6			/* tail * 64 */
+	add	r12, r12, r28
+	movi	r13, 0
+	addi	r14, r14, 1
+	andi	r14, r14, 31
+	st.w	r14, [TAP_C5_TAIL]
+	movi	r14, TAP_DESC_BUF
+	dma_wr.imm r14, r12, mode=1, len=64, flags=0x17
+	nop
+	nop
+
+	movi	r14, TAP_WAKE_ZERO
+	movi.hi.z r12, 0x82d0
+	movi.lo   r12, 0x5004
+	movi	r13, 0
+	dma_wr.imm r14, r12, mode=1, len=4, flags=0x00
+
+c56_chk_c6:
+	/* Dispatch to Core 6 (m2u_tunnel) if bit 6 set AND multicast/IGMP/VXLAN/GRE/6in4 */
+	bclr.0	r10, 6, c56_done
+	ld.b	r12, [FP_ETH_IN + 0]		/* DMAC[0] */
+	ld.h	r13, [FP_ETH_IN + 0]		/* DMAC[0..1] */
+	andi	r14, r12, 1
+	cbz.0	r14, c56_chk_tunnel		/* unicast -> check VXLAN/GRE/6in4 */
+	movi	r14, 0xffff
+	cmp	r13, r14
+	bne.0	c56_send_c6			/* non-broadcast multicast! */
+	ld.w	r13, [FP_ETH_IN + 2]
+	movi.hi.z r14, 0xffff
+	movi.lo   r14, 0xffff
+	cmp	r13, r14
+	bne.0	c56_send_c6			/* non-broadcast multicast! */
+	jmp.0	c56_done			/* pure broadcast ff:ff:ff:ff:ff:ff */
+
+c56_chk_tunnel:
+	ext	r12, r27, 16, 0, 0		/* inner_et */
+	movi	r14, ETH_P_IP
+	cmp	r12, r14
+	bne.0	c56_done
+	ld.b	r12, [TAP_DESC_BUF + 17]	/* IPv4 proto (+8 + 9) */
+	nop
+	cmpi	r12, 2				/* IGMP */
+	beq.0	c56_send_c6
+	cmpi	r12, 47				/* GRE */
+	beq.0	c56_send_c6
+	cmpi	r12, 41				/* IPv6-in-IPv4 / MAP-T */
+	beq.0	c56_send_c6
+	cmpi	r12, IPPROTO_UDP
+	bne.0	c56_done
+	ld.h	r13, [TAP_DESC_BUF + 30]	/* UDP dport (+8 + 20 + 2) */
+	movi	r14, 4789			/* VXLAN */
+	cmp	r13, r14
+	bne.0	c56_done
+
+c56_send_c6:
+	ld.w	r14, [TAP_C6_TAIL]
+	movi.hi.z r12, 0x82cc
+	movi.lo   r12, 0x0800
+	shli	r28, r14, 6			/* tail * 64 */
+	add	r12, r12, r28
+	movi	r13, 0
+	addi	r14, r14, 1
+	andi	r14, r14, 31
+	st.w	r14, [TAP_C6_TAIL]
+	movi	r14, TAP_DESC_BUF
+	dma_wr.imm r14, r12, mode=1, len=64, flags=0x17
+	nop
+	nop
+
+	movi	r14, TAP_WAKE_ZERO
+	movi.hi.z r12, 0x82d0
+	movi.lo   r12, 0x6004
+	movi	r13, 0
+	dma_wr.imm r14, r12, mode=1, len=4, flags=0x00
+
+c56_done:
+	ret
+	.nop	2
+
+/* Hand off slowpath Host RX PD directly to Core 3 (rx_dma_engine) at 0x82c60c00 */
+fp_c3_rx_handoff:
+	ld.w	r26, [TAP_C3_TAIL]
+	movi.hi.z r12, 0x82c6
+	movi.lo   r12, 0x0c00
+	shli	r27, r26, 4			/* tail * 16 */
+	add	r12, r12, r27
+	addi	r14, r12, 4			/* slot + 4 (owner/len word) */
+	movi	r13, 0
+	movi	r8,  TAP_C3_RD_BUF
+	/* Wait check: if Core 3 slot is non-empty, seamlessly fall back to Core 0 ring */
+	mov	r28, r12			/* save slot base addr */
+	mov	r12, r14
+	dma_rd.imm r8, r12, mode=1, len=4, flags=0x07
+	nop
+	nop
+	ld.w	r8, [TAP_C3_RD_BUF]
+	nop
+	cbnz.0	r8, rx_slowpath
+
+	/* Stage 16B RX PD into TAP_DESC_BUF and sync-write to Core 3 */
+	movi	r8,  0
+	movi	r14, 0
+	movi	r22, 0
+	ins	r8,  r19, 18, 0, 14		/* W0[31:14] = first_bn */
+	ins	r14, r15, 14, 0, 2		/* W1[15:2]  = pkt_len */
+	ins	r22, r4,  1,  0, 31		/* W2[31]    = valid */
+	ins	r22, r20, 5,  3, 25		/* W2[29:25] = src_port */
+	st.w	r8,  [TAP_DESC_BUF + 0]
+	st.w	r14, [TAP_DESC_BUF + 4]
+	st.w	r22, [TAP_DESC_BUF + 8]
+	st.w	r0,  [TAP_DESC_BUF + 12]
+
+	mov	r12, r28
+	movi	r13, 0
+	movi	r8,  TAP_DESC_BUF
+	dma_wr.imm r8, r12, mode=1, len=16, flags=0x17
+	nop
+	nop
+
+	addi	r26, r26, 1
+	andi	r26, r26, 63
+	st.w	r26, [TAP_C3_TAIL]
+
+	/* Hardware wake Core 3 Thread 0: 0x82d03004 <- 0 */
+	movi	r8,  TAP_WAKE_ZERO
+	movi.hi.z r12, 0x82d0
+	movi.lo   r12, 0x3004
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+	jmp.0	rx_dsptchr_done
+
+/* -------------------------------------------------------------------------
+ * Thread 1 — 64-Slot BBH-Paced Host TX Ring Drainer (0x0c00..0x0fff, 16 B/slot)
+ * Paces BBH_TX_LAN PD FIFO (in_flight < 6 per port) directly in Runner SRAM so
+ * ARM64 can enqueue all 64 slots (96 KiB) non-blocking with xmit_more batching.
+ * ------------------------------------------------------------------------- */
+tx_ring_drain:
+	cbnz.0	r18, tx_ring_loop
+	movi	r18, HOST_TX_RING_BASE
+	nop
+	nop
+
+tx_ring_loop:
+	ld.w	r15, [r18 + 0]
+	nop
+	cbz.0	r15, tx_ring_sleep
+	ld.w	r10, [r18 + 4]			/* egress: 0x20 + (port_id << 6) */
+	nop
+	ext	r19, r10, 3, 6, 0		/* r19 = port_id (0..5) */
+	movi	r24, 0x8000			/* bounded wait if link drops (~650 us) */
+
+tx_ring_pace:
+	movi	r20, TX_SEQ_CTR_OFF
+	movi	r21, HOST_TX_CNT_OFF
+	movi	r22, FP_TX_CNT_OFF
+	add	r20, r20, r19
+	add	r21, r21, r19
+	add	r22, r22, r19
+	nop					/* AGU 2-cyc delay */
+	nop
+	ld.b	r20, [r20]			/* hw_seq */
+	ld.b	r23, [r21]			/* host_cnt (r21 keeps ptr) */
+	ld.b	r22, [r22]			/* fp_cnt */
+	nop
+	add	r14, r23, r22
+	sub	r14, r14, r20
+	andi	r14, r14, 0xff			/* in_flight = (host+fp-hw)&0xff */
+	cmpi	r14, 6
+	blo.0	tx_ring_send
+
+	/* BBH_TX PD FIFO has 6 in-flight: yield cooperatively to Thr 0 RX */
+	cbz.0	r24, tx_ring_sleep		/* link-down guard -> wakeable mode 7 */
+	subi	r24, r24, 1
+	call	tx_pace_yield			/* 2 delay slots -> PC_RET = jmp */
+	nop
+	nop
+	jmp.0	tx_ring_pace
+
+tx_ring_send:
+	addi	r23, r23, 1
+	andi	r23, r23, 0xff
+	st.b	r23, [r21]			/* commit HOST_TX_CNT[port]++ */
+	ld.d	r12, [r18 + 8]			/* W2 (r12), W3 (r13) */
+	movi	r14, 0				/* W0 = 0 (r14:r15 = W0:W1) */
+	bb_msg	r12, r10, r14, b14=1, b13=0, cmd=0x01
+	st.w	r0,  [r18 + 0]			/* release slot to ARM64 */
+	addi	r18, r18, 16
+	movi	r14, HOST_TX_RING_MASK
+	and	r18, r18, r14
+	movi	r14, HOST_TX_RING_BASE
+	or	r18, r18, r14
+	st.w	r18, [TX_RING_CONS_OFF]
+	nop
+	jmp.0	tx_ring_loop
+
+tx_pace_yield:
+	ret.yield
+	.nop	2
+
+tx_ring_sleep:
+	ctx_sleep tx_entry, 7
+	.nop	2

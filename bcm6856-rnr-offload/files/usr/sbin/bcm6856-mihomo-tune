@@ -1,0 +1,67 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# BCM68560_B1 (TEWA-1108V) Phase B mihomo Transparent Proxy (TPROXY + Fake-IP)
+# Host Tuning & Heterogenous Offload Helper.
+#
+# Pins XRDP Host RX IRQ (GIC_SPI 128) to CPU 0 so mihomo (VLESS / SS-AES-GCM)
+# enjoys clean L1/L2 locality on CPU 1 with full Brahma-B53 ARMv8 AES-CE + PMULL.
+
+set -eu
+
+apply_tune() {
+	# 1. Pin XRDP Host RX IRQ (bcm6856_xrdp) to CPU 0
+	for irq_dir in /proc/irq/*; do
+		[ -d "$irq_dir/bcm6856_xrdp" ] || continue
+		irq=$(basename "$irq_dir")
+		echo 0 > "/proc/irq/$irq/smp_affinity_list" 2>/dev/null || true
+		echo "[ok] Pinned bcm6856_xrdp Host RX IRQ $irq -> CPU 0"
+	done
+
+	# 2. Optimal 512 MiB DDR3 TCP buffers & BBR for TPROXY (no TUN copy tax)
+	sysctl -qw net.core.rmem_max=4194304 \
+		net.core.wmem_max=4194304 \
+		net.ipv4.tcp_rmem="4096 131072 4194304" \
+		net.ipv4.tcp_wmem="4096 65536 4194304" \
+		net.core.netdev_max_backlog=2048 \
+		net.core.default_qdisc=fq_codel 2>/dev/null || true
+
+	if grep -qw bbr /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null; then
+		sysctl -qw net.ipv4.tcp_congestion_control=bbr 2>/dev/null || true
+		echo "[ok] Enabled TCP BBR + 4 MiB socket buffers"
+	fi
+
+	# 3. Verify Hardware Fake-IP Bypass + IPv6 Fastpath active on Core 0
+	if [ -w /sys/kernel/bcm6856_xrdp/fp_policy ]; then
+		cur=$(cat /sys/kernel/bcm6856_xrdp/fp_policy)
+		echo "[ok] Core 0 Hardware Policy: $cur (bit0=Fake-IP bypass, bit1=QUIC drop, bit2=IPv6 Tbl1)"
+	fi
+}
+
+print_guide() {
+	cat <<'EOF'
+=== BCM68560_B1 mihomo Recommended Runtime Settings (512 MiB RAM + 16-bit DDR3) ===
+  Environment:
+    GOMEMLIMIT=160MiB GOGC=50 taskset -c 1 /usr/bin/mihomo -d /etc/mihomo
+
+  mihomo config.yaml essentials:
+    tproxy-port: 7893
+    routing-mark: 255          # 0xff: bypass TPROXY loop
+    dns:
+      enhanced-mode: fake-ip
+      fake-ip-range: 198.18.0.1/16
+      fake-ip-filter-mode: rule # CRITICAL: direct CN domains get REAL IP -> 2.5G NATC HW offload!
+    profile:
+      store-fake-ip: false     # OR point cache.db to /tmp/mihomo-cache.db (zero NAND wear)
+
+  Airport Node Preference on Dual Brahma-B53 (6.50 Gbps ARMv8 AES-128-GCM):
+    1. VLESS + Reality + XTLS-Vision (best: 550-850+ Mbps via GRO + Vision passthrough)
+    2. Shadowsocks AES-128-GCM / AES-256-GCM (450-950 Mbps via ARMv8 AES-CE + PMULL)
+    3. Enable Core 0 "Fake-IP QUIC (UDP/443) HW Drop" in LuCI to push YouTube/Chrome onto TCP+GRO!
+EOF
+}
+
+case "${1:-apply}" in
+	apply) apply_tune ;;
+	guide) print_guide ;;
+	*) echo "Usage: $0 [apply|guide]"; exit 1 ;;
+esac

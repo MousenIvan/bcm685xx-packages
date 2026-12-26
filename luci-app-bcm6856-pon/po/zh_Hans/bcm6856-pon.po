@@ -1,0 +1,2035 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: luci-app-bcm6856-pon 1.0.0\n"
+"PO-Revision-Date: 2026-12-25 01:15+0800\n"
+"Last-Translator: TEWA-1108V OpenWrt Team\n"
+"Language-Team: Chinese (Simplified)\n"
+"Language: zh_Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "%d / %d checks passed (laser verified OFF)."
+msgstr "已通过 %d / %d 项检查（已确认激光处于关闭状态）。"
+
+msgid "%d passed · %d failed · %d warn/skip · Laser TX: Verified OFF"
+msgstr "%d 通过 · %d 失败 · %d 警告/跳过 · 激光发射：已确认关闭"
+
+msgid "%d ports up"
+msgstr "已连 %d 口"
+
+msgid "%d/%d Features"
+msgstr "%d/%d 项特性"
+
+msgid "%d/%d Features Active"
+msgstr "%d/%d 项特性已激活"
+
+msgid "%d/8 Banks (%s)"
+msgstr "%d/8 Bank（%s）"
+
+msgid "%d/8 Online · Core 0 PC %s · Hits %s / Freed %s (%s) · Miss %s · Non-IP %s · TX-Full %s"
+msgstr "%d/8 在线 · Core 0 PC %s · 命中 %s / 释放 %s（%s）· 未命中 %s · 非 IP %s · TX 满 %s"
+
+msgid "%s Custom override (Factory: %s). Clear or restore factory value to use the factory partition."
+msgstr "%s 自定义覆盖值（工厂值：%s）。清空或恢复原值即可使用工厂分区。"
+
+msgid "%s Custom override. Clear to restore default."
+msgstr "%s 自定义覆盖值。清空即可恢复默认值。"
+
+msgid "%s Loaded from factory partition (%s). Edit to override."
+msgstr "%s 已从工厂分区读取（%s）。直接编辑即可覆盖。"
+
+msgid "%s · %s (PSK: %s, Bcast: %s)"
+msgstr "%s · %s（PSK：%s，广播密钥：%s）"
+
+msgid "0 (Blocked)"
+msgstr "0（已阻断）"
+
+msgid "0 (Safe OFF)"
+msgstr "0（安全关闭）"
+
+msgid "0x0701 (FiberHome / Alt HGU)"
+msgstr "0x0701（烽火 / 备用 HGU）"
+
+msgid "0x0a01 (Standard / Huawei / ZTE)"
+msgstr "0x0a01（标准 / 华为 / 中兴）"
+
+msgid "0x86 (Compatibility)"
+msgstr "0x86（兼容模式）"
+
+msgid "0xa0 (G.988 Default)"
+msgstr "0xa0（G.988 默认）"
+
+msgid "0xb0 (XG-PON1 Extended)"
+msgstr "0xb0（XG-PON1 扩展）"
+
+msgid "0xb2 (ALCL / G.988 Amd.2)"
+msgstr "0xb2（诺基亚 ALCL / G.988 Amd.2）"
+
+msgid "0xff01 (Nokia ALCL HGU)"
+msgstr "0xff01（诺基亚 ALCL HGU）"
+
+msgid "1 (Enabled)"
+msgstr "1（已使能）"
+
+msgid "100% pure-source assembled microcode · 16 HW threads/core (128 total)"
+msgstr "100% 纯源码汇编微码 · 每核 16 硬件线程（共 128 线程）"
+
+msgid "10G EPON (Asymmetric)"
+msgstr "10G EPON（非对称）"
+
+msgid "10G Laser Eye-Safety Interlock & SFF-8472 Alarms"
+msgstr "10G 激光人眼安全互锁与 SFF-8472 告警"
+
+msgid "10G PON Laser Eye-Safety Warning"
+msgstr "10G PON 激光人眼安全警告"
+
+msgid "112 HW Threads"
+msgstr "112 硬件线程"
+
+msgid "11:11:11 (CTC Standard)"
+msgstr "11:11:11（电信 CTC 标准）"
+
+msgid "16-Byte All-Zero Key (Default)"
+msgstr "16 字节全零密钥（默认）"
+
+msgid "16-VIQ Task Dispatch"
+msgstr "16-VIQ 任务派发"
+
+msgid "16-bit Vendor Product Code reported in OMCI ONU2-G (ME 257) Attribute 3."
+msgstr "在 OMCI ONU2-G（ME 257）属性 3 中上报的 16 位厂商产品码（VPCode）。"
+
+msgid "16K Hash + 1K Cache"
+msgstr "16K 哈希 + 1K 缓存"
+
+msgid "2 MiB PSRAM + DDR"
+msgstr "2 MiB PSRAM + DDR"
+
+msgid "256/512-bit L2/VLAN/PPPoE Classify"
+msgstr "256/512 位 L2/VLAN/PPPoE 分类"
+
+msgid "256b %s/%s · 512b %s/%s"
+msgstr "256b %s/%s · 512b %s/%s"
+
+msgid "288 Queues"
+msgstr "288 队列"
+
+msgid "28b/36b Cnt"
+msgstr "28/36 位计数"
+
+msgid "4-byte ASCII Vendor ID reported in OMCI ONU-G (ME 256) and CTC OAM."
+msgstr "在 OMCI ONU-G（ME 256）与 CTC OAM 中上报的 4 字节 ASCII 厂商标识。"
+
+msgid "4×4096 DDR Tables · L3/L2B/IPv6/NAT"
+msgstr "4×4096 DDR 哈希表 · L3/L2B/IPv6/NAT"
+
+msgid "5-Layer L0–L4 Registration Diagnostics"
+msgstr "五层 L0–L4 注册逐级诊断"
+
+msgid "5-Tuple"
+msgstr "五元组"
+
+msgid "8-Bank Key"
+msgstr "8-Bank 键值"
+
+msgid "8-Core GEN4 · %s hits / %s flows"
+msgstr "8 核 GEN4 · %s 命中 / %s 条流"
+
+msgid "8-Core Runner GEN4"
+msgstr "8 核 Runner GEN4"
+
+msgid "8-Core Runner GEN4 v41 Programmable Cluster (%d/8 Online · 1.4 GHz)"
+msgstr "8 核 Runner GEN4 v41 可编程集群（%d/8 在线 · 1.4 GHz）"
+
+msgid "8× Runner GEN4 v41 @ 1.4 GHz · 16 HW threads/core = 128 threads"
+msgstr "8× Runner GEN4 v41 @ 1.4 GHz · 每核 16 硬件线程 = 128 线程"
+
+msgid "AES-CMAC Zero Fallback"
+msgstr "AES-CMAC 全零回退"
+
+msgid "ALL CHECKS PASSED"
+msgstr "全部检查通过"
+
+msgid "ALL LAYERS PASS (L0–L4)"
+msgstr "全层级通过（L0–L4）"
+
+msgid "Absent"
+msgstr "不存在"
+
+msgid "Actionable Hint"
+msgstr "排查建议"
+
+msgid "Activated · Awaiting Services"
+msgstr "已激活 · 等待业务下发"
+
+msgid "Activated · Services Configured"
+msgstr "已激活 · 业务已配置"
+
+msgid "Activation State"
+msgstr "激活状态"
+
+msgid "Activation state: %s"
+msgstr "激活状态：%s"
+
+msgid "Active"
+msgstr "已激活"
+
+msgid "Active %s / 16,384 · Added +%s / Deleted -%s / Err %s · Bound %d ports (%s)"
+msgstr "活跃 %s / 16,384 · 新增 +%s / 删除 -%s / 错误 %s · 绑定 %d 口（%s）"
+
+msgid "Active %s · +%s / -%s · Err %s"
+msgstr "活跃 %s · +%s / -%s · 错误 %s"
+
+msgid "Active PON Identity"
+msgstr "生效中的 PON 身份"
+
+msgid "Active Protocol"
+msgstr "运行协议"
+
+msgid "Active Runtime"
+msgstr "当前运行值"
+
+msgid "All"
+msgstr "全部"
+
+msgid "All Protocols"
+msgstr "全部协议"
+
+msgid "All authentication parameters are optional. Fields left empty automatically inherit verified factory defaults from ubi_factory NVMEM."
+msgstr "所有认证参数均可选填。留空的字段将自动继承 ubi_factory NVMEM 中经校验的工厂默认值。"
+
+msgid "All checks passed."
+msgstr "所有检查均已通过。"
+
+msgid "Allowed"
+msgstr "已允许"
+
+msgid "Anti-Rogue-ONU Protection: Even after confirming here, the kernel safety interlock will automatically refuse emission on dark fiber (LOS=1) or without valid OLT TDMA MAC timing so a rogue continuous wave cannot disrupt other subscribers on the PON splitter."
+msgstr "防流氓光猫保护：即使在此确认，内核安全互锁仍会在暗纤（LOS=1）或缺少有效 OLT TDMA MAC 时序时自动拒绝发光，防止异常常发光干扰同一分光器下的其他用户。"
+
+msgid "Anti-Rogue-ONU interlock active"
+msgstr "防流氓光猫互锁生效"
+
+msgid "Any"
+msgstr "任意"
+
+msgid "Apply Error"
+msgstr "应用出错"
+
+msgid "Apply Preset"
+msgstr "一键应用预设"
+
+msgid "Arb %s · Cyc %s · Err %s"
+msgstr "仲裁 %s · 周期 %s · 错误 %s"
+
+msgid "Armed (TX Permitted on OLT Grant)"
+msgstr "已预备（待 OLT 授权发射）"
+
+msgid "Auth: %s"
+msgstr "认证：%s"
+
+msgid "Authenticated"
+msgstr "认证通过"
+
+msgid "Authentication"
+msgstr "认证配置"
+
+msgid "Authentication Failed (%s)"
+msgstr "认证失败（%s）"
+
+msgid "Authentication Mode"
+msgstr "认证方式"
+
+msgid "Auto"
+msgstr "自动"
+
+msgid "Auto (Standard G.988 / CTC 3.0)"
+msgstr "自动（标准 G.988 / CTC 3.0）"
+
+msgid "Auto Detect"
+msgstr "自动识别"
+
+msgid "Awaiting Activation"
+msgstr "等待激活"
+
+msgid "Awaiting Provisioning"
+msgstr "等待业务下发"
+
+msgid "Awaiting initial read"
+msgstr "等待首次读取"
+
+msgid "BBH_RX → CPU_RX Slow-path RX"
+msgstr "BBH_RX → CPU_RX 慢路径接收"
+
+msgid "BBH_RX_LAN (VIQ 0–5) · BBH_RX_WAN (VIQ 6/13) → Runner Thread Wakeup · BBH_TX Egress"
+msgstr "BBH_RX_LAN (VIQ 0–5) · BBH_RX_WAN (VIQ 6/13) → Runner 线程唤醒 · BBH_TX 发送"
+
+msgid "BCM68560 MAC supports 1G EPON; TEWA-1108V BOSA optics are filtered for 1577/1270 nm 10G PON."
+msgstr "BCM68560 MAC 支持 1G EPON；但 TEWA-1108V BOSA 光学器件滤光片针对 1577/1270 nm 10G PON 设计。"
+
+msgid "BCM68560 MAC supports GPON; TEWA-1108V BOSA optics are filtered for 1577/1270 nm 10G PON."
+msgstr "BCM68560 MAC 支持 GPON；但 TEWA-1108V BOSA 光学器件滤光片针对 1577/1270 nm 10G PON 设计。"
+
+msgid "BLOCKED @ %s"
+msgstr "阻断于 %s"
+
+msgid "BOSA Calibration Backup CRC32"
+msgstr "BOSA 工厂校准（备份）CRC32"
+
+msgid "BOSA Calibration Primary CRC32"
+msgstr "BOSA 工厂校准（主表）CRC32"
+
+msgid "BOSA I2C laser enable error"
+msgstr "BOSA I2C 激光使能错误"
+
+msgid "BOSA Model"
+msgstr "BOSA 型号"
+
+msgid "BOSA calibration missing or invalid"
+msgstr "BOSA 校准数据缺失或无效"
+
+msgid "BOSA transceiver not present"
+msgstr "未检测到 BOSA 光收发器"
+
+msgid "Bad CRC32 frame dropped"
+msgstr "错误 CRC32 帧已正确丢弃"
+
+msgid "Bad CRC32 frame not rejected"
+msgstr "错误 CRC32 帧未被拒绝"
+
+msgid "Baseline (0x0A)"
+msgstr "基础帧（0x0A）"
+
+msgid "Bias"
+msgstr "偏置电流"
+
+msgid "Bidirectional"
+msgstr "双向"
+
+msgid "BoB Chip Type"
+msgstr "BoB 光芯片型号"
+
+msgid "BoB FCSN"
+msgstr "BoB 工厂校准序列号 (FCSN)"
+
+msgid "Board ID"
+msgstr "主板标识 (Board ID)"
+
+msgid "Boot eye-safety lock (Default OFF)"
+msgstr "开机人眼安全锁（默认关闭）"
+
+msgid "Bound %d ports (%s)"
+msgstr "已绑定 %d 口（%s）"
+
+msgid "Bypassed"
+msgstr "引擎旁路"
+
+msgid "Bypasses OAM/OMCI service-ready gating for legacy or pure-MAC OLTs that do not send explicit auth success."
+msgstr "绕过 OAM/OMCI 业务就绪门控，适用于不发送显式认证成功消息的传统或纯 MAC 认证 OLT。"
+
+msgid "Byte alignment used for LOID/Password in EPON CTC OAM Auth Response."
+msgstr "EPON CTC OAM 认证响应中 LOID/密码 的字节对齐方式。"
+
+msgid "Byte alignment used for LOID/Password in OMCI ME 0xFFFA (G.988/CTC)."
+msgstr "OMCI ME 0xFFFA（G.988/CTC）中 LOID/密码 的字节对齐方式。"
+
+msgid "CLASS 1 / 1M INVISIBLE LASER RADIATION (1270 nm)"
+msgstr "Class 1 / 1M 不可见红外激光辐射警示（1270 nm）"
+
+msgid "CLEARED (A2h 0x6E[6]=0)"
+msgstr "已清除（A2h 0x6E[6]=0）"
+
+msgid "CPU (Brahma-B53 ×2): TC_SETUP_FT → NATC/Runner IMEM · Slow-path RX/TX"
+msgstr "CPU（Brahma-B53 ×2）：TC_SETUP_FT → NATC/Runner IMEM · 慢路径收发"
+
+msgid "CPU Bypass"
+msgstr "绕过 CPU 直通"
+
+msgid "CPU RX"
+msgstr "CPU 收包"
+
+msgid "CPU TX"
+msgstr "CPU 发包"
+
+msgid "CPU · Brahma-B53 ×2 (1.5 GHz) · Linux Netfilter / Control Plane"
+msgstr "CPU · Brahma-B53 ×2 (1.5 GHz) · Linux Netfilter / 控制面"
+
+msgid "CPU_TX → BBH_TX Slow-path TX"
+msgstr "CPU_TX → BBH_TX 慢路径发送"
+
+msgid "CRC Mismatch"
+msgstr "CRC 校验失败"
+
+msgid "CRC32 Verified"
+msgstr "CRC32 已校验"
+
+msgid "CTC 54-Byte Identity Block"
+msgstr "CTC 54 字节身份块"
+
+msgid "Cancel (Keep Eye-Safe OFF)"
+msgstr "取消（保持安全关闭）"
+
+msgid "Carrier Authentication Reference"
+msgstr "国内运营商认证参考"
+
+msgid "Carrier Profile"
+msgstr "运营商配置模板"
+
+msgid "Check"
+msgstr "检查项"
+
+msgid "China Mobile (CMCC)"
+msgstr "中国移动 (CMCC)"
+
+msgid "China Mobile XG-PON"
+msgstr "中国移动 XG-PON"
+
+msgid "China Telecom (CTC)"
+msgstr "中国电信 (CTC)"
+
+msgid "China Telecom / Unicom / Mobile Logical ONU Identifier (up to 24 bytes)."
+msgstr "中国电信 / 联通 / 移动逻辑 ONU 标识（LOID，最长 24 字节）。"
+
+msgid "China Telecom 10G-EPON"
+msgstr "中国电信 10G-EPON"
+
+msgid "China Unicom (CU)"
+msgstr "中国联通 (CU)"
+
+msgid "China Unicom (CUC)"
+msgstr "中国联通 (CUC)"
+
+msgid "China Unicom EPON / Huawei"
+msgstr "中国联通 EPON / 华为局端"
+
+msgid "Class 1/1M 1270 nm eye-safety & anti-rogue-ONU protection keeps TX locked OFF until explicitly confirmed and downstream OLT signal is present."
+msgstr "Class 1/1M 1270 nm 激光人眼安全与防流氓光猫保护机制在明确确认且检测到 OLT 下行光信号前，始终将光发射锁定在关闭状态。"
+
+msgid "Clear"
+msgstr "正常"
+
+msgid "Clear Identity Overrides"
+msgstr "清除身份覆盖项"
+
+msgid "Clear Log"
+msgstr "清空日志"
+
+msgid "Clear Log Failed"
+msgstr "清空日志失败"
+
+msgid "Clears custom UCI overrides for OLT profile, SN, EPON MAC, Vendor ID, OAM Model, Equipment ID, HW/SW versions, and OMCC version so the device falls back to read-only ubi_factory NVMEM values. Authentication credentials (LOID/passwords) are preserved."
+msgstr "清除 OLT 模板、SN、EPON MAC、Vendor ID、OAM 型号、设备标识、软硬件版本及 OMCC 版本的自定义 UCI 覆盖项，恢复为只读 ubi_factory NVMEM 工厂默认值。认证凭据（LOID/密码等）将被保留。"
+
+msgid "Clears custom UCI overrides for SN, EPON MAC, Vendor ID, OAM Model, Equipment ID, and HW/SW versions so the device falls back to read-only ubi_factory NVMEM values. Authentication credentials (LOID/passwords) are preserved."
+msgstr "清除 SN、EPON MAC、Vendor ID、OAM 型号、设备标识及软硬件版本的自定义 UCI 覆盖项，恢复为只读 ubi_factory NVMEM 工厂默认值。认证凭据（LOID/密码等）将被保留。"
+
+msgid "Click \"Run Hardware & OMCI Self-Test\" to execute the full diagnostic check suite."
+msgstr "点击「运行硬件与 OMCI 自检」以执行完整诊断检测套件。"
+
+msgid "Click a preset to apply field-proven OLT compatibility options and immediately reload the driver & daemon. Your LOID, SN, MAC, and passwords are NEVER overwritten."
+msgstr "点击预设即可一键应用经现网验证的 OLT 兼容参数并立即重载驱动与协议守护进程。您的 LOID、SN、MAC 及密码绝不会被覆盖。"
+
+msgid "Commonly uses LOID (empty password) or GPON SN + PLOAM/Registration ID depending on province. For 10G-EPON OLTs, verify EPON MAC matches the original gateway."
+msgstr "视省份不同，通常使用 LOID（空密码）或 GPON SN + PLOAM/Registration ID 认证。10G-EPON OLT 线路请确认 EPON MAC 与原光猫一致。"
+
+msgid "Completed"
+msgstr "已完成"
+
+msgid "Config Status"
+msgstr "配置状态"
+
+msgid "Configuration saved, but live apply returned: %s"
+msgstr "配置已保存，但实时应用返回：%s"
+
+msgid "Configure Identity & Auth"
+msgstr "配置身份与认证"
+
+msgid "Configured"
+msgstr "已配置"
+
+msgid "Configured Mode"
+msgstr "配置模式"
+
+msgid "Configured: %s"
+msgstr "配置模式：%s"
+
+msgid "Configures 10G-EPON Asymmetric for China Unicom / Huawei OLTs: Huawei OUI bc:61:4e, 0xE7 dynamic auth compatibility, 54-byte Huawei SN block, and auto auth fallback."
+msgstr "适配联通/华为 10G-EPON 非对称局端：华为私有 OUI bc:61:4e、0xE7 动态认证兼容、华为 54 字节 SN 身份块及自动认证回退。"
+
+msgid "Configures 10G-EPON Asymmetric, CTC 2.1/3.0 OAM (OUI 11:11:11), 54-byte CTC SN format, leading-zero LOID padding, and LOID auth mode."
+msgstr "适配电信 10G-EPON 非对称局端：CTC 2.1/3.0 OAM（OUI 11:11:11）、54 字节 CTC SN 格式、前导补零 LOID 对齐及 LOID 认证模式。"
+
+msgid "Configures Extended OMCI (0x0B), OMCC 0xb0, ME 332 dual-mode (ITU-16 + ZTE-17) with zero16 fallback, ME 247:0 stub, standard CTC OUI 11:11:11, and IPTV fraglist-GRO protection."
+msgstr "适配中兴 C300/C600 XG-PON：启用扩展 OMCI（0x0B）、OMCC 0xb0、ME 332 双模式（ITU-16 + ZTE-17）及全零 PSK 回退、ME 247:0 桩、标准 CTC OUI 11:11:11 及 IPTV 组播防丢包保护。"
+
+msgid "Configures XG-PON1 for China Mobile lines: Password/Registration ID auth mode (hides CTC 0xFFFA), OMCC 0xb0, Extended OMCI (0x0B), and zero16 PSK fallback."
+msgstr "适配中国移动 XG-PON1 线路：Password/Registration ID 认证模式（隐藏 CTC 0xFFFA）、OMCC 0xb0、扩展 OMCI（0x0B）及全零 PSK 回退。"
+
+msgid "Connected"
+msgstr "已连接"
+
+msgid "Control characters are not allowed."
+msgstr "不能包含控制字符。"
+
+msgid "Controls whether CTC LOID ME 0xFFFA is exposed (hidden on pure Password/SN lines to avoid false OLT rejection) and EPON OAM auth fallback."
+msgstr "控制是否向局端暴露电信 LOID ME 0xFFFA（纯密码/SN 线路隐藏该实体以免被误判踢下线）以及 EPON OAM 认证回退策略。"
+
+msgid "Core %d"
+msgstr "Core %d"
+
+msgid "Core 0 · NATC Fastpath Engine"
+msgstr "Core 0 · NATC 硬件快路径引擎"
+
+msgid "Cores 1–7 Programmable Pool"
+msgstr "Cores 1–7 可编程处理核池"
+
+msgid "Critical SFF-8472 optical alarm active"
+msgstr "存在严重 SFF-8472 光模块告警"
+
+msgid "Ctrl %s · WRED Drop %s"
+msgstr "控制 %s · WRED 丢包 %s"
+
+msgid "DDR Idx"
+msgstr "DDR 索引"
+
+msgid "DONE"
+msgstr "已完成"
+
+msgid "Daemon Active"
+msgstr "守护进程运行中"
+
+msgid "Dark fiber (LOS=1)"
+msgstr "暗纤保护锁（无光 LOS=1）"
+
+msgid "Deferred Alloc-IDs"
+msgstr "延迟生效 Alloc-ID 数"
+
+msgid "Delta %d"
+msgstr "差值 %d"
+
+msgid "Detail"
+msgstr "详情"
+
+msgid "Device Info"
+msgstr "设备信息"
+
+msgid "Device SN"
+msgstr "设备序列号 (Device SN)"
+
+msgid "Diagnostic Code"
+msgstr "诊断代码"
+
+msgid "Diagnostic Tools"
+msgstr "诊断工具"
+
+msgid "Diagnostics"
+msgstr "诊断"
+
+msgid "Direction"
+msgstr "方向"
+
+msgid "Disable Fraglist GRO on PON Interfaces"
+msgstr "在 PON 口关闭 Fraglist GRO"
+
+msgid "Disable OMCI Enhanced Security (Class 332)"
+msgstr "禁用 OMCI 增强认证（Class 332）"
+
+msgid "Disabled"
+msgstr "未启用"
+
+msgid "Disc: %s"
+msgstr "发现：%s"
+
+msgid "Disconnected"
+msgstr "未连接"
+
+msgid "Down"
+msgstr "断开"
+
+msgid "Download Snapshot"
+msgstr "下载当前快照"
+
+msgid "Downloaded redacted diagnostic snapshot: %s"
+msgstr "已下载脱敏诊断快照：%s"
+
+msgid "Downstream: PON (BBH_RX_WAN) → DSPTCHR (VIQ 6/13) → Runner (↔ NATC/SBPM) → UNIMAC → LAN"
+msgstr "下行：PON (BBH_RX_WAN) → DSPTCHR (VIQ 6/13) → Runner (↔ NATC/SBPM) → UNIMAC → LAN"
+
+msgid "Driver & Protocol Raw Snapshot (Redacted JSON)"
+msgstr "驱动与协议原始快照（已脱敏 JSON）"
+
+msgid "Driver has not provided a valid link state yet. Check the system log."
+msgstr "驱动尚未提供有效线路状态，请查看系统日志。"
+
+msgid "Dropped RX / TX"
+msgstr "丢包 RX / TX"
+
+msgid "EPON CTC OAM"
+msgstr "EPON CTC OAM"
+
+msgid "EPON CTC OAM Model identifier (up to 16 bytes)."
+msgstr "EPON CTC OAM 设备型号标识（最长 16 字节）。"
+
+msgid "EPON Churning / DBA / MPCP Dereg"
+msgstr "EPON 搅动 / DBA / MPCP 解注册"
+
+msgid "EPON IEEE 802.3ah / CTC 3.0 / Huawei 0xE7 OAM Suite"
+msgstr "EPON IEEE 802.3ah / CTC 3.0 / 华为 0xE7 OAM 测试套"
+
+msgid "EPON Logical Links"
+msgstr "EPON 逻辑链路数"
+
+msgid "EPON MAC Address"
+msgstr "EPON MAC 地址"
+
+msgid "EPON OAM Auth Info (c7/0005)"
+msgstr "EPON OAM 认证信息（c7/0005）"
+
+msgid "EPON OAM Discovery / CTC / Auth"
+msgstr "EPON OAM 发现 / CTC 版本 / 认证"
+
+msgid "EPON OAM LOID Padding"
+msgstr "EPON OAM LOID 对齐方式"
+
+msgid "EPON OAM ONU-SN Format (c7/0001)"
+msgstr "EPON OAM ONU-SN 格式（c7/0001）"
+
+msgid "EPON OAM Organization OUI"
+msgstr "EPON OAM 组织 OUI"
+
+msgid "EPON OAM RX / TX / VLANs / 0xE7"
+msgstr "EPON OAM 收 / 发 / VLAN / 0xE7"
+
+msgid "EPON Pure MAC Authentication"
+msgstr "EPON 纯 MAC 认证"
+
+msgid "Egress Port"
+msgstr "出接口"
+
+msgid "Enable 1270 nm Laser TX"
+msgstr "确认开启 1270 nm 激光发射"
+
+msgid "Enable Extended OMCI (0x0B)"
+msgstr "启用扩展 OMCI（0x0B）"
+
+msgid "Enable Laser TX…"
+msgstr "开启激光发射…"
+
+msgid "Enable Optical Link"
+msgstr "启用光链路"
+
+msgid "Enabled (rx-gro-list off)"
+msgstr "已开启（已关闭 rx-gro-list）"
+
+msgid "Enables Extended OMCI (0x0B), OMCC 0xb0, Huawei private ME 350/351/0xFF32 compatibility, SN||SN default PSK fallback, VEIP 0x0a01, and IPTV fraglist-GRO protection."
+msgstr "适配华为 MA5800 XG-PON：启用扩展 OMCI（0x0B）、OMCC 0xb0、华为私有 ME 350/351/0xFF32 兼容、SN||SN 默认 PSK 回退、VEIP 0x0a01 及 IPTV 组播防丢包保护。"
+
+msgid "Enables Huawei private OMCI MEs (350/351/0xFF32/0xFF42), relaxed short Create handling, and EPON 0xE7 / 88-byte LOID compatibility."
+msgstr "启用华为私有 OMCI 实体（350/351/0xFF32/0xFF42）、宽容短 Create 帧解析及 EPON 0xE7 / 88 字节 LOID 兼容。"
+
+msgid "Enabling optical TX energizes the Semtech GN28L97B 1270 nm upstream burst laser. Invisible infrared radiation can cause permanent eye injury. NEVER inspect an unterminated fiber end-face or open SC/APC receptacle with the naked eye or optical magnifiers."
+msgstr "开启光发射将启动 Semtech GN28L97B 1270 nm 上行突发激光器。不可见红外激光可能对人眼造成永久性损伤。切勿用肉眼或光学放大镜直视未端接的光纤端面或敞开的 SC/APC 光口。"
+
+msgid "Encrypted"
+msgstr "已加密"
+
+msgid "Encryption"
+msgstr "加密"
+
+msgid "Enter a 16-bit hex value (e.g. 0x0a01) or integer between 0 and 65535."
+msgstr "请输入 16 位十六进制值（如 0x0a01）或 0 至 65535 之间的整数。"
+
+msgid "Enter a 3-byte OUI formatted as XX:XX:XX."
+msgstr "请输入 XX:XX:XX 格式的 3 字节 OUI。"
+
+msgid "Enter a valid MAC address (XX:XX:XX:XX:XX:XX)."
+msgstr "请输入有效的 MAC 地址（XX:XX:XX:XX:XX:XX）。"
+
+msgid "Enter an OMCC version between 0x80 and 0xb4, or leave empty to use the factory/default value."
+msgstr "请输入 0x80 到 0xb4 之间的 OMCC 版本，或留空以使用出厂分区/默认值。"
+
+msgid "Enter if required by your ISP, up to 4 bytes (e.g. CTC / CU / CMCC)."
+msgstr "按运营商要求填写，最长 4 字节（如 CTC / CU / CMCC）。"
+
+msgid "Enter only the parameters required by your ISP. Changes take effect after Save & Apply; the optical link may briefly reconnect."
+msgstr "仅填写运营商要求的参数。保存并应用后生效，光链路可能短暂中断。"
+
+msgid "Enter the 32-char hex key when required by your ISP for G.988 Class 332 enhanced security."
+msgstr "当运营商启用 G.988 Class 332 增强安全认证时，请输入 32 位十六进制密钥。"
+
+msgid "Enter up to %d ASCII bytes or up to %d even-length hex characters."
+msgstr "请输入最多 %d 字节 ASCII 字符，或最多 %d 位偶数长度十六进制字符。"
+
+msgid "Equipment ID"
+msgstr "设备型号"
+
+msgid "Errors"
+msgstr "错误"
+
+msgid "Export Redacted MIB Dump"
+msgstr "导出脱敏 MIB 转储"
+
+msgid "Exported redacted MIB & OAM dump: %s"
+msgstr "已导出脱敏 MIB 与 OAM 转储：%s"
+
+msgid "ExtVLAN / OAM VLAN Rules"
+msgstr "ExtVLAN / OAM VLAN 规则数"
+
+msgid "Extended (0x0B)"
+msgstr "扩展帧（0x0B）"
+
+msgid "Extended (0x0B) Ready"
+msgstr "扩展帧（0x0B）就绪"
+
+msgid "Extended OMCI (0x0B) Framing & Get/GetNext Suite"
+msgstr "扩展 OMCI（0x0B）组帧与 Get/GetNext 测试套"
+
+msgid "Eye-Safety Confirmation Interlock"
+msgstr "人眼安全二次确认互锁"
+
+msgid "Eye-Safety Guarantee: All self-tests are strictly non-intrusive and NEVER enable or fire the 1270 nm optical laser. Checks validate kernel sysfs, I2C DDMI, NVMEM calibration CRC32, WAN SerDes/PMI, OMCI MIB readiness, and hardware TX interlocks."
+msgstr "人眼安全保证：所有自检均严格无侵入，绝不会使能或发射 1270 nm 激光。自检将验证内核 sysfs、I2C DDMI、NVMEM 校准 CRC32、WAN SerDes/PMI、OMCI MIB 就绪状态及硬件发射互锁。"
+
+msgid "Eye-safety confirmation required"
+msgstr "需要人眼安全确认"
+
+msgid "Eye-safety lock engaged"
+msgstr "人眼安全锁已启用"
+
+msgid "FAIL"
+msgstr "失败"
+
+msgid "FP_FREE_RING Delta %d"
+msgstr "FP_FREE_RING 差值 %d"
+
+msgid "FP_FREE_RING Zero-Leak"
+msgstr "FP_FREE_RING 零泄漏"
+
+msgid "Factory NVMEM (ubi_factory)"
+msgstr "工厂 NVMEM（ubi_factory）"
+
+msgid "Factory NVMEM (ubi_factory) is strictly read-only and never written by ImmortalWrt. Clear any override in Line & Authentication to restore factory defaults."
+msgstr "工厂 NVMEM（ubi_factory）严格只读，ImmortalWrt 绝不会写入。在「线路与认证」中清空覆盖项即可恢复工厂默认值。"
+
+msgid "Factory NVMEM (ubi_factory) vs Active Runtime Identity"
+msgstr "工厂 NVMEM（ubi_factory）与当前运行身份对比"
+
+msgid "Factory Read-Only"
+msgstr "工厂只读"
+
+msgid "Factory: %s"
+msgstr "工厂值：%s"
+
+msgid "Failed to collect MIB dump from bcm6856-omcid."
+msgstr "无法从 bcm6856-omcid 获取 MIB 转储。"
+
+msgid "Failed to read PON identity."
+msgstr "PON 身份读取失败。"
+
+msgid "Failed to read PON status."
+msgstr "PON 状态读取失败。"
+
+msgid "Failed to read network status; historical data is not shown as live state."
+msgstr "网络状态读取失败；未将历史数据作为实时连接状态。"
+
+msgid "Failed to read status; no live data yet."
+msgstr "状态读取失败，尚无实时数据。"
+
+msgid "Fallback PSK strategy when OMCI Enhanced Auth PSK is empty and OLT initiates ME 332 mutual authentication."
+msgstr "当未配置 OMCI 增强认证 PSK 且局端发起 ME 332 双向认证时使用的默认回退 PSK 策略。"
+
+msgid "Fallback: %s"
+msgstr "兜底值：%s"
+
+msgid "FiberHome AN5516 / AN6000"
+msgstr "烽火 AN5516 / AN6000"
+
+msgid "Filter / Input VLAN"
+msgstr "匹配 / 输入 VLAN"
+
+msgid "Filter IP / port / iface…"
+msgstr "筛选 IP / 端口 / 接口…"
+
+msgid "Filter events…"
+msgstr "筛选事件关键字…"
+
+msgid "Firmware"
+msgstr "固件"
+
+msgid "Firmware info not provided"
+msgstr "固件信息未提供"
+
+msgid "First-packet learning & TC_SETUP_FT flow programming · Slow-path control frames"
+msgstr "首包学习与 TC_SETUP_FT 硬件流编排 · 慢路径控制帧"
+
+msgid "For Class 1/1M 1270 nm eye-safety and anti-rogue-ONU protection, laser_tx_enable is managed with an explicit confirmation interlock on the Status page."
+msgstr "出于 Class 1/1M 1270 nm 激光人眼安全与防流氓光猫保护，laser_tx_enable 在「状态」页通过显式安全确认与硬件互锁进行管理。"
+
+msgid "Force Data-Path Service Ready"
+msgstr "强制标记数据面业务就绪"
+
+msgid "Fraglist GRO Protection"
+msgstr "Fraglist GRO 组播防丢包保护"
+
+msgid "Frequently authenticates via GPON/XG-PON SN + PLOAM Password / Registration ID. Match Vendor ID and Equipment ID if OLT enforces strict ONU-G checks."
+msgstr "常使用 GPON/XG-PON SN + PLOAM 密码 / Registration ID 认证。如 OLT 严格校验 ONU-G，请匹配原光猫的 Vendor ID 与 Equipment ID。"
+
+msgid "From A2h 0x60/0x61"
+msgstr "来自 A2h 0x60/0x61"
+
+msgid "From active driver mode"
+msgstr "来自驱动实际运行模式"
+
+msgid "Front-Panel LEDs"
+msgstr "前面板指示灯"
+
+msgid "GEM / Alloc / ExtVLAN Rules"
+msgstr "GEM / Alloc / ExtVLAN 规则数"
+
+msgid "GEM / Alloc Count"
+msgstr "GEM / Alloc 数量"
+
+msgid "GEM Port ID"
+msgstr "GEM 端口 ID"
+
+msgid "GN28L97B Soft TX Disable"
+msgstr "GN28L97B 软件关断 (Soft TX Disable)"
+
+msgid "GPIO 12 (TX_EN)"
+msgstr "GPIO 12（激光发射使能）"
+
+msgid "GPON SN (ITU-T)"
+msgstr "GPON 序列号 (ITU-T SN)"
+
+msgid "GPON legacy PLOAM password (G.984, up to 10 ASCII bytes or 20 hex chars)."
+msgstr "传统 GPON（G.984）PLOAM 密码（最多 10 字节 ASCII 或 20 位十六进制）。"
+
+msgid "GPON legacy PLOAM password (G.984, up to 10 bytes or 20 hex chars)."
+msgstr "传统 GPON（G.984）PLOAM 密码（最多 10 字节或 20 位十六进制）。"
+
+msgid "General & Mode"
+msgstr "常规与模式"
+
+msgid "Grant access to BCM6856 Optical PON status, identity, configuration, and diagnostics"
+msgstr "授予访问 BCM6856 光纤 PON 状态、硬件身份、配置与诊断功能的权限"
+
+msgid "HALT"
+msgstr "停机"
+
+msgid "HALTED"
+msgstr "停机"
+
+msgid "HGU (Home Gateway Unit)"
+msgstr "HGU（家庭网关型）"
+
+msgid "HIGH (1 · Enabled)"
+msgstr "高电平（1 · 使能）"
+
+msgid "HW Counters"
+msgstr "硬件计数"
+
+msgid "HW Flow Counters & Dual-Bucket Policers"
+msgstr "硬件流计数器与双桶限速器"
+
+msgid "HW Off"
+msgstr "硬件关"
+
+msgid "HW Offload Off"
+msgstr "未开启硬卸载"
+
+msgid "HW On"
+msgstr "硬件开"
+
+msgid "Hardware & OMCI Self-Test Runner"
+msgstr "硬件与 OMCI 自检工具"
+
+msgid "Hardware Acceleration & Offload"
+msgstr "硬件加速与卸载"
+
+msgid "Hardware Identity"
+msgstr "硬件身份"
+
+msgid "Hardware Notes"
+msgstr "硬件说明"
+
+msgid "Hardware Subsystems (SBPM / QM / FPM / TCAM / CNPL)"
+msgstr "硬件子系统 (SBPM / QM / FPM / TCAM / CNPL)"
+
+msgid "Hardware Version"
+msgstr "硬件版本"
+
+msgid "Hardware anti-rogue-ONU protection tripped and locked optical TX OFF. Check Diagnostics."
+msgstr "硬件防流氓光猫保护已触发并强制锁定关闭光发射，请查看诊断信息。"
+
+msgid "Hardware interlock prevented laser emission: %s"
+msgstr "硬件安全互锁已阻止激光发射：%s"
+
+msgid "Hardware interlock rejected TX enable"
+msgstr "硬件互锁拒绝开启光发射"
+
+msgid "Hardware self-test passed (laser remained strictly OFF)."
+msgstr "硬件自检通过（全程激光严格保持关闭）。"
+
+msgid "Hardware self-test reported failures. Check Diagnostics."
+msgstr "硬件自检报告异常，请查看诊断页详情。"
+
+msgid "Hit Bytes"
+msgstr "命中字节"
+
+msgid "Hit Packets"
+msgstr "命中包数"
+
+msgid "Hits %s · Freed %s · Miss %s · Non-IP %s · TX-Full %s"
+msgstr "命中 %s · 释放 %s · 未命中 %s · 非 IP %s · TX 满 %s"
+
+msgid "Huawei 54-Byte Identity Block"
+msgstr "华为 54 字节身份块"
+
+msgid "Huawei MA5800 XG-PON"
+msgstr "华为 MA5800 XG-PON"
+
+msgid "Huawei OLT Compatibility Mode"
+msgstr "华为 OLT 兼容模式"
+
+msgid "I acknowledge the Class 1/1M 1270 nm invisible laser hazard, confirm the SC/APC fiber is securely connected to a live OLT port, and authorize arming optical TX."
+msgstr "我已知晓 Class 1/1M 1270 nm 不可见激光人眼安全风险，确认 SC/APC 光纤已可靠连接至在线 OLT 端口，并授权预备开启光发射。"
+
+msgid "IDLE"
+msgstr "空闲"
+
+msgid "ISSUES DETECTED"
+msgstr "检测到异常"
+
+msgid "ITU-T G.987 XG-PON1 Registration ID (up to 36 ASCII bytes or 72 even-length hex chars)."
+msgstr "ITU-T G.987 XG-PON1 注册标识（最多 36 字节 ASCII 或 72 位偶数长度十六进制）。"
+
+msgid "ITU-T G.987 XG-PON1 Registration ID (up to 36 bytes)."
+msgstr "ITU-T G.987 XG-PON1 注册标识（最长 36 字节）。"
+
+msgid "ITU-T SN"
+msgstr "ITU-T 序列号 (SN)"
+
+msgid "Identity overrides can be set under Line & Authentication; leave empty to restore factory values."
+msgstr "可在「线路与认证」中设置身份覆盖值；留空即恢复工厂值。"
+
+msgid "Identity overrides cleared; factory NVMEM defaults restored and applied."
+msgstr "身份覆盖项已清除，已恢复并应用工厂 NVMEM 默认值。"
+
+msgid "Idle Laser TX Safe-OFF Verification"
+msgstr "空闲状态激光安全关闭验证"
+
+msgid "Info"
+msgstr "信息"
+
+msgid "Inspect 5-layer L0–L4 registration verdicts, BCM68560 WAN_TOP RESCAL / PMI registers, OMCI / EPON OAM stack telemetry, non-intrusive hardware self-tests, and event logs."
+msgstr "查看五层 L0–L4 注册诊断裁决、BCM68560 WAN_TOP RESCAL / PMI 寄存器、OMCI / EPON OAM 协议栈遥测、无侵入硬件自检及事件日志。"
+
+msgid "Inspect BCM68560 WAN_TOP RESCAL / PMI registers, XRDP WAN counters, OMCI MIB telemetry, non-intrusive hardware self-tests, and event logs."
+msgstr "查看 BCM68560 WAN_TOP RESCAL / PMI 寄存器、XRDP WAN 计数、OMCI MIB 遥测、无侵入硬件自检及事件日志。"
+
+msgid "Inspect Hardware Flow Table (%d active entries)"
+msgstr "查看硬件流表（%d 条活跃流）"
+
+msgid "Inspect Hardware Flow Table (0 active flows)"
+msgstr "查看硬件流表（暂无活跃流）"
+
+msgid "Interface Up"
+msgstr "接口已连接"
+
+msgid "Kernel"
+msgstr "内核"
+
+msgid "Kernel /dev/bcm6856_oam Loopback"
+msgstr "内核 /dev/bcm6856_oam 环回测试"
+
+msgid "Kernel /dev/bcm6856_omci Loopback"
+msgstr "内核 /dev/bcm6856_omci 环回测试"
+
+msgid "Kernel PON Driver Self-Test"
+msgstr "内核 PON 驱动自检"
+
+msgid "Kernel driver unavailable"
+msgstr "内核驱动未加载"
+
+msgid "Kernel sysfs selftest unavailable"
+msgstr "内核 sysfs 自检节点不可用"
+
+msgid "Kernel/hardware safety interlock rejected the request: %s"
+msgstr "内核/硬件安全互锁拒绝了该请求：%s"
+
+msgid "L0 Optical / BOSA"
+msgstr "L0 光学层 / BOSA"
+
+msgid "L1 SerDes / PHY"
+msgstr "L1 SerDes / 物理层"
+
+msgid "L2 PON MAC / PLOAM / MPCP"
+msgstr "L2 PON MAC / PLOAM / MPCP"
+
+msgid "L3 Protocol Control (OMCI / OAM)"
+msgstr "L3 协议控制层（OMCI / OAM）"
+
+msgid "L4 Data-Path (T-CONT / GEM / VLAN)"
+msgstr "L4 数据面（T-CONT / GEM / VLAN）"
+
+msgid "LAN + 40 T-CONT WAN Shaper / WRED"
+msgstr "LAN + 40 T-CONT WAN 整形 / WRED"
+
+msgid "LAN · UNIMAC P0/1/2/5"
+msgstr "LAN · UNIMAC P0/1/2/5"
+
+msgid "LOCKED"
+msgstr "已锁定"
+
+msgid "LOCKED (A2h 0x6E[6]=1)"
+msgstr "已关断（A2h 0x6E[6]=1）"
+
+msgid "LOID Auth State"
+msgstr "LOID 认证状态"
+
+msgid "LOID Authentication"
+msgstr "LOID 认证"
+
+msgid "LOID Password"
+msgstr "LOID 密码"
+
+msgid "LOS Blinking"
+msgstr "LOS 闪烁"
+
+msgid "LOS Off"
+msgstr "LOS 熄灭"
+
+msgid "LOS Red"
+msgstr "LOS 红灯"
+
+msgid "LOW (0 · Safe OFF)"
+msgstr "低电平（0 · 安全关闭）"
+
+msgid "Laser / Safety"
+msgstr "激光 / 安全"
+
+msgid "Laser Shutoff Error"
+msgstr "关闭激光失败"
+
+msgid "Laser TX Active"
+msgstr "光发射激活"
+
+msgid "Laser TX Blocked by Hardware Interlock"
+msgstr "硬件安全互锁已阻断激光发射"
+
+msgid "Laser TX Control"
+msgstr "激光发射控制"
+
+msgid "Laser TX Enable Rejected"
+msgstr "开启激光发射被拒绝"
+
+msgid "Laser TX Eye-Safety Control"
+msgstr "激光发射人眼安全控制"
+
+msgid "Laser TX enable command accepted. Check live interlock status below."
+msgstr "激光发射使能命令已受理，请查看下方实时互锁状态。"
+
+msgid "Laser TX safely disabled and locked OFF."
+msgstr "激光发射已安全关闭并锁定。"
+
+msgid "Laser TX: Armed (%s)"
+msgstr "激光发射：已预备（%s）"
+
+msgid "Laser TX: Emitting (1270 nm)"
+msgstr "激光发射：发光中（1270 nm）"
+
+msgid "Laser TX: Shut Off (Eye-Safe · %s)"
+msgstr "激光发射：已关闭（人眼安全 · %s）"
+
+msgid "Last Auth Failure"
+msgstr "最近认证失败记录"
+
+msgid "Last OMCI Message"
+msgstr "最近 OMCI 消息"
+
+msgid "Layer"
+msgstr "诊断层级"
+
+msgid "Leading Null Pad"
+msgstr "前导补零对齐"
+
+msgid "Leading Null Pad (CTC Default)"
+msgstr "前导补零对齐（CTC 默认）"
+
+msgid "Leave empty for default"
+msgstr "留空使用默认值"
+
+msgid "Leave empty for factory MAC"
+msgstr "留空使用原厂 MAC"
+
+msgid "Leave empty to mirror primary version"
+msgstr "留空则与主软件版本一致"
+
+msgid "Line & Authentication"
+msgstr "线路与认证"
+
+msgid "Line Configuration"
+msgstr "线路配置"
+
+msgid "Line Protocol"
+msgstr "线路协议"
+
+msgid "Line Rate"
+msgstr "线路速率"
+
+msgid "Line registration and authentication do not guarantee Internet connectivity; check WAN status in Interfaces."
+msgstr "线路注册与认证不等同于互联网连通，请在接口管理中确认 WAN 状态。"
+
+msgid "Link Up"
+msgstr "已连"
+
+msgid "Live PON / OMCI Event Log"
+msgstr "实时 PON / OMCI 事件日志"
+
+msgid "ME 332 Default PSK Mode"
+msgstr "ME 332 缺省 PSK 模式"
+
+msgid "ME 332 Enhanced Security"
+msgstr "ME 332 增强安全认证"
+
+msgid "MIB Data Sync"
+msgstr "MIB 同步计数"
+
+msgid "MIB Dump Failed"
+msgstr "导出 MIB 转储失败"
+
+msgid "Manage Interfaces"
+msgstr "管理网络接口"
+
+msgid "Manage Runner Offload"
+msgstr "管理 Runner 卸载"
+
+msgid "Managed Entities (me_count)"
+msgstr "受管实体数 (me_count)"
+
+msgid "Managed Entities / GEM / T-CONT"
+msgstr "受管实体 / GEM / T-CONT"
+
+msgid "Managed Entities / MIB Data Sync"
+msgstr "受管实体数 / MIB 同步计数"
+
+msgid "Managed Entity ID for Virtual Ethernet Interface Point (ME 329). Use 0xff01 for Nokia ALCL 7360 ISAM HGU templates."
+msgstr "虚拟以太网接口点（ME 329 VEIP）实体 ID。诺基亚 ALCL 7360 ISAM HGU 模板请使用 0xff01。"
+
+msgid "Master switch for BCM6856 optical PON initialization and OMCI/OAM daemon."
+msgstr "BCM6856 光口 PON 初始化与 OMCI/OAM 守护进程总开关。"
+
+msgid "Maximum %d bytes allowed."
+msgstr "最多允许 %d 字节。"
+
+msgid "Mode / Action"
+msgstr "模式 / 动作"
+
+msgid "Model"
+msgstr "型号"
+
+msgid "Multicast VLANs"
+msgstr "组播 VLAN"
+
+msgid "NAT / Rewrite"
+msgstr "NAT / 改写"
+
+msgid "NATC Fastpath"
+msgstr "NATC 硬件快路径"
+
+msgid "NATC Flow Engine"
+msgstr "NATC 硬件流引擎"
+
+msgid "NATC Ready"
+msgstr "NATC 就绪"
+
+msgid "NOT DONE"
+msgstr "未完成"
+
+msgid "Native burst-mode 2.5G upstream driver on Semtech GN28L97B + BCM68560 WAN SerDes."
+msgstr "Semtech GN28L97B 与 BCM68560 WAN SerDes 原生支持 2.5G 上行突发发射。"
+
+msgid "No LOID auth result received"
+msgstr "未收到 LOID 认证结果"
+
+msgid "No LOS"
+msgstr "未失光"
+
+msgid "No NATC hardware flow entries match the current filter."
+msgstr "当前筛选条件下无匹配的 NATC 硬件流表项。"
+
+msgid "No TDMA MAC (Anti-Rogue-ONU)"
+msgstr "无 TDMA MAC 时序（防流氓光猫保护）"
+
+msgid "No TX Fault"
+msgstr "无发射故障"
+
+msgid "No active T-CONT, GEM port, or VLAN rules provisioned by OLT yet."
+msgstr "局端 OLT 尚未下发活跃的 T-CONT、GEM 端口或 VLAN 规则。"
+
+msgid "No core telemetry"
+msgstr "无核心遥测数据"
+
+msgid "No downstream optical signal"
+msgstr "未检测到下行光信号"
+
+msgid "No incoming optical signal detected. Check the fiber and uplink."
+msgstr "未检测到接收光信号，请检查光纤与上联线路。"
+
+msgid "No matching PON / OMCI events recorded."
+msgstr "暂无匹配的 PON / OMCI 事件记录。"
+
+msgid "No physical link"
+msgstr "无物理连接"
+
+msgid "No physical network ports reported."
+msgstr "暂未上报物理网口信息。"
+
+msgid "No service network interfaces configured."
+msgstr "暂未配置业务网络接口。"
+
+msgid "Nokia ALCL 7360 HGU"
+msgstr "诺基亚 ALCL 7360 HGU"
+
+msgid "None"
+msgstr "无"
+
+msgid "None (TX Permitted)"
+msgstr "无（允许发射）"
+
+msgid "None / Untagged"
+msgstr "无 / 不带标签"
+
+msgid "Not Locked (None)"
+msgstr "未锁定（None）"
+
+msgid "Not Ready"
+msgstr "未就绪"
+
+msgid "Not disabled by default. Enable only if the line does not support enhanced security; independent of OMCC version."
+msgstr "默认不禁用。仅在线路不支持增强认证时开启，与 OMCC 版本独立设置。"
+
+msgid "Not present in factory partition; using fallback: %s."
+msgstr "出厂分区未包含该字段，当前使用兜底值：%s。"
+
+msgid "Not provided"
+msgstr "未提供"
+
+msgid "O5 means the optical link is activated; service usability still depends on OLT provisioning and WAN configuration."
+msgstr "O5 表示光链路已激活；业务是否可用仍取决于 OLT 下发和 WAN 配置。"
+
+msgid "O7 Emergency Stop"
+msgstr "O7 紧急停机"
+
+msgid "O7 Emergency Stop (OLT Disabled ONU)"
+msgstr "O7 紧急停机（OLT 已禁用此 ONU）"
+
+msgid "OAM Model ID"
+msgstr "OAM 型号标识"
+
+msgid "OK"
+msgstr "正常"
+
+msgid "OLT Compatibility Profile"
+msgstr "OLT 局端兼容模板"
+
+msgid "OLT LOID Auth"
+msgstr "OLT LOID 认证"
+
+msgid "OLT Vendor"
+msgstr "局端 OLT 厂商"
+
+msgid "OLT Vendor / Profile / Type"
+msgstr "局端厂商 / 模板 / 设备形态"
+
+msgid "OLT deactivated this ONU via Disable_SN (O7 Emergency Stop). Verify SN, Vendor ID, and OLT authorization."
+msgstr "局端 OLT 通过 Disable_SN 将此光猫置入 O7 紧急停机状态。请检查 SN、厂商 ID 与局端授权。"
+
+msgid "OMCC Version"
+msgstr "OMCC 版本"
+
+msgid "OMCI & Device Identity"
+msgstr "OMCI 与设备身份"
+
+msgid "OMCI & EPON OAM Stack Telemetry"
+msgstr "OMCI 与 EPON OAM 协议栈遥测"
+
+msgid "OMCI / OAM Data-Path (T-CONT / GEM / VLAN)"
+msgstr "OMCI / OAM 数据面（T-CONT / GEM / VLAN）"
+
+msgid "OMCI CRC Errors"
+msgstr "OMCI CRC 校验错误"
+
+msgid "OMCI CTC LOID Auth (ME 65300)"
+msgstr "OMCI 电信 LOID 认证（ME 65300）"
+
+msgid "OMCI Corrupted CRC32 Reject"
+msgstr "OMCI 错误 CRC32 拒收测试"
+
+msgid "OMCI Create/Get GEM CTP (ME 268)"
+msgstr "OMCI 创建/读取 GEM CTP（ME 268）"
+
+msgid "OMCI Enhanced Auth PSK"
+msgstr "OMCI 增强认证 PSK"
+
+msgid "OMCI Framing"
+msgstr "OMCI 帧格式"
+
+msgid "OMCI Framing / Version"
+msgstr "OMCI 帧格式 / 版本"
+
+msgid "OMCI Get ONU-G (ME 256)"
+msgstr "OMCI 读取 ONU-G（ME 256）"
+
+msgid "OMCI Get ONU2-G (ME 257)"
+msgstr "OMCI 读取 ONU2-G（ME 257）"
+
+msgid "OMCI LOID Padding"
+msgstr "OMCI LOID 对齐方式"
+
+msgid "OMCI ME 332 Enhanced Security (ITU-16 / ZTE-17 / Dual-Algo)"
+msgstr "OMCI ME 332 增强认证（ITU-16 / ZTE-17 / 双算法）"
+
+msgid "OMCI MIB Reset (ME 2)"
+msgstr "OMCI MIB 复位（ME 2）"
+
+msgid "OMCI MIB Upload + Next"
+msgstr "OMCI MIB 上传与续传"
+
+msgid "OMCI Operator ID"
+msgstr "OMCI 运营商 ID"
+
+msgid "OMCI RX / TX"
+msgstr "OMCI 收 / 发"
+
+msgid "OMCI RX / TX (Ext 0x0B RX / TX)"
+msgstr "OMCI 收 / 发（扩展 0x0B 收 / 发）"
+
+msgid "OMCI RX / TX Frames"
+msgstr "OMCI 接收 / 发送帧数"
+
+msgid "OMCI Stack & MIB Counters"
+msgstr "OMCI 协议栈与 MIB 计数"
+
+msgid "OMCI Stack Self-Test"
+msgstr "OMCI 协议栈自检"
+
+msgid "OMCI Status"
+msgstr "OMCI 状态"
+
+msgid "ONLINE"
+msgstr "在线"
+
+msgid "ONU"
+msgstr "ONU"
+
+msgid "ONU Device Type"
+msgstr "ONU 设备形态"
+
+msgid "ONU MAC Address"
+msgstr "ONU MAC 地址"
+
+msgid "ONU Serial Number (SN)"
+msgstr "ONU 序列号（SN）"
+
+msgid "OUI negotiated in EPON Extended OAM Info TLV (strictly decoupled from MPCP MAC)."
+msgstr "在 EPON 扩展 OAM 信息 TLV 中协商的组织 OUI（与 MPCP MAC 严格隔离）。"
+
+msgid "Off"
+msgstr "关闭"
+
+msgid "Offload Mode"
+msgstr "卸载模式"
+
+msgid "One-Click OLT & Carrier Compatibility Presets"
+msgstr "一键 OLT / 运营商兼容预设"
+
+msgid "Open Diagnostics →"
+msgstr "打开诊断页 →"
+
+msgid "Open Laser Control on Status Page →"
+msgstr "前往状态页管理激光开关 →"
+
+msgid "Optical Calibration"
+msgstr "光学校准"
+
+msgid "Optical Calibration / Telemetry"
+msgstr "光学校准 / 遥测"
+
+msgid "Optical PON"
+msgstr "光口 PON"
+
+msgid "Optical PON disabled"
+msgstr "光口 PON 未启用"
+
+msgid "Optical PON is administratively disabled in configuration."
+msgstr "配置中已关闭光口 PON 功能。"
+
+msgid "Optical TX"
+msgstr "光口发射"
+
+msgid "Optical TX Fault"
+msgstr "光模块发射故障"
+
+msgid "Optical TX Fault latched"
+msgstr "光发射故障锁存"
+
+msgid "Optical Temperature"
+msgstr "光模块温度"
+
+msgid "Optical Transceiver Hardware Capability"
+msgstr "光收发器硬件能力表"
+
+msgid "Optical link, hardware offload, and service networks at a glance. Interface up does not imply Internet reachability."
+msgstr "光链路、硬件卸载与业务网络，集中查看。接口连接不等于互联网可达。"
+
+msgid "Optical module reported TX Fault. Check Diagnostics."
+msgstr "光模块报告 TX Fault，请检查高级诊断。"
+
+msgid "Optional"
+msgstr "选填"
+
+msgid "Optional 10-byte (or 20-char hex) credential returned for EPON CTC OAM branch 0xc7 leaf 0x0005."
+msgstr "用于响应 EPON CTC OAM c7/0005 的可选 10 字节（或 20 位十六进制）认证信息。"
+
+msgid "Optional password paired with LOID (up to 12 bytes)."
+msgstr "与 LOID 配对的可选密码（最长 12 字节）。"
+
+msgid "Optional secondary software image version reported in OMCI Software Image ME 7 instance 1 (up to 14 bytes)."
+msgstr "在 OMCI 软件镜像 ME 7 实例 1 中上报的可选备用软件版本（最长 14 字节）。"
+
+msgid "PASS"
+msgstr "通过"
+
+msgid "PC %s · Thr %s"
+msgstr "PC %s · 线程 %s"
+
+msgid "PD Dispatch ↓"
+msgstr "PD 描述符派发 ↓"
+
+msgid "PLL Locked"
+msgstr "PLL 已锁定"
+
+msgid "PLL Unlocked"
+msgstr "PLL 未锁定"
+
+msgid "PLOAM Password"
+msgstr "PLOAM 密码"
+
+msgid "PLOAM Password / Registration ID"
+msgstr "PLOAM 密码 / Registration ID"
+
+msgid "PMI 0x0800d0b9 / d0b1 / d100"
+msgstr "PMI 寄存器 0x0800d0b9 / d0b1 / d100"
+
+msgid "PMI Bus Status"
+msgstr "PMI 总线状态"
+
+msgid "PMI Fault"
+msgstr "PMI 异常"
+
+msgid "PMI Ready"
+msgstr "PMI 就绪"
+
+msgid "PON / LIVE OPTICAL LINK"
+msgstr "PON / 实时光链路"
+
+msgid "PON / OMCI event log cleared."
+msgstr "PON / OMCI 事件日志已清空。"
+
+msgid "PON Activated"
+msgstr "PON 已激活"
+
+msgid "PON Blinking"
+msgstr "PON 闪烁"
+
+msgid "PON Green"
+msgstr "PON 绿灯"
+
+msgid "PON Off"
+msgstr "PON 熄灭"
+
+msgid "PON Standard"
+msgstr "PON 标准"
+
+msgid "PON configuration saved and applied to BCM6856 driver & OMCI daemon."
+msgstr "PON 配置已保存并应用至 BCM6856 驱动与 OMCI 守护进程。"
+
+msgid "PON · BBH_WAN"
+msgstr "PON · BBH_WAN"
+
+msgid "PON-Tag / Deactivate Reason"
+msgstr "PON-Tag / 去激活原因"
+
+msgid "Parameter"
+msgstr "参数项"
+
+msgid "Physical Ports & Cumulative Traffic"
+msgstr "物理端口与累计流量"
+
+msgid "Ping / Traceroute / DNS"
+msgstr "Ping / 路由 / DNS"
+
+msgid "Please enter a 32-char hexadecimal key."
+msgstr "请输入 32 位十六进制密钥。"
+
+msgid "Please enter a non-zero unicast MAC address, or leave empty to use the factory identity."
+msgstr "请输入非零的单播 MAC 地址，或留空使用原厂身份。"
+
+msgid "Please enter a valid 12-char SN or 16-char hex SN."
+msgstr "请输入有效的 12 字符 SN 或 16 位十六进制 SN。"
+
+msgid "Policy / State"
+msgstr "调度策略 / 状态"
+
+msgid "Port / Entity"
+msgstr "端口 / 实体"
+
+msgid "Port MAC Addresses"
+msgstr "端口 MAC 地址"
+
+msgid "Preserves the native factory identity and calibration import flow. This page does not write MTD/UBI partitions or read identity data from other devices."
+msgstr "保留本机原厂身份与校准导入流程。此页不提供 MTD/UBI 写入，也不读取其他设备的身份数据。"
+
+msgid "Preset \"%s\" applied cleanly (LOID, SN, MAC, and passwords were preserved)."
+msgstr "已成功应用预设「%s」（已保留您的 LOID、SN、MAC 与密码）。"
+
+msgid "Primary Verdict: "
+msgstr "主诊断结论："
+
+msgid "Protected Control: "
+msgstr "受保护控制："
+
+msgid "Proto"
+msgstr "协议"
+
+msgid "Protocol / Device"
+msgstr "协议 / 设备"
+
+msgid "Pure-C Crypto Vectors (AES-CMAC / HMAC-SHA-256 / MD5 / CRC32)"
+msgstr "纯 C 密码学测试向量（AES-CMAC / HMAC-SHA-256 / MD5 / CRC32）"
+
+msgid "Quick Presets / Reset"
+msgstr "运营商参考与重置"
+
+msgid "READY"
+msgstr "就绪"
+
+msgid "RESCAL DONE"
+msgstr "RESCAL 校准完成"
+
+msgid "RESCAL PENDING"
+msgstr "RESCAL 等待校准"
+
+msgid "RUN"
+msgstr "运行"
+
+msgid "RX / TX"
+msgstr "接收 / 发送"
+
+msgid "RX LOS"
+msgstr "接收失光"
+
+msgid "RX LOS · Laser OFF"
+msgstr "接收无光 · 激光关闭"
+
+msgid "RX Power"
+msgstr "接收光功率"
+
+msgid "Re-Apply Preset"
+msgstr "重新应用预设"
+
+msgid "Read-Only NVMEM"
+msgstr "只读工厂 NVMEM"
+
+msgid "Reads the active hardware identity and ubi_factory NVMEM calibration without writing to factory partitions or exporting credentials."
+msgstr "读取当前生效硬件身份与 ubi_factory 工厂校准信息，不写入工厂分区，不导出敏感凭据。"
+
+msgid "Ready"
+msgstr "就绪"
+
+msgid "Recommended ON. Automatically disables rx-gro-list via ethtool on PON/IPTV interfaces to prevent 4K multicast IPTV packet loss."
+msgstr "建议开启。自动通过 ethtool 关闭 PON/IPTV 接口的 rx-gro-list，避免 4K 组播 IPTV 丢包。"
+
+msgid "Refresh Flows"
+msgstr "刷新流表"
+
+msgid "Refresh Log"
+msgstr "刷新日志"
+
+msgid "Refresh Status"
+msgstr "刷新状态"
+
+msgid "Refresh failed; the state below is from the last successful read, not live."
+msgstr "刷新失败；下方显示的为上次成功读取的数据，非实时状态。"
+
+msgid "Refreshing…"
+msgstr "正在刷新…"
+
+msgid "Registered · OLT Authenticated"
+msgstr "已注册 · OLT 认证通过"
+
+msgid "Registered · Services Configured"
+msgstr "已注册 · 业务已配置"
+
+msgid "Registration & Authentication"
+msgstr "注册与认证"
+
+msgid "Reported via carrier capability ME (0xFFF9 / 0xFFB1) and VEIP/UNI topology."
+msgstr "通过运营商能力实体（0xFFF9 / 0xFFB1）及 VEIP/UNI 拓扑上报。"
+
+msgid "Response format for EPON CTC OAM ONU-SN (0xc7/0x0001)."
+msgstr "EPON CTC OAM ONU-SN（0xc7/0x0001）响应报文格式。"
+
+msgid "Restore Factory NVMEM Identity"
+msgstr "恢复工厂 NVMEM 硬件身份"
+
+msgid "Result"
+msgstr "结果"
+
+msgid "Rogue ONU Alarm"
+msgstr "流氓光猫告警"
+
+msgid "Run Hardware & OMCI Self-Test"
+msgstr "运行硬件与 OMCI 自检"
+
+msgid "Run Hardware Self-Test"
+msgstr "运行硬件自检"
+
+msgid "Runner Hardware Offload"
+msgstr "Runner 硬件卸载"
+
+msgid "Rx / Tx Power"
+msgstr "收 / 发光功率"
+
+msgid "Rx Optical Power"
+msgstr "Rx 光功率"
+
+msgid "Rx Signal"
+msgstr "接收光信号"
+
+msgid "SBPM + FPM Zero-Copy Pool"
+msgstr "SBPM + FPM 零拷贝缓冲池"
+
+msgid "SBPM BAC %s / %s (%s)"
+msgstr "SBPM BAC %s / %s（%s）"
+
+msgid "SBPM BAC %s/%s (2 MiB PSRAM) · QM WRED %s · FPM %s tok · TCAM %d/8 Banks (%s) · CNPL %s err"
+msgstr "SBPM BAC %s/%s（2 MiB PSRAM）· QM WRED %s · FPM %s 令牌 · TCAM %d/8 Bank（%s）· CNPL %s 错误"
+
+msgid "SBPM Delta (%s / %s)"
+msgstr "SBPM 差值（%s / %s）"
+
+msgid "SBPM Zero-Leak (Hits == Freed)"
+msgstr "SBPM 零泄漏（Hits == Freed）"
+
+msgid "SBU (Single Business Unit)"
+msgstr "SBU（商企网关型）"
+
+msgid "SFF-8472 Alarm / Warning Flags"
+msgstr "SFF-8472 告警 / 预警标志"
+
+msgid "SFU (Single Family Unit / Bridge)"
+msgstr "SFU（纯桥接型）"
+
+msgid "SKIP"
+msgstr "跳过"
+
+msgid "SN || SN (Huawei Default)"
+msgstr "SN || SN（华为默认）"
+
+msgid "SW Off"
+msgstr "软件关"
+
+msgid "SW On"
+msgstr "软件开"
+
+msgid "Sampling…"
+msgstr "采样中…"
+
+msgid "See Diagnostics for details."
+msgstr "请前往「诊断」查看详情。"
+
+msgid "Select according to your ISP line. Semtech GN28L97B supports 1577/1270 nm XG-PON1 and 10G-EPON Asymmetric (XGS-PON 10G/10G TX is unsupported by hardware)."
+msgstr "请按运营商实际线路选择。Semtech GN28L97B 硬件支持 1577/1270 nm XG-PON1 与 10G-EPON 非对称（硬件不支持 XGS-PON 10G/10G 上行发射）。"
+
+msgid "Select an OLT compatibility profile or use one-click buttons under Quick Presets / Reset to populate recommended parameters."
+msgstr "选择 OLT 兼容模板，或前往「运营商参考与重置」页一键填充推荐兼容参数。"
+
+msgid "Selects ALCL 7360 ISAM HGU template: VEIP 0xff01, OMCC 0xb2, Extended OMCI (0x0B), Circuit Pack 0xFFFF / ANI-G 0x8001, and IPTV fraglist-GRO protection."
+msgstr "适配诺基亚 ALCL 7360 ISAM HGU 模板：VEIP 0xff01、OMCC 0xb2、扩展 OMCI（0x0B）、Circuit Pack 0xFFFF / ANI-G 0x8001 及 IPTV 组播防丢包保护。"
+
+msgid "Selects carrier-specific OMCI/OAM extensions such as ME 0xFFF9 (CTC) vs ME 0xFFB1 (CUC)."
+msgstr "选择运营商专属 OMCI/OAM 扩展实体（如电信 ME 0xFFF9 与联通 ME 0xFFB1）。"
+
+msgid "Self-Test Failed"
+msgstr "自检失败"
+
+msgid "Self-Test Passed"
+msgstr "自检通过"
+
+msgid "Self-test finished: %d passed, %d failed (laser remained strictly OFF)."
+msgstr "自检完成：%d 项通过，%d 项失败（全程激光严格保持关闭）。"
+
+msgid "SerDes PLL Lock"
+msgstr "SerDes 锁相环 (PLL)"
+
+msgid "Service Networks"
+msgstr "业务网络"
+
+msgid "Service Ready"
+msgstr "业务就绪"
+
+msgid "Service State"
+msgstr "业务状态"
+
+msgid "Short 8-Byte SN"
+msgstr "短 8 字节 SN"
+
+msgid "Showing %d of %d"
+msgstr "显示 %d / %d"
+
+msgid "Shut Off"
+msgstr "已关闭"
+
+msgid "Shut Off Laser TX"
+msgstr "关闭激光发射"
+
+msgid "Shut Off Laser TX (Safe)"
+msgstr "安全关闭激光发射"
+
+msgid "Snapshot Failed"
+msgstr "导出快照失败"
+
+msgid "Snapshots and MIB dumps automatically redact LOID password, PLOAM password, Registration ID, OMCI PSK, and OAM auth info before download."
+msgstr "诊断快照与 MIB 转储在下载前会自动脱敏 LOID 密码、PLOAM 密码、Registration ID、OMCI PSK 与 OAM 认证信息。"
+
+msgid "SoC"
+msgstr "主控芯片"
+
+msgid "Software Version"
+msgstr "软件版本"
+
+msgid "Software flowtable / CPU forwarding"
+msgstr "软件流表 / CPU 转发"
+
+msgid "Source"
+msgstr "来源"
+
+msgid "Speed"
+msgstr "速率"
+
+msgid "Standard kernel forwarding (via CPU)"
+msgstr "普通内核转发（经 CPU 转发）"
+
+msgid "Standby / Idle"
+msgstr "待机 / 空闲"
+
+msgid "Standby Fallback"
+msgstr "备用校准表"
+
+msgid "Standby Software Version (ME 7:1)"
+msgstr "备用软件版本（ME 7:1）"
+
+msgid "Standby · Laser OFF"
+msgstr "待机 · 激光关闭"
+
+msgid "Status"
+msgstr "状态"
+
+msgid "Status Unavailable"
+msgstr "状态不可用"
+
+msgid "Subsystem"
+msgstr "子系统"
+
+msgid "Support"
+msgstr "支持状态"
+
+msgid "Supported"
+msgstr "原生支持"
+
+msgid "Supported by GN28L97B dual-rate receiver and 1.25G/2.5G upstream burst TX driver."
+msgstr "由 GN28L97B 双速率接收器及 1.25G/2.5G 上行突发发射驱动支持。"
+
+msgid "Supports 12-char SN or 16-char hex."
+msgstr "支持 12 位 SN 或 16 位十六进制。"
+
+msgid "Supports ITU-T G.988 Extended OMCI (Device ID 0x0B, variable length up to 1980 bytes) alongside Baseline 0x0A."
+msgstr "在基础 0x0A 帧之外同时支持 ITU-T G.988 扩展 OMCI（设备标识 0x0B，最长 1980 字节变长帧）。"
+
+msgid "System"
+msgstr "系统"
+
+msgid "System Log"
+msgstr "系统日志"
+
+msgid "T-CONT / Alloc-ID"
+msgstr "T-CONT / Alloc-ID"
+
+msgid "T-CONT / GEM Ports"
+msgstr "T-CONT / GEM 端口数"
+
+msgid "T-CONT Entity"
+msgstr "T-CONT 实体"
+
+msgid "TC_SETUP_FT → NATC + Runner IMEM"
+msgstr "TC_SETUP_FT → NATC + Runner IMEM"
+
+msgid "TX Alarm"
+msgstr "发射告警"
+
+msgid "TX Block Reason"
+msgstr "发射阻断原因"
+
+msgid "TX Fault"
+msgstr "发射故障"
+
+msgid "TX Hardware Capability"
+msgstr "发射硬件能力"
+
+msgid "TX Power"
+msgstr "发送光功率"
+
+msgid "Target / Output VLAN"
+msgstr "目标 / 输出 VLAN"
+
+msgid "Temp"
+msgstr "温度"
+
+msgid "Temperature"
+msgstr "温度"
+
+msgid "Temperature, voltage, and optical power come from Semtech GN28L97B A2h; — is shown when TX/RX is off or absent."
+msgstr "温度、电压与光功率读取自 Semtech GN28L97B A2h 寄存器；发射关闭或无收光时显示 —。"
+
+msgid "The NATC hardware flow table is currently empty (0 active flows). Flows appear automatically once routed/NAT traffic is offloaded via TC_SETUP_FT."
+msgstr "当前 NATC 硬件流表为空（0 条活跃流）。路由/NAT 流量经 TC_SETUP_FT 卸载后将自动显示于此。"
+
+msgid "The snapshot only contains runtime state read by this page and automatically redacts LOID password, PLOAM password, Registration ID, and OMCI PSK before download."
+msgstr "快照仅包含本页读取的运行态数据，下载前会自动脱敏 LOID 密码、PLOAM 密码、Registration ID 与 OMCI PSK。"
+
+msgid "Trailing Null Pad"
+msgstr "尾随补零对齐"
+
+msgid "Trailing Null Pad (Default)"
+msgstr "尾随补零对齐（默认）"
+
+msgid "Tx Bias"
+msgstr "Tx 偏置"
+
+msgid "Tx Optical Power"
+msgstr "Tx 光功率"
+
+msgid "Typically authenticates via LOID (and optional LOID Password) in XG-PON1 or 10G-EPON Asym. GPON SN prefix is 4-char vendor + 8 hex digits (e.g. TYGCxxxxxxxx). OMCC 0xa0 or 0xb0."
+msgstr "XG-PON1 或 10G-EPON 非对称线路通常通过 LOID（及可选 LOID 密码）认证。GPON SN 前缀为 4 位厂商码 + 8 位十六进制（如 TYGCxxxxxxxx），OMCC 常用 0xa0 或 0xb0。"
+
+msgid "UG0 %s · FPM %s tok"
+msgstr "UG0 %s · FPM %s 令牌"
+
+msgid "UNAVAILABLE"
+msgstr "不可用"
+
+msgid "UNLOCKED"
+msgstr "未锁定"
+
+msgid "Unable to query L0–L4 diagnostic verdict from luci.bcm6856-pon diagnose RPC."
+msgstr "无法从 luci.bcm6856-pon diagnose 接口获取五层诊断结果。"
+
+msgid "Unable to query luci.bcm6856-pon diagnostics RPC."
+msgstr "无法查询 luci.bcm6856-pon 诊断接口。"
+
+msgid "Unarmed hardware TX detected (Safety Trip)"
+msgstr "检测到未授权硬件发射（安全保护跳闸）"
+
+msgid "Unassigned"
+msgstr "未分配"
+
+msgid "Unavailable"
+msgstr "不可用"
+
+msgid "Unconfigured"
+msgstr "未配置"
+
+msgid "Unconfirmed TX enable rejected as required"
+msgstr "未确认的激光使能请求已按要求被拒绝"
+
+msgid "Unconfirmed TX enable was not rejected"
+msgstr "未确认的激光使能请求未被拒绝"
+
+msgid "Unset"
+msgstr "未设置"
+
+msgid "Unsupported"
+msgstr "硬件不支持"
+
+msgid "Unsupported by Semtech GN28L97B hardware: TX burst laser driver is rated up to 2.5G US only (not 10G US)."
+msgstr "Semtech GN28L97B 硬件不支持：上行突发激光驱动仅支持最高 2.5G 上行（不支持 10G 对称上行）。"
+
+msgid "Untagged (0)"
+msgstr "无标签（0）"
+
+msgid "Up"
+msgstr "在线"
+
+msgid "Up / Down Rates"
+msgstr "上 / 下行速率"
+
+msgid "Up to 14 bytes in ITU-T modes, up to 16 bytes in EPON modes."
+msgstr "ITU-T 模式最多 14 字节，EPON 模式最多 16 字节。"
+
+msgid "Up to 20 bytes reported in OMCI ONU2-G (ME 257)."
+msgstr "在 OMCI ONU2-G（ME 257）中上报，最长 20 字节。"
+
+msgid "Updated %s"
+msgstr "更新于 %s"
+
+msgid "Updated %s · 5s refresh"
+msgstr "更新于 %s · 5 秒刷新"
+
+msgid "Uploaded %s ME records"
+msgstr "已上传 %s 条 ME 记录"
+
+msgid "Upstream: LAN (UNIMAC) → BBH_RX/DSPTCHR → Runner Core 0 (↔ NATC/TCAM/CNPL) → QM/BBH_TX → PON"
+msgstr "上行：LAN (UNIMAC) → BBH_RX/DSPTCHR → Runner Core 0 (↔ NATC/TCAM/CNPL) → QM/BBH_TX → PON"
+
+msgid "Used for EPON / 10G-EPON MPCP registration."
+msgstr "用于 EPON / 10G-EPON MPCP 注册。"
+
+msgid "User disabled"
+msgstr "用户已关闭"
+
+msgid "Uses native device configuration. Modify only ISP-required parameters; the optical link may briefly reconnect when applied."
+msgstr "使用本机原生配置。只修改运营商要求的参数，应用时光链路可能短暂中断。"
+
+msgid "Usually 1."
+msgstr "通常为 1。"
+
+msgid "Usually keep the factory or default value. Try 0x80 or 0x86 if the OLT rejects OMCI provisioning."
+msgstr "通常保持出厂分区或默认值即可；若局端 OLT 拒绝 OMCI 下发，可尝试 0x80 或 0x86。"
+
+msgid "VEIP Entity ID (ME 329)"
+msgstr "VEIP 实体 ID（ME 329）"
+
+msgid "VLANs: %d"
+msgstr "VLAN 数：%d"
+
+msgid "Valid"
+msgstr "有效"
+
+msgid "Vcc"
+msgstr "供电电压"
+
+msgid "Vendor / Equipment"
+msgstr "厂商 / 设备型号"
+
+msgid "Vendor ID"
+msgstr "厂商 ID"
+
+msgid "Vendor ID (OMCI / OAM)"
+msgstr "厂商标识 (OMCI / OAM)"
+
+msgid "Vendor Product Code (ONU2-G Attr 3)"
+msgstr "厂商产品码（ONU2-G 属性 3）"
+
+msgid "Verified"
+msgstr "已校验"
+
+msgid "Voltage"
+msgstr "电压"
+
+msgid "WAN SerDes & XRDP WAN Telemetry"
+msgstr "WAN SerDes 与 XRDP WAN 硬件遥测"
+
+msgid "WAN SerDes RESCAL / PMI"
+msgstr "WAN SerDes RESCAL / PMI"
+
+msgid "WAN_TOP RESCAL"
+msgstr "WAN_TOP RESCAL 电阻校准"
+
+msgid "WAN_TOP laser_oe"
+msgstr "WAN_TOP 激光输出使能 (laser_oe)"
+
+msgid "WARN"
+msgstr "警告"
+
+msgid "WARN @ %s"
+msgstr "警告于 %s"
+
+msgid "Waiting"
+msgstr "等待中"
+
+msgid "Warnings"
+msgstr "警告"
+
+msgid "Wavelength Limited"
+msgstr "受滤光波长限制"
+
+msgid "Wavelengths"
+msgstr "收发波长"
+
+msgid "XG-PON (10G DS / 2.5G US)"
+msgstr "XG-PON（下行 10G / 上行 2.5G）"
+
+msgid "XGS-PON (Unsupported TX)"
+msgstr "XGS-PON（硬件不支持上行发射）"
+
+msgid "XRDP BBUS Hardware Accelerator Bus (Runner-Invoked Lookups, Counters & Queue Enqueue)"
+msgstr "XRDP BBUS 硬件加速器总线（由 Runner 并行调用查表、计数与队列入队）"
+
+msgid "XRDP BBUS: Parallel HW Accelerators (NATC / TCAM / CNPL / QM) invoked by Runner"
+msgstr "XRDP BBUS：由 Runner 并行调用的硬件加速器（NATC / TCAM / CNPL / QM）"
+
+msgid "XRDP Capabilities & Board Peripherals"
+msgstr "XRDP 卸载能力与板载外设"
+
+msgid "ZTE C300/C600 XG-PON"
+msgstr "中兴 C300/C600 XG-PON"
+
+msgid "Zero-Copy PSRAM R/W & Free ↑↓"
+msgstr "零拷贝 PSRAM 读写与释放 ↑↓"
+
+msgid "Zero-Leak"
+msgstr "零泄漏"
+
+msgid "[Board Default]"
+msgstr "[板级默认]"
+
+msgid "[Factory]"
+msgstr "[工厂默认]"
+
+msgid "[Overridden]"
+msgstr "[已覆盖]"
+
+msgid "[Runtime]"
+msgstr "[运行时]"
+
+msgid "bc:61:4e (Huawei Private OAM)"
+msgstr "bc:61:4e（华为私有 OAM）"
+
+msgid "bcm6856-rnr-offload not loaded"
+msgstr "bcm6856-rnr-offload 未加载"
+
+msgid "none"
+msgstr "无"
+
+msgid "ubi_factory NVMEM calibration status"
+msgstr "ubi_factory 工厂校准状态"
+
+msgid "ubi_factory Primary"
+msgstr "ubi_factory 主校准表"
+
+msgid "ubi_factory primary · DDMI available"
+msgstr "ubi_factory 主校准表 · DDMI 可用"
+
+msgid "↑ %d flows"
+msgstr "↑ %d流"
+
+msgid "↑ Upstream"
+msgstr "↑ 上行"
+
+msgid "↓ %s hits"
+msgstr "↓ %s 命中"
+
+msgid "↓ Downstream"
+msgstr "↓ 下行"

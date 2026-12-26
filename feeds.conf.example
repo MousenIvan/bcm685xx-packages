@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: GPL-2.0-only
+# Add to OpenWrt / ImmortalWrt (Linux 6.18+) feeds.conf or feeds.conf.default:
+
+# Local development checkout:
+src-link bcm685xx /absolute/path/to/bcm685xx-packages
+
+# Or published Git repository:
+# src-git bcm685xx https://github.com/crysister/bcm685xx-packages.git;main

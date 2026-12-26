@@ -1,0 +1,153 @@
+#!/usr/bin/env ucode
+'use strict';
+
+import * as rnr from 'bcm6856.rnr';
+
+return {
+	'luci.bcm6856-rnr': {
+		status: {
+			call: function() {
+				return rnr.status();
+			}
+		},
+		set_enabled: {
+			args: { enabled: true },
+			call: function(req) {
+				return rnr.set_enabled(req.args.enabled);
+			}
+		},
+		set_feature: {
+			args: { id: 'natc_l3', enabled: true },
+			call: function(req) {
+				return rnr.set_feature(req.args.id, req.args.enabled);
+			}
+		},
+		apply: {
+			call: function() {
+				return rnr.apply();
+			}
+		},
+		flows: {
+			call: function() {
+				return rnr.flows();
+			}
+		},
+		stats: {
+			call: function() {
+				return rnr.stats();
+			}
+		},
+		selftest: {
+			call: function() {
+				return rnr.selftest();
+			}
+		},
+		flush: {
+			call: function() {
+				return rnr.flush();
+			}
+		},
+		set_core_role: {
+			args: { core: 1, role: 'tx_qos_engine' },
+			call: function(req) {
+				return rnr.set_core_role(req.args.core, req.args.role);
+			}
+		},
+		core_action: {
+			args: { core: 1, action: 'selftest' },
+			call: function(req) {
+				return rnr.core_action(req.args.core, req.args.action);
+			}
+		},
+		sleep_idle_cores: {
+			call: function() {
+				return rnr.sleep_idle_cores();
+			}
+		},
+		sys_status: {
+			call: function() {
+				return rnr.sys_status();
+			}
+		},
+		set_bpcm_gate: {
+			args: { domain: 'usb30', on: false },
+			call: function(req) {
+				return rnr.set_bpcm_gate(req.args.domain, req.args.on);
+			}
+		},
+		set_slic_reset: {
+			args: { hold: true },
+			call: function(req) {
+				return rnr.set_slic_reset(req.args.hold);
+			}
+		},
+		set_fp_policy: {
+			args: { flag: 'drop_quic', enabled: true },
+			call: function(req) {
+				return rnr.set_fp_policy(req.args.flag, req.args.enabled);
+			}
+		},
+		set_profile: {
+			args: { profile: 'balanced' },
+			call: function(req) {
+				return rnr.set_profile(req.args.profile);
+			}
+		},
+		run_bench: {
+			args: { core: 7 },
+			call: function(req) {
+				return rnr.run_bench(req.args.core);
+			}
+		},
+		qos_status: {
+			call: function() {
+				return rnr.qos_status();
+			}
+		},
+		set_qos_policer: {
+			args: { port: 0, cir_kbps: 0, pir_kbps: 0, burst_kb: 0 },
+			call: function(req) {
+				return rnr.set_qos_policer(req.args.port, req.args.cir_kbps, req.args.pir_kbps, req.args.burst_kb);
+			}
+		},
+		cnpl_selftest: {
+			call: function() {
+				return rnr.cnpl_selftest();
+			}
+		},
+		hash_status: {
+			call: function() {
+				return rnr.hash_status();
+			}
+		},
+		hash_selftest: {
+			call: function() {
+				return rnr.hash_selftest();
+			}
+		},
+		run_pktgen: {
+			args: { core: 7, port: 5, pkt_len: 1024, count: 4096 },
+			call: function(req) {
+				return rnr.run_pktgen(req.args.core, req.args.port, req.args.pkt_len, req.args.count);
+			}
+		},
+		dpi_rule: {
+			args: { action: 'add', domain: '' },
+			call: function(req) {
+				return rnr.set_dpi_rule(req.args.action, req.args.domain);
+			}
+		},
+		fdb_ctrl: {
+			args: { cmd: 'spoof_lock 1' },
+			call: function(req) {
+				return rnr.set_fdb_ctrl(req.args.cmd);
+			}
+		},
+		m2u_ctrl: {
+			args: { cmd: 'clear' },
+			call: function(req) {
+				return rnr.set_m2u_ctrl(req.args.cmd);
+			}
+		}
+	}
+};

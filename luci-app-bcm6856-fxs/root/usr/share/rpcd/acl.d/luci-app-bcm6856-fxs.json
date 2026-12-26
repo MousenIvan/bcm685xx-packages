@@ -1,0 +1,18 @@
+{
+	"luci-app-bcm6856-fxs": {
+		"description": "Grant access to Broadcom BCM6856 FXS telephony, SIP/IMS, and H.248 voice gateway dashboard",
+		"read": {
+			"ubus": {
+				"luci.bcm6856-fxs": [ "status", "get_log" ]
+			},
+			"uci": [ "bcm6856_h248" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.bcm6856-fxs": [ "set_hw", "selftest", "h248_control", "sip_control", "sip_save" ],
+				"uci": [ "commit" ]
+			},
+			"uci": [ "bcm6856_h248" ]
+		}
+	}
+}
