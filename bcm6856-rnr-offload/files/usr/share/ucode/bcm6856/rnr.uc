@@ -1316,12 +1316,13 @@ export function pktgen_status() {
 	let kv = parse_kv(raw);
 	if (int(kv.valid || 0) != 1)
 		return { valid: false };
+	let port_num = (kv.port != null) ? int(kv.port) : 5;
 	return {
 		valid: true,
 		pass: int(kv.pass || 0) == 1,
 		core: int(kv.core || 7),
-		port: int(kv.port || 5),
-		ifname: PORT_TO_IFACE['' + int(kv.port || 5)] || ('port' + int(kv.port || 5)),
+		port: port_num,
+		ifname: PORT_TO_IFACE['' + port_num] || ('port' + port_num),
 		pkt_len: int(kv.pkt_len || 0),
 		requested: int(kv.requested || 0),
 		sent_rnr: int(kv.sent_rnr || 0),

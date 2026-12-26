@@ -408,14 +408,15 @@ fp_skip_c4_tap:
 	ori	r27, r27, 1			/* in_flags.bit0 = in_vlan */
 
 fp_chk_pppoe:
-	/* Check PPPoE Session (0x8864) */
+	/* Check PPPoE Session (0x8864) using exact 0x30 [rB] (r21 is 0x101e/0x1022, non-8B aligned!) */
 	movi	r12, ETH_P_PPP_SES
 	cmp	r8, r12
 	bne.0	fp_l2_done
-	nop					/* ensure r21 AGU ready */
+	addi	r13, r21, 2			/* ver_type_code ptr */
+	addi	r14, r21, 8			/* PPP protocol ptr */
 	nop
-	ld.h	r13, [r21 + 2]			/* ver_type_code (must be 0x1100) */
-	ld.h	r14, [r21 + 8]			/* PPP protocol (0x0021 v4 / 0x0057 v6) */
+	ld.h	r13, [r13]			/* ver_type_code (must be 0x1100) */
+	ld.h	r14, [r14]			/* PPP protocol (0x0021 v4 / 0x0057 v6) */
 	movi	r12, PPPOE_VER_TYPE_CODE
 	cmp	r13, r12
 	bne.0	fp_nonip_slow
@@ -584,6 +585,8 @@ fp_tx_wait:
 	add	r12, r12, r13
 	sub	r12, r12, r27
 	andi	r12, r12, 0xff
+	nop					/* 1-cycle ALU->bset hazard */
+	bset.0	r12, 7, fp_tx_ready
 	cmpi	r12, 5
 	blo.0	fp_tx_ready
 fp_tx_yield:
@@ -954,18 +957,26 @@ fp_l2_mangle_dmac:
 	ld.h	r13, [FP_NATC_OUT + 24]
 
 fp_l2_write_macs:
-	/* Write DMAC (6B) + SMAC (6B) at [r12 + 0..11] (r12 AGU ready!) */
-	st.h	r8,  [r12 + 0]
-	st.h	r10, [r12 + 2]
-	st.h	r13, [r12 + 4]
-	ld.h	r8,  [FP_SMAC_TMP + 0]
-	ld.h	r10, [FP_SMAC_TMP + 2]
-	ld.h	r13, [FP_SMAC_TMP + 4]
+	/* Write DMAC (6B) + SMAC (6B) at exact 2B-aligned r12 using 0x34 [rB].
+	 * CRITICAL: NEVER use 0x36 [r12 + imm] here because r12 is 0x1012/0x100e/
+	 * 0x100a/0x1006/0x1016 (non-8B aligned) and GEN4 0x36 masks rB[2:0] to 0! */
+	addi	r26, r12, 2			/* ptr + 2 */
 	nop
-	st.h	r8,  [r12 + 6]
-	st.h	r10, [r12 + 8]
-	st.h	r13, [r12 + 10]
-	addi	r12, r12, 12			/* r12 = EtherType write cursor */
+	st.h	r8,  [r12]			/* DMAC[0..1] @ +0 */
+	addi	r12, r12, 4			/* ptr + 4 */
+	st.h	r10, [r26]			/* DMAC[2..3] @ +2 */
+	addi	r26, r26, 4			/* ptr + 6 */
+	ld.h	r8,  [FP_SMAC_TMP + 0]
+	st.h	r13, [r12]			/* DMAC[4..5] @ +4 */
+	addi	r12, r12, 4			/* ptr + 8 */
+	ld.h	r10, [FP_SMAC_TMP + 2]
+	st.h	r8,  [r26]			/* SMAC[0..1] @ +6 */
+	addi	r26, r26, 4			/* ptr + 10 */
+	ld.h	r13, [FP_SMAC_TMP + 4]
+	st.h	r10, [r12]			/* SMAC[2..3] @ +8 */
+	addi	r12, r12, 4			/* ptr + 12 = EtherType write cursor */
+	nop
+	st.h	r13, [r26]			/* SMAC[4..5] @ +10 */
 
 	/* 4. Load ENCAP_TBL[encap_idx] -> r26 = (vid << 16) | sid */
 	ld.b	r8,  [FP_NATC_OUT + 27]		/* res.data[31] = encap_idx (0..15) */
@@ -976,7 +987,7 @@ fp_l2_write_macs:
 	ld.w	r26, [r13]			/* r26 = (vid << 16) | sid */
 	nop
 
-	/* 5. Write optional 802.1Q VLAN tag (4B) */
+	/* 5. Write optional 802.1Q VLAN tag (4B) using exact 0x34 [r12] */
 	cbz.0	r21, fp_l2_chk_write_pppoe
 	bset.0	r22, 1, fp_l2_use_push_vid
 	ld.w	r10, [FP_SCRATCH_INTCI]
@@ -985,9 +996,12 @@ fp_l2_use_push_vid:
 	ext	r10, r26, 16, 16, 0		/* vid */
 fp_l2_emit_vlan:
 	movi	r8,  ETH_P_8021Q
-	st.h	r8,  [r12 + 0]
-	st.h	r10, [r12 + 2]
-	addi	r12, r12, 4
+	st.h	r8,  [r12]
+	addi	r12, r12, 2
+	nop
+	nop
+	st.h	r10, [r12]
+	addi	r12, r12, 2
 	nop
 	nop
 
@@ -1006,13 +1020,23 @@ fp_l2_pppoe_v6:
 	addi	r10, r10, 42			/* ppp_len = 40 + payload_len + 2 */
 fp_l2_emit_pppoe:
 	movi	r8,  ETH_P_PPP_SES
-	st.h	r8,  [r12 + 0]
+	st.h	r8,  [r12]
+	addi	r12, r12, 2
 	movi	r8,  PPPOE_VER_TYPE_CODE
-	st.h	r8,  [r12 + 2]
+	nop
+	st.h	r8,  [r12]
+	addi	r12, r12, 2
 	ext	r8,  r26, 16, 0, 0		/* pppoe_sid */
-	st.h	r8,  [r12 + 4]
-	st.h	r10, [r12 + 6]			/* ppp_len */
-	st.h	r13, [r12 + 8]			/* 0x0021 or 0x0057 */
+	nop
+	st.h	r8,  [r12]
+	addi	r12, r12, 2
+	nop
+	nop
+	st.h	r10, [r12]			/* ppp_len */
+	addi	r12, r12, 2
+	nop
+	nop
+	st.h	r13, [r12]			/* 0x0021 or 0x0057 */
 	jmp.0	fp_l2_stats
 
 fp_l2_emit_ethertype:
@@ -1020,7 +1044,7 @@ fp_l2_emit_ethertype:
 	bclr.0	r14, 2, fp_l2_store_et
 	movi	r8,  ETH_P_IPV6
 fp_l2_store_et:
-	st.h	r8,  [r12 + 0]
+	st.h	r8,  [r12]
 
 fp_l2_stats:
 	/* 7. Increment VLAN / PPPoE hardware counters when applicable */
@@ -1426,6 +1450,13 @@ c56_done:
 
 /* Hand off slowpath Host RX PD directly to Core 3 (rx_dma_engine) at 0x82c60c00 */
 fp_c3_rx_handoff:
+	movi	r29, 32				/* bounded backpressure yields (never hang Core 0!) */
+fp_c3_retry:
+	ld.w	r10, [FP_DISPATCH_MASK_OFF]
+	nop
+	bset.0	r10, 3, fp_c3_do
+	jmp.0	rx_slowpath
+fp_c3_do:
 	ld.w	r26, [TAP_C3_TAIL]
 	movi.hi.z r12, 0x82c6
 	movi.lo   r12, 0x0c00
@@ -1434,7 +1465,7 @@ fp_c3_rx_handoff:
 	addi	r14, r12, 4			/* slot + 4 (owner/len word) */
 	movi	r13, 0
 	movi	r8,  TAP_C3_RD_BUF
-	/* Wait check: if Core 3 slot is non-empty, seamlessly fall back to Core 0 ring */
+	/* Wait boundedly if Core 3 ingress ring is full (never race ARM64 on SBPM_NEXT!) */
 	mov	r28, r12			/* save slot base addr */
 	mov	r12, r14
 	dma_rd.imm r8, r12, mode=1, len=4, flags=0x07
@@ -1442,7 +1473,7 @@ fp_c3_rx_handoff:
 	nop
 	ld.w	r8, [TAP_C3_RD_BUF]
 	nop
-	cbnz.0	r8, rx_slowpath
+	cbnz.0	r8, fp_c3_wait
 
 	/* Stage 16B RX PD into TAP_DESC_BUF and sync-write to Core 3 */
 	movi	r8,  0
@@ -1475,6 +1506,25 @@ fp_c3_rx_handoff:
 	movi	r13, 0
 	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
 	jmp.0	rx_dsptchr_done
+
+fp_c3_wait:
+	/* Poke Core 3 wakeup + Host RX IRQ so completion ring drains without deadlock */
+	movi	r8,  TAP_WAKE_ZERO
+	movi.hi.z r12, 0x82d0
+	movi.lo   r12, 0x3004
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+	movi	r8,  RX_IRQ_ITR_VAL_OFF
+	movi.hi.z r12, 0x82d9
+	movi.lo   r12, 0x808c
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+	cbz.0	r29, fp_drop_sbpm_done		/* bounded tail-drop: ZERO leak, ZERO Core 0 hang */
+	subi	r29, r29, 1
+	movi	r21, 2
+	ctx_sleep fp_c3_retry, 6
+	io_cfg	r21, 0x2e02
+	nop
 
 /* -------------------------------------------------------------------------
  * Thread 1 — 64-Slot BBH-Paced Host TX Ring Drainer (0x0c00..0x0fff, 16 B/slot)
@@ -1512,6 +1562,8 @@ tx_ring_pace:
 	add	r14, r23, r22
 	sub	r14, r14, r20
 	andi	r14, r14, 0xff			/* in_flight = (host+fp-hw)&0xff */
+	nop					/* 1-cycle ALU->bset hazard */
+	bset.0	r14, 7, tx_ring_resync
 	cmpi	r14, 6
 	blo.0	tx_ring_send
 
@@ -1522,6 +1574,10 @@ tx_ring_pace:
 	nop
 	nop
 	jmp.0	tx_ring_pace
+
+tx_ring_resync:
+	sub	r23, r20, r22
+	andi	r23, r23, 0xff
 
 tx_ring_send:
 	addi	r23, r23, 1

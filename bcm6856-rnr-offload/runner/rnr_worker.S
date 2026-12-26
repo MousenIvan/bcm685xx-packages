@@ -354,6 +354,9 @@ txq_pace_loop:
 	add	r9, r29, r28
 	sub	r9, r9, r26
 	andi	r9, r9, 0xff			/* in_flight */
+	nop					/* 1-cycle ALU->bset hazard */
+	/* Defense-in-depth self-heal: in_flight >= 128 means hw_seq is ahead of host_cnt! */
+	bset.0	r9, 7, txq_resync_cnt
 	/* Track max in_flight watermark in MB_STAT9 */
 	ld.w	r8, [MB_STAT9]
 	nop
@@ -370,6 +373,15 @@ txq_chk_room:
 	nop
 	nop
 	jmp.0	txq_pace_loop
+
+txq_resync_cnt:
+	sub	r29, r26, r28
+	andi	r29, r29, 0xff
+	ld.w	r8, [MB_FAULTS]
+	nop
+	addi	r8, r8, 1
+	st.w	r8, [MB_FAULTS]
+	jmp.0	txq_emit
 
 txq_emit:
 	/* Commit TX_HOST_CNT[port]++ locally and mirror 8B to Core 0 0x82c00188 */
@@ -1135,7 +1147,7 @@ rxd_poll_in:
 	ld.w	r21, [RXD_OUT_PROD]
 	shli	r22, r21, 4
 	addi	r22, r22, RXD_COMP_RING
-	movi	r25, 2000
+	movi	r25, 32
 rxd_wait_comp:
 	ld.w	r8, [r22 + 4]
 	nop
@@ -1152,6 +1164,12 @@ rxd_comp_full:
 	nop
 	addi	r8, r8, 1
 	st.w	r8, [MB_STAT4]
+	/* Ensure Host CPU gets an RX IRQ to drain RXD_COMP_RING and wake Core 3 */
+	movi	r8, MB_WAKE_ONE
+	movi.hi.z r12, 0x82d9
+	movi.lo   r12, 0x808c
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
 	jmp.0	rxd_sleep
 
 rxd_got_comp:
@@ -1360,14 +1378,20 @@ fdb_poll_ring:
 	nop
 	bclr.0	r20, 31, fdb_sleep
 
-	/* Read DMAC+SMAC and release ring slot immediately */
+	/* Read DMAC+SMAC and release ring slot immediately (with torn-overwrite guard) */
 	ld.w	r21, [r19 + 4]			/* DMAC[0..3] */
 	ld.w	r22, [r19 + 8]			/* (DMAC[4..5]<<16)|SMAC[0..1] */
 	ld.w	r23, [r19 + 12]			/* SMAC[2..5] */
+	ld.w	r8,  [r19 + 0]
+	ld.w	r9,  [r19 + 8]
 	st.w	r0,  [r19 + 0]
 	addi	r18, r18, 1
 	andi	r18, r18, 63
 	st.w	r18, [FDB_CONS_IDX]
+	cmp	r8, r20
+	bne.0	fdb_poll_ring
+	cmp	r9, r22
+	bne.0	fdb_poll_ring
 
 	/* Increment real packet counter */
 	ld.w	r8, [MB_PKTS]
@@ -2341,6 +2365,8 @@ pg_tx_pace:
 	add	r9, r29, r28
 	sub	r9, r9, r26
 	andi	r9, r9, 0xff
+	nop					/* 1-cycle ALU->bset hazard */
+	bset.0	r9, 7, pg_tx_resync
 	cmpi	r9, 5
 	blo.0	pg_tx_fire
 	cbz.0	r25, pg_tx_finish		/* link down -> clean exit */
@@ -2349,6 +2375,10 @@ pg_tx_pace:
 	nop
 	nop
 	jmp.0	pg_tx_pace
+
+pg_tx_resync:
+	sub	r29, r26, r28
+	andi	r29, r29, 0xff
 
 pg_tx_fire:
 	addi	r29, r29, 1

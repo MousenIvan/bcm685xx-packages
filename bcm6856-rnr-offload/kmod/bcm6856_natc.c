@@ -2657,20 +2657,22 @@ static int bcm6856_worker_pktgen_locked(struct bcm6856_rnr_dev *rnr, u32 core,
 		bcm6856_worker_detach_role_locked(rnr, core);
 	}
 
-	/* Temporarily pause Core 1 TX during Core 7 burst so HOST_TX_CNT stays single-writer */
+	/* Quiesce Linux Host TX + pause Core 1 during Core 7 burst so HOST_TX_CNT stays single-writer */
 	{
 		bool c1_was_tx = (core != 1 && rnr->cores[1].role == BCM6856_ROLE_TX_QOS &&
 				  bcm6856_xrdp_rnr_is_powered(1));
+
+		bcm6856_xrdp_pktgen_tx_quiesce(true);
 		if (c1_was_tx) {
 			bcm6856_xrdp_set_tx_core(false, NULL, NULL);
 			usleep_range(300, 600);
 		}
+		bcm6856_xrdp_resync_host_tx_cnt(hcnt);
 
 		ret = bcm6856_worker_load_fw_locked(rnr, core);
 		if (!ret) {
 			void __iomem *mem = rnr_worker_slice(rnr, core) + BCM6856_RNR_SLICE_MEM_OFF;
 
-			bcm6856_xrdp_sync_host_tx_cnt(hcnt);
 			for (i = 0; i < 6U; i++)
 				writeb_relaxed(hcnt[i], mem + RNR_WMB_TX_HOST_CNT + i);
 
@@ -2720,27 +2722,29 @@ static int bcm6856_worker_pktgen_locked(struct bcm6856_rnr_dev *rnr, u32 core,
 			ret = rnr->pktgen.pass ? 0 : -EIO;
 		}
 
+		/* Resync HOST_TX_CNT directly from hardware TX_SEQ once BBH_TX settles */
+		bcm6856_xrdp_resync_host_tx_cnt(hcnt);
+
 		if (c1_was_tx) {
-			/* Re-sync Core 1 TX_HOST_CNT + reset TX_Q_CONS/RED ring to 0 (lockstep with prod=0!) */
+			/* Cleanly reload Core 1 (guaranteed PC=0x0080) with hardware-synced TX_HOST_CNT */
 			void __iomem *c1_mem = rnr_worker_slice(rnr, 1) + BCM6856_RNR_SLICE_MEM_OFF;
 			void __iomem *c1_wake = rnr_core_regs(rnr, 1) + RNR_CPU_WAKEUP;
 
-			bcm6856_worker_halt_locked(rnr, 1);
-			bcm6856_xrdp_sync_host_tx_cnt(hcnt);
-			for (i = 0; i < 6U; i++)
-				writeb_relaxed(hcnt[i], c1_mem + RNR_WMB_TX_HOST_CNT + i);
-			/* Reset TX_Q_CONS[0..3] (0x00a0..0x00af) and TX_RED_PROD (0x00b0) */
-			for (i = 0x00a0U; i <= 0x00b0U; i += 4U)
-				writel_relaxed(0U, c1_mem + i);
-			/* Clear TX_RED_RING (0x0600..0x06ff) and TX_Q0..Q3 (0x0800..0x0fff) */
-			for (i = 0x0600U; i < 0x1000U; i += 4U)
-				writel_relaxed(0U, c1_mem + i);
-			wmb();
-			writel(BCM6856_RNR_CTRL_RUN, rnr_core_regs(rnr, 1) + RNR_GLOBAL_CTRL);
-			wmb();
-			udelay(10);
-			bcm6856_xrdp_set_tx_core(true, c1_mem, c1_wake);
+			if (!bcm6856_worker_load_fw_locked(rnr, 1)) {
+				rnr_wmb_write(rnr, 1, RNR_WMB_ROLE, BCM6856_ROLE_TX_QOS);
+				rnr_wmb_write(rnr, 1, RNR_WMB_MAGIC, RNR_WMB_MAGIC_RUN);
+				for (i = 0; i < 6U; i++)
+					writeb_relaxed(hcnt[i], c1_mem + RNR_WMB_TX_HOST_CNT + i);
+				rnr_wmb_write(rnr, 1, RNR_WMB_CFG0, rnr->cnpl_policer_mask);
+				wmb();
+				writel(BCM6856_RNR_CTRL_RUN, rnr_core_regs(rnr, 1) + RNR_GLOBAL_CTRL);
+				wmb();
+				udelay(10);
+				bcm6856_xrdp_set_tx_core(true, c1_mem, c1_wake);
+			}
 		}
+
+		bcm6856_xrdp_pktgen_tx_quiesce(false);
 	}
 
 	if (was_powered && was_running && saved_role != BCM6856_ROLE_IDLE) {

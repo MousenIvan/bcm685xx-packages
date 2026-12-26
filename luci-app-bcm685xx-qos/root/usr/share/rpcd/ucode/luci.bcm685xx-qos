@@ -520,9 +520,6 @@ function read_rnr_m2u_status() {
 
 function read_dpi_summary_compat() {
 	let rnr_dpi = read_rnr_dpi_audit();
-	let proc_st = read_dpi_summary_compat();
-	if (proc_st.available)
-		return { ...proc_st, rnr_dpi };
 	return {
 		available: rnr_dpi.available,
 		enabled: rnr_dpi.active ? 1 : 0,
@@ -549,9 +546,6 @@ function read_dpi_summary_compat() {
 }
 
 function read_dpi_apps_compat() {
-	let proc_apps = read_dpi_apps_compat();
-	if (length(proc_apps) > 0)
-		return proc_apps;
 	let rnr_dpi = read_rnr_dpi_audit();
 	let items = [];
 	for (let r in (rnr_dpi.rules || [])) {
