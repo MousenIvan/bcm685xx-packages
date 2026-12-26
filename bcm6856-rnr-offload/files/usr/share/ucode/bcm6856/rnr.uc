@@ -20,7 +20,7 @@ const SYS_FXS = '/sys/class/fxs/fxs0';
 const PREV_SAMPLE_PATH = '/tmp/.bcm6856_rnr_core0_sample.json';
 const WORKER_ROLES = [
 	'idle', 'tx_qos_engine', 'l7_dpi', 'rx_dma_engine',
-	'hash_l2_fdb', 'dos_shield', 'm2u_tunnel'
+	'hash_l2_fdb', 'dos_shield', 'm2u_tunnel', 'rx_dma_rss'
 ];
 const CORE_BOUND_ROLE = {
 	'1': 'tx_qos_engine',
@@ -28,7 +28,8 @@ const CORE_BOUND_ROLE = {
 	'3': 'rx_dma_engine',
 	'4': 'hash_l2_fdb',
 	'5': 'dos_shield',
-	'6': 'm2u_tunnel'
+	'6': 'm2u_tunnel',
+	'7': 'rx_dma_rss'
 };
 const LEGACY_ROLE_MAP = {
 	heartbeat: 'tx_qos_engine',
@@ -665,7 +666,10 @@ export function core_status(fp_in, natc_en_in) {
 				detail = sprintf('SNI %d · HTTP %d · DNS %d · QUIC %d · SSH %d · P2P %d · Rules %d',
 					s[0], s[1], s[2], s[3], s[4], s[5], s[7]);
 			} else if (rname == 'rx_dma_engine') {
-				detail = sprintf('RX %d · SBPM blks %d · Freed %d · IRQs %d · MaxChain %d',
+				detail = sprintf('RX Q0 %d · SBPM blks %d · Freed %d · IRQs %d · MaxChain %d',
+					s[0], s[1], s[2], s[6], s[7]);
+			} else if (rname == 'rx_dma_rss') {
+				detail = sprintf('RX Q1 %d · SBPM blks %d · Freed %d · IRQs %d · MaxChain %d',
 					s[0], s[1], s[2], s[6], s[7]);
 			} else if (rname == 'hash_l2_fdb') {
 				detail = sprintf('HASH Hits %d · Learned %d · Moves %d · Spoof %d · CAM %d/48',
@@ -1000,6 +1004,10 @@ export function host_path_status() {
 		use_rx_irq: false,
 		rx_irq: 0,
 		rx_irq_count: 0,
+		rx_irq1: 0,
+		rx_irq1_count: 0,
+		rx_c3_pkts: 0,
+		rx_c7_pkts: 0,
 		ubus_slv_ier: '0x00000000',
 		ubus_slv_isr: '0x00000000',
 		tx_ring_active: false,
@@ -1025,6 +1033,10 @@ export function host_path_status() {
 			hp.use_rx_irq = int(kv.use_rx_irq || 0) == 1;
 			hp.rx_irq = int(kv.irq || 0);
 			hp.rx_irq_count = int(kv.irq_cnt || 0);
+			hp.rx_irq1 = int(kv.irq1 || 0);
+			hp.rx_irq1_count = int(kv.irq1_cnt || 0);
+			hp.rx_c3_pkts = int(kv.rx_c3_pkts || 0);
+			hp.rx_c7_pkts = int(kv.rx_c7_pkts || 0);
 		} else if (index(line, 'tx_ring_active=') >= 0) {
 			let kv = parse_kv(line);
 			hp.tx_ring_active = int(kv.tx_ring_active || 0) == 1;
@@ -1573,7 +1585,7 @@ const CLUSTER_PROFILES = {
 		slic_hold: true
 	},
 	performance: {
-		cores: [ 'tx_qos_engine', 'l7_dpi', 'rx_dma_engine', 'hash_l2_fdb', 'dos_shield', 'm2u_tunnel', 'idle' ],
+		cores: [ 'tx_qos_engine', 'l7_dpi', 'rx_dma_engine', 'hash_l2_fdb', 'dos_shield', 'm2u_tunnel', 'rx_dma_rss' ],
 		drop_quic: true,
 		slic_hold: true
 	},

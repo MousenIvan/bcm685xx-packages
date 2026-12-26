@@ -2271,3 +2271,30 @@ msgstr "+32 MiB FPM DDR3 发送池 · SBPM 已用 %s"
 
 msgid "Cores 0–4 active (NATC + Burst Pacer/QoS + L7 DPI + 128-Slot RX DMA + HASH FDB), Cores 5–7 BPCM off"
 msgstr "核心 0–4 在线（NATC + 突发整形/QoS + L7 DPI + 128槽流水线RX + HASH FDB），核心 5–7 BPCM 断电"
+
+msgid "128-Slot RX Q0 (CPU0)"
+msgstr "128槽 RX Q0 (CPU0)"
+
+msgid "128-Slot RSS Q1 (CPU1)"
+msgstr "128槽 RSS Q1 (CPU1)"
+
+msgid "RNR_QUAD0 0x82d08400 · Primary Packet Pipeline (NATC / TX Burst Pacer / L7 DPI / 128-Slot RX Q0)"
+msgstr "RNR_QUAD0 0x82d08400 · 数据面主流水线（NATC 快路径 / 64槽突发整形 / L7 DPI 审计 / 128槽 RX Q0）"
+
+msgid "RNR_QUAD1 0x82d09400 · L2 HASH FDB / 14-Check DoS Shield / IPTV M2U & VXLAN / 128-Slot RSS Q1"
+msgstr "RNR_QUAD1 0x82d09400 · 二层 HASH 转发 / 14项硬件防攻击 / IPTV 组播隧道 / 核心 7 硬件 RSS Q1"
+
+msgid "Cores 0–4 active (NATC + Burst Pacer/QoS + L7 DPI + 128-Slot RX Q0 + HASH FDB), Cores 5–7 BPCM off"
+msgstr "核心 0–4 在线（NATC + 突发整形/QoS + L7 DPI + 128槽 RX Q0 + HASH FDB），核心 5–7 BPCM 断电"
+
+msgid "All 8/8 cores active (+ 14-Check DoS Shield + IPTV M2U/VXLAN + Core 7 Dual-CPU RX RSS Q1 + QUIC HW drop)"
+msgstr "全 8/8 核满血在线（+ 14项硬件防攻击 + IPTV 组播/VXLAN + 核心 7 双核硬件 RSS Q1 + QUIC 硬件拦截）"
+
+msgid "RX Q0 %s · SBPM Blks %s · Freed %s · IRQs %s · MaxChain %s"
+msgstr "RX Q0 %s · SBPM 块 %s · 已释放 %s · 中断 %s · 最大链长 %s"
+
+msgid "RX Q1 %s · SBPM Blks %s · Freed %s · IRQs %s · MaxChain %s"
+msgstr "RX Q1 %s · SBPM 块 %s · 已释放 %s · 中断 %s · 最大链长 %s"
+
+msgid "Q0 %s · Q1 %s · IER %s"
+msgstr "Q0 %s · Q1 %s · IER %s"

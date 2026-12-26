@@ -191,10 +191,16 @@ return view.extend({
 				}),
 				rui.kpiCard({
 					label: _('UBUS_SLV Host RX IRQ'),
-					value: rui.fmtNum(hp.rx_irq_count || 0),
+					value: rui.fmtNum((hp.rx_irq_count || 0) + (hp.rx_irq1_count || 0)),
 					unit: _('IRQs'),
-					badge: rui.pill(hp.use_rx_irq ? ('GIC_SPI 128 · IRQ ' + (hp.rx_irq || 18)) : _('hrtimer'), hp.use_rx_irq ? 'ok' : 'warn'),
-					sub: 'IER ' + (hp.ubus_slv_ier || '0x0') + ' · SBPM ' + (hp.sbpm_gl_bac || '0x0'),
+					badge: rui.pill(hp.use_rx_irq
+						? ((hp.rx_irq1 > 0 && hp.rx_irq1_count > 0)
+							? ('RSS 2Q · SPI 128+129')
+							: ('GIC_SPI 128 · IRQ ' + (hp.rx_irq || 18)))
+						: _('hrtimer'), hp.use_rx_irq ? 'ok' : 'warn'),
+					sub: (hp.rx_irq1 > 0 && (hp.rx_irq1_count > 0 || hp.rx_c7_pkts > 0))
+						? _('Q0 %s · Q1 %s · IER %s').format(rui.fmtNum(hp.rx_irq_count || 0), rui.fmtNum(hp.rx_irq1_count || 0), hp.ubus_slv_ier || '0x0')
+						: ('IER ' + (hp.ubus_slv_ier || '0x0') + ' · SBPM ' + (hp.sbpm_gl_bac || '0x0')),
 					delta: _('Zero Idle Poll')
 				}),
 				rui.kpiCard({

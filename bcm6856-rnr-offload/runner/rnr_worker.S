@@ -97,8 +97,8 @@
 .equ DPI_RULES_TBL,   0x0200	/* 16 x 64B rules: +0=valid, +1=len, +2..3=hits, +4..63=pat */
 .equ DPI_AUDIT_RING,  0x0600	/* 16 x 64B live audit entries */
 
-/* Role 3 (rx_dma_engine: 128-slot pipelined double-buffered RX DMA) private SRAM map */
-.equ RXD_IN_CONS,     0x0080	/* 0..127 consumer into RXD_IN_RING */
+/* Role 3 (rx_dma_engine: Q0 + sole SBPM_NEXT owner) & Role 9 (rx_dma_rss: Q1 zero-MMIO DMA) */
+.equ RXD_IN_CONS,     0x0080	/* 0..127 consumer into RXD_IN_RING (C3) or C7_JOB_RING (C7) */
 .equ RXD_OUT_PROD,    0x0084	/* 0..127 producer into RXD_COMP_RING */
 .equ RXD_CUR_BN,      0x0088
 .equ RXD_CUR_REM,     0x008c
@@ -108,10 +108,18 @@
 .equ RXD_CUR_LEN,     0x009c
 .equ RXD_CUR_W2,      0x00a0
 .equ RXD_IRQ_BATCH,   0x00a4	/* 8-packet hardware IRQ coalescing counter */
+.equ RXD_C7_TAIL,     0x00a8	/* Core 3 -> Core 7 C7_JOB_RING producer (0..127) */
+.equ RXD_Q1_CONS,     0x00ac	/* Core 3 Q1 ingress ring consumer (0..63) */
+.equ RXD_WAKE_ZERO,   0x00b0	/* 8B-aligned BE32 = 0 for peer CFG_CPU_WAKEUP */
+.equ RXD_WAKE_TWO,    0x00b8	/* 8B-aligned BE32 = 2 for UBUS_SLV_ITR BIT(1) */
+.equ RXD_C7_RD_BUF,   0x00c0	/* 8B-aligned 4B sync readback of Core 7 slot+36 */
+.equ RXD_DID_WORK,    0x00c8	/* 1 if Q0 or Q1 made progress in current round */
+.equ RXD_C7_JOB_BUF,  0x0100	/* 40B 8B-aligned pre-walked BN job descriptor -> Core 7 */
 .equ RXD_COMP_RING,   0x0800	/* 128 x 16B BE -> ARM64 NAPI (0x0800..0x0fff) */
 .equ RXD_BLK_A,       0x1000	/* 128B 8B-aligned PSRAM DMA double-buffer A */
 .equ RXD_BLK_B,       0x1080	/* 128B 8B-aligned PSRAM DMA double-buffer B */
-.equ RXD_IN_RING,     0x1200	/* 128 x 16B BE <- Core 0 (0x1200..0x19ff) */
+.equ RXD_IN_RING,     0x1200	/* C3 Q0: 64x16B (0x1200..0x15ff); C7: 128x64B (0x1200..0x31ff) */
+.equ RXD_Q1_IN_RING,  0x1600	/* C3 Q1: 64x16B (0x1600..0x19ff, ZERO HOL vs Q0!) */
 
 /* Role 4 (hash_l2_fdb) private SRAM map */
 .equ FDB_CONS_IDX,    0x0080	/* 0..63 consumer into FDB_IN_RING */
@@ -182,6 +190,8 @@ worker_entry:
 	beq.0	role_pktgen_bench
 	cmpi	r8, 8
 	beq.0	role_selftest
+	cmpi	r8, 9
+	beq.0	role_rx_rss
 	.nop	2
 	ctx_sleep 0x0080, 7
 	.nop	2
@@ -1402,8 +1412,10 @@ dpi_rd_u16:
 	.nop	2
 
 /* =========================================================================
- * ROLE 3: rx_dma_engine — 128-Slot Pipelined Double-Buffered RX DMA Engine
+ * ROLE 3 & ROLE 9: rx_dma_engine (Core 3 Q0 / CPU0) & rx_dma_rss (Core 7 Q1 / CPU1)
+ *   128-Slot Pipelined Double-Buffered RX DMA Engine
  *   MB_CFG0 = DDR phys base of 128 x 2048B cacheable RX buffers (256 KiB)
+ *   MB_CFG1 = UBUS_SLV_ITR bitmask (1 = BIT(0) GIC_SPI 128, 2 = BIT(1) GIC_SPI 129)
  *   MB_STAT0=rx_pkts, STAT1=sbpm_blocks, STAT2=sbpm_freed, STAT3=rx_bytes,
  *   STAT4=comp_full_waits, STAT5=sbpm_next_err, STAT6=irqs_fired, STAT7=max_chain
  * ========================================================================= */
@@ -1413,62 +1425,83 @@ role_rx_dma:
 	st.w	r24, [MB_MAGIC]
 	movi	r8, 1
 	st.w	r8, [MB_WAKE_ONE]
+	st.w	r0, [RXD_WAKE_ZERO]
+	movi	r8, 2
+	st.w	r8, [RXD_WAKE_TWO]
 
 	ld.w	r18, [MB_CFG0]			/* DDR base pa */
 	nop
 	cbz.0	r18, rxd_sleep
 
 rxd_poll_in:
+	st.w	r0, [RXD_DID_WORK]
+
+	/* 1. Non-blocking check Q1 ingress ring (0x1600..0x19ff, 64 slots) -> Core 7 (CPU 1)
+	 *    NEVER blocked when Q0 (CPU 0) completion ring is full! */
+	ld.w	r19, [RXD_Q1_CONS]
+	shli	r20, r19, 4			/* q1_cons * 16 */
+	addi	r20, r20, RXD_Q1_IN_RING
+	nop
+	nop
+	ld.w	r15, [r20 + 12]			/* W1 = (len << 2), written LAST */
+	nop
+	cbz.0	r15, rxd_try_q0
+	ld.w	r23, [r20 + 4]			/* W2 = (1<<31)|(src_port<<25) */
+	nop
+	bset.0	r23, 31, rxd_q1_dispatch
+
+rxd_try_q0:
+	/* 2. Non-blocking check Q0 ingress ring (0x1200..0x15ff, 64 slots) -> CPU 0
+	 *    NEVER blocked when Q1 (Core 7 / CPU 1) job ring is full! */
 	ld.w	r19, [RXD_IN_CONS]
-	shli	r20, r19, 4			/* cons * 16 */
+	shli	r20, r19, 4			/* q0_cons * 16 */
 	addi	r20, r20, RXD_IN_RING
 	nop
 	nop
-	ld.w	r15, [r20 + 12]			/* W1 = (len << 2), written LAST (Beat 1) */
+	ld.w	r15, [r20 + 12]			/* W1 = (len << 2), written LAST */
 	nop
-	cbz.0	r15, rxd_flush_sleep
-	ld.w	r23, [r20 + 4]			/* W2 = (1<<31)|(src_port<<25) (Beat 0) */
+	cbz.0	r15, rxd_round_done
+	ld.w	r23, [r20 + 4]			/* W2 = (1<<31)|(src_port<<25) */
 	nop
-	bclr.0	r23, 31, rxd_flush_sleep	/* zero-torn-read verification */
+	bclr.0	r23, 31, rxd_round_done
 
-	/* Check completion slot [out_prod] is free (W1 == 0) */
+	/* Non-blocking check Q0 completion slot [out_prod] is free (W1 == 0) */
 	ld.w	r21, [RXD_OUT_PROD]
 	shli	r22, r21, 4
 	addi	r22, r22, RXD_COMP_RING
-	movi	r25, 32
 	nop
-rxd_wait_comp:
+	nop
 	ld.w	r8, [r22 + 4]
 	nop
 	cbz.0	r8, rxd_got_comp
-	cbz.0	r25, rxd_comp_full
-	subi	r25, r25, 1
-	call	worker_yield_helper
-	nop
-	nop
-	jmp.0	rxd_wait_comp
 
-rxd_comp_full:
+	/* Q0 completion ring full: poke CPU 0 IRQ, do NOT stall Q1 if Q1 made work! */
 	ld.w	r8, [MB_STAT4]
 	st.w	r0, [RXD_IRQ_BATCH]
 	addi	r8, r8, 1
 	st.w	r8, [MB_STAT4]
-	/* Ensure Host CPU gets an RX IRQ to drain RXD_COMP_RING and wake Core 3 */
 	movi	r8, MB_WAKE_ONE
 	movi.hi.z r12, 0x82d9
 	movi.lo   r12, 0x808c
 	movi	r13, 0
 	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
-	jmp.0	rxd_sleep
+
+rxd_round_done:
+	ld.w	r8, [RXD_DID_WORK]
+	nop
+	cbnz.0	r8, rxd_poll_in
+	jmp.0	rxd_flush_sleep
 
 rxd_got_comp:
-	/* Pop ingress PD and immediately release ingress slot back to Core 0 */
+	/* Pop Q0 ingress PD and immediately release slot back to Core 0 */
 	ld.w	r14, [r20 + 0]			/* W0[31:14] = first_bn */
 	st.w	r0,  [r20 + 4]
 	st.w	r0,  [r20 + 12]
 	addi	r19, r19, 1
-	andi	r19, r19, 127
+	andi	r19, r19, 63
 	st.w	r19, [RXD_IN_CONS]
+	movi	r8, 1
+	st.w	r8, [RXD_DID_WORK]
 
 	ext	r24, r14, 14, 14, 0		/* r24 = first_bn = (W0 >> 14) & 0x3fff */
 	ext	r25, r15, 14, 2, 0		/* r25 = pkt_len (14b) */
@@ -1672,6 +1705,370 @@ rxd_flush_sleep:
 	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
 
 rxd_sleep:
+	ctx_sleep 0x0080, 7
+	.nop	2
+
+/* -------------------------------------------------------------------------
+ * Core 3 -> Core 7 Pre-Walked SBPM Chain Dispatcher (ZERO SBPM_NEXT RACE!)
+ * Inputs: r19=RXD_IN_CONS, r20=in_slot_ptr, r15=W1 (len<<2), r23=W2 (bit30=1)
+ * Core 7 job slot @ 0x82ce1200 + (c7_tail << 6) (128 x 64B, 40B written):
+ *   +0: W2 (bit31=1, bit30=0, src_port)
+ *   +4..+35: bn[0..15] (16 x BE16 SBPM block numbers)
+ *   +36: W1_owner = (nblk << 16) | (pkt_len << 2) | 1 (written LAST!)
+ * ------------------------------------------------------------------------- */
+rxd_q1_dispatch:
+	ld.w	r21, [RXD_C7_TAIL]
+	movi.hi.z r26, 0x82ce
+	movi.lo   r26, 0x1200
+	shli	r27, r21, 6			/* c7_tail * 64 */
+	add	r26, r26, r27			/* r26 = Core 7 job slot base */
+	/* Non-blocking check Core 7 slot+36 free (ZERO HOL-blocking vs Q0!) */
+	addi	r12, r26, 36
+	movi	r13, 0
+	movi	r8,  RXD_C7_RD_BUF
+	dma_rd.imm r8, r12, mode=1, len=4, flags=0x07
+	nop
+	nop
+	ld.w	r8, [RXD_C7_RD_BUF]
+	nop
+	cbz.0	r8, rxd_q1_got_slot
+
+	/* Core 7 job ring busy: wake Core 7 + poke CPU 1 IRQ, immediately try Q0! */
+	movi	r8, RXD_WAKE_ZERO
+	movi.hi.z r12, 0x82d0
+	movi.lo   r12, 0x7004
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+	movi	r8, RXD_WAKE_TWO
+	movi.hi.z r12, 0x82d9
+	movi.lo   r12, 0x808c
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+	jmp.0	rxd_try_q0
+
+rxd_q1_got_slot:
+	/* Pop Q1 ingress PD and immediately release slot back to Core 0 */
+	ld.w	r14, [r20 + 0]			/* W0[31:14] = first_bn */
+	st.w	r0,  [r20 + 4]
+	st.w	r0,  [r20 + 12]
+	addi	r19, r19, 1
+	andi	r19, r19, 63
+	st.w	r19, [RXD_Q1_CONS]
+	movi	r8, 1
+	st.w	r8, [RXD_DID_WORK]
+
+	ext	r24, r14, 14, 14, 0		/* r24 = first_bn */
+	ext	r25, r15, 14, 2, 0		/* r25 = pkt_len (14b) */
+	st.w	r24, [RXD_CUR_BN]
+	st.w	r25, [RXD_CUR_LEN]
+	/* Clear bit 30 in W2 so Core 7 gets clean W2 */
+	ins	r23, r0, 1, 0, 30
+	st.w	r23, [RXD_C7_JOB_BUF + 0]
+	st.h	r24, [RXD_C7_JOB_BUF + 4]	/* bn[0] = first_bn */
+	movi	r29, 1				/* nblk = 1 */
+	cmpi	r25, 111
+	blo.0	rxd_q1_emit			/* <=110B fits in 1 block: ZERO SBPM_NEXT! */
+	subi	r25, r25, 110			/* rem = pkt_len - 110 */
+	mov	r30, r24			/* r30 = cur_bn */
+	movi	r28, RXD_C7_JOB_BUF + 6		/* exact write ptr for bn[1..] */
+
+rxd_q1_walk:
+	st.w	r30, [MB_DMA_SCR0]
+	movi	r8, MB_DMA_SCR0
+	movi.hi.z r12, 0x82d9
+	movi.lo   r12, 0x9024
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x17
+	nop
+	nop
+
+	movi	r31, 64
+rxd_q1_nwait:
+	movi	r8, MB_DMA_SCR1
+	movi.hi.z r12, 0x82d9
+	movi.lo   r12, 0x9028
+	movi	r13, 0
+	dma_rd.imm r8, r12, mode=1, len=4, flags=0x07
+	nop
+	nop
+	ld.w	r9, [MB_DMA_SCR1]
+	nop
+	bclr.0	r9, 31, rxd_q1_nretry
+	bset.0	r9, 30, rxd_q1_nretry
+	jmp.0	rxd_q1_ngot
+rxd_q1_nretry:
+	subi	r31, r31, 1
+	cbnz.0	r31, rxd_q1_nwait
+	jmp.0	rxd_chain_err
+
+rxd_q1_ngot:
+	bclr.0	r9, 0, rxd_chain_err
+	bset.0	r9, 15, rxd_chain_err
+	ext	r30, r9, 14, 1, 0		/* next_bn */
+	nop
+	st.h	r30, [r28]			/* exact 0x34 [r28] -> bn[nblk] */
+	addi	r28, r28, 2
+	addi	r29, r29, 1
+	cmpi	r25, 129
+	blo.0	rxd_q1_emit
+	subi	r25, r25, 128
+	cmpi	r29, 16
+	blo.0	rxd_q1_walk
+	jmp.0	rxd_chain_err
+
+rxd_q1_emit:
+	ld.w	r25, [RXD_CUR_LEN]
+	nop
+	shli	r15, r25, 2
+	ins	r15, r29, 5, 0, 16		/* (nblk << 16) | (pkt_len << 2) */
+	ori	r15, r15, 1			/* bit0 = valid owner */
+	st.w	r15, [RXD_C7_JOB_BUF + 36]	/* written LAST */
+
+	/* Async 40B DMA write -> Core 7 C7_JOB_RING[c7_tail] + wake Core 7 */
+	mov	r12, r26
+	movi	r13, 0
+	movi	r8,  RXD_C7_JOB_BUF
+	dma_wr.imm r8, r12, mode=1, len=40, flags=0x00
+
+	addi	r21, r21, 1
+	andi	r21, r21, 127
+	st.w	r21, [RXD_C7_TAIL]
+
+	movi	r8, RXD_WAKE_ZERO
+	movi.hi.z r12, 0x82d0
+	movi.lo   r12, 0x7004
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+
+	ld.w	r8, [MB_STAT9]
+	nop
+	addi	r8, r8, 1
+	st.w	r8, [MB_STAT9]
+	jmp.0	rxd_try_q0
+
+/* =========================================================================
+ * ROLE 9: rx_dma_rss (Core 7 Q1 / CPU1) — Zero-SBPM-MMIO Pipelined RX DMA
+ *   Receives pre-walked BN chains from Core 3 in C7_JOB_RING (0x1200, 128x64B),
+ *   executes 100% pure double-buffered PSRAM->Cacheable DDR3 DMA with ZERO
+ *   SBPM_NEXT contention, frees SBPM via BB_ID_SBPM, and raises GIC_SPI 129!
+ * ========================================================================= */
+role_rx_rss:
+	movi.hi.z r24, 0x4243
+	movi.lo   r24, 0x4d36
+	st.w	r24, [MB_MAGIC]
+	movi	r8, 2				/* UBUS_SLV_ITR BIT(1) -> GIC_SPI 129 */
+	st.w	r8, [MB_WAKE_ONE]
+	st.w	r0, [RXD_WAKE_ZERO]
+
+	ld.w	r18, [MB_CFG0]			/* Core 7 256 KiB Cacheable DDR base pa */
+	nop
+	cbz.0	r18, r7_sleep
+
+r7_poll_in:
+	ld.w	r19, [RXD_IN_CONS]
+	shli	r20, r19, 6			/* cons * 64 (64B-aligned!) */
+	addi	r20, r20, RXD_IN_RING
+	nop
+	nop
+	ld.w	r15, [r20 + 36]			/* W1_owner = (nblk<<16)|(len<<2)|1 (LAST) */
+	nop
+	cbz.0	r15, r7_flush_sleep
+	ld.w	r23, [r20 + 0]			/* W2 = (1<<31)|(src_port<<25) */
+	nop
+	bclr.0	r23, 31, r7_flush_sleep
+
+	/* Check completion slot [out_prod] is free (W1 == 0) */
+	ld.w	r21, [RXD_OUT_PROD]
+	shli	r22, r21, 4
+	addi	r22, r22, RXD_COMP_RING
+	movi	r25, 32
+	nop
+r7_wait_comp:
+	ld.w	r8, [r22 + 4]
+	nop
+	cbz.0	r8, r7_got_comp
+	cbz.0	r25, r7_comp_full
+	subi	r25, r25, 1
+	call	worker_yield_helper
+	nop
+	nop
+	jmp.0	r7_wait_comp
+
+r7_comp_full:
+	ld.w	r8, [MB_STAT4]
+	st.w	r0, [RXD_IRQ_BATCH]
+	addi	r8, r8, 1
+	st.w	r8, [MB_STAT4]
+	movi	r8, MB_WAKE_ONE
+	movi.hi.z r12, 0x82d9
+	movi.lo   r12, 0x808c
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+	jmp.0	r7_sleep
+
+r7_got_comp:
+	ext	r25, r15, 14, 2, 0		/* r25 = pkt_len */
+	ext	r29, r15, 5, 16, 0		/* r29 = nblk (1..16) */
+	ld.h	r24, [r20 + 4]			/* r24 = bn[0] (first_bn) */
+	st.w	r21, [RXD_CUR_SLOT]
+	st.w	r25, [RXD_CUR_LEN]
+	st.w	r23, [RXD_CUR_W2]
+	st.w	r24, [RXD_CUR_BN]
+	st.w	r29, [RXD_CUR_BLKS]
+
+	/* Compute DDR buffer addr = base + (slot << 11) (2048B aligned) */
+	shli	r26, r21, 11
+	add	r26, r18, r26			/* r26 = ddr_pa */
+	movi	r27, 0
+
+	/* Block 0: Sync PSRAM DMA read 128B (sop=0) -> RXD_BLK_A */
+	movi	r8, RXD_BLK_A
+	dma_rd.imm r8, r24, mode=2, len=128, flags=0x07
+	nop
+	nop
+
+	movi	r8, RXD_BLK_A + 16
+	cmpi	r29, 2
+	blo.0	r7_blk0_only
+	dma_wr.imm r8, r26, mode=1, len=112, flags=0x00
+	addi	r26, r26, 112
+	addi	r31, r20, 6			/* exact ptr to bn[1] */
+	subi	r29, r29, 1			/* remaining blocks = nblk - 1 */
+	movi	r28, RXD_BLK_B
+	nop
+
+r7_blk_loop:
+	ld.h	r30, [r31]			/* 1-cycle local SRAM load of bn[i]! */
+	addi	r31, r31, 2
+	mov	r8,  r28
+	dma_rd.imm r8, r30, mode=2, len=128, flags=0x07
+	nop
+	nop
+
+	mov	r8,  r28
+	movi	r27, 0
+	subi	r29, r29, 1
+	cbz.0	r29, r7_blk_last
+	dma_wr.imm r8, r26, mode=1, len=128, flags=0x00
+	addi	r26, r26, 128
+	xori	r28, r28, 0x80			/* alternate RXD_BLK_A / RXD_BLK_B */
+	jmp.0	r7_blk_loop
+
+r7_blk0_only:
+	dma_wr.imm r8, r26, mode=1, len=112, flags=0x17
+	nop
+	nop
+	jmp.0	r7_free_and_pub
+
+r7_blk_last:
+	dma_wr.imm r8, r26, mode=1, len=128, flags=0x17
+	nop
+	nop
+
+r7_free_and_pub:
+	/* Release C7_JOB_RING slot back to Core 3 AFTER reading all bn[i] */
+	st.w	r0, [r20 + 0]
+	st.w	r0, [r20 + 36]
+	addi	r19, r19, 1
+	andi	r19, r19, 127
+	st.w	r19, [RXD_IN_CONS]
+
+	/* Free entire SBPM chain via BB_ID_SBPM (hardware multi-core safe!) */
+	ld.w	r13, [RXD_CUR_BN]
+	movi	r8, BB_ID_DISPATCHER_REORDER
+	ins	r13, r8, 6, 0, 14
+	movi	r12, 0
+	movi	r8, BB_ID_SBPM
+	bb_msg	r0, r8, r12, b14=0, b13=1, cmd=0x06
+
+	/* Publish DDR completion descriptor to Core 7 RXD_COMP_RING[slot] */
+	ld.w	r21, [RXD_CUR_SLOT]
+	ld.w	r25, [RXD_CUR_LEN]
+	ld.w	r23, [RXD_CUR_W2]
+	ld.w	r29, [RXD_CUR_BLKS]
+	shli	r22, r21, 4
+	addi	r22, r22, RXD_COMP_RING
+	shli	r15, r25, 2
+	ori	r15, r15, 1
+	st.w	r23, [r22 + 8]
+	st.w	r0,  [r22 + 12]
+	st.w	r21, [r22 + 0]
+	st.w	r15, [r22 + 4]
+
+	addi	r21, r21, 1
+	andi	r21, r21, 127
+	st.w	r21, [RXD_OUT_PROD]
+
+	/* Update real Core 7 hardware DMA stats */
+	ld.w	r8, [MB_PKTS]
+	ld.w	r9, [MB_STAT0]
+	ld.w	r10, [MB_STAT1]
+	ld.w	r11, [MB_STAT2]
+	addi	r8, r8, 1
+	addi	r9, r9, 1
+	add	r10, r10, r29
+	addi	r11, r11, 1
+	st.w	r8, [MB_PKTS]
+	st.w	r10, [MB_OPS]
+	st.w	r9, [MB_STAT0]
+	st.w	r10, [MB_STAT1]
+	st.w	r11, [MB_STAT2]
+
+	ld.w	r8, [MB_STAT3]
+	ld.w	r10, [MB_STAT7]
+	add	r8, r8, r25
+	st.w	r8, [MB_STAT3]
+	cmp	r10, r29
+	bhs.0	r7_chk_irq
+	st.w	r29, [MB_STAT7]
+
+r7_chk_irq:
+	/* 8-packet hardware IRQ coalescing on GIC_SPI 129 (CPU 1) + wake Core 3 */
+	ld.w	r8, [RXD_IRQ_BATCH]
+	nop
+	addi	r8, r8, 1
+	cmpi	r8, 8
+	blo.0	r7_defer_irq
+	st.w	r0, [RXD_IRQ_BATCH]
+	ld.w	r9, [MB_STAT6]
+	movi	r8, MB_WAKE_ONE
+	movi.hi.z r12, 0x82d9
+	movi.lo   r12, 0x808c
+	movi	r13, 0
+	addi	r9, r9, 1
+	st.w	r9, [MB_STAT6]
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+	movi	r8, RXD_WAKE_ZERO
+	movi.hi.z r12, 0x82d0
+	movi.lo   r12, 0x3004
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+	jmp.0	r7_poll_in
+
+r7_defer_irq:
+	st.w	r8, [RXD_IRQ_BATCH]
+	jmp.0	r7_poll_in
+
+r7_flush_sleep:
+	ld.w	r8, [RXD_IRQ_BATCH]
+	nop
+	cbz.0	r8, r7_sleep
+	st.w	r0, [RXD_IRQ_BATCH]
+	ld.w	r9, [MB_STAT6]
+	movi	r8, MB_WAKE_ONE
+	movi.hi.z r12, 0x82d9
+	movi.lo   r12, 0x808c
+	movi	r13, 0
+	addi	r9, r9, 1
+	st.w	r9, [MB_STAT6]
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+	movi	r8, RXD_WAKE_ZERO
+	movi.hi.z r12, 0x82d0
+	movi.lo   r12, 0x3004
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+
+r7_sleep:
 	ctx_sleep 0x0080, 7
 	.nop	2
 

@@ -12,9 +12,9 @@
 'require ui';
 
 var SVG_NS = 'http://www.w3.org/2000/svg';
-var CSS_VER = '20261227b';
+var CSS_VER = '20261227c';
 var POLL_SECONDS = 3;
-var CACHE_KEY = 'bcm6856_rnr_status_v10';
+var CACHE_KEY = 'bcm6856_rnr_status_v11';
 var svgIdSeq = 0;
 
 var SCH_NAME_MAP = {
@@ -153,7 +153,8 @@ var CORE_BOUND_ROLE = {
 	3: 'rx_dma_engine',
 	4: 'hash_l2_fdb',
 	5: 'dos_shield',
-	6: 'm2u_tunnel'
+	6: 'm2u_tunnel',
+	7: 'rx_dma_rss'
 };
 
 var ROLE_LABEL_MAP = {
@@ -164,7 +165,8 @@ var ROLE_LABEL_MAP = {
 	tx_qos_engine:  _('Burst Pacer & 4Q TX QoS'),
 	l7_dpi:         _('L7 DPI & Domain Audit'),
 	geoip_dpi:      _('L7 DPI & Domain Audit'),
-	rx_dma_engine:  _('128-Slot Pipelined RX DMA'),
+	rx_dma_engine:  _('128-Slot RX Q0 (CPU0)'),
+	rx_dma_rss:     _('128-Slot RSS Q1 (CPU1)'),
 	hash_l2_fdb:    _('HASH HW L2 FDB Engine'),
 	dos_shield:     _('14-Check DoS HW Shield'),
 	m2u_tunnel:     _('IPTV M2U & VXLAN/GRE'),
@@ -878,7 +880,7 @@ return view.extend({
 						E('span', { 'class': 'rnr-card-icon' }, [icon('layers', 16)]),
 						E('div', {}, [
 							E('h3', { 'class': 'rnr-quad-title' }, [_('Runner Quad 0 · Cores 0–3 (64 HW Threads)')]),
-							E('div', { 'class': 'rnr-quad-sub rnr-mono' }, [_('RNR_QUAD0 0x82d08400 · Primary Packet Pipeline (NATC / TX Burst Pacer / L7 DPI / 128-Slot RX DMA)')])
+							E('div', { 'class': 'rnr-quad-sub rnr-mono' }, [_('RNR_QUAD0 0x82d08400 · Primary Packet Pipeline (NATC / TX Burst Pacer / L7 DPI / 128-Slot RX Q0)')])
 						])
 					]),
 					quad0MetaSlot
@@ -891,7 +893,7 @@ return view.extend({
 						E('span', { 'class': 'rnr-card-icon' }, [icon('layers', 16)]),
 						E('div', {}, [
 							E('h3', { 'class': 'rnr-quad-title' }, [_('Runner Quad 1 · Cores 4–7 (64 HW Threads)')]),
-							E('div', { 'class': 'rnr-quad-sub rnr-mono' }, [_('RNR_QUAD1 0x82d09400 · L2 HASH FDB / 14-Check DoS Shield / IPTV M2U & VXLAN / On-Demand BPCM Standby')])
+							E('div', { 'class': 'rnr-quad-sub rnr-mono' }, [_('RNR_QUAD1 0x82d09400 · L2 HASH FDB / 14-Check DoS Shield / IPTV M2U & VXLAN / 128-Slot RSS Q1')])
 						])
 					]),
 					quad1MetaSlot
@@ -1046,7 +1048,7 @@ return view.extend({
 			/* Packet-driven silicon engines sleep at 0% CPU between packets — only flag real HW faults.
 			 * Core 0 (txfull tail-drops), Core 1 (CNPL red drops), Core 4 (MAC spoof alerts),
 			 * and Core 5 (DoS mitigations) report normal datapath counters in rec.faults. */
-			if (id > 0 && id < 7 && rec.magic && rec.magic !== '0x42434d36' && rec.magic !== '0x00000000')
+			if (id > 0 && rec.magic && rec.magic !== '0x42434d36' && rec.magic !== '0x00000000')
 				return { state: 'fault', pps: pps };
 			if (id !== 0 && id !== 1 && id !== 4 && id !== 5 && rec.faults > 0)
 				return { state: 'fault', pps: pps };
@@ -1254,8 +1256,8 @@ return view.extend({
 			var hwProfActive = !!(c0 && c0.hw_profiler);
 
 			var profDefs = [
-				{ id: 'balanced',    title: _('2.5G Balanced'),     desc: _('Cores 0–4 active (NATC + Burst Pacer/QoS + L7 DPI + 128-Slot RX DMA + HASH FDB), Cores 5–7 BPCM off') },
-				{ id: 'performance', title: _('Full Performance'),  desc: _('Cores 0–6 active (+ 14-Check DoS Shield + IPTV M2U/VXLAN + QUIC HW drop), Core 7 BPCM standby') },
+				{ id: 'balanced',    title: _('2.5G Balanced'),     desc: _('Cores 0–4 active (NATC + Burst Pacer/QoS + L7 DPI + 128-Slot RX Q0 + HASH FDB), Cores 5–7 BPCM off') },
+				{ id: 'performance', title: _('Full Performance'),  desc: _('All 8/8 cores active (+ 14-Check DoS Shield + IPTV M2U/VXLAN + Core 7 Dual-CPU RX RSS Q1 + QUIC HW drop)') },
 				{ id: 'eco',         title: _('Fanless Eco'),       desc: _('Core 0 only, Cores 1–7 BPCM zero-leak off') }
 			];
 
@@ -2222,7 +2224,11 @@ return view.extend({
 						fmtNum(s[0] || 0), fmtNum(s[1] || 0), fmtNum(s[2] || 0),
 						fmtNum(s[3] || 0), fmtNum(s[4] || 0), fmtNum(s[5] || 0), fmtNum(s[7] || 0));
 				} else if (c.role_id === 'rx_dma_engine') {
-					detail = _('RX %s · SBPM Blks %s · Freed %s · IRQs %s · MaxChain %s').format(
+					detail = _('RX Q0 %s · SBPM Blks %s · Freed %s · IRQs %s · MaxChain %s').format(
+						fmtNum(s[0] || 0), fmtNum(s[1] || 0), fmtNum(s[2] || 0),
+						fmtNum(s[6] || 0), fmtNum(s[7] || 0));
+				} else if (c.role_id === 'rx_dma_rss') {
+					detail = _('RX Q1 %s · SBPM Blks %s · Freed %s · IRQs %s · MaxChain %s').format(
 						fmtNum(s[0] || 0), fmtNum(s[1] || 0), fmtNum(s[2] || 0),
 						fmtNum(s[6] || 0), fmtNum(s[7] || 0));
 				} else if (c.role_id === 'hash_l2_fdb') {

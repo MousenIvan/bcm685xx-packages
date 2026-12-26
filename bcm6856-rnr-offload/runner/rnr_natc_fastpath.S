@@ -67,7 +67,7 @@
 .equ GLOBALS_BASE,          0x0060
 .equ ENCAP_TBL_OFF,         0x0080
 .equ RX_IRQ_ITR_VAL_OFF,    0x0100
-.equ FP_DISPATCH_MASK_OFF,  0x0104	/* bit3=C3 rx_dma, bit4=C4 fdb, bit5=C5 dos, bit6=C6 m2u */
+.equ FP_DISPATCH_MASK_OFF,  0x0104	/* bit1=C1, bit3=C3 rx0, bit4=C4, bit5=C5, bit6=C6, bit7=C7 rx1 */
 .equ RX_IRQ_ENABLE_OFF,     0x0108
 .equ TX_RING_MODE_OFF,      0x010c
 .equ TX_RING_CONS_OFF,      0x0110
@@ -119,6 +119,9 @@
 .equ FP_TXQ_TAIL_OFF,       0x1118	/* 6B per-port Core 0 producer idx (0..255) */
 .equ FP_TXQ_DESC_BUF,       0x1120	/* 16B 8B-aligned dedicated async PD buffer -> Core 1 */
 .equ FP_C3_DESC_BUF,        0x1130	/* 16B 8B-aligned dedicated async PD buffer -> Core 3 */
+.equ TAP_C7_TAIL,           0x1140	/* Core 7 RX RSS Q1 ingress ring producer (0..127) */
+.equ RX_IRQ1_ITR_VAL_OFF,   0x1148	/* 8B-aligned BE32 = 2 -> UBUS_SLV_ITR BIT(1) */
+.equ FP_C7_DESC_BUF,        0x1150	/* 16B 8B-aligned dedicated async PD buffer -> Core 7 */
 
 /* Protocol constants */
 .equ ETH_P_IP,              0x0800
@@ -353,6 +356,9 @@ rx_fp_start:
 	st.w	r0, [TAP_C4_TAIL]
 	st.w	r0, [TAP_C5_TAIL]
 	st.w	r0, [TAP_C6_TAIL]
+	st.w	r0, [TAP_C7_TAIL]
+	movi	r8, 2
+	st.w	r8, [RX_IRQ1_ITR_VAL_OFF]
 	st.w	r4, [FP_INIT_DONE_OFF]
 
 fp_io_ready:
@@ -1371,7 +1377,7 @@ fp_rr_store:
 	nop
 
 fp_slow_skip_drain:
-	/* Zero-Poll Host RX Handoff -> Core 3 (rx_dma_engine) when bit 3 active */
+	/* Hardware 2-Queue RSS Host RX Handoff -> Core 3 (Q0/CPU0) + Core 7 (Q1/CPU1) */
 	bset.0	r10, 3, fp_c3_rx_handoff
 	jmp.0	rx_slowpath
 
@@ -1551,26 +1557,132 @@ c56_done:
 	ret
 	.nop	2
 
-/* Hand off slowpath Host RX PD directly to Core 3 (rx_dma_engine) 128-slot ring
- * at 0x82c61200..0x82c619ff using Zero-Torn-Read Beat-1 protocol:
- *   +0=W0 (first_bn<<14), +4=W2 ((1<<31)|(src_port<<25)), +8=0, +12=W1 (len<<2 LAST!) */
+/* Hand off slowpath Host RX PD to Core 3 (0x82c61200) with hardware symmetric
+ * 5-tuple RSS queue bit stamped in W2[30] (0 = Q0/CPU0 on Core 3, 1 = Q1/CPU1
+ * pipelined via Core 3 -> Core 7 with ZERO SBPM_NEXT contention!):
+ *   +0=W0 (first_bn<<14), +4=W2 ((1<<31)|(rss_q<<30)|(src_port<<25)),
+ *   +8=0, +12=W1 (len<<2 LAST!) */
 fp_c3_rx_handoff:
+	movi	r30, 0				/* default Q0 (Core 3 / CPU 0) */
+	bclr.0	r10, 7, fp_rss_chosen		/* Core 7 inactive -> Q0 */
+
+fp_rss_hash:
+	ld.w	r8,  [TAP_INNER_ET]
+	ld.w	r21, [FP_SCRATCH_L3PTR]		/* 4B-aligned: 0x1020/0x1024/0x1028/0x102c */
+	movi	r12, ETH_P_IP
+	cmp	r8,  r12
+	beq.0	fp_rss_v4
+	movi	r12, ETH_P_IPV6
+	cmp	r8,  r12
+	beq.0	fp_rss_v6
+	jmp.0	fp_rss_chosen			/* Non-IP / ARP / nodma -> Q0 */
+
+fp_rss_v4:
+	/* MUST use exact 0x30 [rB] (NOT 0x32 [rB+imm] which masks rB[2:0]!) */
+	addi	r14, r21, 9			/* IPv4 proto ptr */
+	addi	r12, r21, 12			/* saddr4 ptr (4B aligned) */
+	addi	r13, r21, 16			/* daddr4 ptr (4B aligned) */
+	ld.b	r26, [r21]			/* ver_ihl */
+	ld.b	r14, [r14]			/* ip_proto */
+	ld.w	r8,  [r12]			/* saddr4 */
+	ld.w	r27, [r13]			/* daddr4 */
+	movi	r13, 0				/* load-use delay for r27 + init port_xor */
+	movi	r25, 0				/* init port_sum */
+	xor	r8,  r8,  r27			/* symmetric saddr ^ daddr */
+	cmpi	r14, IPPROTO_TCP
+	beq.0	fp_rss_v4_l4
+	cmpi	r14, IPPROTO_UDP
+	bne.0	fp_rss_mix
+fp_rss_v4_l4:
+	andi	r26, r26, 0x0f			/* ihl in 32b words */
+	cmpi	r26, 5
+	blo.0	fp_rss_mix
+	cmpi	r26, 12
+	bhs.0	fp_rss_mix
+	shli	r26, r26, 2			/* ihl bytes (20..44) */
+	add	r12, r21, r26			/* l4_ptr (4B aligned, inside FP_BLK0_BUF) */
+	nop					/* AGU delay 1 */
+	nop					/* AGU delay 2 */
+	ld.w	r27, [r12]			/* (sport << 16) | dport */
+	nop
+	ext	r13, r27, 16, 16, 0		/* sport */
+	ext	r27, r27, 16, 0,  0		/* dport */
+	add	r25, r13, r27			/* symmetric sport + dport */
+	xor	r13, r13, r27			/* symmetric sport ^ dport */
+	jmp.0	fp_rss_mix
+
+fp_rss_v6:
+	addi	r14, r21, 6			/* IPv6 nexthdr ptr */
+	addi	r12, r21, 20			/* saddr6[12..15] */
+	addi	r13, r21, 36			/* daddr6[12..15] */
+	nop
+	ld.b	r14, [r14]			/* nexthdr */
+	ld.w	r8,  [r12]			/* saddr6 low32 */
+	ld.w	r27, [r13]			/* daddr6 low32 */
+	movi	r13, 0				/* load-use delay for r27 + init port_xor */
+	movi	r25, 0				/* init port_sum */
+	xor	r8,  r8,  r27			/* symmetric saddr ^ daddr */
+	cmpi	r14, IPPROTO_TCP
+	beq.0	fp_rss_v6_l4
+	cmpi	r14, IPPROTO_UDP
+	bne.0	fp_rss_mix
+fp_rss_v6_l4:
+	addi	r12, r21, 40			/* l4_ptr (4B aligned) */
+	nop
+	nop
+	ld.w	r27, [r12]			/* (sport << 16) | dport */
+	nop
+	ext	r13, r27, 16, 16, 0		/* sport */
+	ext	r27, r27, 16, 0,  0		/* dport */
+	add	r25, r13, r27			/* symmetric sport + dport */
+	xor	r13, r13, r27			/* symmetric sport ^ dport */
+
+fp_rss_mix:
+	/* Symmetric non-linear avalanche -> 1-bit queue select (50/50 split) */
+	shli	r25, r25, 16
+	add	r27, r13, r25			/* (port_sum << 16) + port_xor */
+	xor	r8,  r8,  r27
+	shli	r14, r14, 8
+	xor	r8,  r8,  r14
+	rori	r27, r8,  13
+	xor	r8,  r8,  r27
+	add	r8,  r8,  r13			/* carry propagation breaks XOR linearity */
+	lsri	r27, r8,  16
+	xor	r8,  r8,  r27
+	lsri	r27, r8,  8
+	xor	r8,  r8,  r27
+	lsri	r27, r8,  4
+	xor	r8,  r8,  r27
+	lsri	r27, r8,  2
+	xor	r8,  r8,  r27
+	lsri	r27, r8,  1
+	xor	r8,  r8,  r27
+	andi	r30, r8,  1			/* 0 = Core 3 Q0 (CPU0), 1 = Core 7 Q1 (CPU1) */
+
+fp_rss_chosen:
 	movi	r29, 96				/* bounded backpressure yields (never hang Core 0!) */
 fp_c3_retry:
 	ld.w	r10, [FP_DISPATCH_MASK_OFF]
 	nop
-	bset.0	r10, 3, fp_c3_do
+	bset.0	r10, 3, fp_c3_check_q
 	jmp.0	rx_slowpath
-fp_c3_do:
+
+fp_c3_check_q:
+	/* Route Q0 (r30==0) -> Core 3 0x82c61200 (64 slots),
+	 * Q1 (r30==1 && bit7 set) -> Core 3 0x82c61600 (64 slots, ZERO HOL-blocking!) */
+	cbz.0	r30, fp_c3_q0_do
+	bset.0	r10, 7, fp_c3_q1_do
+	movi	r30, 0
+
+fp_c3_q0_do:
 	ld.w	r26, [TAP_C3_TAIL]
 	movi.hi.z r12, 0x82c6
 	movi.lo   r12, 0x1200
-	shli	r27, r26, 4			/* tail * 16 (128 slots = 2,048B) */
+	shli	r27, r26, 4			/* tail * 16 (64 slots = 1,024B) */
 	add	r12, r12, r27
 	addi	r14, r12, 12			/* slot + 12 (owner/len word) */
 	movi	r13, 0
 	movi	r8,  TAP_C3_RD_BUF
-	/* Wait boundedly if Core 3 ingress ring is full (never race ARM64 on SBPM_NEXT!) */
 	mov	r28, r12			/* save slot base addr */
 	mov	r12, r14
 	dma_rd.imm r8, r12, mode=1, len=4, flags=0x07
@@ -1580,7 +1692,7 @@ fp_c3_do:
 	nop
 	cbnz.0	r8, fp_c3_wait
 
-	/* Stage 16B RX PD into dedicated FP_C3_DESC_BUF and async-write to Core 3 */
+	/* Stage 16B Q0 RX PD into FP_C3_DESC_BUF and async-write to Core 3 Q0_IN_RING */
 	movi	r8,  0
 	movi	r14, 0
 	movi	r22, 0
@@ -1596,7 +1708,7 @@ fp_c3_do:
 	mov	r12, r28
 	movi	r13, 0
 	addi	r26, r26, 1
-	andi	r26, r26, 127
+	andi	r26, r26, 63
 	st.w	r26, [TAP_C3_TAIL]
 	movi	r8,  FP_C3_DESC_BUF
 	dma_wr.imm r8, r12, mode=1, len=16, flags=0x00
@@ -1609,16 +1721,73 @@ fp_c3_do:
 	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
 	jmp.0	rx_dsptchr_done
 
-fp_c3_wait:
-	/* Poke Core 3 wakeup + Host RX IRQ so completion ring drains without deadlock */
+fp_c3_q1_do:
+	ld.w	r26, [TAP_C7_TAIL]
+	movi.hi.z r12, 0x82c6
+	movi.lo   r12, 0x1600
+	shli	r27, r26, 4			/* tail * 16 (64 slots = 1,024B) */
+	add	r12, r12, r27
+	addi	r14, r12, 12			/* slot + 12 (owner/len word) */
+	movi	r13, 0
+	movi	r8,  TAP_C3_RD_BUF
+	mov	r28, r12			/* save slot base addr */
+	mov	r12, r14
+	dma_rd.imm r8, r12, mode=1, len=4, flags=0x07
+	nop
+	nop
+	ld.w	r8, [TAP_C3_RD_BUF]
+	nop
+	cbnz.0	r8, fp_c7_wait
+
+	/* Stage 16B Q1 RX PD into FP_C7_DESC_BUF and async-write to Core 3 Q1_IN_RING */
+	movi	r8,  0
+	movi	r14, 0
+	movi	r22, 0
+	ins	r8,  r19, 18, 0, 14		/* W0[31:14] = first_bn */
+	ins	r14, r15, 14, 0, 2		/* W1[15:2]  = pkt_len (written LAST @ +12!) */
+	ins	r22, r4,  1,  0, 31		/* W2[31]    = valid */
+	ins	r22, r20, 5,  3, 25		/* W2[29:25] = src_port */
+	st.w	r8,  [FP_C7_DESC_BUF + 0]
+	st.w	r22, [FP_C7_DESC_BUF + 4]
+	st.w	r0,  [FP_C7_DESC_BUF + 8]
+	st.w	r14, [FP_C7_DESC_BUF + 12]
+
+	mov	r12, r28
+	movi	r13, 0
+	addi	r26, r26, 1
+	andi	r26, r26, 63
+	st.w	r26, [TAP_C7_TAIL]
+	movi	r8,  FP_C7_DESC_BUF
+	dma_wr.imm r8, r12, mode=1, len=16, flags=0x00
+
+	/* Hardware wake Core 3 Thread 0: 0x82d03004 <- 0 */
 	movi	r8,  TAP_WAKE_ZERO
 	movi.hi.z r12, 0x82d0
 	movi.lo   r12, 0x3004
 	movi	r13, 0
 	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+	jmp.0	rx_dsptchr_done
+
+fp_c7_wait:
+	movi	r8,  TAP_WAKE_ZERO
+	movi.hi.z r12, 0x82d0
+	movi.lo   r12, 0x7004
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+	movi	r8,  RX_IRQ1_ITR_VAL_OFF
+	jmp.0	fp_rx_wait_common
+
+fp_c3_wait:
 	movi	r8,  RX_IRQ_ITR_VAL_OFF
+
+fp_rx_wait_common:
 	movi.hi.z r12, 0x82d9
 	movi.lo   r12, 0x808c
+	movi	r13, 0
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
+	movi	r8,  TAP_WAKE_ZERO
+	movi.hi.z r12, 0x82d0
+	movi.lo   r12, 0x3004
 	movi	r13, 0
 	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
 	cbz.0	r29, fp_drop_sbpm_done		/* bounded tail-drop: ZERO leak, ZERO Core 0 hang */

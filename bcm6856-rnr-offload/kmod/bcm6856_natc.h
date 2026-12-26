@@ -535,6 +535,7 @@ enum bcm6856_worker_role {
 	BCM6856_ROLE_M2U_TUNNEL = 6,
 	BCM6856_ROLE_PKTGEN_BENCH = 7,
 	BCM6856_ROLE_SELFTEST = 8,
+	BCM6856_ROLE_RX_RSS = 9,
 };
 
 struct bcm6856_pktgen_result {
@@ -644,8 +645,10 @@ struct bcm6856_rnr_dev {
 	u32 dispatch_mask;		/* Core 0 hardware inter-core tap bitmask */
 	void *dpi_ring_va;		/* 8 KiB coherent DDR ring for Core 2 L7 DPI */
 	dma_addr_t dpi_ring_pa;
-	void *rxd_buf_va;		/* 256 KiB cacheable DDR pool for Core 3 RX DMA */
+	void *rxd_buf_va;		/* 256 KiB cacheable DDR pool for Core 3 RX Q0 */
 	dma_addr_t rxd_buf_pa;
+	void *rxd7_buf_va;		/* 256 KiB cacheable DDR pool for Core 7 RX RSS Q1 */
+	dma_addr_t rxd7_buf_pa;
 	u32 fdb_spoof_lock;
 	u32 dos_syn_thresh;
 	struct bcm6856_core_state cores[BCM6856_RNR_NUM_CORES];
