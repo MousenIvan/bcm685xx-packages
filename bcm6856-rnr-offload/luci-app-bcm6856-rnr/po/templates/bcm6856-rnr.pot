@@ -1237,6 +1237,18 @@ msgstr ""
 msgid "Stalls / Faults"
 msgstr ""
 
+msgid "Stalls / Tail-Drops"
+msgstr ""
+
+msgid "Stalls / Red-Drops"
+msgstr ""
+
+msgid "Stalls / Spoof Alerts"
+msgstr ""
+
+msgid "Stalls / Mitigations"
+msgstr ""
+
 msgid "Standby"
 msgstr ""
 

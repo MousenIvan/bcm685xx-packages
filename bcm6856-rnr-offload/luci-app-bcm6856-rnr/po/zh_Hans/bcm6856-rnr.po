@@ -1245,6 +1245,18 @@ msgstr "SoC 主时钟与复位控制总线"
 msgid "Stalls / Faults"
 msgstr "停顿 / 异常"
 
+msgid "Stalls / Tail-Drops"
+msgstr "停顿 / 背压尾丢"
+
+msgid "Stalls / Red-Drops"
+msgstr "停顿 / 限速红丢"
+
+msgid "Stalls / Spoof Alerts"
+msgstr "停顿 / 漂移告警"
+
+msgid "Stalls / Mitigations"
+msgstr "停顿 / 拦截计数"
+
 msgid "Standby"
 msgstr "待机"
 

@@ -983,10 +983,12 @@ return view.extend({
 			var delta = (prev != null && pkts >= prev) ? (pkts - prev) : 0;
 			var pps = Math.round(delta / POLL_SECONDS);
 			prevCoreHb[id] = pkts;
-			/* Packet-driven silicon engines sleep at 0% CPU between packets — only flag real HW faults */
+			/* Packet-driven silicon engines sleep at 0% CPU between packets — only flag real HW faults.
+			 * Core 0 (txfull tail-drops), Core 1 (CNPL red drops), Core 4 (MAC spoof alerts),
+			 * and Core 5 (DoS mitigations) report normal datapath counters in rec.faults. */
 			if (id > 0 && id < 7 && rec.magic && rec.magic !== '0x42434d36' && rec.magic !== '0x00000000')
 				return { state: 'fault', pps: pps };
-			if (id !== 1 && id !== 5 && rec.faults > 0)
+			if (id !== 0 && id !== 1 && id !== 4 && id !== 5 && rec.faults > 0)
 				return { state: 'fault', pps: pps };
 			return { state: delta > 0 ? 'active' : 'ready', pps: pps };
 		}
@@ -1630,9 +1632,15 @@ return view.extend({
 				: (isActiveRole ? 'var(--rnr-accent)' : 'var(--rnr-text-3)');
 			dom.content(st.sparkSlot, sparkline(sparkPts, { color: strokeColor, height: 44, min: 0, max: 100 }));
 
+			var faultLabel = rec.id === 0 ? _('Stalls / Tail-Drops')
+				: (rec.role_id === 'tx_qos_engine' ? _('Stalls / Red-Drops')
+				: (rec.role_id === 'hash_l2_fdb' ? _('Stalls / Spoof Alerts')
+				: (rec.role_id === 'dos_shield' ? _('Stalls / Mitigations')
+				: _('Stalls / Faults'))));
+
 			dom.content(st.kvSlot, kvList([
 				[_('Packets'), fmtNum(rec.pkts), 'rnr-num'],
-				[_('Stalls / Faults'), fmtNum(rec.stalls) + ' / ' + fmtNum(rec.faults), 'rnr-num'],
+				[faultLabel, fmtNum(rec.stalls) + ' / ' + fmtNum(rec.faults), 'rnr-num'],
 				[_('Microcode / State'), String(rec.app || '—') + ' / ' + String(rec.app_state || '—'), 'rnr-mono']
 			]));
 
