@@ -86,7 +86,7 @@
 .equ TX_Q_MASK,       0x01f0	/* 32 slots x 16B = 0x200 mask */
 .equ FP_C1_TXQ_BASE,  0x2000	/* 6 ports x 64 slots x 16B = 6,144B (0x2000..0x37ff) */
 
-/* Role 2 (l7_dpi) private SRAM map */
+/* Role 2 (l7_dpi: lean 8 KiB ring first-packet 240B L7 DPI & domain audit) private SRAM map */
 .equ DPI_CONS_IDX,    0x0080	/* 0..31 consumer into coherent DDR ring */
 .equ DPI_AUDIT_HEAD,  0x0084	/* 0..15 rolling index into DPI_AUDIT_RING */
 .equ DPI_HOST_LEN,    0x0088	/* extracted hostname length */
@@ -97,9 +97,9 @@
 .equ DPI_RULES_TBL,   0x0200	/* 16 x 64B rules: +0=valid, +1=len, +2..3=hits, +4..63=pat */
 .equ DPI_AUDIT_RING,  0x0600	/* 16 x 64B live audit entries */
 
-/* Role 3 (rx_dma_engine) private SRAM map */
-.equ RXD_IN_CONS,     0x0080	/* 0..63 consumer into RXD_IN_RING */
-.equ RXD_OUT_PROD,    0x0084	/* 0..63 producer into RXD_COMP_RING */
+/* Role 3 (rx_dma_engine: 128-slot pipelined double-buffered RX DMA) private SRAM map */
+.equ RXD_IN_CONS,     0x0080	/* 0..127 consumer into RXD_IN_RING */
+.equ RXD_OUT_PROD,    0x0084	/* 0..127 producer into RXD_COMP_RING */
 .equ RXD_CUR_BN,      0x0088
 .equ RXD_CUR_REM,     0x008c
 .equ RXD_CUR_DDR,     0x0090
@@ -107,9 +107,11 @@
 .equ RXD_CUR_SLOT,    0x0098
 .equ RXD_CUR_LEN,     0x009c
 .equ RXD_CUR_W2,      0x00a0
-.equ RXD_COMP_RING,   0x0800	/* 64 x 16B BE -> ARM64 NAPI */
-.equ RXD_IN_RING,     0x0c00	/* 64 x 16B BE <- Core 0 */
-.equ RXD_BLK_BUF,     0x1000	/* 128B 8B-aligned PSRAM DMA staging */
+.equ RXD_IRQ_BATCH,   0x00a4	/* 8-packet hardware IRQ coalescing counter */
+.equ RXD_COMP_RING,   0x0800	/* 128 x 16B BE -> ARM64 NAPI (0x0800..0x0fff) */
+.equ RXD_BLK_A,       0x1000	/* 128B 8B-aligned PSRAM DMA double-buffer A */
+.equ RXD_BLK_B,       0x1080	/* 128B 8B-aligned PSRAM DMA double-buffer B */
+.equ RXD_IN_RING,     0x1200	/* 128 x 16B BE <- Core 0 (0x1200..0x19ff) */
 
 /* Role 4 (hash_l2_fdb) private SRAM map */
 .equ FDB_CONS_IDX,    0x0080	/* 0..63 consumer into FDB_IN_RING */
@@ -1400,8 +1402,8 @@ dpi_rd_u16:
 	.nop	2
 
 /* =========================================================================
- * ROLE 3: rx_dma_engine — Zero-Poll Host RX SBPM->DDR Hardware Linearizer
- *   MB_CFG0 = DDR phys base of 64 x 2048B coherent RX buffers
+ * ROLE 3: rx_dma_engine — 128-Slot Pipelined Double-Buffered RX DMA Engine
+ *   MB_CFG0 = DDR phys base of 128 x 2048B cacheable RX buffers (256 KiB)
  *   MB_STAT0=rx_pkts, STAT1=sbpm_blocks, STAT2=sbpm_freed, STAT3=rx_bytes,
  *   STAT4=comp_full_waits, STAT5=sbpm_next_err, STAT6=irqs_fired, STAT7=max_chain
  * ========================================================================= */
@@ -1422,15 +1424,19 @@ rxd_poll_in:
 	addi	r20, r20, RXD_IN_RING
 	nop
 	nop
-	ld.w	r15, [r20 + 4]			/* W1 = (len << 2), 0 == empty */
+	ld.w	r15, [r20 + 12]			/* W1 = (len << 2), written LAST (Beat 1) */
 	nop
-	cbz.0	r15, rxd_sleep
+	cbz.0	r15, rxd_flush_sleep
+	ld.w	r23, [r20 + 4]			/* W2 = (1<<31)|(src_port<<25) (Beat 0) */
+	nop
+	bclr.0	r23, 31, rxd_flush_sleep	/* zero-torn-read verification */
 
 	/* Check completion slot [out_prod] is free (W1 == 0) */
 	ld.w	r21, [RXD_OUT_PROD]
 	shli	r22, r21, 4
 	addi	r22, r22, RXD_COMP_RING
 	movi	r25, 32
+	nop
 rxd_wait_comp:
 	ld.w	r8, [r22 + 4]
 	nop
@@ -1444,7 +1450,7 @@ rxd_wait_comp:
 
 rxd_comp_full:
 	ld.w	r8, [MB_STAT4]
-	nop
+	st.w	r0, [RXD_IRQ_BATCH]
 	addi	r8, r8, 1
 	st.w	r8, [MB_STAT4]
 	/* Ensure Host CPU gets an RX IRQ to drain RXD_COMP_RING and wake Core 3 */
@@ -1458,10 +1464,10 @@ rxd_comp_full:
 rxd_got_comp:
 	/* Pop ingress PD and immediately release ingress slot back to Core 0 */
 	ld.w	r14, [r20 + 0]			/* W0[31:14] = first_bn */
-	ld.w	r23, [r20 + 8]			/* W2 = (1<<31) | (src_port<<25) */
 	st.w	r0,  [r20 + 4]
+	st.w	r0,  [r20 + 12]
 	addi	r19, r19, 1
-	andi	r19, r19, 63
+	andi	r19, r19, 127
 	st.w	r19, [RXD_IN_CONS]
 
 	ext	r24, r14, 14, 14, 0		/* r24 = first_bn = (W0 >> 14) & 0x3fff */
@@ -1475,32 +1481,34 @@ rxd_got_comp:
 	shli	r26, r21, 11
 	add	r26, r18, r26			/* r26 = ddr_pa */
 	movi	r27, 0
+	movi	r29, 1				/* block_cnt = 1 */
 
-	/* Block 0: Sync PSRAM DMA read 128B (sop=0) -> RXD_BLK_BUF (0x1000) */
-	movi	r8, RXD_BLK_BUF
+	/* Block 0: Sync PSRAM DMA read 128B (sop=0) -> RXD_BLK_A (0x1000) */
+	movi	r8, RXD_BLK_A
 	dma_rd.imm r8, r24, mode=2, len=128, flags=0x07
 	nop
 	nop
 
-	/* Write 112B from RXD_BLK_BUF+16 -> ddr_pa (2B NET_IP_ALIGN pad + 110B frame!) */
-	movi	r8, RXD_BLK_BUF + 16
-	movi	r29, 1				/* block_cnt = 1 */
+	/* Write 112B from RXD_BLK_A+16 -> ddr_pa (2B NET_IP_ALIGN + 110B frame) */
+	movi	r8, RXD_BLK_A + 16
 	cmpi	r25, 111
-	blo.0	rxd_blk0_last
+	blo.0	rxd_blk0_only
 	dma_wr.imm r8, r26, mode=1, len=112, flags=0x00
-	addi	r26, r26, 112			/* next DDR addr = ddr_pa + 112 (16B aligned!) */
+	addi	r26, r26, 112			/* next DDR addr (16B aligned) */
 	subi	r25, r25, 110			/* rem = pkt_len - 110 */
 	mov	r30, r24			/* r30 = cur_bn */
+	movi	r28, RXD_BLK_B			/* double-buffer B while A drains to DDR */
 	jmp.0	rxd_chain_loop
 
-rxd_blk0_last:
+rxd_blk0_only:
 	dma_wr.imm r8, r26, mode=1, len=112, flags=0x17
 	nop
 	nop
 	jmp.0	rxd_free_and_pub
 
 rxd_chain_loop:
-	/* Walk SBPM_NEXT (0x82d99024) -> poll SBPM_NEXT_STAT (0x82d99028) */
+	/* Walk SBPM_NEXT (0x82d99024) -> poll SBPM_NEXT_STAT (0x82d99028)
+	 * while previous block's async DDR write drains concurrently on UBUS! */
 	st.w	r30, [MB_DMA_SCR0]
 	movi	r8, MB_DMA_SCR0
 	movi.hi.z r12, 0x82d9
@@ -1534,20 +1542,21 @@ rxd_next_got:
 	bset.0	r9, 15, rxd_chain_err		/* EOC bit 15 */
 	ext	r30, r9, 14, 1, 0		/* next_bn = (v >> 1) & 0x3fff */
 
-	/* Sync PSRAM read 128B of next_bn -> RXD_BLK_BUF */
-	movi	r8, RXD_BLK_BUF
+	/* Sync PSRAM read 128B into cur_buf (alternating RXD_BLK_A / RXD_BLK_B) */
+	mov	r8, r28
 	dma_rd.imm r8, r30, mode=2, len=128, flags=0x07
 	nop
 	nop
 
 	addi	r29, r29, 1
-	movi	r8, RXD_BLK_BUF
+	mov	r8, r28
 	movi	r27, 0
 	cmpi	r25, 129
 	blo.0	rxd_blk_last
 	dma_wr.imm r8, r26, mode=1, len=128, flags=0x00
 	addi	r26, r26, 128
 	subi	r25, r25, 128
+	xori	r28, r28, 0x80
 	cmpi	r29, 16
 	blo.0	rxd_chain_loop
 	jmp.0	rxd_chain_err
@@ -1559,6 +1568,8 @@ rxd_blk_last:
 	jmp.0	rxd_free_and_pub
 
 rxd_chain_err:
+	st.w	r9, [MB_STAT8]
+	st.w	r25, [MB_STAT9]
 	ld.w	r8, [MB_STAT5]
 	ld.w	r9, [MB_FAULTS]
 	addi	r8, r8, 1
@@ -1597,7 +1608,7 @@ rxd_free_and_pub:
 	st.w	r15, [r22 + 4]			/* publish W1 LAST */
 
 	addi	r21, r21, 1
-	andi	r21, r21, 63
+	andi	r21, r21, 127
 	st.w	r21, [RXD_OUT_PROD]
 
 	/* Update real hardware DMA stats */
@@ -1616,25 +1627,49 @@ rxd_free_and_pub:
 	st.w	r11, [MB_STAT2]
 
 	ld.w	r8, [MB_STAT3]
-	ld.w	r9, [MB_STAT6]
 	ld.w	r10, [MB_STAT7]
 	add	r8, r8, r25
-	addi	r9, r9, 1
 	st.w	r8, [MB_STAT3]
-	st.w	r9, [MB_STAT6]
 	cmp	r10, r29
-	bhs.0	rxd_fire_irq
+	bhs.0	rxd_chk_irq
 	st.w	r29, [MB_STAT7]
 
-rxd_fire_irq:
-	/* Assert UBUS_SLV_ITR (0x82d9808c) bit 0 -> GIC_SPI 128 */
+rxd_chk_irq:
+	/* 8-packet hardware IRQ coalescing (flushed immediately before sleep!) */
+	ld.w	r8, [RXD_IRQ_BATCH]
+	nop
+	addi	r8, r8, 1
+	cmpi	r8, 8
+	blo.0	rxd_defer_irq
+	st.w	r0, [RXD_IRQ_BATCH]
+	ld.w	r9, [MB_STAT6]
 	movi	r8, MB_WAKE_ONE
 	movi.hi.z r12, 0x82d9
 	movi.lo   r12, 0x808c
 	movi	r13, 0
+	addi	r9, r9, 1
+	st.w	r9, [MB_STAT6]
 	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
 	jmp.0	rxd_poll_in
-	.nop	2
+
+rxd_defer_irq:
+	st.w	r8, [RXD_IRQ_BATCH]
+	jmp.0	rxd_poll_in
+
+rxd_flush_sleep:
+	/* Flush any pending coalesced IRQ before sleeping -> ZERO tail latency! */
+	ld.w	r8, [RXD_IRQ_BATCH]
+	nop
+	cbz.0	r8, rxd_sleep
+	st.w	r0, [RXD_IRQ_BATCH]
+	ld.w	r9, [MB_STAT6]
+	movi	r8, MB_WAKE_ONE
+	movi.hi.z r12, 0x82d9
+	movi.lo   r12, 0x808c
+	movi	r13, 0
+	addi	r9, r9, 1
+	st.w	r9, [MB_STAT6]
+	dma_wr.imm r8, r12, mode=1, len=4, flags=0x00
 
 rxd_sleep:
 	ctx_sleep 0x0080, 7
@@ -1825,11 +1860,9 @@ fdb_srch_rslt:
 	st.w	r8, [MB_STAT2]
 	cbz.0	r9, fdb_poll_ring
 	ld.w	r8, [MB_STAT3]
-	ld.w	r9, [MB_FAULTS]
+	nop
 	addi	r8, r8, 1
-	addi	r9, r9, 1
 	st.w	r8, [MB_STAT3]
-	st.w	r9, [MB_FAULTS]
 	jmp.0	fdb_poll_ring
 
 fdb_learn_new:

@@ -423,7 +423,7 @@ html[data-argon-mode] .bcm-rnr-page select {
 .bcm-rnr-page .rnr-core-card {
 	height: 100%;
 }
-.bcm-rnr-page .rnr-core-head {
+.bcm-rnr-page .rnr-card-head.rnr-core-head {
 	flex-wrap: nowrap;
 	gap: 8px;
 	min-height: 26px;
@@ -436,6 +436,7 @@ html[data-argon-mode] .bcm-rnr-page select {
 	min-width: 0;
 	max-width: 100%;
 	display: inline-flex;
+	overflow: hidden;
 }
 .bcm-rnr-page .rnr-core-head .rnr-pill {
 	min-width: 0;
@@ -449,8 +450,206 @@ html[data-argon-mode] .bcm-rnr-page select {
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+.bcm-rnr-page .rnr-core-card .rnr-kv-row {
+	flex-wrap: nowrap;
+}
+.bcm-rnr-page .rnr-core-card .rnr-kv-val {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	word-break: normal;
+	min-width: 0;
+}
 .bcm-rnr-page .rnr-core-ctl {
-	margin-top: 0;
+	margin-top: auto;
+	padding-top: 2px;
+}
+
+/* Broadcom XRDP 2xQuad Enclosure & Clean Thread Allocation Strips (zero dense grid boxes) */
+.bcm-rnr-page .rnr-quad-box {
+	background: var(--rnr-surface);
+	border: 1px solid var(--rnr-line);
+	border-radius: var(--rnr-r-card);
+	box-shadow: var(--rnr-shadow);
+	padding: var(--rnr-sp-4);
+	display: flex;
+	flex-direction: column;
+	gap: var(--rnr-sp-3);
+	min-width: 0;
+}
+
+.bcm-rnr-page .rnr-quad-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: var(--rnr-sp-2);
+	padding: 8px 12px;
+	border-radius: var(--rnr-r-inner);
+	background: var(--rnr-elevated);
+	border: 1px solid var(--rnr-line);
+}
+
+.bcm-rnr-page .rnr-quad-title {
+	margin: 0;
+	font-size: 13.5px;
+	font-weight: 600;
+	color: var(--rnr-text);
+	line-height: 1.3;
+}
+
+.bcm-rnr-page .rnr-quad-sub {
+	font-size: 11.5px;
+	color: var(--rnr-text-3);
+	margin-top: 1px;
+}
+
+.bcm-rnr-page .rnr-quad-box .rnr-core-card {
+	box-shadow: none;
+	border-color: var(--rnr-line-strong);
+}
+
+/* Per-core minimalist HW Thread Allocation Strip (clean chips + continuous 3px bar) */
+.bcm-rnr-page .rnr-thr-strip {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px 10px;
+	border-radius: 10px;
+	background: var(--rnr-elevated);
+	border: 1px solid var(--rnr-line);
+}
+
+.bcm-rnr-page .rnr-thr-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	min-height: 20px;
+}
+
+.bcm-rnr-page .rnr-thr-chips {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.bcm-rnr-page .rnr-thr-tag {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 6px;
+	border-radius: 4px;
+	font-family: var(--rnr-mono);
+	font-size: 10.5px;
+	font-weight: 600;
+	line-height: 1.45;
+	white-space: nowrap;
+	cursor: help;
+}
+
+.bcm-rnr-page .rnr-thr-tag.is-run {
+	background: var(--rnr-ok-soft);
+	color: var(--rnr-ok);
+}
+
+.bcm-rnr-page .rnr-thr-tag.is-bound {
+	background: var(--rnr-accent-soft);
+	color: var(--rnr-accent);
+}
+
+.bcm-rnr-page .rnr-thr-rest {
+	font-size: 11px;
+	color: var(--rnr-text-3);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.bcm-rnr-page .rnr-thr-bar {
+	width: 100%;
+	height: 3px;
+	border-radius: 999px;
+	background: var(--rnr-line-strong);
+	overflow: hidden;
+}
+
+.bcm-rnr-page .rnr-thr-bar-fill {
+	height: 100%;
+	border-radius: 999px;
+	background: var(--rnr-ok);
+	transition: width 200ms ease;
+}
+
+/* Cluster-wide 2xQuad 128-Thread Clean Summary Strip (smooth bars + concise chips) */
+.bcm-rnr-page .rnr-qsum-grid {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+}
+
+.bcm-rnr-page .rnr-qsum-card {
+	background: var(--rnr-elevated);
+	border: 1px solid var(--rnr-line);
+	border-radius: var(--rnr-r-inner);
+	padding: 11px 13px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+
+.bcm-rnr-page .rnr-qsum-bar {
+	width: 100%;
+	height: 6px;
+	border-radius: 999px;
+	background: var(--rnr-surface);
+	border: 1px solid var(--rnr-line);
+	overflow: hidden;
+	display: flex;
+}
+
+.bcm-rnr-page .rnr-qsum-seg-bound {
+	height: 100%;
+	background: var(--rnr-ok);
+}
+
+.bcm-rnr-page .rnr-qsum-seg-ready {
+	height: 100%;
+	background: var(--rnr-accent-soft);
+}
+
+.bcm-rnr-page .rnr-qsum-chips {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.bcm-rnr-page .rnr-qsum-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 8px;
+	border-radius: 6px;
+	background: var(--rnr-surface);
+	border: 1px solid var(--rnr-line);
+	font-family: var(--rnr-mono);
+	font-size: 11px;
+	color: var(--rnr-text-2);
+	cursor: help;
+}
+
+.bcm-rnr-page .rnr-qsum-chip.is-off {
+	opacity: 0.58;
+	border-style: dashed;
+}
+
+@media (max-width: 960px) {
+	.bcm-rnr-page .rnr-qsum-grid {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }
 .bcm-rnr-page .rnr-core-card .rnr-kv-v {
 	white-space: nowrap;

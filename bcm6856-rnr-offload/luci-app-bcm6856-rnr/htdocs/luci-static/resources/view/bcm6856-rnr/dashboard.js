@@ -12,10 +12,38 @@
 'require ui';
 
 var SVG_NS = 'http://www.w3.org/2000/svg';
-var CSS_VER = '20261226a';
+var CSS_VER = '20261227b';
 var POLL_SECONDS = 3;
-var CACHE_KEY = 'bcm6856_rnr_status_v6';
+var CACHE_KEY = 'bcm6856_rnr_status_v10';
 var svgIdSeq = 0;
+
+var SCH_NAME_MAP = {
+	0: '2SP+14RR',
+	1: '4SP+12RR',
+	2: '8SP+8RR',
+	3: '16RR',
+	4: '16SP'
+};
+
+function popcount16(v) {
+	var n = (toNum(v) || 0) & 0xffff;
+	var c = 0;
+	while (n) { c += n & 1; n >>= 1; }
+	return c;
+}
+
+function threadTaskDesc(rec, t) {
+	if (!rec.powered)
+		return _('T%d · BPCM power-gated OFF (zero leakage)').format(t);
+	var bound = !!((rec.tmask || 0) & (1 << t));
+	if (!bound)
+		return _('T%d · Standby 96B CNTXT hardware context (zero-cycle switch ready)').format(t);
+	if (rec.id === 0) {
+		if (t === 0) return _('T0 · DSPTCHR Ingress RX + Dual-Stack NATC Fastpath + Inter-Core Fan-Out');
+		if (t === 1) return _('T1 · 64-Slot FPM DDR Host TX Ring Drainer (fallback)');
+	}
+	return _('T%d · Active %s packet-plane context').format(t, roleLabel(rec.role_id, rec.role));
+}
 
 /* ==========================================================================
    RPC Declarations (luci.bcm6856-rnr)
@@ -80,12 +108,6 @@ var callRunBench = rpc.declare({
 	params: ['core']
 });
 
-var callRunPktgen = rpc.declare({
-	object: 'luci.bcm6856-rnr',
-	method: 'run_pktgen',
-	params: ['core', 'port', 'pkt_len', 'count']
-});
-
 var callDpiRule = rpc.declare({
 	object: 'luci.bcm6856-rnr',
 	method: 'dpi_rule',
@@ -131,8 +153,7 @@ var CORE_BOUND_ROLE = {
 	3: 'rx_dma_engine',
 	4: 'hash_l2_fdb',
 	5: 'dos_shield',
-	6: 'm2u_tunnel',
-	7: 'pktgen_bench'
+	6: 'm2u_tunnel'
 };
 
 var ROLE_LABEL_MAP = {
@@ -140,13 +161,14 @@ var ROLE_LABEL_MAP = {
 	host_bridge:    _('Host Bridge Mode'),
 	telemetry:      _('Telemetry Only Mode'),
 	idle:           _('BPCM Power-Gate Sleep'),
-	tx_qos_engine:  _('4-Queue TX QoS & CNPL'),
+	tx_qos_engine:  _('Burst Pacer & 4Q TX QoS'),
 	l7_dpi:         _('L7 DPI & Domain Audit'),
-	rx_dma_engine:  _('Zero-Poll RX DMA Engine'),
+	geoip_dpi:      _('L7 DPI & Domain Audit'),
+	rx_dma_engine:  _('128-Slot Pipelined RX DMA'),
 	hash_l2_fdb:    _('HASH HW L2 FDB Engine'),
 	dos_shield:     _('14-Check DoS HW Shield'),
 	m2u_tunnel:     _('IPTV M2U & VXLAN/GRE'),
-	pktgen_bench:   _('RFC2544 Wire-Speed Pktgen')
+	silicon_bench:  _('On-Demand Silicon Verify')
 };
 
 function coreRoleOptions(id) {
@@ -706,10 +728,16 @@ function normalizeCores(res) {
 		var appName = src.app || (id === 0 ? (fp.fw_source || 'rnr_natc_fastpath') : roleId);
 		var appState = src.app_state || (online ? (roleId === 'idle' ? 'idle' : 'active') : 'halted');
 
+		var schVal = src.sch != null ? toNum(src.sch) : (online ? 4 : 0);
+		var tmaskVal = src.tmask != null ? (toNum(src.tmask) || 0) : (online ? (id === 0 ? 3 : 1) : 0);
+		var thrBound = src.threads_bound != null ? (toNum(src.threads_bound) || 0) : popcount16(tmaskVal);
+		var poweredVal = src.powered != null ? !!src.powered : online;
+
 		list.push({
 			id: id,
+			quad: src.quad != null ? src.quad : (id < 4 ? 0 : 1),
 			present: src.present != null ? !!src.present : !!map[id],
-			powered: src.powered != null ? !!src.powered : online,
+			powered: poweredVal,
 			en: !!src.en,
 			online: online,
 			clock_on: clockOn,
@@ -721,6 +749,11 @@ function normalizeCores(res) {
 			magic: src.magic || '0x00000000',
 			util_pct: utilPct,
 			hw_profiler: !!src.hw_profiler,
+			ld_stall: toNum(src.ld_stall) || 0,
+			acc_stall: toNum(src.acc_stall) || 0,
+			ldio_stall: toNum(src.ldio_stall) || 0,
+			st_stall: toNum(src.st_stall) || 0,
+			jmp_miss: toNum(src.jmp_miss) || 0,
 			pkts: pkts,
 			heartbeat: pkts,
 			ops: ops,
@@ -734,10 +767,13 @@ function normalizeCores(res) {
 			exec_us: src.exec_us,
 			pc: src.pc || (id === 0 ? fp.core0_pc : '0x0000'),
 			ret: src.ret || '0x0000',
-			thr: src.thr != null ? src.thr : (id === 0 ? 16 : 0),
-			idle_nt: src.idle_nt,
+			thr: src.thr != null ? src.thr : 0,
+			tmask: tmaskVal,
+			threads_bound: thrBound,
+			idle_nt: src.idle_nt != null ? src.idle_nt : 1,
 			usec_val: src.usec_val,
-			sch: src.sch,
+			sch: schVal,
+			sch_name: src.sch_name || (poweredVal ? (SCH_NAME_MAP[schVal] || '16SP') : 'BPCM_OFF'),
 			detail: src.detail || ''
 		});
 	}
@@ -753,28 +789,49 @@ function normalizeCluster(res, cores) {
 		? cl.avg_util_pct
 		: (utilVals.length ? (utilVals.reduce(function (a, b) { return a + b; }, 0) / utilVals.length) : 0);
 
+	var thrBound = 0, thrReady = 0, thrGated = 0;
+	var q0On = 0, q1On = 0, q0B = 0, q1B = 0;
+	cores.forEach(function (c) {
+		var tb = c.threads_bound || 0;
+		if (c.online) {
+			if (c.quad === 0) q0On++; else q1On++;
+		}
+		if (c.quad === 0) q0B += tb; else q1B += tb;
+		if (!c.powered) thrGated += 16;
+		else { thrBound += tb; thrReady += (16 - tb); }
+	});
+
 	var psramKb = isNum(cl.sram_psram_kb) ? cl.sram_psram_kb : 256;
 	var imemKb = isNum(cl.sram_imem_kb) ? cl.sram_imem_kb : 256;
 	var dmemCtxKb = (isNum(cl.sram_dmem_kb) || isNum(cl.sram_ctx_kb))
 		? ((cl.sram_dmem_kb || 0) + (cl.sram_ctx_kb || 0))
-		: 172;
+		: 148;
 	var totalKb = isNum(cl.sram_total_kb) ? cl.sram_total_kb : (psramKb + imemKb + dmemCtxKb);
 
 	return {
 		soc: cl.soc || 'BCM68560_B1',
 		arch: cl.arch || 'Runner GEN4 v41',
+		quads_total: isNum(cl.quads_total) ? cl.quads_total : 2,
 		cores_total: isNum(cl.cores_total) ? cl.cores_total : 8,
 		cores_online: isNum(cl.cores_online) ? cl.cores_online : online,
 		threads_per_core: isNum(cl.threads_per_core) ? cl.threads_per_core : 16,
 		threads_total: isNum(cl.threads_total) ? cl.threads_total : 128,
+		threads_bound: isNum(cl.threads_bound) ? cl.threads_bound : thrBound,
+		threads_ready: isNum(cl.threads_ready) ? cl.threads_ready : thrReady,
+		threads_gated: isNum(cl.threads_gated) ? cl.threads_gated : thrGated,
+		quads: Array.isArray(cl.quads) && cl.quads.length === 2 ? cl.quads : [
+			{ id: 0, base: '0x82d08400', cores_online: q0On, cores_total: 4, threads_bound: q0B, threads_total: 64, sram_kb: 202 },
+			{ id: 1, base: '0x82d09400', cores_online: q1On, cores_total: 4, threads_bound: q1B, threads_total: 64, sram_kb: 202 }
+		],
 		clock_mhz: isNum(cl.clock_mhz) ? cl.clock_mhz : 1400,
 		fw_name: cl.fw_name || fp.fw_source || 'rnr_natc_fastpath.bin',
-		fw_bytes: isNum(cl.fw_bytes) ? cl.fw_bytes : 2220,
-		fw_words: isNum(cl.fw_words) ? cl.fw_words : 555,
+		fw_bytes: isNum(cl.fw_bytes) ? cl.fw_bytes : 4976,
+		fw_words: isNum(cl.fw_words) ? cl.fw_words : 1244,
 		sram_psram_kb: psramKb,
 		sram_imem_kb: imemKb,
 		sram_dmem_ctx_kb: dmemCtxKb,
 		sram_total_kb: totalKb,
+		ddr_fpm_mb: isNum(cl.ddr_fpm_mb) ? cl.ddr_fpm_mb : 32,
 		avg_util_pct: avgUtil,
 		worker_ctrl_available: cl.worker_ctrl_available != null ? !!cl.worker_ctrl_available : true
 	};
@@ -796,7 +853,6 @@ return view.extend({
 		var natcTestBusy = false;
 		var natcTestOutcome = null;
 		var benchBusy = false;
-		var pktgenBusy = false;
 		var profileBusy = false;
 		var flowProto = 'all';
 		var flowQuery = '';
@@ -811,7 +867,38 @@ return view.extend({
 		var kpiSlot = E('div', {});
 		var profileBenchSlot = E('div', {});
 		var featSlot = E('div', {});
-		var coreGrid = E('div', { 'class': 'rnr-grid rnr-grid-4' });
+		var quad0MetaSlot = E('div', { 'class': 'rnr-row', style: 'gap:6px;flex-wrap:wrap' });
+		var quad1MetaSlot = E('div', { 'class': 'rnr-row', style: 'gap:6px;flex-wrap:wrap' });
+		var quad0Grid = E('div', { 'class': 'rnr-grid rnr-grid-4' });
+		var quad1Grid = E('div', { 'class': 'rnr-grid rnr-grid-4' });
+		var quadsSlot = E('div', { 'class': 'rnr-stack', style: 'gap:16px' }, [
+			E('section', { 'class': 'rnr-quad-box' }, [
+				E('div', { 'class': 'rnr-quad-head' }, [
+					E('div', { 'class': 'rnr-card-title-wrap' }, [
+						E('span', { 'class': 'rnr-card-icon' }, [icon('layers', 16)]),
+						E('div', {}, [
+							E('h3', { 'class': 'rnr-quad-title' }, [_('Runner Quad 0 · Cores 0–3 (64 HW Threads)')]),
+							E('div', { 'class': 'rnr-quad-sub rnr-mono' }, [_('RNR_QUAD0 0x82d08400 · Primary Packet Pipeline (NATC / TX Burst Pacer / L7 DPI / 128-Slot RX DMA)')])
+						])
+					]),
+					quad0MetaSlot
+				]),
+				quad0Grid
+			]),
+			E('section', { 'class': 'rnr-quad-box' }, [
+				E('div', { 'class': 'rnr-quad-head' }, [
+					E('div', { 'class': 'rnr-card-title-wrap' }, [
+						E('span', { 'class': 'rnr-card-icon' }, [icon('layers', 16)]),
+						E('div', {}, [
+							E('h3', { 'class': 'rnr-quad-title' }, [_('Runner Quad 1 · Cores 4–7 (64 HW Threads)')]),
+							E('div', { 'class': 'rnr-quad-sub rnr-mono' }, [_('RNR_QUAD1 0x82d09400 · L2 HASH FDB / 14-Check DoS Shield / IPTV M2U & VXLAN / On-Demand BPCM Standby')])
+						])
+					]),
+					quad1MetaSlot
+				]),
+				quad1Grid
+			])
+		]);
 		var packetPlaneSlot = E('div', { 'class': 'rnr-stack' });
 		var accelSlot = E('div', {});
 		var appStatsSlot = E('div', {});
@@ -820,25 +907,7 @@ return view.extend({
 		var portStripSlot = E('div', {});
 		var diagSlot = E('div', {});
 
-		/* Persistent controls for Core 7 RFC2544 Pktgen & Core 2 DPI Rules (no focus loss on 3s poll) */
-		var pgPortSel = E('select', { style: 'width:auto;min-width:128px' }, [
-			E('option', { value: '5', selected: 'selected' }, ['eth0 (2.5G p5)']),
-			E('option', { value: '2' }, ['eth1 (1G p2)']),
-			E('option', { value: '1' }, ['eth2 (1G p1)']),
-			E('option', { value: '0' }, ['eth3 (1G p0)'])
-		]);
-		var pgLenSel = E('select', { style: 'width:auto;min-width:86px' }, [
-			E('option', { value: '64' }, ['64 B']),
-			E('option', { value: '256' }, ['256 B']),
-			E('option', { value: '512' }, ['512 B']),
-			E('option', { value: '1024', selected: 'selected' }, ['1024 B']),
-			E('option', { value: '1500' }, ['1500 B'])
-		]);
-		var pgCntSel = E('select', { style: 'width:auto;min-width:96px' }, [
-			E('option', { value: '4096', selected: 'selected' }, ['4,096 pkts']),
-			E('option', { value: '16384' }, ['16,384 pkts']),
-			E('option', { value: '32768' }, ['32,768 pkts'])
-		]);
+		/* Persistent input for Core 2 L7 DPI suffix rules (no focus loss on 3s poll) */
 		var dpiRuleInput = E('input', {
 			type: 'text',
 			placeholder: _('Add suffix rule (e.g. netflix.com)…'),
@@ -932,24 +1001,15 @@ return view.extend({
 			}
 		});
 
-		/* 1. Compact Header */
+		/* 1. Clean Broadcom XRDP Header */
 		function renderHeader(res, cluster) {
-			var natc = (res && res.natc) || {};
-			var hp = (res && res.host_path) || {};
 			var th = (res && res.sys && res.sys.thermals) || {};
-			var natcReady = !!(res && res.driver_loaded && natc.tables_ready);
 			var badges = [
-				pill(_('FW %s').format(cluster.fw_name), res && res.driver_loaded ? 'accent' : ''),
-				pill(_('Active Cores') + ' ' + cluster.cores_online + ' / ' + cluster.cores_total,
+				pill(_('2×Quad · %d / %d Cores').format(cluster.cores_online, cluster.cores_total),
 					cluster.cores_online > 0 ? 'ok' : 'warn'),
-				pill(natcReady ? _('NATC Ready') : _('NATC Standby'), natcReady ? 'ok' : ''),
-				pill(String(cluster.clock_mhz) + ' MHz', 'ok'),
-				pill(_('%d Threads').format(cluster.threads_total), 'accent')
+				pill(_('Bound %d / %d Threads').format(cluster.threads_bound, cluster.threads_total), 'accent'),
+				pill(String(cluster.clock_mhz) + ' MHz', 'ok')
 			];
-			if (hp.fpm_tx_ready)
-				badges.push(pill(_('FPM 32 MiB DDR TX'), 'ok'));
-			if (hp.use_rx_irq)
-				badges.push(pill(_('IRQ %d NAPI').format(hp.rx_irq || 18), 'ok'));
 			if (th.die_temp_c != null)
 				badges.push(pill(_('SoC Die') + ' ' + th.die_temp_c.toFixed(1) + ' °C',
 					th.die_temp_c >= 90 ? 'err' : (th.die_temp_c >= 75 ? 'warn' : 'ok')));
@@ -960,7 +1020,7 @@ return view.extend({
 					E('div', { 'class': 'rnr-stack', style: 'gap:0' }, [
 						E('h2', { 'class': 'rnr-title vt-repeat' }, [_('Runner Coprocessor')]),
 						E('p', { 'class': 'rnr-subtitle' }, [
-							_('%s 8-Core %s Cluster').format(cluster.soc, cluster.arch)
+							_('%s XRDP %s · 2 Quads × 4 Cores × 16 HW Threads (128 Contexts)').format(cluster.soc, cluster.arch)
 						])
 					])
 				]),
@@ -993,7 +1053,7 @@ return view.extend({
 			return { state: delta > 0 ? 'active' : 'ready', pps: pps };
 		}
 
-		/* 3. XRDP Datapath Pipeline & On-Chip Zero-Wait Memory Layout Card */
+		/* 3. Broadcom XRDP 2xQuad · 128-Thread Architecture & 3-Tier Memory Topology */
 		function renderTopology(res, cluster, cores) {
 			var natc = (res && res.natc) || {};
 			var fp = (res && res.fastpath) || {};
@@ -1003,7 +1063,6 @@ return view.extend({
 			var upCount = ifaces.filter(function (i) { return !!(i && i.carrier); }).length;
 			var totalPorts = ifaces.length || 4;
 			var activeFlows = toNum(natc.active_flows) || 0;
-			var avgStr = cluster.avg_util_pct.toFixed(1) + '%';
 			var drops = (toNum(fp.txfull) || 0) + (toNum(qm.wred_drops) || 0) + (toNum(qm.fpm_congest_drops) || 0);
 
 			var flowNodes = [
@@ -1015,51 +1074,87 @@ return view.extend({
 					active: upCount > 0
 				},
 				{
-					title: 'DSPTCHR / SBPM + FPM',
-					value: '255.5K + 32M',
-					sub: _('2,044 PSRAM BNs · 65K FPM DDR TX'),
+					title: 'DSPTCHR / REORDER / SBPM',
+					value: _('32 VIQ · 1,024 Reorder'),
+					sub: _('255.5 KiB PSRAM · 2,044×128B BNs'),
 					tone: 'ok',
 					active: !!(res && res.driver_loaded)
 				},
 				{
-					title: _('8× Runner GEN4 Cluster'),
-					value: _('%d / %d Cores').format(cluster.cores_online, cluster.cores_total),
-					sub: _('Pure-Source ISA v41 · %d MHz').format(cluster.clock_mhz),
+					title: _('2×Runner Quad · 128 Threads'),
+					value: _('%d/8 Cores · %d/128 Bound').format(cluster.cores_online, cluster.threads_bound),
+					sub: _('Quad 0 (C0–3 · 64T) + Quad 1 (C4–7 · 64T)'),
 					tone: cluster.cores_online > 0 ? 'accent' : 'warn',
 					active: cluster.cores_online > 0
 				},
 				{
-					title: 'NATC / TCAM / CNPL / QM',
-					value: _('Load %s · %d Flows').format(avgStr, activeFlows),
-					sub: _('Tbl0 IPv4 + Tbl1 IPv6 · 160 Queues'),
+					title: _('BBUS Shared Accelerators'),
+					value: _('NATC %d · HASH 2K · CNPL 96').format(activeFlows),
+					sub: _('Tbl0 v4 + Tbl1 v6 · TCAM · QM 160Q'),
 					tone: natc.tables_ready ? 'ok' : 'warn',
 					active: !!natc.tables_ready
 				}
 			];
 
+			/* Clean 2xQuad 128-Thread Allocation Summary (smooth continuous bars + active thread chips, zero grid clutter) */
+			function buildQuadSummary(qIdx, titleTxt, qCores) {
+				var qOnline = qCores.filter(function (c) { return c.online; }).length;
+				var qBound = qCores.reduce(function (a, c) { return a + (c.threads_bound || 0); }, 0);
+				var qReady = qCores.reduce(function (a, c) { return a + (c.powered ? (16 - (c.threads_bound || 0)) : 0); }, 0);
+				var qGated = 64 - qBound - qReady;
+				var boundPct = Math.max(qBound > 0 ? 4 : 0, (qBound / 64) * 100);
+				var readyPct = Math.max(0, Math.min(100 - boundPct, (qReady / 64) * 100));
+
+				var chips = qCores.map(function (c) {
+					var activeList = [];
+					for (var t = 0; t < 16; t++) {
+						if ((c.tmask || 0) & (1 << t)) activeList.push('T' + t);
+					}
+					var txt = !c.powered
+						? ('C' + c.id + ' · ' + _('Off'))
+						: (activeList.length ? ('C' + c.id + ' ' + activeList.join('·') + ' (' + (c.sch_name || '16SP') + ')') : ('C' + c.id + ' · ' + _('Standby')));
+					return E('span', {
+						'class': 'rnr-qsum-chip' + (!c.powered ? ' is-off' : ''),
+						title: _('Core %d · %s · %d/16 HW Threads Bound').format(c.id, roleLabel(c.role_id, c.role), c.threads_bound || 0)
+					}, [
+						dot(c.online ? 'ok' : ''),
+						document.createTextNode(txt)
+					]);
+				});
+
+				return E('div', { 'class': 'rnr-qsum-card' }, [
+					E('div', { 'class': 'rnr-between', style: 'gap:8px;flex-wrap:wrap' }, [
+						E('span', { 'class': 'rnr-mono', style: 'font-size:12px;font-weight:600;color:var(--rnr-text)' }, [titleTxt]),
+						E('span', { 'class': 'rnr-mono', style: 'font-size:11px;color:var(--rnr-text-2)' }, [
+							_('%d/4 Cores · %d/64T Bound · %d Standby · %d Off').format(qOnline, qBound, qReady, qGated)
+						])
+					]),
+					E('div', { 'class': 'rnr-qsum-bar', 'aria-hidden': 'true' }, [
+						boundPct > 0 ? E('div', { 'class': 'rnr-qsum-seg-bound', style: 'width:' + boundPct.toFixed(1) + '%' }) : '',
+						readyPct > 0 ? E('div', { 'class': 'rnr-qsum-seg-ready', style: 'width:' + readyPct.toFixed(1) + '%' }) : ''
+					]),
+					E('div', { 'class': 'rnr-qsum-chips' }, chips)
+				]);
+			}
+
+			var quadSummaryBox = E('div', { 'class': 'rnr-qsum-grid' }, [
+				buildQuadSummary(0, 'Quad 0 · 0x82d08400 (64T)', cores.slice(0, 4)),
+				buildQuadSummary(1, 'Quad 1 · 0x82d09400 (64T)', cores.slice(4, 8))
+			]);
+
 			var memSegs = [
 				{ label: 'SBPM PSRAM (0x82600000)', value: cluster.sram_psram_kb, text: '255.5 KiB', tone: 'accent' },
-				{ label: '8× Runner IMEM (0x82c10000+)', value: cluster.sram_imem_kb, text: fmtNum(cluster.sram_imem_kb) + ' KiB', tone: 'ok' },
-				{ label: _('8× Runner SRAM + Context'), value: cluster.sram_dmem_ctx_kb, text: fmtNum(cluster.sram_dmem_ctx_kb) + ' KiB', tone: 'warn', opacity: 0.85 }
-			];
-
-			var capPills = [
-				pill(_('SBPM 255.5 KiB PSRAM'), 'ok'),
-				pill(_('FPM 32 MiB DDR TX'), 'ok'),
-				pill(_('NATC Tbl0 IPv4 + Tbl1 IPv6'), 'ok'),
-				pill(_('Fake-IP 198.18 Guard'), fp.fakeip_bypass ? 'ok' : 'warn'),
-				pill(_('160 HW Queues'), 'ok'),
-				pill(_('FP_FREE_RING Zero-Leak'), ((toNum(fp.hits) || 0) + (toNum(fp.v6_hits) || 0)) === (toNum(fp.freed) || 0) ? 'ok' : 'warn'),
-				pill(_('100% Pure-Source ISA'), 'accent')
+				{ label: '8× IMEM (32K/Core)', value: cluster.sram_imem_kb, text: fmtNum(cluster.sram_imem_kb) + ' KiB', tone: 'ok' },
+				{ label: _('8× DMEM + CNTXT + PRED (18.5K/Core)'), value: cluster.sram_dmem_ctx_kb, text: fmtNum(cluster.sram_dmem_ctx_kb) + ' KiB', tone: 'warn', opacity: 0.85 }
 			];
 
 			var memBox = E('div', {
 				'class': 'rnr-stack',
-				style: 'gap:10px;padding:10px 12px;border-radius:8px;background:var(--rnr-elevated)'
+				style: 'gap:8px;padding:10px 12px;border-radius:10px;background:var(--rnr-elevated)'
 			}, [
 				E('div', { 'class': 'rnr-between', style: 'flex-wrap:wrap;gap:8px' }, [
 					E('span', { style: 'font-size:12px;font-weight:600;color:var(--rnr-text)' }, [
-						_('On-Chip Zero-Wait Memory Layout (%s KiB Total)').format(fmtNum(cluster.sram_total_kb))
+						_('3-Tier Silicon Memory Hierarchy (%s KiB On-Chip + %d MiB FPM DDR3)').format(fmtNum(cluster.sram_total_kb), cluster.ddr_fpm_mb || 32)
 					]),
 					E('span', { 'class': 'rnr-mono', style: 'font-size:11.5px;color:var(--rnr-text-3)' }, [
 						_('NATC Cache Hits %s · Fastpath Hits %s · Drops %s').format(
@@ -1069,17 +1164,17 @@ return view.extend({
 						)
 					])
 				]),
-				stackedBar(memSegs, cluster.sram_total_kb),
-				E('div', { 'class': 'rnr-row', style: 'gap:6px;flex-wrap:wrap' }, capPills)
+				stackedBar(memSegs, cluster.sram_total_kb)
 			]);
 
-			dom.content(topoSlot, card(_('XRDP Datapath Pipeline & On-Chip Zero-Wait Memory Layout'), [
+			dom.content(topoSlot, card(_('Broadcom XRDP 2×Quad · 128-Thread Topology & Memory Hierarchy'), [
 				topologyFlow(flowNodes),
+				quadSummaryBox,
 				memBox
 			], { compact: true, icon: 'layers' }));
 		}
 
-		/* 4. Four Equal-Width Big KPI Cards */
+		/* 4. Four Broadcom-Native KPI Summary Cards */
 		function renderKpis(res, cluster, wdogOkCount, activeCount) {
 			var fp = (res && res.fastpath) || {};
 			var sbpm = (res && res.sbpm && res.sbpm.parsed) || {};
@@ -1088,29 +1183,32 @@ return view.extend({
 			var miss = toNum(fp.miss) || 0;
 			var hitRate = (hits + miss) > 0 ? ((hits / (hits + miss)) * 100).toFixed(1) + '%' : '—';
 			var denom = activeCount > 0 ? activeCount : cluster.cores_total;
+			var q0 = cluster.quads[0] || { cores_online: 0, cores_total: 4 };
+			var q1 = cluster.quads[1] || { cores_online: 0, cores_total: 4 };
 
 			dom.content(kpiSlot, E('div', { 'class': 'rnr-grid rnr-grid-4' }, [
 				kpiCard({
-					label: _('Online Cores'),
+					label: _('Dual-Quad Online Cores'),
 					value: cluster.cores_online,
 					unit: '/ ' + cluster.cores_total,
 					icon: 'cpu',
-					sub: _('%d MHz PLL · %d HW Threads').format(cluster.clock_mhz, cluster.threads_total)
+					sub: _('Quad 0: %d/4 · Quad 1: %d/4 · %d MHz').format(q0.cores_online, q1.cores_online, cluster.clock_mhz)
 				}),
 				kpiCard({
-					label: _('Clean-Room Microcode'),
-					value: fmtBytes(cluster.fw_bytes),
+					label: _('128 HW Thread Contexts'),
+					value: cluster.threads_bound,
+					unit: '/ ' + cluster.threads_total,
 					icon: 'layers',
-					sub: _('%d ISA Instructions · Zero Blobs').format(cluster.fw_words)
+					sub: _('%d 0-Cycle Standby · %d BPCM Off · 16T/Core').format(cluster.threads_ready, cluster.threads_gated)
 				}),
 				kpiCard({
-					label: _('On-Chip Zero-Wait Memory'),
+					label: _('On-Chip + DDR3 HW Pools'),
 					value: fmtNum(cluster.sram_total_kb) + ' KiB',
 					icon: 'server',
-					sub: _('255.5K PSRAM + 428K RNR (SBPM Used %s)').format(glBac !== null ? fmtNum(glBac) : '—')
+					sub: _('+32 MiB FPM DDR3 TX · SBPM Used %s').format(glBac !== null ? fmtNum(glBac) : '—')
 				}),
 				kpiCard({
-					label: _('Cluster Avg Load'),
+					label: _('HW Profiler Avg Load'),
 					value: cluster.avg_util_pct.toFixed(1) + '%',
 					icon: 'activity',
 					sub: _('%d/%d Packet Engines Ready · Hit Rate %s').format(wdogOkCount, denom, hitRate)
@@ -1148,37 +1246,16 @@ return view.extend({
 			});
 		}
 
-		function triggerPktgen() {
-			if (pktgenBusy) return;
-			var port = parseInt(pgPortSel.value, 10) || 5;
-			var plen = parseInt(pgLenSel.value, 10) || 1024;
-			var cnt = parseInt(pgCntSel.value, 10) || 4096;
-			pktgenBusy = true;
-			showGlobalMsg(_('Waking Core 7 via BPCM and transmitting %s × %sB RFC2544 frames via BBH_TX…').format(fmtNum(cnt), fmtNum(plen)), '');
-			if (lastRes) renderProfileBench(lastRes, normalizeCores(lastRes));
-			callSafe(function () { return callRunPktgen(7, port, plen, cnt); }).then(function (r) {
-				pktgenBusy = false;
-				if (r && r.ok && r.pktgen) {
-					showGlobalMsg(_('Core 7 RFC2544 wire-speed burst passed: %s Mbps (%s kpps), UniMAC TX +%s, zero FPM leak').format(
-						fmtNum(r.pktgen.mbps), fmtNum(r.pktgen.kpps), fmtNum(r.pktgen.umac_tx_delta)), 'ok');
-				} else {
-					showGlobalMsg((r && (r.error || r.__rpcError)) || _('Core 7 RFC2544 packet generator failed'), 'err');
-				}
-				refresh();
-			});
-		}
-
 		function renderProfileBench(res, cores) {
 			var driverLoaded = !!(res && res.driver_loaded);
 			var curProf = (res && res.profile) || 'balanced';
 			var bench = (res && res.bench) || {};
-			var pg = (res && res.pktgen) || {};
 			var c0 = cores && cores[0];
 			var hwProfActive = !!(c0 && c0.hw_profiler);
 
 			var profDefs = [
-				{ id: 'balanced',    title: _('2.5G Balanced'),     desc: _('Cores 0–4 active (NATC + TX QoS + L7 DPI + RX DMA + HASH FDB), Cores 5–7 BPCM off') },
-				{ id: 'performance', title: _('Full Performance'),  desc: _('Cores 0–6 active (+ 14-Check DoS Shield + IPTV M2U/VXLAN + QUIC HW drop), Core 7 on-demand') },
+				{ id: 'balanced',    title: _('2.5G Balanced'),     desc: _('Cores 0–4 active (NATC + Burst Pacer/QoS + L7 DPI + 128-Slot RX DMA + HASH FDB), Cores 5–7 BPCM off') },
+				{ id: 'performance', title: _('Full Performance'),  desc: _('Cores 0–6 active (+ 14-Check DoS Shield + IPTV M2U/VXLAN + QUIC HW drop), Core 7 BPCM standby') },
 				{ id: 'eco',         title: _('Fanless Eco'),       desc: _('Core 0 only, Cores 1–7 BPCM zero-leak off') }
 			];
 
@@ -1201,66 +1278,6 @@ return view.extend({
 					E('div', { style: 'font-size:11.5px;color:var(--rnr-text-3);line-height:1.4' }, [p.desc])
 				]);
 			}));
-
-			var pgBody;
-			if (pg.valid) {
-				var pgMpps = (pg.kpps / 1000).toFixed(2);
-				pgBody = E('div', { 'class': 'rnr-grid rnr-grid-4', style: 'gap:10px' }, [
-					kpiCard({
-						label: _('Wire-Speed Throughput'),
-						value: fmtNum(pg.mbps),
-						unit: 'Mbps',
-						sub: _('%s · %s B · %s µs').format(pg.ifname || ('p' + pg.port), fmtNum(pg.pkt_len), fmtNum(pg.elapsed_us))
-					}),
-					kpiCard({
-						label: _('Hardware Packet Rate'),
-						value: pgMpps,
-						unit: 'Mpps',
-						sub: _('%s kpps · 0%% ARM CPU').format(fmtNum(pg.kpps))
-					}),
-					kpiCard({
-						label: _('UniMAC HW MIB Delta'),
-						value: fmtNum(pg.umac_tx_delta),
-						unit: '/ ' + fmtNum(pg.requested),
-						sub: _('Core 7 BBH_TX Sent %s').format(fmtNum(pg.sent_rnr))
-					}),
-					kpiCard({
-						label: _('RFC2544 Hardware Proof'),
-						value: pg.pass ? _('PASS') : _('FAIL'),
-						badge: pill(_('Zero FPM Leak'), 'ok', { dot: false }),
-						sub: _('fpm_free_dis=1 · Auto BPCM Off')
-					})
-				]);
-			} else {
-				pgBody = E('div', { style: 'font-size:12px;color:var(--rnr-text-3);padding:4px 2px' }, [
-					_('Wakes Core 7 on demand to transmit real RFC2544 Ethernet/UDP frames directly via BBH_TX (0% ARM CPU, zero FPM leaks), verifies hardware UniMAC TX MIB counters, and automatically powers Core 7 back OFF.')
-				]);
-			}
-
-			var pgBar = E('div', {
-				'class': 'rnr-stack',
-				style: 'gap:10px;padding:10px 12px;border-radius:8px;background:var(--rnr-elevated)'
-			}, [
-				E('div', { 'class': 'rnr-between', style: 'flex-wrap:wrap;gap:8px' }, [
-					E('div', { 'class': 'rnr-row', style: 'gap:8px;flex-wrap:wrap' }, [
-						E('span', { style: 'font-size:12.5px;font-weight:600;color:var(--rnr-text)' }, [_('Core 7 On-Demand RFC2544 Wire-Speed Packet Generator')]),
-						pill(_('BBH_TX Direct'), 'accent')
-					]),
-					E('div', { 'class': 'rnr-row', style: 'gap:6px;flex-wrap:wrap' }, [
-						pgPortSel,
-						pgLenSel,
-						pgCntSel,
-						button(pktgenBusy ? _('Transmitting…') : _('Run RFC2544 Burst'), {
-							small: true,
-							kind: 'primary',
-							icon: 'network',
-							disabled: !driverLoaded || pktgenBusy || benchBusy,
-							onClick: triggerPktgen
-						})
-					])
-				]),
-				pgBody
-			]);
 
 			var benchBody;
 			if (bench.valid) {
@@ -1310,21 +1327,20 @@ return view.extend({
 					button(benchBusy ? _('Running…') : _('Run Core 7 Silicon Bench'), {
 						small: true,
 						icon: 'activity',
-						disabled: !driverLoaded || benchBusy || pktgenBusy,
+						disabled: !driverLoaded || benchBusy,
 						onClick: triggerBench
 					})
 				]),
 				benchBody
 			]);
 
-			dom.content(profileBenchSlot, card(_('Cluster Profiles & Core 7 Hardware Instruments'), [
+			dom.content(profileBenchSlot, card(_('Cluster Profiles & Core 7 Silicon Verification'), [
 				profBtns,
-				pgBar,
 				benchBar
 			], {
 				compact: true,
 				icon: 'cpu',
-				subtitle: _('Switch 8-core packet-plane BPCM profiles or run on-demand Core 7 RFC2544 wire-speed packet generation & silicon ALU/NATC benchmarks')
+				subtitle: _('Switch 8-core BPCM power profiles or wake Core 7 on demand for ALU & dual-stack NATC verification (auto BPCM-OFF)')
 			}));
 		}
 
@@ -1393,7 +1409,7 @@ return view.extend({
 			}));
 		}
 
-		/* 6. 4x2 Individual 8-Core Cards (built ONCE, updated in-place) */
+		/* 6. Quad-Grouped Runner Core Cards with Clean Thread Allocation Strip (built ONCE, updated in-place) */
 		function buildCoreCard(rec) {
 			var st = {
 				id: rec.id,
@@ -1403,8 +1419,18 @@ return view.extend({
 			};
 
 			st.rolePillSlot = E('span', {});
-			st.stateRow = E('div', { 'class': 'rnr-row', style: 'gap:6px;flex-wrap:nowrap;overflow:hidden' });
-			st.utilVal = E('span', { 'class': 'rnr-num', style: 'font-size:20px;font-weight:600;color:var(--rnr-text)' }, '—');
+			st.stateRow = E('div', { 'class': 'rnr-row', style: 'gap:5px;flex-wrap:nowrap;overflow:hidden' });
+			st.thrChips = E('div', { 'class': 'rnr-thr-chips' });
+			st.thrMeta = E('span', { 'class': 'rnr-mono', style: 'font-size:10.5px;color:var(--rnr-text-3);white-space:nowrap;flex-shrink:0' }, '0/16');
+			st.thrBarFill = E('div', { 'class': 'rnr-thr-bar-fill', style: 'width:0%' });
+			st.thrWrap = E('div', { 'class': 'rnr-thr-strip' }, [
+				E('div', { 'class': 'rnr-thr-top' }, [
+					st.thrChips,
+					st.thrMeta
+				]),
+				E('div', { 'class': 'rnr-thr-bar', 'aria-hidden': 'true' }, [st.thrBarFill])
+			]);
+			st.utilVal = E('span', { 'class': 'rnr-num', style: 'font-size:19px;font-weight:600;color:var(--rnr-text)' }, '—');
 			st.wdogStatus = E('span', {
 				'class': 'rnr-row',
 				style: 'gap:5px;flex-wrap:nowrap;font-size:11px;font-weight:500;white-space:nowrap;cursor:help;color:var(--rnr-text-3)'
@@ -1553,7 +1579,8 @@ return view.extend({
 					st.rolePillSlot
 				]),
 				st.stateRow,
-				E('div', { 'class': 'rnr-stack', style: 'gap:4px' }, [
+				st.thrWrap,
+				E('div', { 'class': 'rnr-stack', style: 'gap:3px' }, [
 					E('div', { 'class': 'rnr-between', style: 'gap:6px' }, [
 						E('span', { style: 'font-size:11px;color:var(--rnr-text-3);text-transform:uppercase;letter-spacing:0.04em;white-space:nowrap' }, [_('Core Load')]),
 						st.wdogStatus
@@ -1562,7 +1589,7 @@ return view.extend({
 					st.sparkSlot
 				]),
 				st.kvSlot,
-				E('div', { 'class': 'rnr-stack rnr-core-ctl', style: 'gap:10px' }, [
+				E('div', { 'class': 'rnr-stack rnr-core-ctl', style: 'gap:8px' }, [
 					E('div', { 'class': 'rnr-row', style: 'flex-wrap:nowrap' }, [st.select, st.applyBtn]),
 					E('div', { 'class': 'rnr-row', style: 'gap:6px;flex-wrap:nowrap' }, [st.resetBtn, st.testBtn, st.powerBtn])
 				]),
@@ -1580,10 +1607,40 @@ return view.extend({
 			dom.content(st.rolePillSlot, pill(roleTxt, isActiveRole ? 'accent' : '', { title: roleTxt }));
 
 			var isBpcmOff = rec.id > 0 && rec.powered === false;
+			var schTxt = rec.powered ? (rec.sch_name || '16SP') : _('Zero Leakage');
+			var pcTxt = rec.online ? ('PC ' + (rec.pc || '0x0000')) : (isBpcmOff ? _('Gated') : _('Halted'));
 			dom.content(st.stateRow, [
 				pill(rec.online ? _('Online') : (isBpcmOff ? _('BPCM Off') : _('Offline')), rec.online ? 'ok' : (isBpcmOff ? 'accent' : '')),
-				pill(rec.online && rec.clock_on ? _('Running') : (isBpcmOff ? _('Zero Leakage') : _('Sleeping')), rec.online && rec.clock_on ? 'ok' : '')
+				pill(schTxt, rec.online ? 'accent' : '', { dot: false, title: _('Hardware Scheduler Policy (RNR_SCH_CFG)') }),
+				pill(pcTxt, '', { dot: false, title: _('Current HW Thread & Program Counter (RNR_PC_STS)') })
 			]);
+
+			/* Update clean single-line HW thread allocation strip (active tags + standby count + smooth 3px bar) */
+			var tb = rec.threads_bound || 0;
+			var chipNodes = [];
+			if (!rec.powered) {
+				chipNodes.push(E('span', { 'class': 'rnr-thr-rest' }, [_('16 HW Threads Gated')]));
+				st.thrMeta.textContent = '0 / 16T';
+				st.thrBarFill.style.width = '0%';
+			} else {
+				for (var t = 0; t < 16; t++) {
+					if ((rec.tmask || 0) & (1 << t)) {
+						var isRun = rec.online && (t === (rec.thr || 0) || (rec.id === 0 && t === 0));
+						chipNodes.push(E('span', {
+							'class': 'rnr-thr-tag ' + (isRun ? 'is-run' : 'is-bound'),
+							title: threadTaskDesc(rec, t)
+						}, ['T' + t]));
+					}
+				}
+				var freeCnt = Math.max(0, 16 - tb);
+				chipNodes.push(E('span', {
+					'class': 'rnr-thr-rest',
+					title: _('%d standby 96B CNTXT hardware slots ready for zero-cycle switch').format(freeCnt)
+				}, [_('+%d standby').format(freeCnt)]));
+				st.thrMeta.textContent = tb + ' / 16T';
+				st.thrBarFill.style.width = Math.max(tb > 0 ? 8 : 0, (tb / 16) * 100).toFixed(1) + '%';
+			}
+			dom.content(st.thrChips, chipNodes);
 
 			var utilPct = meta ? meta.utilPct : rec.util_pct;
 			var wdogState = meta ? meta.wdogState : 'off';
@@ -1630,7 +1687,7 @@ return view.extend({
 			var strokeColor = wdogState === 'fault'
 				? 'var(--rnr-err)'
 				: (isActiveRole ? 'var(--rnr-accent)' : 'var(--rnr-text-3)');
-			dom.content(st.sparkSlot, sparkline(sparkPts, { color: strokeColor, height: 44, min: 0, max: 100 }));
+			dom.content(st.sparkSlot, sparkline(sparkPts, { color: strokeColor, height: 36, min: 0, max: 100 }));
 
 			var faultLabel = rec.id === 0 ? _('Stalls / Tail-Drops')
 				: (rec.role_id === 'tx_qos_engine' ? _('Stalls / Red-Drops')
@@ -1638,10 +1695,16 @@ return view.extend({
 				: (rec.role_id === 'dos_shield' ? _('Stalls / Mitigations')
 				: _('Stalls / Faults'))));
 
+			var stallTip = _('Pipeline Stalls (RNR_STALL_CNT1/2) · LD %s · ACC %s · IO %s · ST %s · JMP Miss %s').format(
+				fmtNum(rec.ld_stall || 0), fmtNum(rec.acc_stall || 0),
+				fmtNum(rec.ldio_stall || 0), fmtNum(rec.st_stall || 0),
+				fmtNum(rec.jmp_miss || 0));
+			var sramTip = _('Private Split SRAM: 32 KiB IMEM + 16 KiB DMEM + 1.5 KiB CNTXT (16×96B) + 1 KiB PRED = 50.5 KiB');
+
 			dom.content(st.kvSlot, kvList([
 				[_('Packets'), fmtNum(rec.pkts), 'rnr-num'],
-				[faultLabel, fmtNum(rec.stalls) + ' / ' + fmtNum(rec.faults), 'rnr-num'],
-				[_('Microcode / State'), String(rec.app || '—') + ' / ' + String(rec.app_state || '—'), 'rnr-mono']
+				[faultLabel, E('span', { 'class': 'rnr-num', title: stallTip, style: 'cursor:help' }, [fmtNum(rec.stalls) + ' / ' + fmtNum(rec.faults)])],
+				[_('Microcode'), E('span', { 'class': 'rnr-mono', title: sramTip, style: 'cursor:help' }, [String(rec.app || '—')])]
 			]));
 
 			if (!st.selectDirty && rec.role_id)
@@ -1658,16 +1721,29 @@ return view.extend({
 				: (rec.online ? _('Halt worker core') : _('Start worker core')));
 		}
 
-		function ensureCards(cores, coreMeta) {
+		function ensureCards(cores, coreMeta, cluster) {
 			var key = cores.map(function (c) { return String(c.id); }).join(',');
 			if (key !== lastKey) {
 				lastKey = key;
 				cards = {};
-				dom.content(coreGrid, cores.map(function (c) { return buildCoreCard(c); }));
+				dom.content(quad0Grid, cores.slice(0, 4).map(function (c) { return buildCoreCard(c); }));
+				dom.content(quad1Grid, cores.slice(4, 8).map(function (c) { return buildCoreCard(c); }));
 			}
 			cores.forEach(function (c) {
 				if (cards[c.id]) updateCoreCard(cards[c.id], c, coreMeta[c.id]);
 			});
+			var q0 = (cluster && cluster.quads && cluster.quads[0]) || { cores_online: 0, threads_bound: 0 };
+			var q1 = (cluster && cluster.quads && cluster.quads[1]) || { cores_online: 0, threads_bound: 0 };
+			dom.content(quad0MetaSlot, [
+				pill(_('Online %d / 4').format(q0.cores_online || 0), (q0.cores_online || 0) > 0 ? 'ok' : ''),
+				pill(_('Bound %d / 64T').format(q0.threads_bound || 0), 'accent'),
+				pill(_('Private SRAM 202 KiB'), '', { dot: false })
+			]);
+			dom.content(quad1MetaSlot, [
+				pill(_('Online %d / 4').format(q1.cores_online || 0), (q1.cores_online || 0) > 0 ? 'ok' : ''),
+				pill(_('Bound %d / 64T').format(q1.threads_bound || 0), (q1.threads_bound || 0) > 0 ? 'accent' : ''),
+				pill(_('Private SRAM 202 KiB'), '', { dot: false })
+			]);
 		}
 
 		/* Shared NATC HW Self-Test runner */
@@ -1928,7 +2004,7 @@ return view.extend({
 			var dos = (res && res.dos) || { active: false };
 			var m2u = (res && res.m2u) || { active: false };
 
-			/* Panel A: Core 2 L7 DPI Live Domain / SNI Audit */
+			/* Panel A: Core 2 Real-Time L7 DPI Live Domain / SNI Audit (lean 8 KiB ring) */
 			var dpiBody = [];
 			if (dpi.active) {
 				dpiBody.push(E('div', { 'class': 'rnr-row', style: 'gap:6px;flex-wrap:wrap' }, [
@@ -2141,7 +2217,7 @@ return view.extend({
 					detail = _('Q0 %s · Q1 %s · Q2 %s · Q3 %s · CNPL G:%s Y:%s R:%s · %s').format(
 						fmtNum(s[0] || 0), fmtNum(s[1] || 0), fmtNum(s[2] || 0), fmtNum(s[3] || 0),
 						fmtNum(s[4] || 0), fmtNum(s[5] || 0), fmtNum(s[6] || 0), fmtBytes(txBytes));
-				} else if (c.role_id === 'l7_dpi') {
+				} else if (c.role_id === 'l7_dpi' || c.role_id === 'geoip_dpi') {
 					detail = _('SNI %s · HTTP %s · DNS %s · QUIC %s · SSH %s · P2P %s · Rules %s').format(
 						fmtNum(s[0] || 0), fmtNum(s[1] || 0), fmtNum(s[2] || 0),
 						fmtNum(s[3] || 0), fmtNum(s[4] || 0), fmtNum(s[5] || 0), fmtNum(s[7] || 0));
@@ -2161,17 +2237,19 @@ return view.extend({
 					detail = _('Mcast %s · M2U %s · IGMP %s · VXLAN %s (VNI %s) · GRE %s').format(
 						fmtNum(s[0] || 0), fmtNum(s[1] || 0), fmtNum(s[2] || 0),
 						fmtNum(s[3] || 0), fmtNum(s[7] || 0), fmtNum(s[4] || 0));
-				} else if (c.role_id === 'pktgen_bench') {
-					detail = _('On-Demand RFC2544 BBH_TX + Silicon ALU/NATC Bench');
+				} else if (c.role_id === 'silicon_bench') {
+					detail = _('On-Demand Silicon ALU & Dual-Stack NATC Verification');
 				} else {
 					detail = c.detail || ('PC=' + c.pc + ' · thr=' + c.thr);
 				}
 				return [
-					_('Core %d').format(c.id),
+					'Q' + c.quad + ' · ' + _('Core %d').format(c.id),
 					roleLabel(c.role_id, c.role),
-					pill(c.online ? _('Active') : _('Sleeping'), c.online ? 'ok' : ''),
+					E('span', { 'class': 'rnr-mono', style: 'font-size:11.5px' }, [
+						c.powered ? ('%d/16 · %s · T%d'.format(c.threads_bound || 0, c.sch_name || '16SP', c.thr || 0)) : _('0/16 · BPCM Off')
+					]),
+					pill(c.online ? _('Active') : (c.powered === false ? _('BPCM Off') : _('Sleeping')), c.online ? 'ok' : ''),
 					fmtNum(c.pkts),
-					fmtNum(c.ops),
 					fmtNum(c.stalls) + ' / ' + fmtNum(c.faults),
 					E('span', { 'class': 'rnr-mono', style: 'font-size:11.5px;color:var(--rnr-text-2);overflow-wrap:anywhere' }, [detail])
 				];
@@ -2208,13 +2286,13 @@ return view.extend({
 				})
 			]);
 
-			dom.content(appStatsSlot, card(_('Runner 8-Core Packet-Plane Telemetry'), [
+			dom.content(appStatsSlot, card(_('Runner 2×Quad · 128-Thread Packet-Plane Telemetry'), [
 				table([
-					{ label: _('Core'), mono: true },
+					{ label: _('Quad / Core'), mono: true },
 					{ label: _('Role') },
+					{ label: _('Threads / Sched'), mono: true },
 					{ label: _('Status') },
 					{ label: _('Packets'), numeric: true },
-					{ label: _('HW Ops'), numeric: true },
 					{ label: _('Stalls / Faults'), numeric: true },
 					{ label: _('Live Detail') }
 				], rows, { emptyText: _('No Runner core telemetry reported.') }),
@@ -2222,7 +2300,7 @@ return view.extend({
 			], {
 				compact: true,
 				icon: 'activity',
-				subtitle: _('Real-time per-core packet-plane execution counters (100% live traffic driven, zero timer polling)')
+				subtitle: _('Real-time per-Quad, per-core CNTXT thread binding, scheduler & packet-plane execution counters')
 			}));
 		}
 
@@ -2490,9 +2568,9 @@ return view.extend({
 			renderTopology(res, cluster, cores);
 			renderKpis(res, cluster, wdogOkCount, activeCount);
 			renderProfileBench(res, cores);
-			renderFeatureStrip(res);
-			ensureCards(cores, coreMeta);
+			ensureCards(cores, coreMeta, cluster);
 			renderPacketPlane(res);
+			renderFeatureStrip(res);
 			renderAccelerators(res);
 			renderAppStats(res, cores);
 			renderFlowTable();
@@ -2520,9 +2598,9 @@ return view.extend({
 			topoSlot,
 			kpiSlot,
 			profileBenchSlot,
-			featSlot,
-			coreGrid,
+			quadsSlot,
 			packetPlaneSlot,
+			featSlot,
 			accelSlot,
 			appStatsSlot,
 			flowsCard,

@@ -118,6 +118,7 @@
 .equ FP_TXQ_HEAD_OFF,       0x1110	/* 6B per-port Core 1 mirrored consumer idx (0..255) */
 .equ FP_TXQ_TAIL_OFF,       0x1118	/* 6B per-port Core 0 producer idx (0..255) */
 .equ FP_TXQ_DESC_BUF,       0x1120	/* 16B 8B-aligned dedicated async PD buffer -> Core 1 */
+.equ FP_C3_DESC_BUF,        0x1130	/* 16B 8B-aligned dedicated async PD buffer -> Core 3 */
 
 /* Protocol constants */
 .equ ETH_P_IP,              0x0800
@@ -1550,9 +1551,11 @@ c56_done:
 	ret
 	.nop	2
 
-/* Hand off slowpath Host RX PD directly to Core 3 (rx_dma_engine) at 0x82c60c00 */
+/* Hand off slowpath Host RX PD directly to Core 3 (rx_dma_engine) 128-slot ring
+ * at 0x82c61200..0x82c619ff using Zero-Torn-Read Beat-1 protocol:
+ *   +0=W0 (first_bn<<14), +4=W2 ((1<<31)|(src_port<<25)), +8=0, +12=W1 (len<<2 LAST!) */
 fp_c3_rx_handoff:
-	movi	r29, 32				/* bounded backpressure yields (never hang Core 0!) */
+	movi	r29, 96				/* bounded backpressure yields (never hang Core 0!) */
 fp_c3_retry:
 	ld.w	r10, [FP_DISPATCH_MASK_OFF]
 	nop
@@ -1561,10 +1564,10 @@ fp_c3_retry:
 fp_c3_do:
 	ld.w	r26, [TAP_C3_TAIL]
 	movi.hi.z r12, 0x82c6
-	movi.lo   r12, 0x0c00
-	shli	r27, r26, 4			/* tail * 16 */
+	movi.lo   r12, 0x1200
+	shli	r27, r26, 4			/* tail * 16 (128 slots = 2,048B) */
 	add	r12, r12, r27
-	addi	r14, r12, 4			/* slot + 4 (owner/len word) */
+	addi	r14, r12, 12			/* slot + 12 (owner/len word) */
 	movi	r13, 0
 	movi	r8,  TAP_C3_RD_BUF
 	/* Wait boundedly if Core 3 ingress ring is full (never race ARM64 on SBPM_NEXT!) */
@@ -1577,29 +1580,26 @@ fp_c3_do:
 	nop
 	cbnz.0	r8, fp_c3_wait
 
-	/* Stage 16B RX PD into TAP_DESC_BUF and sync-write to Core 3 */
+	/* Stage 16B RX PD into dedicated FP_C3_DESC_BUF and async-write to Core 3 */
 	movi	r8,  0
 	movi	r14, 0
 	movi	r22, 0
 	ins	r8,  r19, 18, 0, 14		/* W0[31:14] = first_bn */
-	ins	r14, r15, 14, 0, 2		/* W1[15:2]  = pkt_len */
+	ins	r14, r15, 14, 0, 2		/* W1[15:2]  = pkt_len (written LAST @ +12!) */
 	ins	r22, r4,  1,  0, 31		/* W2[31]    = valid */
 	ins	r22, r20, 5,  3, 25		/* W2[29:25] = src_port */
-	st.w	r8,  [TAP_DESC_BUF + 0]
-	st.w	r14, [TAP_DESC_BUF + 4]
-	st.w	r22, [TAP_DESC_BUF + 8]
-	st.w	r0,  [TAP_DESC_BUF + 12]
+	st.w	r8,  [FP_C3_DESC_BUF + 0]
+	st.w	r22, [FP_C3_DESC_BUF + 4]
+	st.w	r0,  [FP_C3_DESC_BUF + 8]
+	st.w	r14, [FP_C3_DESC_BUF + 12]
 
 	mov	r12, r28
 	movi	r13, 0
-	movi	r8,  TAP_DESC_BUF
-	dma_wr.imm r8, r12, mode=1, len=16, flags=0x17
-	nop
-	nop
-
 	addi	r26, r26, 1
-	andi	r26, r26, 63
+	andi	r26, r26, 127
 	st.w	r26, [TAP_C3_TAIL]
+	movi	r8,  FP_C3_DESC_BUF
+	dma_wr.imm r8, r12, mode=1, len=16, flags=0x00
 
 	/* Hardware wake Core 3 Thread 0: 0x82d03004 <- 0 */
 	movi	r8,  TAP_WAKE_ZERO

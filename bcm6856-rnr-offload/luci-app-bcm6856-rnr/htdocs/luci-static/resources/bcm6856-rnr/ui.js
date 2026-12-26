@@ -6,7 +6,7 @@
 'require ui';
 
 var SVG_NS = 'http://www.w3.org/2000/svg';
-var CSS_VER = '20261226a';
+var CSS_VER = '20261227b';
 var svgIdSeq = 0;
 
 /* Shared RPC declarations */

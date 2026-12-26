@@ -103,12 +103,8 @@ case 'dos':
 case 'm2u':
 	res = rnr.m2u_status();
 	break;
-case 'pktgen':
-	res = rnr.run_pktgen(ARGV[1] ? int(ARGV[1]) : 7, ARGV[2] ? int(ARGV[2]) : 5,
-		ARGV[3] ? int(ARGV[3]) : 1024, ARGV[4] ? int(ARGV[4]) : 4096);
-	break;
 default:
-	warn('Usage: bcm6856-rnr-ctl <status|apply|enable [0|1]|disable|flows|stats|selftest|flush|set_feature <id> <0|1>|profile <balanced|performance|eco>|bench [core]|pktgen [core] [port] [len] [count]|dpi|fdb|dos|m2u|qos|set_qos <port> <cir_kbps> [pir_kbps] [burst_kb]|cnpl_selftest|hash|hash_selftest|fastpath|natc|cores|qm|fpm|cnpl|sbpm|tcam|unimac|phy|optical|voice>\n');
+	warn('Usage: bcm6856-rnr-ctl <status|apply|enable [0|1]|disable|flows|stats|selftest|flush|set_feature <id> <0|1>|profile <balanced|performance|eco>|bench [core]|dpi|fdb|dos|m2u|qos|set_qos <port> <cir_kbps> [pir_kbps] [burst_kb]|cnpl_selftest|hash|hash_selftest|fastpath|natc|cores|qm|fpm|cnpl|sbpm|tcam|unimac|phy|optical|voice>\n');
 	exit(1);
 }
 

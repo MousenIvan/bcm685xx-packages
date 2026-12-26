@@ -1983,3 +1983,291 @@ msgstr "每核心实时报文面执行统计（100% 真实网络报文驱动，�
 
 msgid "4-engine CRC16 hash RAM + 64-entry overflow CAM (0x82e20000), packet-driven L2 FDB learned directly by Runner Core 4"
 msgstr "4 引擎 CRC16 哈希 RAM + 64 项溢出 CAM (0x82e20000)，由 Runner 核心 4 报文驱动直接学习片上二层转发表"
+
+msgid "Burst Pacer & 4Q TX QoS"
+msgstr "突发整形与 QoS"
+
+msgid "DDR3 DIR-24-8 GeoIP + DPI"
+msgstr "DDR3 GeoIP 与 DPI"
+
+msgid "128-Slot Pipelined RX DMA"
+msgstr "128槽 RX DMA"
+
+msgid "On-Demand Silicon Verify"
+msgstr "按需硅片验证"
+
+msgid "CIDR (e.g. 223.5.5.0/24)…"
+msgstr "输入网段 (如 223.5.5.0/24)…"
+
+msgid "CN Direct"
+msgstr "国内直连"
+
+msgid "Proxy"
+msgstr "代理出海"
+
+msgid "Block"
+msgstr "拦截黑洞"
+
+msgid "LAN"
+msgstr "局域网"
+
+msgid "Fake-IP"
+msgstr "Fake-IP"
+
+msgid "Cores 0–4 active (NATC + Burst Pacer/QoS + DDR3 GeoIP/DPI + 128-Slot RX DMA + HASH FDB), Cores 5–7 BPCM off"
+msgstr "核心 0–4 在线（NATC + 突发整形/QoS + DDR3 GeoIP/DPI + 128槽流水线RX + HASH FDB），核心 5–7 BPCM 断电"
+
+msgid "Cores 0–6 active (+ 14-Check DoS Shield + IPTV M2U/VXLAN + QUIC HW drop), Core 7 BPCM standby"
+msgstr "核心 0–6 全开（+ 14项硬件防攻击 + IPTV 组播/VXLAN + QUIC 硬件拦截），核心 7 BPCM 断电待命"
+
+msgid "Cluster Profiles & Core 7 Silicon Verification"
+msgstr "集群功耗档位与核心 7 硅片实测"
+
+msgid "Switch 8-core BPCM power profiles or wake Core 7 on demand for ALU & dual-stack NATC verification (auto BPCM-OFF)"
+msgstr "一键切换 8 核 BPCM 功耗档位，或按需唤醒核心 7 运行 ALU 与双栈 NATC 实测（测后自动断电归零功耗）"
+
+msgid "16 MiB DIR-24-8 · 16.77M /24"
+msgstr "16 MiB DIR-24-8 · 全量 1,677 万 /24"
+
+msgid "Lookups %s"
+msgstr "硬件查表 %s"
+
+msgid "CN %s"
+msgstr "国内 %s"
+
+msgid "Proxy %s"
+msgstr "代理 %s"
+
+msgid "Fake-IP %s"
+msgstr "Fake-IP %s"
+
+msgid "Block %s"
+msgstr "拦截 %s"
+
+msgid "LAN %s"
+msgstr "内网 %s"
+
+msgid "Add CIDR"
+msgstr "写入硬件表"
+
+msgid "DDR3 DIR-24-8 GeoIP rule added: %s (%s)"
+msgstr "已写入 DDR3 DIR-24-8 硬件 GeoIP 表：%s (%s)"
+
+msgid "Invalid CIDR rule"
+msgstr "CIDR 网段格式无效"
+
+msgid "DDR3 DIR-24-8 GeoIP defaults restored"
+msgstr "已恢复 DDR3 DIR-24-8 硬件 GeoIP 默认路由表"
+
+msgid "GeoIP"
+msgstr "归属分类"
+
+msgid "Core 2 GeoIP + L7 DPI is active and waiting for live TCP/UDP traffic."
+msgstr "核心 2 硬件 GeoIP + L7 DPI 已就绪，正在监听实时 TCP/UDP 流量。"
+
+msgid "Core 2 (GeoIP + L7 DPI) is currently sleeping. Enable Core 2 or switch to Balanced / Performance profile for O(1) 16 MiB DDR3 DIR-24-8 GeoIP and TLS SNI / HTTP / DNS inspection."
+msgstr "核心 2（GeoIP + L7 DPI）当前已断电休眠。开启核心 2 或切换至均衡/满血档位即可启用 16 MiB DDR3 DIR-24-8 O(1) 线速归属地识别与 TLS SNI / HTTP / DNS 审计。"
+
+msgid "Core 2 · DDR3 DIR-24-8 GeoIP & L7 DPI"
+msgstr "核心 2 · DDR3 DIR-24-8 硬件 GeoIP 与 L7 DPI"
+
+msgid "O(1) 16 MiB DDR3 DIR-24-8 GeoIP (16.77M /24 prefixes) + first-packet 240B TLS SNI / HTTP / DNS / QUIC / SSH parser"
+msgstr "16 MiB DDR3 DIR-24-8 O(1) 单次查表（覆盖全部 1,677 万 IPv4 /24）+ 首包 240B TLS SNI / HTTP / DNS / QUIC / SSH 解析"
+
+msgid "GeoIP %s (CN %s · Proxy %s) · SNI %s · HTTP %s · DNS %s · Rules %s"
+msgstr "GeoIP %s (国内 %s · 代理 %s) · SNI %s · HTTP %s · DNS %s · 规则 %s"
+
+msgid "On-Demand Silicon ALU & Dual-Stack NATC Verification"
+msgstr "按需硅片 ALU 与双栈 NATC 实测"
+
+msgid "T%d · BPCM power-gated OFF (zero leakage)"
+msgstr "T%d · BPCM 硬件断电休眠（零漏电）"
+
+msgid "T%d · Standby 96B CNTXT hardware context (zero-cycle switch ready)"
+msgstr "T%d · 96B CNTXT 硬件上下文就绪（支持零周期切换）"
+
+msgid "T0 · DSPTCHR Ingress RX + Dual-Stack NATC Fastpath + Inter-Core Fan-Out"
+msgstr "T0 · DSPTCHR 入站收包 + 双栈 NATC 快路径 + 跨核硬件直推"
+
+msgid "T1 · 64-Slot FPM DDR Host TX Ring Drainer (fallback)"
+msgstr "T1 · 64槽 FPM DDR 主机发包环引擎（回退通道）"
+
+msgid "T%d · Active %s packet-plane context"
+msgstr "T%d · 运行中 · %s 报文面硬件上下文"
+
+msgid "Runner Quad 0 · Cores 0–3 (64 HW Threads)"
+msgstr "Runner Quad 0 · 核心 0–3（64 硬件线程）"
+
+msgid "RNR_QUAD0 0x82d08400 · Primary Packet Pipeline (NATC / TX Burst Pacer / DDR3 GeoIP+DPI / 128-Slot RX DMA)"
+msgstr "RNR_QUAD0 0x82d08400 · 数据面主流水线（NATC 快路径 / 64槽突发整形 / DDR3 GeoIP+DPI / 128槽流水线 RX DMA）"
+
+msgid "Runner Quad 1 · Cores 4–7 (64 HW Threads)"
+msgstr "Runner Quad 1 · 核心 4–7（64 硬件线程）"
+
+msgid "RNR_QUAD1 0x82d09400 · L2 HASH FDB / 14-Check DoS Shield / IPTV M2U & VXLAN / On-Demand BPCM Standby"
+msgstr "RNR_QUAD1 0x82d09400 · 二层 HASH 转发表 / 14项硬件防攻击 / IPTV 组播与隧道 / 按需 BPCM 待命核"
+
+msgid "2×Quad · %d / %d Cores"
+msgstr "双 Quad · %d / %d 核"
+
+msgid "Bound %d / %d Threads"
+msgstr "已绑 %d / %d 线程"
+
+msgid "%s XRDP %s · 2 Quads × 4 Cores × 16 HW Threads (128 Contexts)"
+msgstr "%s XRDP %s · 双 Quad × 4 核 × 16 硬件线程（共 128 独立上下文）"
+
+msgid "32 VIQ · 1,024 Reorder"
+msgstr "32 VIQ · 1,024 重排槽"
+
+msgid "255.5 KiB PSRAM · 2,044×128B BNs"
+msgstr "255.5 KiB 片上 PSRAM · 2,044×128B 块"
+
+msgid "2×Runner Quad · 128 Threads"
+msgstr "双 Runner Quad · 128 线程"
+
+msgid "%d/8 Cores · %d/128 Bound"
+msgstr "%d/8 核在线 · 已绑 %d/128 线程"
+
+msgid "Quad 0 (C0–3 · 64T) + Quad 1 (C4–7 · 64T)"
+msgstr "Quad 0 (核0–3 · 64线程) + Quad 1 (核4–7 · 64线程)"
+
+msgid "BBUS Shared Accelerators"
+msgstr "BBUS 共享硬件加速矩阵"
+
+msgid "NATC %d · HASH 2K · CNPL 96"
+msgstr "NATC %d流 · HASH 2K · CNPL 96路"
+
+msgid "Tbl0 v4 + Tbl1 v6 · TCAM · QM 160Q"
+msgstr "表0 IPv4 + 表1 IPv6 · TCAM · QM 160队列"
+
+msgid "Core %d · %s"
+msgstr "核心 %d · %s"
+
+msgid "%d/16 · %s"
+msgstr "绑%d/16 · %s"
+
+msgid "%d/4 Cores · %d/64T"
+msgstr "%d/4 核在线 · 绑 %d/64 线程"
+
+msgid "128 Hardware Thread Context Pool (8 Cores × 16 Zero-Cycle CNTXT Slots)"
+msgstr "128 硬件线程上下文池（8 核 × 16 零周期切换 CNTXT 槽位）"
+
+msgid "Running / Bound (%d)"
+msgstr "已绑定运行 (%d)"
+
+msgid "0-Cycle Standby (%d)"
+msgstr "零周期就绪 (%d)"
+
+msgid "BPCM Off (%d)"
+msgstr "BPCM 断电 (%d)"
+
+msgid "8× DMEM + CNTXT + PRED (18.5K/Core)"
+msgstr "8核 DMEM + CNTXT + PRED (18.5K/核)"
+
+msgid "16 MiB DIR-24-8 GeoIP DDR3"
+msgstr "16 MiB DIR-24-8 GeoIP 表"
+
+msgid "3-Tier Silicon Memory Hierarchy (%s KiB On-Chip + %d MiB DDR3 Pools)"
+msgstr "片上 + DDR3 三层硬件存储布局（片上零等待 %s KiB + DDR3 硬件池 %d MiB）"
+
+msgid "Broadcom XRDP 2×Quad · 128-Thread Topology & Memory Hierarchy"
+msgstr "博通 XRDP 双 Quad · 128 硬件线程拓扑与三层存储架构"
+
+msgid "Dual-Quad Online Cores"
+msgstr "双 Quad 在线核心"
+
+msgid "Quad 0: %d/4 · Quad 1: %d/4 · %d MHz"
+msgstr "Quad 0: %d/4 · Quad 1: %d/4 · %d MHz"
+
+msgid "128 HW Thread Contexts"
+msgstr "128 硬件线程上下文"
+
+msgid "%d 0-Cycle Standby · %d BPCM Off · 16T/Core"
+msgstr "%d 零周期就绪 · %d BPCM 断电 · 16线程/核"
+
+msgid "On-Chip + DDR3 HW Pools"
+msgstr "片上 + DDR3 硬件池"
+
+msgid "+48 MiB DDR3 (32M FPM + 16M GeoIP) · SBPM %s"
+msgstr "+48 MiB DDR3 (32M FPM + 16M GeoIP) · SBPM 已用 %s"
+
+msgid "HW Profiler Avg Load"
+msgstr "硬件周期平均负载"
+
+msgid "16 HW Threads (CNTXT)"
+msgstr "16 硬件线程 (CNTXT)"
+
+msgid "Gated"
+msgstr "已断电"
+
+msgid "Hardware Scheduler Policy (RNR_SCH_CFG)"
+msgstr "硬件线程调度策略 (RNR_SCH_CFG)"
+
+msgid "Current HW Thread & Program Counter (RNR_PC_STS)"
+msgstr "当前硬件线程与程序计数器 (RNR_PC_STS)"
+
+msgid "%d/16 · Cur T%d"
+msgstr "绑%d/16 · 当前 T%d"
+
+msgid "0/16 · BPCM Off"
+msgstr "0/16 · BPCM 断电"
+
+msgid "Pipeline Stalls (RNR_STALL_CNT1/2) · LD %s · ACC %s · IO %s · ST %s · JMP Miss %s"
+msgstr "硬件管线停顿 (RNR_STALL_CNT1/2) · 载入 %s · 加速器 %s · IO %s · 存储 %s · 分支未命中 %s"
+
+msgid "Private Split SRAM: 32 KiB IMEM + 16 KiB DMEM + 1.5 KiB CNTXT (16×96B) + 1 KiB PRED = 50.5 KiB"
+msgstr "核心私有分离 SRAM：32 KiB IMEM 指令 + 16 KiB DMEM 数据 + 1.5 KiB CNTXT (16×96B上下文) + 1 KiB PRED 谓词 = 50.5 KiB"
+
+msgid "SRAM / Microcode"
+msgstr "私有 SRAM / 微码"
+
+msgid "Online %d / 4"
+msgstr "在线 %d / 4 核"
+
+msgid "Bound %d / 64T"
+msgstr "已绑 %d / 64 线程"
+
+msgid "Private SRAM 202 KiB"
+msgstr "Quad 私有 SRAM 202 KiB"
+
+msgid "Runner 2×Quad · 128-Thread Packet-Plane Telemetry"
+msgstr "Runner 双 Quad · 128 线程报文面实时遥测"
+
+msgid "Quad / Core"
+msgstr "Quad / 核心"
+
+msgid "Threads / Sched"
+msgstr "线程 / 调度策略"
+
+msgid "Real-time per-Quad, per-core CNTXT thread binding, scheduler & packet-plane execution counters"
+msgstr "每 Quad / 每核心实时 CNTXT 硬件线程绑定、调度器状态与真实报文面执行计数"
+
+msgid "Core %d · %s · %d/16 HW Threads Bound"
+msgstr "核心 %d · %s · 已绑定 %d/16 硬件线程"
+
+msgid "%d/4 Cores · %d/64T Bound · %d Standby · %d Off"
+msgstr "%d/4 核在线 · 绑 %d/64 线程 · %d 就绪 · %d 断电"
+
+msgid "16 HW Threads Gated"
+msgstr "16 硬件线程已断电"
+
+msgid "%d standby 96B CNTXT hardware slots ready for zero-cycle switch"
+msgstr "%d 个 96B CNTXT 硬件上下文就绪（支持零周期切换）"
+
+msgid "+%d standby"
+msgstr "+%d 待命"
+
+msgid "Microcode"
+msgstr "微码引擎"
+
+msgid "RNR_QUAD0 0x82d08400 · Primary Packet Pipeline (NATC / TX Burst Pacer / L7 DPI / 128-Slot RX DMA)"
+msgstr "RNR_QUAD0 0x82d08400 · 数据面主流水线（NATC 快路径 / 64槽突发整形 / L7 DPI 审计 / 128槽流水线 RX DMA）"
+
+msgid "3-Tier Silicon Memory Hierarchy (%s KiB On-Chip + %d MiB FPM DDR3)"
+msgstr "片上 + DDR3 硬件存储布局（片上零等待 %s KiB + %d MiB FPM 发送池）"
+
+msgid "+32 MiB FPM DDR3 TX · SBPM Used %s"
+msgstr "+32 MiB FPM DDR3 发送池 · SBPM 已用 %s"
+
+msgid "Cores 0–4 active (NATC + Burst Pacer/QoS + L7 DPI + 128-Slot RX DMA + HASH FDB), Cores 5–7 BPCM off"
+msgstr "核心 0–4 在线（NATC + 突发整形/QoS + L7 DPI + 128槽流水线RX + HASH FDB），核心 5–7 BPCM 断电"

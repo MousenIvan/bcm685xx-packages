@@ -73,8 +73,8 @@
 
 #define BCM6856_DPI_RING_SLOTS		32U
 #define BCM6856_DPI_RING_BYTES		(BCM6856_DPI_RING_SLOTS * 256U)	/* 8 KiB */
-#define BCM6856_RXD_BUF_SLOTS		64U
-#define BCM6856_RXD_BUF_BYTES		(BCM6856_RXD_BUF_SLOTS * 2048U)	/* 128 KiB */
+#define BCM6856_RXD_BUF_SLOTS		128U
+#define BCM6856_RXD_BUF_BYTES		(BCM6856_RXD_BUF_SLOTS * 2048U)	/* 256 KiB */
 
 /* Read-only Core 0 stats window (0x82c00100..0x82c001ff) for Core 1 flow_telemetry */
 #define BCM6856_RNR0_STATS_PHYS		0x82c00100UL
@@ -644,7 +644,7 @@ struct bcm6856_rnr_dev {
 	u32 dispatch_mask;		/* Core 0 hardware inter-core tap bitmask */
 	void *dpi_ring_va;		/* 8 KiB coherent DDR ring for Core 2 L7 DPI */
 	dma_addr_t dpi_ring_pa;
-	void *rxd_buf_va;		/* 128 KiB coherent DDR pool for Core 3 RX DMA */
+	void *rxd_buf_va;		/* 256 KiB cacheable DDR pool for Core 3 RX DMA */
 	dma_addr_t rxd_buf_pa;
 	u32 fdb_spoof_lock;
 	u32 dos_syn_thresh;

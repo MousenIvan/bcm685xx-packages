@@ -20,7 +20,7 @@ const SYS_FXS = '/sys/class/fxs/fxs0';
 const PREV_SAMPLE_PATH = '/tmp/.bcm6856_rnr_core0_sample.json';
 const WORKER_ROLES = [
 	'idle', 'tx_qos_engine', 'l7_dpi', 'rx_dma_engine',
-	'hash_l2_fdb', 'dos_shield', 'm2u_tunnel', 'pktgen_bench'
+	'hash_l2_fdb', 'dos_shield', 'm2u_tunnel'
 ];
 const CORE_BOUND_ROLE = {
 	'1': 'tx_qos_engine',
@@ -28,8 +28,7 @@ const CORE_BOUND_ROLE = {
 	'3': 'rx_dma_engine',
 	'4': 'hash_l2_fdb',
 	'5': 'dos_shield',
-	'6': 'm2u_tunnel',
-	'7': 'pktgen_bench'
+	'6': 'm2u_tunnel'
 };
 const LEGACY_ROLE_MAP = {
 	heartbeat: 'tx_qos_engine',
@@ -38,9 +37,12 @@ const LEGACY_ROLE_MAP = {
 	alu_probe: 'l7_dpi',
 	sram_scrub: 'l7_dpi',
 	proxy_guard: 'l7_dpi',
+	geoip_dpi: 'l7_dpi',
 	natc_shadow: 'rx_dma_engine',
 	natc_audit: 'rx_dma_engine',
-	hash_fdb: 'hash_l2_fdb'
+	hash_fdb: 'hash_l2_fdb',
+	pktgen_bench: 'idle',
+	silicon_bench: 'idle'
 };
 const CORE0_ROLES = [ 'natc_fastpath', 'host_bridge', 'telemetry' ];
 
@@ -555,6 +557,13 @@ export function core_status(fp_in, natc_en_in) {
 	let cores = [];
 	let fp_total = (fp.hits || 0) + (fp.v6_hits || 0) + (fp.miss || 0) + (fp.v6_miss || 0) +
 		(fp.nonip || 0) + (fp.fakeip || 0) + (fp.quic_drop || 0) + (fp.freed || 0);
+	const SCH_NAMES = [ '2SP+14RR', '4SP+12RR', '8SP+8RR', '16RR', '16SP' ];
+	function popcount16(v) {
+		let n = int(v) & 0xffff;
+		let c = 0;
+		while (n) { c += n & 1; n >>= 1; }
+		return c;
+	}
 	for (let i = 0; i < 8; i++) {
 		let key = '' + i;
 		let d = det_map[key];
@@ -564,6 +573,7 @@ export function core_status(fp_in, natc_en_in) {
 		let src = d || b;
 		let en_val = (src.en != null) ? int(src.en) : 0;
 		let is_on = en_val == 1;
+		let quad = i < 4 ? 0 : 1;
 		let stalls = d && d.stalls != null
 			? int(d.stalls)
 			: ((b ? ((b.ld_stall || 0) + (b.acc_stall || 0) + (b.ldio_stall || 0) + (b.st_stall || 0)) : 0));
@@ -574,8 +584,11 @@ export function core_status(fp_in, natc_en_in) {
 			let c0_util = (hw_cyc0 > 0 && d.hw_util_pm != null)
 				? (int(d.hw_util_pm) / 10.0)
 				: compute_core0_util(is_on, fp_total);
+			let tmask0 = (d && d.tmask != null) ? parse_num(d.tmask) : (is_on ? 3 : 0);
+			let sch0 = src.sch ?? 4;
 			push(cores, {
 				id: 0,
+				quad: 0,
 				present: true,
 				powered: true,
 				en: en_val,
@@ -607,9 +620,12 @@ export function core_status(fp_in, natc_en_in) {
 				pc: src.pc || '0x0000',
 				ret: src.ret || '0x0000',
 				thr: src.thr ?? 0,
+				tmask: tmask0,
+				threads_bound: popcount16(tmask0),
 				idle_nt: src.idle_nt ?? 0,
 				usec_val: src.usec_val ?? 699,
-				sch: src.sch ?? 4,
+				sch: sch0,
+				sch_name: SCH_NAMES[sch0] || '16SP',
 				detail: sprintf('v4 %d · v6 %d · vlan %d · pppoe %d · fakeip %d · freed %d',
 					fp.hits || 0, fp.v6_hits || 0, fp.vlan || 0, fp.pppoe || 0, fp.fakeip || 0, fp.freed || 0)
 			});
@@ -627,6 +643,8 @@ export function core_status(fp_in, natc_en_in) {
 			let faults = (d && d.faults != null) ? int(d.faults) : 0;
 			let exec_us = (d && d.exec_us != null) ? int(d.exec_us) : 0;
 			let magic = (d && d.magic) ? d.magic : '0x00000000';
+			let tmask = (d && d.tmask != null) ? parse_num(d.tmask) : (is_on ? 1 : 0);
+			let sch_v = src.sch ?? (powered ? 4 : 0);
 			let s = [];
 			for (let k = 0; k < 10; k++)
 				push(s, (d && d['s' + k] != null) ? int(d['s' + k]) : 0);
@@ -643,7 +661,7 @@ export function core_status(fp_in, natc_en_in) {
 				let tx_bytes = s[7] + s[8] * 4294967296.0;
 				detail = sprintf('Q0 %d · Q1 %d · Q2 %d · Q3 %d · CNPL G:%d Y:%d R:%d · %.1f MB',
 					s[0], s[1], s[2], s[3], s[4], s[5], s[6], tx_bytes / 1048576.0);
-			} else if (rname == 'l7_dpi') {
+			} else if (rname == 'l7_dpi' || rname == 'geoip_dpi') {
 				detail = sprintf('SNI %d · HTTP %d · DNS %d · QUIC %d · SSH %d · P2P %d · Rules %d',
 					s[0], s[1], s[2], s[3], s[4], s[5], s[7]);
 			} else if (rname == 'rx_dma_engine') {
@@ -658,13 +676,14 @@ export function core_status(fp_in, natc_en_in) {
 			} else if (rname == 'm2u_tunnel') {
 				detail = sprintf('Mcast %d · M2U %d · IGMP %d · VXLAN %d (VNI %d) · GRE %d',
 					s[0], s[1], s[2], s[3], s[7], s[4]);
-			} else if (rname == 'pktgen_bench') {
-				detail = sprintf('On-Demand RFC2544 BBH_TX + ALU/NATC · PC %s', src.pc || '0x0000');
+			} else if (rname == 'silicon_bench' || rname == 'pktgen_bench') {
+				detail = sprintf('On-Demand ALU + Dual-Stack NATC Verification · PC %s', src.pc || '0x0000');
 			} else {
 				detail = sprintf('pkts %d · ops %d · PC %s', hb, ops, src.pc || '0x0000');
 			}
 			push(cores, {
 				id: i,
+				quad,
 				present,
 				powered,
 				en: en_val,
@@ -700,9 +719,12 @@ export function core_status(fp_in, natc_en_in) {
 				pc: src.pc || '0x0000',
 				ret: src.ret || '0x0000',
 				thr: src.thr ?? 0,
+				tmask,
+				threads_bound: popcount16(tmask),
 				idle_nt: src.idle_nt ?? 1,
 				usec_val: src.usec_val ?? 699,
-				sch: src.sch ?? 0,
+				sch: sch_v,
+				sch_name: powered ? (SCH_NAMES[sch_v] || '16SP') : 'BPCM_OFF',
 				test_pass: d && d.test_pass != null ? int(d.test_pass) : null,
 				test_csum: d ? d.test_csum : null,
 				test_us: d && d.test_us != null ? int(d.test_us) : null,
@@ -1642,10 +1664,25 @@ export function status() {
 	let online_cnt = 0;
 	let util_sum = 0.0;
 	let clock_mhz = 1400;
+	let threads_bound = 0;
+	let threads_ready = 0;
+	let threads_gated = 0;
+	let q0_online = 0, q1_online = 0, q0_bound = 0, q1_bound = 0;
 	for (let c in rnr_st.cores) {
+		let tb = int(c.threads_bound || 0);
 		if (c.online) {
 			online_cnt++;
 			util_sum += (c.util_pct || 0.0);
+			if (c.quad == 0) q0_online++;
+			else q1_online++;
+		}
+		if (c.quad == 0) q0_bound += tb;
+		else q1_bound += tb;
+		if (!c.powered) {
+			threads_gated += 16;
+		} else {
+			threads_bound += tb;
+			threads_ready += (16 - tb);
 		}
 		if (c.id == 0 && c.usec_val != null && c.usec_val > 0)
 			clock_mhz = (int(c.usec_val) + 1) * 2;
@@ -1659,7 +1696,7 @@ export function status() {
 			fw_name = m_fw[1];
 	}
 	let fw_stat = fs.stat('/lib/firmware/bcm6856/' + fw_name);
-	let fw_bytes = (fw_stat && fw_stat.size) ? fw_stat.size : 2220;
+	let fw_bytes = (fw_stat && fw_stat.size) ? fw_stat.size : 4976;
 
 	return {
 		ok: true,
@@ -1668,7 +1705,6 @@ export function status() {
 		mode,
 		profile,
 		bench: bench_status(),
-		pktgen: pktgen_status(),
 		dpi: dpi_status(),
 		fdb: fdb_status(),
 		dos: dos_status(),
@@ -1678,10 +1714,18 @@ export function status() {
 		cluster: {
 			soc: 'BCM68560_B1',
 			arch: 'Runner GEN4 v41',
+			quads_total: 2,
 			cores_total: length(rnr_st.cores) || 8,
 			cores_online: online_cnt,
 			threads_per_core: 16,
 			threads_total: (length(rnr_st.cores) || 8) * 16,
+			threads_bound,
+			threads_ready,
+			threads_gated,
+			quads: [
+				{ id: 0, base: '0x82d08400', cores_online: q0_online, cores_total: 4, threads_bound: q0_bound, threads_total: 64, sram_kb: 202 },
+				{ id: 1, base: '0x82d09400', cores_online: q1_online, cores_total: 4, threads_bound: q1_bound, threads_total: 64, sram_kb: 202 }
+			],
 			clock_mhz,
 			fw_name,
 			fw_bytes,
@@ -1689,8 +1733,9 @@ export function status() {
 			sram_psram_kb: 256,
 			sram_imem_kb: 256,
 			sram_dmem_kb: 128,
-			sram_ctx_kb: 44,
-			sram_total_kb: 684,
+			sram_ctx_kb: 20,
+			sram_total_kb: 660,
+			ddr_fpm_mb: 32,
 			avg_util_pct: avg_util,
 			worker_ctrl_available: !!fs.stat(SYS_ROOT + '/core_ctrl')
 		},

@@ -20,6 +20,7 @@
 #include <linux/delay.h>
 #include <linux/dma-mapping.h>
 #include <linux/errno.h>
+#include <linux/gfp.h>
 #include <linux/if_ether.h>
 #include <linux/if_vlan.h>
 #include <linux/in.h>
@@ -31,6 +32,7 @@
 #include <linux/kobject.h>
 #include <linux/ktime.h>
 #include <linux/list.h>
+#include <linux/mm.h>
 #include <linux/module.h>
 #include <linux/mutex.h>
 #include <linux/netdevice.h>
@@ -1856,7 +1858,7 @@ static const char *bcm6856_role_name(u8 role)
 	case BCM6856_ROLE_HASH_FDB:	return "hash_l2_fdb";
 	case BCM6856_ROLE_DOS_SHIELD:	return "dos_shield";
 	case BCM6856_ROLE_M2U_TUNNEL:	return "m2u_tunnel";
-	case BCM6856_ROLE_PKTGEN_BENCH:	return "pktgen_bench";
+	case BCM6856_ROLE_PKTGEN_BENCH:	return "silicon_bench";
 	case BCM6856_ROLE_SELFTEST:	return "selftest";
 	default:			return "idle";
 	}
@@ -1871,7 +1873,6 @@ static u8 bcm6856_default_core_role(u32 core)
 	case 4: return BCM6856_ROLE_HASH_FDB;
 	case 5: return BCM6856_ROLE_DOS_SHIELD;
 	case 6: return BCM6856_ROLE_M2U_TUNNEL;
-	case 7: return BCM6856_ROLE_PKTGEN_BENCH;
 	default: return BCM6856_ROLE_IDLE;
 	}
 }
@@ -1887,7 +1888,8 @@ static int bcm6856_parse_role(const char *s, u8 *role_out)
 		*role_out = BCM6856_ROLE_TX_QOS;
 		return 0;
 	}
-	if (!strcmp(s, "l7_dpi") || !strcmp(s, "dpi") ||
+	if (!strcmp(s, "geoip_dpi") || !strcmp(s, "geoip") ||
+	    !strcmp(s, "l7_dpi") || !strcmp(s, "dpi") ||
 	    !strcmp(s, "proxy_guard") || !strcmp(s, "2")) {
 		*role_out = BCM6856_ROLE_L7_DPI;
 		return 0;
@@ -1910,7 +1912,8 @@ static int bcm6856_parse_role(const char *s, u8 *role_out)
 		*role_out = BCM6856_ROLE_M2U_TUNNEL;
 		return 0;
 	}
-	if (!strcmp(s, "pktgen_bench") || !strcmp(s, "pktgen") || !strcmp(s, "7")) {
+	if (!strcmp(s, "silicon_bench") || !strcmp(s, "bench") ||
+	    !strcmp(s, "pktgen_bench") || !strcmp(s, "pktgen") || !strcmp(s, "7")) {
 		*role_out = BCM6856_ROLE_PKTGEN_BENCH;
 		return 0;
 	}
@@ -2288,7 +2291,8 @@ static int bcm6856_worker_set_role_locked(struct bcm6856_rnr_dev *rnr, u32 core,
 		if (!rnr->rxd_buf_va || !rnr->rxd_buf_pa)
 			return -ENOMEM;
 		memset(rnr->rxd_buf_va, 0, BCM6856_RXD_BUF_BYTES);
-		dma_wmb();
+		dma_sync_single_for_device(rnr->dev, rnr->rxd_buf_pa,
+					   BCM6856_RXD_BUF_BYTES, DMA_BIDIRECTIONAL);
 		rnr_wmb_write(rnr, core, RNR_WMB_CFG0, (u32)rnr->rxd_buf_pa);
 		wmb();
 		writel(BCM6856_RNR_CTRL_RUN, rnr_core_regs(rnr, core) + RNR_GLOBAL_CTRL);
@@ -2914,7 +2918,7 @@ static ssize_t cores_detail_show(struct kobject *kobj,
 		const char *role_str = (i == 0) ? "core0" : bcm6856_role_name(rnr->cores[i].role);
 		u32 role_id = (i == 0) ? 10U : rnr->cores[i].role;
 		bool powered = bcm6856_xrdp_rnr_is_powered(i);
-		u32 ctrl = 0, sch = 0, pc = 0, prof = 0, stalls = 0;
+		u32 ctrl = 0, sch = 0, pc = 0, prof = 0, stalls = 0, tmask = 0;
 		u32 pkts = 0, ops = 0, faults = 0, magic = 0;
 		u32 st[10] = {};
 
@@ -2930,15 +2934,22 @@ static ssize_t cores_detail_show(struct kobject *kobj,
 			s2 = readl(b + RNR_STALL_CNT2);
 			stalls = (s1 & 0xffffU) + (s1 >> 16) + (s2 & 0xffffU) + (s2 >> 16);
 
-			if (i > 0 && rnr->rnr_workers && rnr->cores[i].present &&
-			    rnr->cores[i].fw_loaded) {
+			if (i == 0) {
+				/* Core 0 hardware CNTXT binds T0 (DSPTCHR RX NATC) + T1 (Host TX Ring) */
+				tmask = (ctrl & RNR_GLOBAL_CTRL_EN) ? 0x0003U : 0U;
+			} else if (rnr->rnr_workers && rnr->cores[i].present &&
+				   rnr->cores[i].fw_loaded) {
 				u32 k;
+
 				magic = rnr_wmb_read(rnr, i, RNR_WMB_MAGIC);
 				pkts = rnr_wmb_read(rnr, i, RNR_WMB_PKTS);
 				ops = rnr_wmb_read(rnr, i, RNR_WMB_OPS);
 				faults = rnr_wmb_read(rnr, i, RNR_WMB_FAULTS);
 				for (k = 0; k < 10U; k++)
 					st[k] = rnr_wmb_read(rnr, i, RNR_WMB_STAT(k));
+				/* Worker firmware binds Thread 0 in CNTXT RAM (+0x20 = 0x00800000) */
+				if (ctrl & RNR_GLOBAL_CTRL_EN)
+					tmask = BIT(0);
 			}
 		}
 
@@ -2948,7 +2959,7 @@ static ssize_t cores_detail_show(struct kobject *kobj,
 				     "s0=%u s1=%u s2=%u s3=%u s4=%u s5=%u s6=%u s7=%u s8=%u s9=%u "
 				     "aux0=%u aux1=%u aux2=0x%08x csum=0x%08x exec_us=%u util_pm=%u "
 				     "hw_util_pm=%u idle_cnt=%u prof_cyc=%u ld_stall=%u acc_stall=%u ldio_stall=%u st_stall=%u jmp_miss=%u "
-				     "pc=0x%04x ret=0x%04x thr=%u idle_nt=%u stalls=%u "
+				     "pc=0x%04x ret=0x%04x thr=%u tmask=0x%04x idle_nt=%u stalls=%u "
 				     "usec_val=%u sch=%u test_pass=%u test_csum=0x%08x test_us=%u test_hb=%u\n",
 				     i, rnr->cores[i].present ? 1U : 0U,
 				     powered ? 1U : 0U,
@@ -2971,6 +2982,7 @@ static ssize_t cores_detail_show(struct kobject *kobj,
 				     (u32)(pc & RNR_PC_CURR_MASK),
 				     (u32)((pc & RNR_PC_RET_MASK) >> RNR_PC_RET_SHIFT),
 				     (u32)((prof & RNR_PROF_CURR_THR_MASK) >> RNR_PROF_CURR_THR_SHIFT),
+				     tmask,
 				     powered ? !!(prof & RNR_PROF_IDLE_NO_TASK) : 1U,
 				     stalls,
 				     (u32)((ctrl & RNR_GLOBAL_CTRL_USEC_MASK) >> RNR_GLOBAL_CTRL_USEC_SHIFT),
@@ -3134,7 +3146,7 @@ static ssize_t dpi_audit_show(struct kobject *kobj,
 		sip = get_unaligned_be32(raw + 4);
 		dip = get_unaligned_be32(raw + 8);
 		dport = get_unaligned_be16(raw + 12);
-		ltype = raw[14];
+		ltype = raw[14] & 0x0fU;
 		hlen = min_t(u8, raw[15], 47U);
 		memcpy(host, raw + 16, hlen);
 		host[hlen] = '\0';
@@ -4343,11 +4355,22 @@ static int bcm6856_rnr_probe(struct platform_device *pdev)
 	bcm6856_cnpl_init(rnr);
 	bcm6856_hash_init(rnr);
 
-	/* Allocate coherent DDR rings for Core 2 (L7 DPI 8 KiB) & Core 3 (RX DMA 128 KiB) */
+	/* Allocate DDR rings: Core 2 (8 KiB L7 DPI) & Core 3 (256 KiB cacheable RX) */
 	rnr->dpi_ring_va = dma_alloc_coherent(rnr->dev, BCM6856_DPI_RING_BYTES,
 					      &rnr->dpi_ring_pa, GFP_KERNEL);
-	rnr->rxd_buf_va = dma_alloc_coherent(rnr->dev, BCM6856_RXD_BUF_BYTES,
-					     &rnr->rxd_buf_pa, GFP_KERNEL);
+	rnr->rxd_buf_va = alloc_pages_exact(BCM6856_RXD_BUF_BYTES,
+					    GFP_KERNEL | GFP_DMA32);
+	if (rnr->rxd_buf_va) {
+		memset(rnr->rxd_buf_va, 0, BCM6856_RXD_BUF_BYTES);
+		rnr->rxd_buf_pa = dma_map_single(rnr->dev, rnr->rxd_buf_va,
+						 BCM6856_RXD_BUF_BYTES,
+						 DMA_FROM_DEVICE);
+		if (dma_mapping_error(rnr->dev, rnr->rxd_buf_pa)) {
+			free_pages_exact(rnr->rxd_buf_va, BCM6856_RXD_BUF_BYTES);
+			rnr->rxd_buf_va = NULL;
+			rnr->rxd_buf_pa = 0;
+		}
+	}
 	if (!rnr->dpi_ring_va || !rnr->rxd_buf_va)
 		dev_warn(&pdev->dev, "multi-core DDR ring alloc partial (dpi=%d rxd=%d)\n",
 			 !!rnr->dpi_ring_va, !!rnr->rxd_buf_va);
@@ -4418,9 +4441,11 @@ static void bcm6856_rnr_remove(struct platform_device *pdev)
 	if (rnr->dpi_ring_va)
 		dma_free_coherent(rnr->dev, BCM6856_DPI_RING_BYTES,
 				  rnr->dpi_ring_va, rnr->dpi_ring_pa);
-	if (rnr->rxd_buf_va)
-		dma_free_coherent(rnr->dev, BCM6856_RXD_BUF_BYTES,
-				  rnr->rxd_buf_va, rnr->rxd_buf_pa);
+	if (rnr->rxd_buf_va) {
+		dma_unmap_single(rnr->dev, rnr->rxd_buf_pa,
+				 BCM6856_RXD_BUF_BYTES, DMA_FROM_DEVICE);
+		free_pages_exact(rnr->rxd_buf_va, BCM6856_RXD_BUF_BYTES);
+	}
 
 	bcm6856_xrdp_set_policer_mask(0U);
 	if (rnr->cnpl)
