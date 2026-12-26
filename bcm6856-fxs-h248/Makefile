@@ -1,10 +1,10 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=bcm6856-fxs-h248
 PKG_VERSION:=1.0.0
 PKG_RELEASE:=1
-PKG_LICENSE:=GPL-2.0-only
+PKG_LICENSE:=GPL-2.0-or-later
 FXS_UAPI_INC:=$(realpath $(CURDIR))/../bcm6856-fxs/include/uapi
 
 include $(INCLUDE_DIR)/package.mk

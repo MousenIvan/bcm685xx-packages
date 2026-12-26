@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=bcm6856-fxs-sip
@@ -8,7 +8,7 @@ VOICE_SRC:=$(realpath $(CURDIR))/../bcm6856-fxs-h248/src
 FXS_UAPI_INC:=$(realpath $(CURDIR))/../bcm6856-fxs/include/uapi
 PKG_FILE_DEPENDS:=$(VOICE_SRC)/fxs_media.c $(VOICE_SRC)/fxs_media.h \
 	$(VOICE_SRC)/dtmf.c $(VOICE_SRC)/dtmf.h $(VOICE_SRC)/g711.c $(VOICE_SRC)/g711.h
-PKG_LICENSE:=GPL-2.0-only
+PKG_LICENSE:=GPL-2.0-or-later
 
 include $(INCLUDE_DIR)/package.mk
 

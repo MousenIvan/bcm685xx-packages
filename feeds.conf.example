@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Add to OpenWrt / ImmortalWrt (Linux 6.18+) feeds.conf or feeds.conf.default:
 
 # Local development checkout:

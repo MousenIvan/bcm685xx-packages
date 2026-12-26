@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /* Single-line SIP/UDP adapter for the shared FXS voice engine. */
 #include <arpa/inet.h>
 #include <errno.h>

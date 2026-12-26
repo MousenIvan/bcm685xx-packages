@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * Broadcom BCM68560_B1 (Tianyi TEWA-1108V) pure-source 10G PON, WAN SerDes,
  * Semtech GN28L97B BoB optical transceiver, and OMCI chardev kernel driver.

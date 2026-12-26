@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only WITH Linux-syscall-note */
+/* SPDX-License-Identifier: GPL-2.0-or-later WITH Linux-syscall-note */
 /*
  * Userspace ABI for the Broadcom BCM68560_B1 / Si32192-FM1 FXS character
  * device (/dev/fxs0).

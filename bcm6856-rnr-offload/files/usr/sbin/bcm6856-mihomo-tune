@@ -1,5 +1,5 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 # BCM68560_B1 (TEWA-1108V) Phase B mihomo Transparent Proxy (TPROXY + Fake-IP)
 # Host Tuning & Heterogenous Offload Helper.
 #

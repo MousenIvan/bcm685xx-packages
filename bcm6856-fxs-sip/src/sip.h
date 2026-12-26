@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * Minimal SIP (RFC 3261) + SDP (RFC 4566) helpers for fxs-sipd:
  * MD5 Digest authentication (RFC 2617/7616, MD5 only), header lookup

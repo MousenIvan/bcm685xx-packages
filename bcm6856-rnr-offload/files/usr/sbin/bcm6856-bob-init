@@ -1,5 +1,5 @@
 #!/usr/bin/env ucode
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * Pure-source Semtech GN28L97B 10G PON BoB (I2C0 0x51) eye-safe initializer.
  *

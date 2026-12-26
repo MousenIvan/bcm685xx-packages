@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * bcm6856_pon_crypto.h - Pure-source C11 cryptographic & framing primitives
  *                        for BCM6856 OMCI (G.988) & EPON OAM (CTC/Huawei 0xE7).

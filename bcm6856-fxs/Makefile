@@ -1,11 +1,11 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 include $(TOPDIR)/rules.mk
 include $(INCLUDE_DIR)/kernel.mk
 
 PKG_NAME:=bcm6856-fxs
 PKG_VERSION:=1.0.0
 PKG_RELEASE:=1
-PKG_LICENSE:=GPL-2.0-only
+PKG_LICENSE:=GPL-2.0-or-later
 
 include $(INCLUDE_DIR)/package.mk
 
@@ -18,7 +18,7 @@ define KernelPackage/bcm6856-fxs
 endef
 
 define KernelPackage/bcm6856-fxs/description
-  Pure-source GPL-2.0-only, zero-binary-blob Linux 6.18 driver for the Broadcom
+  Pure-source GPL-2.0-or-later, zero-binary-blob Linux 6.18 driver for the Broadcom
   BCM68560_B1 PCM/NCO/ISI/IUDMA engine (0xff860000, GIC_SPI 114, HSSPI CS7) and
   Skyworks/Silicon Labs Si32192-FM1 FXS SLIC (built-in ROM DSP mode) on Tianyi
   TEWA-1108V. Exposes /dev/fxs0 (8 kHz S16_LE PCM + FXS_IOC_* ioctls),

@@ -1,5 +1,5 @@
 #!/usr/bin/ucode
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* CLI control, L0-L4 diagnostics, MIB dump, and telemetry utility for BCM68560_B1 PON stack. */
 'use strict';
 

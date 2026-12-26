@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * bcm6856_omcid.c - Pure-source ITU-T G.988 (Baseline 0x0A + Extended 0x0B)
  *                   OMCI & IEEE 802.3ah / CTC 2.1/3.0 / Huawei 0xE7 EPON OAM

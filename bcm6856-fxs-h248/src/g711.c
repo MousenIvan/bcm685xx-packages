@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * ITU-T G.711 A-law and mu-law pure C11 codec implementation.
  * Fast branch-free 256-entry LUT decode + __builtin_clz encode.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /* Common FXS line, PCM and RTP support for the voice daemons. */
 #ifndef FXS_MEDIA_H
 #define FXS_MEDIA_H

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * Clean-room pure Q15 fixed-point 8 kHz Goertzel DTMF detector for FXS PCM.
  * Zero floating-point operations, zero runtime cos() calls.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * Broadcom BCM68560_B1 WAN_TOP (0x82db2000..0x82db21ff) RESCAL, 50 MHz PLL,
  * Merlin SerDes PMI Bus, Mode Gearbox Control, and Safe XRDP WAN BBH Telemetry.

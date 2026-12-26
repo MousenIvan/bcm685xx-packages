@@ -1,7 +1,7 @@
-<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 # bcm685xx-packages — Broadcom BCM685xx Open SoC Enablement Feed
 
-100% pure-source (`GPL-2.0-only`), zero-binary-blob out-of-tree OpenWrt / ImmortalWrt
+100% pure-source (`GPL-2.0-or-later`), zero-binary-blob out-of-tree OpenWrt / ImmortalWrt
 package feed for **Broadcom BCM685xx** (`BCM68560_B1` / `BCM6856` family) optical
 gateways running mainline **Linux 6.18+**.
 
@@ -54,5 +54,5 @@ Update and install:
 ## License
 
 All kernel modules, userspace tools/daemons, scripts, and LuCI applications are
-licensed under **GNU General Public License v2.0** (`GPL-2.0-only`; see [LICENSE](LICENSE)
+licensed under **GNU General Public License v2.0 or later** (`GPL-2.0-or-later`; see [LICENSE](LICENSE)
 and individual file SPDX headers).

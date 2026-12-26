@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * bcm6856_omci_mib.c - ITU-T G.988 Baseline (0x0A) + Extended (0x0B) OMCI
  *                      MIB Engine, ME 332 Security, and Datapath Graph Solver.

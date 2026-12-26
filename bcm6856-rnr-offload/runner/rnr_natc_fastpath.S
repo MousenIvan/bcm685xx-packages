@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * Clean-room BCM6856 (TEWA-1108V) Runner Core 0 Phase D Dual-Stack NATC
  * Fastpath, Zero-Copy 802.1Q VLAN / PPPoE Encap-Decap & mihomo Fake-IP

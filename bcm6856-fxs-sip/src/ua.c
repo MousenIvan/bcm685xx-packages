@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /* SIP signalling only. The Linux adapter owns the sockets and FXS hardware. */
 #include <stdio.h>
 #include <stdlib.h>

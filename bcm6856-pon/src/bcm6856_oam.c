@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * bcm6856_oam.c - IEEE 802.3ah Passive Discovery + CTC 2.1/3.0 + Huawei 0xE7
  *                 EPON OAM Protocol Engine.

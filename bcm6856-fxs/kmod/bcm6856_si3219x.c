@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * Zero-Blob ROM DSP Driver Backend for Skyworks/Silicon Labs Si32192-FM1
  * on Broadcom BCM68560_B1 (Tianyi TEWA-1108V, SI32192_ISI_CB / LCCB).

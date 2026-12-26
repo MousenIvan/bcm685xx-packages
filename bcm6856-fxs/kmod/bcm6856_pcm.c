@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * Broadcom BCM68560_B1 PCM / NCO / ISI Clock & IUDMA Ping-Pong DMA Engine
  * (Ch 4 RX, Ch 5 TX, GIC_SPI 114, 5 ms / 40-sample 8 kHz ticks).

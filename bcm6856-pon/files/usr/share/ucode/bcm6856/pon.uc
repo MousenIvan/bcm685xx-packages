@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * Shared ucode backend for BCM68560_B1 (Tianyi TEWA-1108V) PON control,
  * SFF-8472 optical DDM telemetry, eye-safety laser interlock, OMCI/OAM status,

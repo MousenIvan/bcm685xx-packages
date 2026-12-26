@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * Minimal SIP/SDP helpers for fxs-sipd. See sip.h.
  */

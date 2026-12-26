@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * ITU-T G.711 A-law (PCMA, PT=8) and mu-law (PCMU, PT=0) codecs.
  */

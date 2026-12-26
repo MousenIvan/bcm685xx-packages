@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * RFC 3525 H.248.1 / MEGACO text protocol parser and formatter.
  *

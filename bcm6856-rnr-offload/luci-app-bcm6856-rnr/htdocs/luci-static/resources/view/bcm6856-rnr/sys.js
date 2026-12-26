@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Broadcom BCM68560_B1 Phase A Platform Infrastructure, Thermal & BPCM Power-Gating Console
 // (PMC v3.1/PVT hwmon, 19-domain BPCM gating, CCI-400 S3, Dying Gasp SPI 29, Si32192 SLIC, HW LAN LEDs, PMUv3).
 

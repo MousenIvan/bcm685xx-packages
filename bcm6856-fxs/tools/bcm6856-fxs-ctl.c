@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * Clean-room userspace diagnostic CLI for the Broadcom BCM6856 / Si32192
  * zero-blob FXS driver (/dev/fxs0 and /sys/class/fxs/fxs0/).

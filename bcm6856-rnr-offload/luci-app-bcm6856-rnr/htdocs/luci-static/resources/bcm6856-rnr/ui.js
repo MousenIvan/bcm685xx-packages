@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Broadcom BCM68560_B1 Unified Multi-Theme LuCI UI Library (Vantage / Argon / Bootstrap / Dark / Light).
 'use strict';
 'require baseclass';

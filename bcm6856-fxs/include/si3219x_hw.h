@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only OR MIT */
+/* SPDX-License-Identifier: GPL-2.0-or-later OR MIT */
 /*
  * Si32192 / Si3219x SLIC Hardware Register Map, RAM Addresses,
  * SPI Framing Constants, and 29-bit RAM / Fixed-Point Gain Helpers.

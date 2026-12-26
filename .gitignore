@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Build artifacts, kernel intermediates, and local reference material
 reference_readonly/
 reference/

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: GPL-2.0-or-later
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-bcm6856-fxs
@@ -11,7 +11,7 @@ LUCI_DEPENDS:=@TARGET_bcmbca||@TARGET_bcm6856||@arm64 +luci-base +kmod-bcm6856-f
 LUCI_PKGARCH:=all
 PKG_VERSION:=1.0.0
 PKG_RELEASE:=1
-PKG_LICENSE:=GPL-2.0-only
+PKG_LICENSE:=GPL-2.0-or-later
 # CSSTidy 1.3 breaks CSS custom properties and color-mix rules.
 CONFIG_LUCI_CSSTIDY:=
 

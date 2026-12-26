@@ -6,7 +6,7 @@ LUCI_PKGARCH:=all
 PKG_VERSION:=1.0.0
 PKG_RELEASE:=1
 PKG_PO_VERSION:=$(PKG_VERSION)-r$(PKG_RELEASE)
-PKG_LICENSE:=GPL-2.0-only
+PKG_LICENSE:=GPL-2.0-or-later
 # CSSTidy 1.3 predates CSS custom properties and responsive grid rules.
 CONFIG_LUCI_CSSTIDY:=
 

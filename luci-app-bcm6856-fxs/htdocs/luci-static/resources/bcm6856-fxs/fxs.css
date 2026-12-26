@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Airoha EN7581 FXS Telephony & Optional 56k Dial-Up — Vantage, Argon, Bootstrap & Material adaptive */
 .ahfxs {
 	--fx-accent: var(--v-accent-text, var(--primary, var(--primary-color-high, #2563eb)));

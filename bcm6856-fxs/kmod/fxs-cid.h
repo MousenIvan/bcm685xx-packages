@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Type I caller ID on the existing 8 kHz transmit clock. */
 #ifndef FXS_CID_H
 #define FXS_CID_H

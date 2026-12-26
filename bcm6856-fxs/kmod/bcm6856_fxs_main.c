@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * Broadcom BCM68560_B1 (Tianyi TEWA-1108V) + Si32192-FM1 Zero-Blob FXS Driver:
  *   - SPI device driver bound to HSSPI CS7 ("brcm,bcm6856-fxs")

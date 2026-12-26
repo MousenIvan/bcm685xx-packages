@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * Internal definitions, locking hierarchy, and module prototypes for the
  * clean-room Broadcom BCM68560_B1 + Si32192-FM1 zero-blob FXS driver.

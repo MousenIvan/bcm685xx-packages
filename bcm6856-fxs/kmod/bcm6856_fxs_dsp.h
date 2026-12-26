@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-only */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * Pure-integer 8192-sample PCM Ring FIFO and Phase-Accumulator Tone
  * Synthesizer for Broadcom BCM68560_B1 FXS Driver.

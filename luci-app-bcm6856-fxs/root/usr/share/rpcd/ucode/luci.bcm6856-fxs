@@ -1,5 +1,5 @@
 #!/usr/bin/env ucode
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 'use strict';
 
 import { open, popen, access, stat, glob, readfile } from 'fs';

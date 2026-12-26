@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * Semtech GN28L97B 10G PON BoB (I2C0 0x51), NVMEM Factory Calibration Loader,
  * SFF-8472 DDM Telemetry, and Hardware Eye-Safety Laser Interlock.

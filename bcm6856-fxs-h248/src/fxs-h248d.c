@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * fxs-h248d: Lightweight pure-C11 H.248.1 / MEGACO (RFC 3525) Media Gateway
  * daemon for Airoha EN7581 native FXS ports (/dev/fxs0).

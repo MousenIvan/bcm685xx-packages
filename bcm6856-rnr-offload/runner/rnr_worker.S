@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * Clean-room BCM68560_B1 Runner GEN4 (v41) Production Packet-Plane Microcode
  * for Coprocessor Cores 1..7 (100% real packet-driven, ZERO 250ms timer loops!).

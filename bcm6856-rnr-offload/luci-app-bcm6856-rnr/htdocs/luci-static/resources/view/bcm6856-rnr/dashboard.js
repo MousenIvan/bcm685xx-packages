@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Broadcom BCM68560_B1 XRDP 8-Core Runner GEN4 v41 Coprocessor Console:
 // 3s live polling, datapath pipeline & PSRAM/IMEM memory layout, offload switch
 // strip, 4x2 core telemetry grid with smooth SVG sparklines & modal confirmations,

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-or-later
 // Broadcom BCM68560_B1 Forwarding Offload & Phase A Host-Path Acceleration Tab
 // (32 MiB FPM DDR TX, 64-slot Host TX Ring, UBUS_SLV GIC_SPI 128 IRQ NAPI, NATC Flow Table).
 
