@@ -1,0 +1,15 @@
+{
+	"luci-app-bcm685xx-pon-bridge": {
+		"description": "Grant access to Broadcom BCM685xx PON L2 Bridge configuration and hardware offload diagnostics",
+		"read": {
+			"ubus": {
+				"luci.bcm685xx-pon-bridge": [ "status", "preview" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"luci.bcm685xx-pon-bridge": [ "save_config", "apply", "rollback", "apply_sysfs", "set_natc_l2b", "set_fdb_core" ]
+			}
+		}
+	}
+}

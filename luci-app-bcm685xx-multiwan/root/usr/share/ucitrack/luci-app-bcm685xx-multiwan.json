@@ -1,0 +1,5 @@
+{
+	"bcm685xx_multiwan": {
+		"init": "bcm685xx-multiwan"
+	}
+}

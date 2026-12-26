@@ -1,0 +1,10 @@
+{
+	"luci-mod-status-bcm685xx-temp": {
+		"description": "Allow read-only access to BCM685xx SoC PVT and Optical BOSA thermal sensors",
+		"read": {
+			"ubus": {
+				"luci.bcm685xx-status-temp": [ "status", "caps" ]
+			}
+		}
+	}
+}

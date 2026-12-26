@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// In-process rpcd ucode backend for Broadcom BCM685xx SoC PVT & Optical BOSA
+// thermal telemetry and board capabilities.
+
+'use strict';
+
+import { access, glob, readfile, readlink } from 'fs';
+
+const SYS_PON_OPTICAL = '/sys/kernel/bcm6856_pon/optical';
+const SYS_PLAT_PVT    = '/sys/kernel/bcm6856_sys/pvt_status';
+
+let _caps_cache = null;
+let _rnr_mod_checked = false;
+let _rnr_mod = null;
+let _bosa_rnr_cache = { ts: 0, mc: null, part: 'GN28L97B', source: 'bcm6856.rnr', has_sensor: true };
+
+function read_trim(path) {
+	const raw = readfile(path);
+	return raw != null ? trim(raw) : null;
+}
+
+function valid_mc(mc) {
+	return mc != null && mc > -50000 && mc < 150000;
+}
+
+function parse_kv(text) {
+	const out = {};
+	if (!text)
+		return out;
+	for (let raw_line in split(text, /[\r\n]+/)) {
+		const line = trim(raw_line);
+		if (!line)
+			continue;
+		const idx = index(line, '=');
+		if (idx <= 0)
+			continue;
+		out[trim(substr(line, 0, idx))] = trim(substr(line, idx + 1));
+	}
+	return out;
+}
+
+function get_rnr_module() {
+	if (_rnr_mod_checked)
+		return _rnr_mod;
+	_rnr_mod_checked = true;
+	try {
+		_rnr_mod = require('bcm6856.rnr');
+	}
+	catch (e) {
+		_rnr_mod = null;
+	}
+	return _rnr_mod;
+}
+
+function read_pvt_sysfs_mc() {
+	const raw = read_trim(SYS_PLAT_PVT);
+	if (!raw)
+		return null;
+	for (let line in split(raw, /\n/)) {
+		const m = match(line, /^DieTemp:\s*(-?[0-9]+)\.([0-9]+)\s*C/);
+		if (m) {
+			const sgn = substr(m[1], 0, 1) == '-' ? -1 : 1;
+			const whole = int(m[1]);
+			const frac = int(substr(m[2] + '000', 0, 3));
+			const mc = whole * 1000 + sgn * frac;
+			if (valid_mc(mc))
+				return mc;
+		}
+	}
+	return null;
+}
+
+function read_bosa_optical() {
+	/* Fast path (zero fork): kernel sysfs /sys/kernel/bcm6856_pon/optical */
+	const raw = read_trim(SYS_PON_OPTICAL);
+	if (raw) {
+		const kv = parse_kv(raw);
+		if (kv.present == '1' && kv.temperature_mc != null && match(kv.temperature_mc, /^-?[0-9]+$/)) {
+			const mc = int(kv.temperature_mc);
+			if (valid_mc(mc)) {
+				return {
+					mc: mc,
+					part: kv.part || 'GN28L97B',
+					source: 'sysfs:bcm6856_pon'
+				};
+			}
+		}
+	}
+
+	/* Fallback: bcm6856.rnr optical_status() (throttled to avoid i2cdump every 5s) */
+	const rnr = get_rnr_module();
+	if (rnr && type(rnr.optical_status) == 'function') {
+		const now_s = time();
+		const ttl = _bosa_rnr_cache.has_sensor ? 30 : 120;
+		if (_bosa_rnr_cache.ts > 0 && (now_s - _bosa_rnr_cache.ts) < ttl) {
+			if (_bosa_rnr_cache.mc != null)
+				return {
+					mc: _bosa_rnr_cache.mc,
+					part: _bosa_rnr_cache.part,
+					source: _bosa_rnr_cache.source
+				};
+			return null;
+		}
+
+		let parsed_mc = null;
+		let part = 'GN28L97B';
+		let src = 'bcm6856.rnr';
+		try {
+			const opt = rnr.optical_status();
+			if (opt && opt.present && opt.temperature_c != null) {
+				const tc = +opt.temperature_c;
+				if (tc == tc) {
+					const cand = int(tc * 1000.0 + (tc >= 0 ? 0.5 : -0.5));
+					if (valid_mc(cand)) {
+						parsed_mc = cand;
+						if (opt.part)
+							part = replace('' + opt.part, /\s.*$/, '');
+						if (opt.source)
+							src = '' + opt.source;
+					}
+				}
+			}
+		}
+		catch (e) {
+			parsed_mc = null;
+		}
+
+		_bosa_rnr_cache = {
+			ts: now_s,
+			mc: parsed_mc,
+			part: part,
+			source: src,
+			has_sensor: parsed_mc != null
+		};
+		if (parsed_mc != null)
+			return { mc: parsed_mc, part: part, source: src };
+	}
+
+	return null;
+}
+
+function read_thermals() {
+	const zones = [];
+	let die_mc = null;
+	let bosa_mc = null;
+	let max_mc = null;
+
+	/* 1. Linux thermal zones (e.g. thermal_zone0 -> bcm6856-soc) */
+	const tz_dirs = glob('/sys/class/thermal/thermal_zone*') || [];
+	for (let dir in sort(tz_dirs)) {
+		const raw_t = read_trim(dir + '/temp');
+		if (raw_t == null || !match(raw_t, /^-?[0-9]+$/))
+			continue;
+		const mc = int(raw_t);
+		if (!valid_mc(mc))
+			continue;
+		const ztype = read_trim(dir + '/type') || replace(dir, /^.*\//, '');
+		const is_soc = match(lc(ztype), /bcm6856|soc|cpu|pvt/) != null ||
+			match(dir, /thermal_zone0$/) != null;
+		push(zones, {
+			name: is_soc ? 'SoC Die' : ztype,
+			chip: ztype,
+			source: 'thermal',
+			temp_mC: mc
+		});
+		if (is_soc && die_mc == null)
+			die_mc = mc;
+		if (max_mc == null || mc > max_mc)
+			max_mc = mc;
+	}
+
+	/* 2. Hwmon sensors (e.g. bcm6856_pvt / bcm6856_sys, PHY, Wi-Fi) */
+	const hw_dirs = glob('/sys/class/hwmon/hwmon*') || [];
+	for (let dir in sort(hw_dirs)) {
+		const chip = read_trim(dir + '/name') || replace(dir, /^.*\//, '');
+		const inputs = glob(dir + '/temp*_input') || [];
+		for (let inp in sort(inputs)) {
+			const raw_t = read_trim(inp);
+			if (raw_t == null || !match(raw_t, /^-?[0-9]+$/))
+				continue;
+			let mc = int(raw_t);
+			if (mc > 0 && mc < 200)
+				mc = mc * 1000;
+			if (!valid_mc(mc))
+				continue;
+			const lbl_path = replace(inp, /_input$/, '_label');
+			const lbl = read_trim(lbl_path) || chip;
+			const is_bcm_pvt = match(lc(chip + ' ' + lbl), /bcm6856_pvt|bcm6856_sys|soc die/) != null;
+
+			/* Avoid duplicate SoC Die reading when thermal_zone0 already reported bcm6856-soc */
+			if (is_bcm_pvt) {
+				if (die_mc != null)
+					continue;
+				die_mc = mc;
+				push(zones, { name: 'SoC Die', chip: chip, source: 'hwmon', temp_mC: mc });
+			} else {
+				push(zones, { name: lbl, chip: chip, source: 'hwmon', temp_mC: mc });
+				if (bosa_mc == null && match(lc(lbl + ' ' + chip), /bosa|gn28|sfp|opt/))
+					bosa_mc = mc;
+			}
+			if (max_mc == null || mc > max_mc)
+				max_mc = mc;
+		}
+	}
+
+	/* 3. Fallback: /sys/kernel/bcm6856_sys/pvt_status */
+	if (die_mc == null) {
+		const pvt_mc = read_pvt_sysfs_mc();
+		if (pvt_mc != null) {
+			die_mc = pvt_mc;
+			push(zones, { name: 'SoC Die', chip: 'bcm6856_pvt', source: 'sysfs:bcm6856_sys', temp_mC: pvt_mc });
+			if (max_mc == null || pvt_mc > max_mc)
+				max_mc = pvt_mc;
+		}
+	}
+
+	/* 4. Optical BOSA transceiver (GN28L97B) */
+	if (bosa_mc == null) {
+		const bosa = read_bosa_optical();
+		if (bosa != null) {
+			bosa_mc = bosa.mc;
+			push(zones, {
+				name: 'Optical BOSA',
+				chip: bosa.part,
+				source: bosa.source,
+				temp_mC: bosa.mc
+			});
+			if (max_mc == null || bosa.mc > max_mc)
+				max_mc = bosa.mc;
+		}
+	}
+
+	return {
+		temperature_mC: max_mc,
+		die_temp_mC: die_mc,
+		bosa_temp_mC: bosa_mc,
+		zones: zones
+	};
+}
+
+function detect_wifi_profile() {
+	const phys = [];
+	let profile = 'none';
+	const phy_dirs = glob('/sys/class/ieee80211/phy*') || [];
+
+	for (let dir in sort(phy_dirs)) {
+		const phy = replace(dir, /^.*\//, '');
+		const drv_link = readlink(dir + '/device/driver') || '';
+		const drv = replace(drv_link, /^.*\//, '');
+		push(phys, { phy: phy, driver: drv });
+		if (profile == 'none' && length(drv))
+			profile = drv;
+	}
+
+	return { wifi_profile: profile, wifi_phys: phys };
+}
+
+function detect_caps() {
+	if (_caps_cache != null)
+		return { ..._caps_cache };
+
+	const board_name = read_trim('/tmp/sysinfo/board_name') || 'unknown';
+	const model = read_trim('/tmp/sysinfo/model') || board_name;
+	const wifi = detect_wifi_profile();
+
+	_caps_cache = {
+		board_name: board_name,
+		model: model,
+		has_pon: access('/sys/kernel/bcm6856_pon', 'r') ? true : false,
+		has_rnr: access('/sys/kernel/bcm6856_rnr', 'r') ? true : false,
+		has_xrdp: access('/sys/kernel/bcm6856_xrdp', 'r') ? true : false,
+		has_sys: access('/sys/kernel/bcm6856_sys', 'r') ? true : false,
+		has_fxs: access('/sys/class/fxs/fxs0', 'r') ? true : false,
+		wifi_profile: wifi.wifi_profile,
+		wifi_phys: wifi.wifi_phys
+	};
+	return { ..._caps_cache };
+}
+
+return {
+	'luci.bcm685xx-status-temp': {
+		status: {
+			call: function() {
+				const t = read_thermals();
+				const c = detect_caps();
+				return {
+					ok: true,
+					temperature_mC: t.temperature_mC,
+					die_temp_mC: t.die_temp_mC,
+					bosa_temp_mC: t.bosa_temp_mC,
+					zones: t.zones,
+					caps: c
+				};
+			}
+		},
+		caps: {
+			call: function() {
+				const c = detect_caps();
+				c.ok = true;
+				return c;
+			}
+		}
+	}
+};

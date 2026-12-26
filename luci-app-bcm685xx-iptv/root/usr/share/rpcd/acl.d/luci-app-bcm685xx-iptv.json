@@ -1,0 +1,39 @@
+{
+	"luci-app-bcm685xx-iptv": {
+		"description": "Grant access to Broadcom BCM685xx IPTV multicast, unicast proxy, and Runner Core 6 M2U offload",
+		"read": {
+			"ubus": {
+				"luci.bcm685xx-iptv": [
+					"overview"
+				]
+			},
+			"uci": [
+				"network",
+				"bcm685xx_iptv",
+				"bcm6856_rnr",
+				"omcproxy",
+				"igmpproxy"
+			]
+		},
+		"write": {
+			"ubus": {
+				"luci.bcm685xx-iptv": [
+					"setIgmpSnooping",
+					"setRunnerM2u",
+					"setM2uSubscriber",
+					"setMsdConfig",
+					"setFusionConfig",
+					"setProxyConfig",
+					"setM2uConfig",
+					"savePlaylist"
+				]
+			},
+			"uci": [
+				"bcm685xx_iptv",
+				"bcm6856_rnr",
+				"omcproxy",
+				"igmpproxy"
+			]
+		}
+	}
+}

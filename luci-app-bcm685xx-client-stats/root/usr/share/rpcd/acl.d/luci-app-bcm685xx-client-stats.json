@@ -1,0 +1,17 @@
+{
+	"luci-app-bcm685xx-client-stats": {
+		"description": "Allow access to BCM685xx per-client rate, traffic, and NATC offload telemetry",
+		"read": {
+			"ubus": {
+				"luci.bcm685xx-client-stats": [ "stats" ],
+				"luci-rpc": [ "getHostHints" ]
+			},
+			"uci": [ "luci" ]
+		},
+		"write": {
+			"ubus": {
+				"luci.bcm685xx-client-stats": [ "reset" ]
+			}
+		}
+	}
+}

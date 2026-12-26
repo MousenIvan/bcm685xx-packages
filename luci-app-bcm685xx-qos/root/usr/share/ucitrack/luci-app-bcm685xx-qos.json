@@ -1,0 +1,4 @@
+{
+	"config": "bcm685xx_qos",
+	"init": "bcm685xx-qos"
+}

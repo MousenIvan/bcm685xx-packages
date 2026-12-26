@@ -27,6 +27,14 @@ gateways running mainline **Linux 6.18+**.
 | `bcm6856-fxs-sip/` | Pure-C11 SIP/UDP user agent (`fxs-sipd`) with Digest MD5, 100rel/PRACK, RFC 4733 & Goertzel DTMF, 256-tap Q15 NLMS echo canceller, sequence-aware jitter buffer + PLC, and G.711 PCMA/PCMU RTP |
 | `bcm6856-fxs-h248/` | Pure-C11 H.248.1 / MEGACO (RFC 3525) carrier voice gateway (`fxs-h248d`) with primary/backup MGC failover, Bell 202 CID, and shared NLMS/PLC media engine |
 | `luci-app-bcm6856-fxs/` | Bilingual LuCI FXS telephony & VoIP cockpit (SLIC/VBAT telemetry, ringing/tone tests, bit-exact PCM loopback self-test, SIP/IMS & H.248 management) |
+| `luci-lib-bcm685xx-ui/` | Shared multi-theme LuCI design system (`.bcm-*` / `--bcm-*` tokens, Vantage/Argon/Bootstrap Light & Dark, monochrome SVG icons, charts, tabular KPIs) |
+| `bcm685xx-toys/` | 4 zero-dependency pure-C11 helpers: `bcm685xx-iptv-msd` (Multicast/FCC/RTSP→HTTP hub), `bcm685xx-iptv-m2u-joiner` (IGMPv2/v3 keeper), `bcm685xx-mwan-tcn` (362-param 1D-TCN + CBF shield), `bcm685xx-fault-logd` (PON/Runner/XRDP/thermal JSONL blackbox) |
+| `luci-app-bcm685xx-iptv/` | Full IPTV suite (routed/bridge/single-wire, Error-1302 anti-MAC-flap, DHCP Option 60/61/121/249, 4 unicast proxy engines, M3U converter, Runner Core 6 `m2u_tunnel` hardware M2U offload) |
+| `luci-app-bcm685xx-pon-bridge/` | One-click PON L2 bridge & multi-service (Internet/IPTV/VoIP/TR069) wizard wired to `bcm6856-pon`, Runner `natc_l2b` & Core 4 `hash_l2_fdb`, with safe snapshot rollback |
+| `luci-app-bcm685xx-qos/` | Smart SQM v2 & L7 DPI Audit suite (12 views: Runner Core 1 CNPL trTCM policers + 160 QM queues, Core 2 L7 DPI + 378-app catalog, CAKE/ETS/FQ-CoDel/IFB + autorate, DoS shield, port mirroring, NAS/Syslog behavior audit) |
+| `luci-app-bcm685xx-multiwan/` | Multi-WAN load balancer & service orchestrator (7 pool algorithms, zero-rehash sticky sessions, same-VLAN macvlan multi-dial, 5-ISP CIDR + 378-app split routing, 1D-TCN forecasting, Auto-Pilot, and Runner NATC failover flow flush) |
+| `luci-app-bcm685xx-client-stats/` | Per-client IPv4/IPv6 live RX/TX rate, session total, active flow, and NATC hardware-offload telemetry (Status Overview widget + dedicated Client Traffic dashboard) |
+| `luci-app-bcm685xx-status-temp/` | Compact inline LuCI Status Overview temperature row reading BCM6856 SoC PVT die temp and GN28L97B optical transceiver BOSA temp |
 
 ## Usage as OpenWrt / ImmortalWrt Feed
 

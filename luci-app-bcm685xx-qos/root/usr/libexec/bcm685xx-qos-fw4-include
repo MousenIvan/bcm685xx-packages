@@ -1,0 +1,4 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Invoked automatically by fw4 on every start/reload to keep mangle/DSCP & offload gate armed.
+[ -x /usr/libexec/bcm685xx-qos-apply ] && /usr/libexec/bcm685xx-qos-apply gate-only >/dev/null 2>&1 || true

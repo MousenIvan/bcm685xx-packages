@@ -1,0 +1,62 @@
+{
+	"admin/network/bcm685xx_multiwan": {
+		"title": "Multi-WAN & Services",
+		"order": 24,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm685xx-multiwan" ]
+		}
+	},
+
+	"admin/network/bcm685xx_multiwan/cockpit": {
+		"title": "Overview & Cockpit",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "bcm685xx-multiwan/cockpit"
+		}
+	},
+
+	"admin/network/bcm685xx_multiwan/overview": {
+		"action": {
+			"type": "alias",
+			"path": "admin/network/bcm685xx_multiwan/cockpit"
+		}
+	},
+
+	"admin/network/bcm685xx_multiwan/services": {
+		"title": "WAN & Port Services",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "bcm685xx-multiwan/services"
+		}
+	},
+
+	"admin/network/bcm685xx_multiwan/policy": {
+		"title": "Load Balance & Policy",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "bcm685xx-multiwan/policy"
+		}
+	},
+
+	"admin/network/bcm685xx_multiwan/settings": {
+		"title": "Health & Settings",
+		"order": 40,
+		"action": {
+			"type": "view",
+			"path": "bcm685xx-multiwan/settings"
+		}
+	},
+
+	"admin/onu/multiwan": {
+		"action": {
+			"type": "alias",
+			"path": "admin/network/bcm685xx_multiwan/cockpit"
+		}
+	}
+}

@@ -1,0 +1,874 @@
+#!/usr/bin/ucode
+// SPDX-License-Identifier: GPL-2.0-or-later
+'use strict';
+
+import { access, chmod, glob, lstat, mkdir, open, popen, readfile, readlink, rename, unlink, writefile } from 'fs';
+import { connect as ubus_connect } from 'ubus';
+import { cursor } from 'uci';
+import * as qos from 'bcm685xx.qos';
+
+const RUN_DIR = getenv('BCM685XX_RUN_DIR') || '/var/run/bcm685xx-qos';
+const MY_PID = readlink('/proc/self') || ('' + time());
+const RNR_QOS_PATH = '/sys/kernel/bcm6856_rnr/qos_policer';
+const RNR_DPI_PATH = '/sys/kernel/bcm6856_rnr/dpi_audit';
+const RNR_FLUSH_PATH = '/sys/kernel/bcm6856_rnr/flush';
+const RNR_CTL_BIN = '/usr/sbin/bcm6856-rnr-ctl';
+
+let active_temps = [];
+let apply_lock_fd = null;
+
+function register_temp(path) { push(active_temps, path); return path; }
+function unregister_temp(path) {
+	let next = [];
+	for (let p in active_temps) { if (p != path) push(next, p); }
+	active_temps = next;
+}
+function cleanup_temps() {
+	for (let p in active_temps) unlink(p);
+	active_temps = [];
+}
+function release_apply_lock() {
+	if (apply_lock_fd) {
+		apply_lock_fd.lock('u');
+		apply_lock_fd.close();
+		apply_lock_fd = null;
+	}
+}
+function on_term_signal(sig) {
+	cleanup_temps();
+	release_apply_lock();
+	exit(128 + (+sig || 15));
+}
+signal('SIGINT', on_term_signal);
+signal('SIGTERM', on_term_signal);
+signal('SIGHUP', on_term_signal);
+
+function ensure_run_dir() {
+	let st = lstat(RUN_DIR);
+	if (st == null) {
+		mkdir(RUN_DIR, 0700);
+		chmod(RUN_DIR, 0700);
+		st = lstat(RUN_DIR);
+	}
+	if (st == null || st.type != 'directory')
+		return false;
+	chmod(RUN_DIR, 0700);
+	return true;
+}
+
+function write_temp_file(path, content, mode) {
+	register_temp(path);
+	let fd = open(path, 'w', mode || 0600);
+	if (!fd) { unregister_temp(path); return false; }
+	let n = fd.write(content);
+	fd.close();
+	if (n == null || n < 0) {
+		unlink(path);
+		unregister_temp(path);
+		return false;
+	}
+	chmod(path, mode || 0600);
+	return true;
+}
+
+function remove_temp_file(path) { unlink(path); unregister_temp(path); }
+
+function acquire_apply_lock() {
+	if (getenv('BCM685XX_DRY_RUN')) return true;
+	if (!ensure_run_dir()) return false;
+	let lock_path = RUN_DIR + '/apply.lock';
+	let fd = open(lock_path, 'w', 0600);
+	if (!fd) return false;
+	chmod(lock_path, 0600);
+	if (!fd.lock('x')) { fd.close(); return false; }
+	apply_lock_fd = fd;
+	return true;
+}
+
+function log_warn(msg) {
+	warn('bcm685xx-qos: ' + msg + '\n');
+	if (!getenv('BCM685XX_NO_SYSLOG'))
+		system(['logger', '-t', 'bcm685xx-qos', '' + msg]);
+}
+
+function write_sysfs(path, content) {
+	if (getenv('BCM685XX_DRY_RUN')) {
+		print(`SYSFS ${path}: ${trim(content)}\n`);
+		return { ok: true };
+	}
+	if (!access(path, 'w'))
+		return { ok: false, error: `cannot write ${path}` };
+	let fd = open(path, 'w');
+	if (!fd) return { ok: false, error: `open failed: ${path}` };
+	let n = fd.write(content);
+	let fl = (n != null && n >= 0) ? fd.flush() : null;
+	fd.close();
+	if (n == null || n < 0 || fl == null)
+		return { ok: false, error: `write failed: ${path}` };
+	return { ok: true };
+}
+
+function run_cmd(argv, ignore_err) {
+	if (getenv('BCM685XX_DRY_RUN')) {
+		print('DRYRUN: ' + join(' ', argv) + '\n');
+		return 0;
+	}
+	let rc = system(argv);
+	if (rc != 0 && !ignore_err)
+		log_warn(`command failed (${rc}): ${join(' ', argv)}`);
+	return rc;
+}
+
+function read_cmd(argv) {
+	if (getenv('BCM685XX_DRY_RUN') || type(argv) != 'array' || length(argv) == 0)
+		return '';
+	let p = popen(argv, 'r');
+	if (!p) return '';
+	let txt = p.read('all') || '';
+	p.close();
+	return txt;
+}
+
+function ip_bin() {
+	for (let p in ['/sbin/ip', '/usr/sbin/ip', '/bin/ip']) {
+		if (access(p, 'x')) return p;
+	}
+	return 'ip';
+}
+
+function nft_bin() {
+	for (let p in ['/usr/sbin/nft', '/sbin/nft']) {
+		if (access(p, 'x')) return p;
+	}
+	return null;
+}
+
+function tc_bin() {
+	if (getenv('BCM685XX_DRY_RUN')) return 'tc';
+	for (let p in ['/usr/libexec/tc-tiny', '/usr/libexec/tc-full', '/usr/libexec/tc-bpf', '/sbin/tc', '/usr/sbin/tc']) {
+		if (access(p, 'x')) return p;
+	}
+	return 'tc';
+}
+
+function tc_with_bin(argv) {
+	let res = [argv[0] == 'ip' ? ip_bin() : tc_bin()];
+	for (let i = 1; i < length(argv); i++)
+		push(res, argv[i]);
+	return res;
+}
+
+function ensure_conntrack_acct() {
+	let p = '/proc/sys/net/netfilter/nf_conntrack_acct';
+	if (!getenv('BCM685XX_DRY_RUN') && access(p, 'w')) {
+		if (trim(readfile(p) || '') != '1')
+			write_sysfs(p, '1\n');
+	}
+}
+
+function flush_rnr_natc() {
+	if (getenv('BCM685XX_DRY_RUN')) {
+		print('RNR_FLUSH: 1\n');
+		return;
+	}
+	if (access(RNR_FLUSH_PATH, 'w'))
+		write_sysfs(RNR_FLUSH_PATH, '1\n');
+}
+
+function read_neigh_mac_to_ips() {
+	let map_obj = {};
+	let out = read_cmd([ip_bin(), 'neigh', 'show']);
+	for (let raw in split(out || '', '\n')) {
+		let m = match(trim(raw), /^([0-9a-fA-F:.]+)\s+dev\s+\S+\s+lladdr\s+([0-9a-fA-F:]+)\s+(\S+)/);
+		if (m == null) continue;
+		if (m[3] == 'FAILED' || m[3] == 'INCOMPLETE') continue;
+		let mac = qos.normalize_mac(m[2]);
+		if (!mac) continue;
+		if (!exists(map_obj, mac)) map_obj[mac] = [];
+		if (index(map_obj[mac], m[1]) < 0) push(map_obj[mac], m[1]);
+	}
+	return map_obj;
+}
+
+/* --- 1. BCM6856 Runner Core 2 Hardware L7 DPI Rule Sync --- */
+function sync_rnr_dpi_rules(enabled, patterns) {
+	if (!getenv('BCM685XX_DRY_RUN') && !access(RNR_DPI_PATH, 'w'))
+		return 0;
+	let errors = 0;
+	write_sysfs(RNR_DPI_PATH, 'clear\n');
+	if (!enabled || !patterns || !length(patterns))
+		return 0;
+	let count = 0;
+	for (let pat in patterns) {
+		if (count >= 16) break;
+		let p = trim('' + (pat ?? ''));
+		if (p == '' || length(p) > 58) continue;
+		let r = write_sysfs(RNR_DPI_PATH, `add ${p}\n`);
+		if (!r.ok) errors++;
+		else count++;
+	}
+	return errors;
+}
+
+/* --- 2. dnsmasq nftset integration --- */
+let _dnsmasq_nftset_cache = null;
+function probe_dnsmasq_nftset() {
+	if (_dnsmasq_nftset_cache != null) return _dnsmasq_nftset_cache;
+	let bin = access('/usr/sbin/dnsmasq', 'x') ? '/usr/sbin/dnsmasq'
+		: (access('/sbin/dnsmasq', 'x') ? '/sbin/dnsmasq' : null);
+	if (!bin) { _dnsmasq_nftset_cache = false; return false; }
+	let p = popen([bin, '--version'], 'r');
+	let out = p ? p.read('all') : '';
+	if (p) p.close();
+	_dnsmasq_nftset_cache = qos.parse_dnsmasq_nftset_support(out);
+	return _dnsmasq_nftset_cache;
+}
+
+function apply_dnsmasq_nftset(conf_name, dnsmasq_conf) {
+	if (getenv('BCM685XX_DRY_RUN')) return 0;
+	if (dnsmasq_conf != '' && !probe_dnsmasq_nftset()) {
+		log_warn('dnsmasq lacks nftset support; skipping ' + conf_name + '. Install dnsmasq-full for domain nftset matching.');
+		dnsmasq_conf = '';
+	}
+	let dirs = glob('/tmp/dnsmasq.*.d');
+	if (!length(dirs)) return 0;
+	let changed = false;
+	for (let dir in dirs) {
+		let target = dir + '/' + conf_name;
+		if (dnsmasq_conf == '') {
+			if (access(target, 'r')) { unlink(target); changed = true; }
+			continue;
+		}
+		if (readfile(target) == dnsmasq_conf) continue;
+		let tmp = `${target}.tmp.${MY_PID}`;
+		if (write_temp_file(tmp, dnsmasq_conf, 0644)) {
+			if (rename(tmp, target)) { unregister_temp(tmp); changed = true; }
+			else remove_temp_file(tmp);
+		}
+	}
+	if (changed && !getenv('BCM685XX_SKIP_FW_RELOAD') && access('/etc/init.d/dnsmasq', 'x'))
+		system(['/etc/init.d/dnsmasq', 'restart']);
+	return 0;
+}
+
+/* --- 3. App-Limit & Runner Core 2 DPI Sync --- */
+function apply_applimits_and_dpi(enabled, app_sections, app_limits, dpi_sec, catalog, now_tm) {
+	let oaf_loaded = qos.load_oaf_text();
+	let oaf = qos.parse_oaf_config(oaf_loaded.text || '', 5);
+	if (catalog == null)
+		catalog = qos.load_app_catalog();
+	let audit_plan = qos.build_audit_group_plan(
+		enabled ? app_sections : [], catalog, oaf, enabled ? dpi_sec : null,
+		enabled ? app_limits : [], now_tm
+	);
+	let al_plan = qos.build_applimit_nft_plan(enabled, audit_plan, catalog);
+
+	/* Fill remaining Runner Core 2 hardware DPI rule slots from active app_rules & OAF */
+	let rnr_pats = [...al_plan.rnr_dpi_patterns];
+	let pat_seen = {};
+	for (let p in rnr_pats) pat_seen[p] = true;
+	if (enabled && length(rnr_pats) < 16) {
+		for (let od in (oaf.doms || [])) {
+			if (length(rnr_pats) >= 16) break;
+			if (!pat_seen[od.domain] && length(od.domain) <= 58) {
+				pat_seen[od.domain] = true;
+				push(rnr_pats, od.domain);
+			}
+		}
+		for (let sec in (app_sections || [])) {
+			if (length(rnr_pats) >= 16) break;
+			if (!qos.is_truthy(sec.enabled ?? '1')) continue;
+			let apps = sec.match_type == 'app'
+				? (catalog.by_id[sec.app_id || ''] ? [catalog.by_id[sec.app_id]] : [])
+				: (catalog.by_cat[sec.category || ''] || []);
+			for (let ap in apps) {
+				if (length(rnr_pats) >= 16) break;
+				for (let d in (ap.domains || [])) {
+					if (length(rnr_pats) >= 16) break;
+					let nd = qos.normalize_domain(d);
+					if (nd != null && !pat_seen[nd] && length(nd) <= 58) {
+						pat_seen[nd] = true;
+						push(rnr_pats, nd);
+					}
+				}
+			}
+		}
+	}
+
+	let errors = sync_rnr_dpi_rules(enabled, rnr_pats);
+	apply_dnsmasq_nftset('91-bcm685xx-qos-applimit.conf', al_plan.dnsmasq_conf);
+
+	let nft = nft_bin();
+	if (getenv('BCM685XX_DRY_RUN')) {
+		print(`APPLIMIT_NFT: sets=${length(al_plan.sets_nft)} rules=${length(al_plan.stmts)} rnr_dpi_pats=${length(rnr_pats)}\n`);
+		return errors;
+	}
+	if (!nft || getenv('BCM685XX_SKIP_FW_RELOAD'))
+		return errors;
+	if (!ensure_run_dir())
+		return errors + 1;
+
+	let batch = [
+		'add table inet fw4',
+		'destroy chain inet fw4 bcm685xx_qos_applimit'
+	];
+	if (length(al_plan.stmts) > 0) {
+		let body = 'table inet fw4 {\n';
+		for (let sdef in al_plan.sets_nft)
+			body += '\t' + sdef + '\n';
+		body += '\tchain bcm685xx_qos_applimit {\n' +
+			'\t\ttype filter hook forward priority mangle + 4; policy accept;\n' +
+			join('\n', al_plan.stmts) + '\n' +
+			'\t}\n}\n';
+		push(batch, body);
+	}
+	let p_tmp = `${RUN_DIR}/nft-applim.${MY_PID}.tmp`;
+	if (!write_temp_file(p_tmp, join('\n', batch) + '\n', 0600))
+		return errors + 1;
+	let rc = system([nft, '-f', p_tmp]);
+	remove_temp_file(p_tmp);
+	if (rc != 0) {
+		log_warn('failed to apply inet fw4 bcm685xx_qos_applimit chain');
+		errors++;
+	}
+	if (audit_plan.has_blocks || audit_plan.has_rate_limits)
+		flush_rnr_natc();
+	return errors;
+}
+
+/* --- 4. Per-Host Rate Limits & Silent Blackhole Blocks --- */
+function apply_host_limits_nft(enabled, host_sections, now_tm) {
+	if (getenv('BCM685XX_DRY_RUN')) {
+		let lines = qos.build_host_limit_nft_chain(enabled, host_sections, now_tm, {});
+		print(`HOST_LIMIT_NFT: rules=${length(lines)}\n`);
+		return 0;
+	}
+	if (getenv('BCM685XX_SKIP_FW_RELOAD'))
+		return 0;
+	let nft = nft_bin();
+	if (!nft) return 0;
+	if (!ensure_run_dir()) return 1;
+	let ip_map = enabled ? read_neigh_mac_to_ips() : {};
+	let rules = qos.build_host_limit_nft_chain(enabled, host_sections, now_tm, ip_map);
+	let batch = [
+		'add table inet fw4',
+		'destroy chain inet fw4 bcm685xx_qos_host_limit'
+	];
+	if (length(rules) > 0) {
+		push(batch,
+			'table inet fw4 {\n' +
+			'\tchain bcm685xx_qos_host_limit {\n' +
+			'\t\ttype filter hook forward priority mangle + 6; policy accept;\n' +
+			join('\n', rules) + '\n' +
+			'\t}\n' +
+			'}');
+	}
+	let p_tmp = `${RUN_DIR}/nft-hostlim.${MY_PID}.tmp`;
+	if (!write_temp_file(p_tmp, join('\n', batch) + '\n', 0600))
+		return 1;
+	let rc = system([nft, '-f', p_tmp]);
+	remove_temp_file(p_tmp);
+	if (rc != 0) {
+		log_warn('failed to apply inet fw4 bcm685xx_qos_host_limit chain');
+		return 1;
+	}
+	return 0;
+}
+
+function apply_host_blocks(enabled, host_sections, now_tm) {
+	let plan = qos.build_host_block_plan(enabled, host_sections, now_tm);
+	for (let w in plan.warnings) log_warn(w);
+
+	if (getenv('BCM685XX_DRY_RUN')) {
+		print(`HOST_BLOCKS: count=${plan.count} macs=${join(',', plan.macs)}\n`);
+		return 0;
+	}
+	let errors = 0;
+	let nft = nft_bin();
+	if (nft && !getenv('BCM685XX_SKIP_FW_RELOAD')) {
+		if (!ensure_run_dir()) return 1;
+		let inet_batch = [
+			'add table inet fw4',
+			'destroy chain inet fw4 bcm685xx_qos_host_block'
+		];
+		if (plan.count > 0 && plan.inet_chain != '')
+			push(inet_batch, 'table inet fw4 {\n' + plan.inet_chain + '}');
+		let p_inet = `${RUN_DIR}/nft-hostblk-inet.${MY_PID}.tmp`;
+		if (write_temp_file(p_inet, join('\n', inet_batch) + '\n', 0600)) {
+			let rc = system([nft, '-f', p_inet]);
+			remove_temp_file(p_inet);
+			if (rc != 0) { log_warn('failed to apply bcm685xx_qos_host_block inet chain'); errors++; }
+		} else {
+			errors++;
+		}
+
+		let br_batch = ['destroy table bridge bcm685xx_qos_br'];
+		if (plan.count > 0 && plan.bridge_table != '')
+			push(br_batch, plan.bridge_table);
+		let p_br = `${RUN_DIR}/nft-hostblk-br.${MY_PID}.tmp`;
+		if (write_temp_file(p_br, join('\n', br_batch) + '\n', 0600)) {
+			let rc = system([nft, '-f', p_br]);
+			remove_temp_file(p_br);
+			if (rc != 0 && plan.count > 0)
+				log_warn('bridge postrouting host-block table unavailable; inet prerouting silent-drop remains active');
+		}
+	}
+	if (plan.count > 0)
+		flush_rnr_natc();
+	return errors;
+}
+
+/* --- 5. Netfilter DoS Shield --- */
+function apply_dos_nft(enabled, global_sec) {
+	let rules = qos.build_dos_nft_chain(enabled, global_sec);
+	if (getenv('BCM685XX_DRY_RUN')) {
+		print(`DOS_NFT: rules=${length(rules)}\n`);
+		return 0;
+	}
+	if (getenv('BCM685XX_SKIP_FW_RELOAD')) return 0;
+	let nft = nft_bin();
+	if (!nft) return 0;
+	if (!ensure_run_dir()) return 1;
+	let batch = [
+		'add table inet fw4',
+		'destroy chain inet fw4 bcm685xx_qos_dos'
+	];
+	if (length(rules) > 0) {
+		push(batch,
+			'table inet fw4 {\n' +
+			'\tchain bcm685xx_qos_dos {\n' +
+			'\t\ttype filter hook prerouting priority filter - 10; policy accept;\n' +
+			join('\n', rules) + '\n' +
+			'\t}\n' +
+			'}');
+	}
+	let p_tmp = `${RUN_DIR}/nft-dos.${MY_PID}.tmp`;
+	if (!write_temp_file(p_tmp, join('\n', batch) + '\n', 0600)) return 1;
+	let rc = system([nft, '-f', p_tmp]);
+	remove_temp_file(p_tmp);
+	if (rc != 0) {
+		log_warn('failed to apply inet fw4 bcm685xx_qos_dos chain');
+		return 1;
+	}
+	return 0;
+}
+
+/* --- 6. fw4 QoS Mangle & DSCP/CoS Classification --- */
+function ensure_fw4_include(want_include) {
+	if (getenv('BCM685XX_DRY_RUN') || getenv('BCM685XX_SKIP_FW_RELOAD'))
+		return;
+	let ctx = cursor();
+	ctx.load('firewall');
+	let cur = ctx.get_all('firewall', 'bcm685xx_qos');
+	if (want_include) {
+		if (cur && cur.type == 'script' &&
+		    cur.path == '/usr/libexec/bcm685xx-qos-fw4-include' &&
+		    cur.fw4_compatible == '1' && cur.enabled == '1')
+			return;
+		ctx.set('firewall', 'bcm685xx_qos', 'include');
+		ctx.set('firewall', 'bcm685xx_qos', 'type', 'script');
+		ctx.set('firewall', 'bcm685xx_qos', 'path', '/usr/libexec/bcm685xx-qos-fw4-include');
+		ctx.set('firewall', 'bcm685xx_qos', 'fw4_compatible', '1');
+		ctx.set('firewall', 'bcm685xx_qos', 'enabled', '1');
+		ctx.commit('firewall');
+	} else if (cur != null) {
+		ctx.delete('firewall', 'bcm685xx_qos');
+		ctx.commit('firewall');
+	}
+}
+
+function apply_nftables(enabled, classify_sections, global_sec, app_sections, dpi_sec, audit_sec, console_sections, catalog) {
+	let nft_out_path = getenv('BCM685XX_NFT_OUT') || qos.NFT_INCLUDE_PATH;
+	if (enabled && length(app_sections || []) > 0 && catalog == null)
+		catalog = qos.load_app_catalog();
+	let gen = qos.build_nft_rules(enabled, classify_sections, global_sec, app_sections, catalog, dpi_sec, console_sections, false, false);
+	for (let w in gen.warnings) log_warn(w);
+
+	let nft = nft_bin();
+	if (gen.rule_count > 0 && !getenv('BCM685XX_DRY_RUN') && nft) {
+		if (!ensure_run_dir()) return 1;
+		let check_path = `${RUN_DIR}/nft-check.${MY_PID}.tmp`;
+		if (write_temp_file(check_path, 'table inet bcm685xx_qos_syntax_check {\n' + gen.content + '}\n', 0600)) {
+			let rc = system([nft, '-c', '-f', check_path]);
+			remove_temp_file(check_path);
+			if (rc != 0) {
+				log_warn('generated nftables rules failed syntax check; skipping fw4 update');
+				return 1;
+			}
+		} else {
+			return 1;
+		}
+	}
+
+	if (!getenv('BCM685XX_DRY_RUN') && readfile(nft_out_path) != gen.content) {
+		let tmp_path = `${nft_out_path}.tmp.${MY_PID}`;
+		if (write_temp_file(tmp_path, gen.content, 0644)) {
+			if (!rename(tmp_path, nft_out_path)) { remove_temp_file(tmp_path); return 1; }
+			unregister_temp(tmp_path);
+		} else {
+			return 1;
+		}
+	}
+
+	if (!getenv('BCM685XX_SKIP_FW_RELOAD') && !getenv('BCM685XX_DRY_RUN') && nft) {
+		if (!ensure_run_dir()) return 1;
+		let batch = [
+			'add table inet fw4',
+			'destroy chain inet fw4 bcm685xx_qos_mangle'
+		];
+		let active_map = {};
+		for (let c in (gen.active_cos_sets || [])) active_map['' + c] = true;
+		for (let c = 0; c <= qos.COS_MAX; c++) {
+			if (exists(active_map, '' + c)) continue;
+			push(batch, `destroy set inet fw4 bcm685xx_qos_app_c${c}_v4`);
+			push(batch, `destroy set inet fw4 bcm685xx_qos_app_c${c}_v6`);
+		}
+		if (gen.rule_count > 0)
+			push(batch, 'table inet fw4 {\n' + gen.content + '}');
+		let apply_path = `${RUN_DIR}/nft-apply.${MY_PID}.tmp`;
+		if (write_temp_file(apply_path, join('\n', batch) + '\n', 0600)) {
+			let rc = system([nft, '-f', apply_path]);
+			remove_temp_file(apply_path);
+			if (rc != 0) {
+				log_warn('failed to load bcm685xx_qos_mangle into table inet fw4');
+				return 1;
+			}
+		} else {
+			return 1;
+		}
+	}
+	apply_dnsmasq_nftset('90-bcm685xx-qos-apps.conf', gen.dnsmasq_conf);
+	ensure_fw4_include(enabled);
+	return 0;
+}
+
+/* --- 7. BCM6856 Runner Core 1 CNPL trTCM Hardware Policers --- */
+const IFNAME_TO_CNPL_PORT = {
+	eth3: 0, lan1: 0,
+	eth2: 1, lan2: 1,
+	eth1: 2, lan3: 2,
+	port3: 3,
+	port4: 4, pon0: 4,
+	eth0: 5, wan: 5, 'pppoe-wan': 5
+};
+
+function apply_cnpl_policers(enabled, port_sections) {
+	if (!getenv('BCM685XX_DRY_RUN') && !access(RNR_QOS_PATH, 'w'))
+		return 0;
+	let errors = 0;
+	let configured_ports = {};
+
+	if (enabled) {
+		for (let sec in (port_sections || [])) {
+			if (!qos.is_truthy(sec.enabled ?? '0') || !qos.is_truthy(sec.cnpl_enable ?? '0'))
+				continue;
+			let dev = trim('' + (sec.device ?? ''));
+			let pnum = qos.parse_uint(sec.cnpl_port ?? '', 0, 5);
+			if (pnum == null && exists(IFNAME_TO_CNPL_PORT, dev))
+				pnum = IFNAME_TO_CNPL_PORT[dev];
+			if (pnum == null) continue;
+			let cir = qos.parse_uint(sec.cnpl_cir_kbps ?? '0', 0, 10000000) ?? 0;
+			let pir = qos.parse_uint(sec.cnpl_pir_kbps ?? ('' + cir), 0, 10000000) ?? cir;
+			if (pir < cir) pir = cir;
+			let burst = qos.parse_uint(sec.cnpl_burst_kb ?? '64', 1, 4096) ?? 64;
+			configured_ports['' + pnum] = true;
+			let r = write_sysfs(RNR_QOS_PATH, `${pnum} ${cir} ${pir} ${burst}\n`);
+			if (!r.ok) errors++;
+		}
+	} else {
+		write_sysfs(RNR_QOS_PATH, 'clear\n');
+	}
+	return errors;
+}
+
+/* --- 8. Linux tc CAKE / ETS / SP / FQ-CoDel / IFB Port Shaping --- */
+function rollback_port_egress(dev, live) {
+	if (getenv('BCM685XX_DRY_RUN')) return;
+	let rb_cmds = qos.build_port_rollback_cmds(dev, live);
+	let rb_err = 0;
+	log_warn(`port ${dev}: egress qdisc update failed; rolling back to previous live scheduler`);
+	run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'root']), true);
+	for (let argv in rb_cmds) {
+		if (argv[2] == 'del' && argv[5] == 'root') continue;
+		if (run_cmd(tc_with_bin(argv), false) != 0) { rb_err++; break; }
+	}
+	if (rb_err > 0) {
+		log_warn(`port ${dev}: rollback failed; resetting to kernel default qdisc`);
+		run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'root']), true);
+	}
+}
+
+function apply_single_port(sec, live_only) {
+	let plan = qos.build_port_tc_plan(sec);
+	if (plan.error) { log_warn(plan.error); return 1; }
+	let dev = plan.device;
+	if (!getenv('BCM685XX_DRY_RUN') && !access(qos.sys_net_dir() + '/' + dev, 'r'))
+		return 0;
+
+	let tc_exec = tc_bin();
+	let qdisc_out = tc_exec ? read_cmd([tc_exec, 'qdisc', 'show', 'dev', dev]) : '';
+	let st = qos.match_port_tc_live(qdisc_out, plan);
+	let pf = qos.check_port_preflight(plan, st, live_only);
+	if (!pf.ok) { log_warn(pf.reason); return 1; }
+
+	let has_managed_root = st.live.has_tbf || st.live.has_ets || st.live.has_mqprio || st.live.has_cake || st.live.has_fq_codel;
+	let has_clsact = match(qdisc_out, /qdisc clsact /) != null;
+	let has_ingress = match(qdisc_out, /qdisc ingress /) != null;
+	let egress_errors = 0;
+	let errors = 0;
+
+	if (!st.full_match) {
+		if (st.want_cake) {
+			if (st.can_hot_change_cake && plan.cake_change_cmd) {
+				if (run_cmd(tc_with_bin(plan.cake_change_cmd), false) != 0)
+					egress_errors++;
+			} else if (run_cmd(tc_with_bin(plan.cake_cmd), false) != 0) {
+				if (has_managed_root)
+					run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'root']), true);
+				if (run_cmd(tc_with_bin(plan.cake_cmd), false) != 0)
+					egress_errors++;
+			}
+		} else if (!st.want_tbf && !st.want_ets && plan.egress_mode != 'fq_codel') {
+			if (has_managed_root)
+				run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'root']), true);
+		} else if (st.want_tbf && st.tbf_root_present) {
+			if (!st.tbf_ok && run_cmd(tc_with_bin(plan.tbf_change_cmd), false) != 0)
+				egress_errors++;
+			if (st.want_ets) {
+				if (!st.ets_ok && run_cmd(tc_with_bin(plan.ets_cmd), false) != 0) {
+					run_cmd(tc_with_bin(plan.tbf_fifo_cmd), true);
+					if (run_cmd(tc_with_bin(plan.ets_cmd), false) != 0)
+						egress_errors++;
+				}
+			} else if (plan.egress_mode == 'fq_codel') {
+				if (run_cmd(tc_with_bin(['tc', 'qdisc', 'replace', 'dev', dev, 'parent', '1:1', 'handle', '10:', 'fq_codel', 'ecn']), false) != 0)
+					egress_errors++;
+			} else if (st.live.has_ets && st.live.ets_parent == '1:1') {
+				if (run_cmd(tc_with_bin(plan.tbf_fifo_cmd), false) != 0)
+					egress_errors++;
+			}
+		} else {
+			if (has_managed_root)
+				run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'root']), true);
+			for (let argv in plan.egress_cmds) {
+				if (run_cmd(tc_with_bin(argv), false) != 0) {
+					egress_errors++;
+					break;
+				}
+			}
+		}
+		if (egress_errors > 0) {
+			errors += egress_errors;
+			rollback_port_egress(dev, st.live);
+		}
+	}
+
+	if (plan.ingress_enable) {
+		if (plan.ingress_mode == 'ifb_cake') {
+			if (has_ingress)
+				run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'ingress']), true);
+			for (let argv in plan.ingress_cmds) {
+				let ign = (argv[0] == 'ip' && argv[1] == 'link' && argv[2] == 'add');
+				if (run_cmd(tc_with_bin(argv), ign) != 0 && !ign)
+					errors++;
+			}
+		} else {
+			if (has_clsact)
+				run_cmd(tc_with_bin(['tc', 'filter', 'del', 'dev', dev, 'ingress', 'pref', '10']), true);
+			for (let argv in plan.ingress_cmds) {
+				if (run_cmd(tc_with_bin(argv), false) != 0)
+					errors++;
+			}
+		}
+	} else {
+		if (has_ingress) {
+			run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'ingress']), true);
+			if (plan.ifb_dev && access(qos.sys_net_dir() + '/' + plan.ifb_dev, 'r'))
+				run_cmd([ip_bin(), 'link', 'del', 'dev', plan.ifb_dev], true);
+		}
+		if (has_clsact) {
+			run_cmd(tc_with_bin(['tc', 'filter', 'del', 'dev', dev, 'ingress', 'pref', '10']), true);
+			let keep_clsact = false;
+			if (!getenv('BCM685XX_DRY_RUN')) {
+				let ing_f = tc_exec ? read_cmd([tc_exec, 'filter', 'show', 'dev', dev, 'ingress']) : '';
+				let egr_f = tc_exec ? read_cmd([tc_exec, 'filter', 'show', 'dev', dev, 'egress']) : '';
+				let mf = qos.parse_tc_mirror_filters(dev, ing_f, egr_f);
+				if (length(mf.filters) > 0) keep_clsact = true;
+			}
+			if (!keep_clsact)
+				run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'clsact']), true);
+		}
+	}
+	return errors;
+}
+
+function apply_ports(enabled, port_sections, target_iface) {
+	let configured = {};
+	let errors = 0;
+	for (let sec in port_sections) {
+		let dev = trim('' + (sec.device ?? ''));
+		if (!qos.valid_netdev_name(dev)) continue;
+		if (target_iface != null && dev != target_iface) continue;
+		configured[dev] = true;
+		errors += apply_single_port(enabled ? sec : { device: dev, enabled: '0' }, false);
+	}
+	for (let dev in qos.discover_ni_ports()) {
+		if (target_iface != null && dev != target_iface) continue;
+		if (exists(configured, dev)) continue;
+		errors += apply_single_port({ device: dev, enabled: '0' }, true);
+	}
+	return errors;
+}
+
+/* --- 9. BCM6856 UNIMAC tc mirred Port Mirroring --- */
+function apply_mirror(enabled, global_sec) {
+	let dry_run = !!getenv('BCM685XX_DRY_RUN');
+	let mcfg = qos.normalize_mirror_config(global_sec);
+	let cand_devs = ['eth0', 'eth1', 'eth2', 'eth3', 'lan1', 'lan2', 'lan3', 'lan4'];
+	let tc = tc_bin();
+	let errors = 0;
+
+	for (let dev in cand_devs) {
+		if (!dry_run && !access(qos.sys_net_dir() + '/' + dev, 'r')) continue;
+		if (dry_run) continue;
+		let ing_out = tc ? read_cmd([tc, 'filter', 'show', 'dev', dev, 'ingress']) : '';
+		let egr_out = tc ? read_cmd([tc, 'filter', 'show', 'dev', dev, 'egress']) : '';
+		let parsed = qos.parse_tc_mirror_filters(dev, ing_out, egr_out);
+		for (let flt in parsed.filters) {
+			let del_argv = ['tc', 'filter', 'del', 'dev', dev, flt.dir, 'protocol', flt.proto || 'all', 'pref', '' + flt.pref];
+			if (flt.handle != null) push(del_argv, 'handle', flt.handle, flt.kind || 'matchall');
+			run_cmd(tc_with_bin(del_argv), true);
+		}
+	}
+
+	if (!enabled || !mcfg.enabled) {
+		if (dry_run) print('MIRROR: disabled\n');
+		return 0;
+	}
+
+	if (!dry_run && !access(qos.sys_net_dir() + '/' + mcfg.monitor_port, 'r')) {
+		log_warn(`port mirror monitor interface '${mcfg.monitor_port}' not found`);
+		return 1;
+	}
+
+	for (let src in mcfg.sources) {
+		if (src == mcfg.monitor_port) continue;
+		if (!dry_run && !access(qos.sys_net_dir() + '/' + src, 'r')) continue;
+		if (run_cmd(tc_with_bin(['tc', 'qdisc', 'replace', 'dev', src, 'clsact']), false) != 0) {
+			errors++;
+			continue;
+		}
+		if (mcfg.dir == 'ingress' || mcfg.dir == 'both') {
+			if (run_cmd(tc_with_bin(['tc', 'filter', 'add', 'dev', src, 'ingress', 'protocol', 'all', 'matchall', 'action', 'mirred', 'egress', 'mirror', 'dev', mcfg.monitor_port]), false) != 0)
+				errors++;
+		}
+		if (mcfg.dir == 'egress' || mcfg.dir == 'both') {
+			if (run_cmd(tc_with_bin(['tc', 'filter', 'add', 'dev', src, 'egress', 'protocol', 'all', 'matchall', 'action', 'mirred', 'egress', 'mirror', 'dev', mcfg.monitor_port]), false) != 0)
+				errors++;
+		}
+	}
+	return errors;
+}
+
+function load_config() {
+	let dir = getenv('BCM685XX_UCI_DIR');
+	let ctx = dir ? cursor(dir) : cursor();
+	let global_sec = ctx.get_all('bcm685xx_qos', 'global') || {};
+	let dpi_sec = ctx.get_all('bcm685xx_qos', 'dpi') || {};
+	let audit_sec = ctx.get_all('bcm685xx_qos', 'audit') || {};
+	let hosts = [], classifies = [], app_rules = [], consoles = [], ports = [], app_limits = [];
+
+	ctx.foreach('bcm685xx_qos', 'host', (s) => push(hosts, s));
+	ctx.foreach('bcm685xx_qos', 'classify', (s) => push(classifies, s));
+	ctx.foreach('bcm685xx_qos', 'app_rule', (s) => push(app_rules, s));
+	ctx.foreach('bcm685xx_qos', 'app_limit', (s) => push(app_limits, s));
+	ctx.foreach('bcm685xx_qos', 'console_game', (s) => push(consoles, s));
+	ctx.foreach('bcm685xx_qos', 'port', (s) => push(ports, s));
+
+	return {
+		enabled: qos.is_truthy(global_sec.enabled ?? '1'),
+		global_sec,
+		dpi_sec,
+		audit_sec,
+		hosts,
+		classifies,
+		app_rules,
+		app_limits,
+		consoles,
+		ports
+	};
+}
+
+let mode = ARGV[0] || 'apply';
+let target_dev = ARGV[1] || null;
+if (!acquire_apply_lock()) {
+	log_warn(`failed to acquire apply lock under ${RUN_DIR}`);
+	exit(1);
+}
+let cfg = load_config();
+let now_tm = localtime();
+let rc = 0;
+
+if (mode == 'apply') {
+	ensure_conntrack_acct();
+	let shared_catalog = qos.load_app_catalog();
+	rc += apply_applimits_and_dpi(cfg.enabled, cfg.app_rules, cfg.app_limits, cfg.dpi_sec, shared_catalog, now_tm);
+	rc += apply_host_limits_nft(cfg.enabled, cfg.hosts, now_tm);
+	rc += apply_host_blocks(cfg.enabled, cfg.hosts, now_tm);
+	rc += apply_dos_nft(cfg.enabled, cfg.global_sec);
+	rc += apply_nftables(cfg.enabled, cfg.classifies, cfg.global_sec, cfg.app_rules, cfg.dpi_sec, cfg.audit_sec, cfg.consoles, shared_catalog);
+	rc += apply_cnpl_policers(cfg.enabled, cfg.ports);
+	rc += apply_ports(cfg.enabled, cfg.ports, null);
+	rc += apply_mirror(cfg.enabled, cfg.global_sec);
+} else if (mode == 'nft-only' || mode == 'gate-only') {
+	rc += apply_nftables(cfg.enabled, cfg.classifies, cfg.global_sec, cfg.app_rules, cfg.dpi_sec, cfg.audit_sec, cfg.consoles, null);
+	rc += apply_host_limits_nft(cfg.enabled, cfg.hosts, now_tm);
+	rc += apply_host_blocks(cfg.enabled, cfg.hosts, now_tm);
+	rc += apply_dos_nft(cfg.enabled, cfg.global_sec);
+} else if (mode == 'dpi-only' || mode == 'audit-only' || mode == 'applimit-only') {
+	ensure_conntrack_acct();
+	let shared_catalog = qos.load_app_catalog();
+	rc += apply_applimits_and_dpi(cfg.enabled, cfg.app_rules, cfg.app_limits, cfg.dpi_sec, shared_catalog, now_tm);
+	rc += apply_nftables(cfg.enabled, cfg.classifies, cfg.global_sec, cfg.app_rules, cfg.dpi_sec, cfg.audit_sec, cfg.consoles, shared_catalog);
+} else if (mode == 'schedule-sync') {
+	ensure_conntrack_acct();
+	let shared_catalog = qos.load_app_catalog();
+	rc += apply_host_limits_nft(cfg.enabled, cfg.hosts, now_tm);
+	rc += apply_host_blocks(cfg.enabled, cfg.hosts, now_tm);
+	rc += apply_applimits_and_dpi(cfg.enabled, cfg.app_rules, cfg.app_limits, cfg.dpi_sec, shared_catalog, now_tm);
+} else if (mode == 'ports-only') {
+	rc += apply_cnpl_policers(cfg.enabled, cfg.ports);
+	rc += apply_ports(cfg.enabled, cfg.ports, null);
+} else if (mode == 'hostpol-only') {
+	rc += apply_host_limits_nft(cfg.enabled, cfg.hosts, now_tm);
+	rc += apply_host_blocks(cfg.enabled, cfg.hosts, now_tm);
+} else if (mode == 'mirror-only') {
+	rc += apply_mirror(cfg.enabled, cfg.global_sec);
+} else if (mode == 'dos-only') {
+	rc += apply_dos_nft(cfg.enabled, cfg.global_sec);
+} else if (mode == 'stop') {
+	rc += apply_applimits_and_dpi(false, [], [], {}, null, now_tm);
+	rc += apply_host_limits_nft(false, [], now_tm);
+	rc += apply_host_blocks(false, [], now_tm);
+	rc += apply_dos_nft(false, {});
+	rc += apply_nftables(false, [], {}, [], {}, { enabled: '0' }, [], null);
+	rc += apply_cnpl_policers(false, []);
+	rc += apply_ports(false, [], null);
+	rc += apply_mirror(false, {});
+} else if (mode == 'iface') {
+	if (!target_dev || !qos.valid_netdev_name(target_dev)) {
+		cleanup_temps();
+		release_apply_lock();
+		exit(1);
+	}
+	rc += apply_ports(cfg.enabled, cfg.ports, target_dev);
+} else {
+	warn('usage: bcm685xx-qos-apply [apply|stop|nft-only|dpi-only|audit-only|applimit-only|schedule-sync|gate-only|ports-only|hostpol-only|mirror-only|dos-only|iface <dev>]\n');
+	cleanup_temps();
+	release_apply_lock();
+	exit(2);
+}
+
+cleanup_temps();
+release_apply_lock();
+exit(rc > 0 ? 1 : 0);

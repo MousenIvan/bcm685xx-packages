@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Re-apply mangle/DSCP chain, host blocks, app limits, and DPI offload gate after fw4 reload.
+
+[ "$ACTION" = "reload" ] || [ "$ACTION" = "ifup" ] || exit 0
+[ -x /usr/libexec/bcm685xx-qos-apply ] || exit 0
+
+/usr/libexec/bcm685xx-qos-apply nft-only >/dev/null 2>&1 &
+exit 0

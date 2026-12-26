@@ -1,0 +1,772 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: luci-app-bcm685xx-pon-bridge\n"
+"POT-Creation-Date: 2026-12-26 18:00+0800\n"
+"PO-Revision-Date: 2026-12-26 18:00+0800\n"
+"Last-Translator: BCM685xx Open Source Enablement\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "%d LAN ports"
+msgstr ""
+
+msgid "%d MACs"
+msgstr ""
+
+msgid "%d entries"
+msgstr ""
+
+msgid "%d flows"
+msgstr ""
+
+msgid "0-7 (optional)"
+msgstr ""
+
+msgid "1-10 lowercase letters, digits or underscore (creates br-pb_<id>)."
+msgstr ""
+
+msgid "1-4094 (blank = transparent)"
+msgstr ""
+
+msgid "4-Service"
+msgstr ""
+
+msgid "802.1p Priority (PCP)"
+msgstr ""
+
+msgid "Absent"
+msgstr ""
+
+msgid "Actions"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "Active interface \"%s\" still uses %s. Enable auto-disable or disable it manually to avoid DHCP/PPPoE interference."
+msgstr ""
+
+msgid "Active offloaded flows in BCM6856 NATC DDR/Cache (auto-refreshes every 5s)."
+msgstr ""
+
+msgid "Add Bridge Rule"
+msgstr ""
+
+msgid "Add Rule"
+msgstr ""
+
+msgid "Add Tagged Port"
+msgstr ""
+
+msgid "Allow removing all management ports from br-lan"
+msgstr ""
+
+msgid "Apply Failed"
+msgstr ""
+
+msgid "Applying..."
+msgstr ""
+
+msgid "At least one LAN port must stay in br-lan so you are not locked out of LuCI/SSH (leave one port unassigned or enable the override option)."
+msgstr ""
+
+msgid "Auto-bind bridges to firewall wan zone"
+msgstr ""
+
+msgid "Auto-disable conflicting native WAN interfaces"
+msgstr ""
+
+msgid "Auto-enable Firewall HW Flow Offloading"
+msgstr ""
+
+msgid "Auto-enable Runner NATC L2B Fastpath"
+msgstr ""
+
+msgid "Automatically ensures flow_offloading=1 and flow_offloading_hw=1 in /etc/config/firewall."
+msgstr ""
+
+msgid "BCM6856 Runner NATC L2 Bridge Fastpath (natc_l2b) is disabled. Enable it for XRDP hardware L2 bridging."
+msgstr ""
+
+msgid "Bindings %d"
+msgstr ""
+
+msgid "Bound in HW flowtable"
+msgstr ""
+
+msgid "Bridge"
+msgstr ""
+
+msgid "Bridge %s has an invalid 802.1p PCP priority (expected 0-7 or blank)."
+msgstr ""
+
+msgid "Bridge %s has an invalid VLAN ID (expected 1-4094 or blank)."
+msgstr ""
+
+msgid "Bridge %s has an invalid tagged port entry \"%s\" (expected port:vid)."
+msgstr ""
+
+msgid "Bridge %s must have at least one downstream LAN port selected."
+msgstr ""
+
+msgid "Bridge %s references unavailable LAN port %s."
+msgstr ""
+
+msgid "Bridge %s tagged port %s requires an explicit VLAN ID when uplink is transparent."
+msgstr ""
+
+msgid "Bridge %s uses VLAN %s which is managed by active BCM685xx IPTV."
+msgstr ""
+
+msgid "Bridge Disabled"
+msgstr ""
+
+msgid "Bridge Enabled"
+msgstr ""
+
+msgid "Bridge ID"
+msgstr ""
+
+msgid "Bridge Rules"
+msgstr ""
+
+msgid "Bridge broadband VLAN to %s and IPTV VLAN to %s separately with IGMP snooping while keeping management ports safe."
+msgstr ""
+
+msgid "Bridge your ISP broadband VLAN untagged to a LAN port (e.g. %s) for main router PPPoE/DHCP dialing while keeping remaining ports in br-lan."
+msgstr ""
+
+msgid "Broadband / Internet VLAN ID (ISP)"
+msgstr ""
+
+msgid "Broadband Bridge"
+msgstr ""
+
+msgid "Broadband Pure Bridge"
+msgstr ""
+
+msgid "Broadband port and dedicated IPTV port must be different."
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Carry broadband VLAN untagged + IPTV VLAN tagged over one port (%s) with IGMP snooping."
+msgstr ""
+
+msgid "Categorizes the carrier service (Internet, IPTV, VoIP, TR069)."
+msgstr ""
+
+msgid "Click to create a bridge rule for this VLAN"
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Compiling UCI network and firewall plan..."
+msgstr ""
+
+msgid "Configure Bridge Preset"
+msgstr ""
+
+msgid "Configure Broadband Pure Bridge Preset"
+msgstr ""
+
+msgid "Configure Internet + Dedicated IPTV Preset"
+msgstr ""
+
+msgid "Configure Internet + IPTV Single-Line Preset"
+msgstr ""
+
+msgid "Confirm Rollback"
+msgstr ""
+
+msgid "Controls automatic firewall4 flowtable enrollment, BCM6856 Runner NATC L2B activation, native WAN conflict handling, and LAN lockout protection."
+msgstr ""
+
+msgid "Core 4 HASH L2 FDB"
+msgstr ""
+
+msgid "Core 4 Idle"
+msgstr ""
+
+msgid "Core 4 hash_l2_fdb halted"
+msgstr ""
+
+msgid "Creates <port>.<vid> so one cable can carry Internet untagged + IPTV/VoIP/TR069 tagged."
+msgstr ""
+
+msgid "Custom"
+msgstr ""
+
+msgid "Dangerous: only enable if you manage this ONU via Wi-Fi, serial console, or a tagged management VLAN."
+msgstr ""
+
+msgid "Dedicated IPTV LAN Port"
+msgstr ""
+
+msgid "Delete"
+msgstr ""
+
+msgid "Detached from br-lan to connect to your main router WAN port (eth0 is 2.5G HSGMII)."
+msgstr ""
+
+msgid "Detected PON VLANs (OLT OMCI / EPON OAM / Local Config):"
+msgstr ""
+
+msgid "Detected VLANs:"
+msgstr ""
+
+msgid "Device %s is already enslaved in unmanaged bridge %s. Remove it in Network -> Interfaces -> Devices first."
+msgstr ""
+
+msgid "Disable"
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+msgid "Discard"
+msgstr ""
+
+msgid "Display Name"
+msgstr ""
+
+msgid "Downstream LAN Ports"
+msgstr ""
+
+msgid "Downstream Port Isolation"
+msgstr ""
+
+msgid "Duplicate VLAN ID %s across services. Each service must use a distinct VLAN."
+msgstr ""
+
+msgid "Duplicate bridge ID \"%s\"."
+msgstr ""
+
+msgid "Each rule compiles a vlan_filtering=0 hardware bridge, proto=none interface, and firewall4 wan-zone flowtable binding."
+msgstr ""
+
+msgid "Edit"
+msgstr ""
+
+msgid "Edit Bridge Rule"
+msgstr ""
+
+msgid "Egress"
+msgstr ""
+
+msgid "Enable"
+msgstr ""
+
+msgid "Enable this bridge rule"
+msgstr ""
+
+msgid "Ensures natc_l2b (bit 1 of /sys/kernel/bcm6856_rnr/features) is enabled when bridges are applied."
+msgstr ""
+
+msgid "Enter a valid VLAN ID (1-4094) for the tagged LAN port."
+msgstr ""
+
+msgid "Enter your ISP IPTV VLAN (1-4094)"
+msgstr ""
+
+msgid "Enter your ISP broadband VLAN (1-4094)"
+msgstr ""
+
+msgid "Error"
+msgstr ""
+
+msgid "Failed to apply bridge configuration"
+msgstr ""
+
+msgid "Failed to save configuration"
+msgstr ""
+
+msgid "Firewall Software/Hardware Flow Offloading is currently disabled. Enable it for hardware-accelerated L2 bridging."
+msgstr ""
+
+msgid "Firewall wan-zone auto-binding is off. Ensure every pb_* bridge interface belongs to a firewall zone with Hardware Flow Offloading enabled, otherwise L2 bridging falls back to CPU."
+msgstr ""
+
+msgid "Flows %d"
+msgstr ""
+
+msgid "Friendly label shown in the bridge table."
+msgstr ""
+
+msgid "Full Transparent Bridge"
+msgstr ""
+
+msgid "HW Bridge Ready"
+msgstr ""
+
+msgid "HW Inactive"
+msgstr ""
+
+msgid "HW Ready"
+msgstr ""
+
+msgid "HW flowtable inactive"
+msgstr ""
+
+msgid "Halt Core 4"
+msgstr ""
+
+msgid "Hardware Bridge Offload Incomplete"
+msgstr ""
+
+msgid "Hardware MAC learning table on BCM6856 Runner Core 4 (hash_l2_fdb)."
+msgstr ""
+
+msgid "Hardware Offload & Safety Options"
+msgstr ""
+
+msgid "Hardware-accelerated PON to LAN L2 bridge configurator for Broadcom BCM685xx ONUs with Runner NATC L2B and Core 4 HASH FDB awareness."
+msgstr ""
+
+msgid "Hits"
+msgstr ""
+
+msgid "Hits %d · Learned %d · CAM %d/48"
+msgstr ""
+
+msgid "IGMP Snooping"
+msgstr ""
+
+msgid "IGMP Snooping & IPTV Multicast"
+msgstr ""
+
+msgid "IPTV"
+msgstr ""
+
+msgid "IPTV Dedicated Port"
+msgstr ""
+
+msgid "IPTV Service"
+msgstr ""
+
+msgid "IPTV Tagged Mux"
+msgstr ""
+
+msgid "IPTV VLAN ID (ISP)"
+msgstr ""
+
+msgid "IPTV VLAN ID (optional, PCP 4)"
+msgstr ""
+
+msgid "ISP VLAN varies by region and carrier. Check your original ONT or click a detected VLAN above."
+msgstr ""
+
+msgid "Idle"
+msgstr ""
+
+msgid "In Flowtable"
+msgstr ""
+
+msgid "Internet"
+msgstr ""
+
+msgid "Internet + Dedicated IPTV"
+msgstr ""
+
+msgid "Internet + IPTV Single-Line"
+msgstr ""
+
+msgid "Internet Service"
+msgstr ""
+
+msgid "Invalid bridge ID. Use 1-10 lowercase letters, digits, or underscore starting with a letter."
+msgstr ""
+
+msgid "Isolate"
+msgstr ""
+
+msgid "Isolates multiple downstream LAN ports on the same bridge from each other."
+msgstr ""
+
+msgid "L2B Fastpath"
+msgstr ""
+
+msgid "L2B Off"
+msgstr ""
+
+msgid "LAN port %s is already used by active BCM685xx IPTV."
+msgstr ""
+
+msgid "LAN port %s is assigned untagged to multiple bridges."
+msgstr ""
+
+msgid "Leave blank for full transparent pass-through (all VLANs)."
+msgstr ""
+
+msgid "Leave unchecked to trunk IPTV tagged over the primary port alongside VoIP and TR069."
+msgstr ""
+
+msgid "Link DOWN"
+msgstr ""
+
+msgid "Link Down"
+msgstr ""
+
+msgid "Link UP"
+msgstr ""
+
+msgid "Link Up"
+msgstr ""
+
+msgid "Live NATC Hardware Flows"
+msgstr ""
+
+msgid "Load into Draft"
+msgstr ""
+
+msgid "Local %s"
+msgstr ""
+
+msgid "Local UCI"
+msgstr ""
+
+msgid "MAC Address"
+msgstr ""
+
+msgid "Missing in flowtable: %s"
+msgstr ""
+
+msgid "Moves"
+msgstr ""
+
+msgid "Multi-Service Quad-Play"
+msgstr ""
+
+msgid "Multi-Service Wizard (Internet + IPTV + VoIP + TR069)"
+msgstr ""
+
+msgid "Multi-WAN Conflict Detected"
+msgstr ""
+
+msgid "Multi-WAN plugin is currently enabled. Disable Multi-WAN or configure L2 bridging inside Multi-WAN to avoid conflicting br-lan / pon0 management."
+msgstr ""
+
+msgid "Multiple bridges share the same uplink %s. Combine their LAN ports into a single bridge rule to avoid kernel -EBUSY."
+msgstr ""
+
+msgid "Must differ from the broadband VLAN ID."
+msgstr ""
+
+msgid "Must differ from the broadband port and leave at least one port in br-lan."
+msgstr ""
+
+msgid "NATC L2B & HW flowtable bound"
+msgstr ""
+
+msgid "NATC L2B + Core 4 HASH FDB active"
+msgstr ""
+
+msgid "No LAN link detected"
+msgstr ""
+
+msgid "No VLAN reported by OLT OMCI or local config (normal for EPON / TR-069); enter your ISP VLAN manually."
+msgstr ""
+
+msgid "No active NATC hardware flows yet. Offloaded flows will appear here once bridged/routed traffic passes through XRDP."
+msgstr ""
+
+msgid "No bridge rules configured yet. Pick a Quick Preset above or click \"+ Add Bridge Rule\" to get started."
+msgstr ""
+
+msgid "No hardware FDB entries learned yet. Traffic across bridged ports will populate Core 4 HASH FDB automatically."
+msgstr ""
+
+msgid "No tagged LAN ports added."
+msgstr ""
+
+msgid "Not Ready"
+msgstr ""
+
+msgid "Not in FT"
+msgstr ""
+
+msgid "Not in HW flowtable"
+msgstr ""
+
+msgid "Notice"
+msgstr ""
+
+msgid "OMCI Mcast"
+msgstr ""
+
+msgid "Offload Status"
+msgstr ""
+
+msgid "Open Multi-WAN"
+msgstr ""
+
+msgid "Optional IPTV VLAN (1-4094)"
+msgstr ""
+
+msgid "Optional TR069 VLAN (e.g. 41)"
+msgstr ""
+
+msgid "Optional VoIP VLAN (e.g. 46)"
+msgstr ""
+
+msgid "Optional egress QoS mapping (0-7), e.g. 0 (Internet), 4 (IPTV), 5 (VoIP)."
+msgstr ""
+
+msgid "Original network and firewall configuration restored. Reloading services..."
+msgstr ""
+
+msgid "PON L2 Bridge"
+msgstr ""
+
+msgid "PON L2 Bridge configuration applied. Network and firewall are reloading; Runner NATC L2B and flowtable status will refresh automatically."
+msgstr ""
+
+msgid "PON L2 Bridge disabled and managed network/firewall changes have been cleaned up."
+msgstr ""
+
+msgid "PON L2 Bridge is enabled, but no bridge rules are enabled yet."
+msgstr ""
+
+msgid "PON L2 Hardware Bridge"
+msgstr ""
+
+msgid "PON Optical Uplink"
+msgstr ""
+
+msgid "PON optical link down"
+msgstr ""
+
+msgid "Packets"
+msgstr ""
+
+msgid "Pass raw pon0 (all VLANs intact) straight to %s so your main router handles all local ISP VLAN tags without configuring VLAN IDs here."
+msgstr ""
+
+msgid "Pending Apply"
+msgstr ""
+
+msgid "Physical LAN Ports"
+msgstr ""
+
+msgid "Pick a one-click topology wizard or click a detected VLAN below, then inspect live BCM6856 physical port & flowtable bindings."
+msgstr ""
+
+msgid "Please enter a valid %s VLAN ID (1-4094)."
+msgstr ""
+
+msgid "Please enter a valid IPTV VLAN ID (1-4094)."
+msgstr ""
+
+msgid "Please enter a valid broadband VLAN ID (1-4094)."
+msgstr ""
+
+msgid "Port"
+msgstr ""
+
+msgid "Preset loaded into draft. Verify the VLAN IDs and LAN ports, then click \"Save & Apply\" to activate."
+msgstr ""
+
+msgid "Preview Generated Configuration"
+msgstr ""
+
+msgid "Preview Plan"
+msgstr ""
+
+msgid "Primary Bridge LAN Port"
+msgstr ""
+
+msgid "Put IPTV untagged on dedicated port %s"
+msgstr ""
+
+msgid "Quick Bridge Presets & Port Topology"
+msgstr ""
+
+msgid "Recommended for IPTV bridges; sets igmp_snooping=1 and multicast_querier=1."
+msgstr ""
+
+msgid "Refresh"
+msgstr ""
+
+msgid "Remove"
+msgstr ""
+
+msgid "Required on Broadcom BCM685xx so firewall4 puts pon0 and bridged LAN ports into the hardware flowtable."
+msgstr ""
+
+msgid "Restore Original Config"
+msgstr ""
+
+msgid "Review your bridge rules below, then click \"Preview Plan\" or \"Save & Apply\" to activate."
+msgstr ""
+
+msgid "Rollback"
+msgstr ""
+
+msgid "Runner Core 4 HASH L2 FDB"
+msgstr ""
+
+msgid "Runner NATC L2B"
+msgstr ""
+
+msgid "Runner NATC disabled"
+msgstr ""
+
+msgid "Runner Offload ↗"
+msgstr ""
+
+msgid "Runner natc_l2b disabled"
+msgstr ""
+
+msgid "SW Fallback"
+msgstr ""
+
+msgid "Safely disables default wan/wan6 sharing the bridged PON uplink (backed up for one-click Rollback)."
+msgstr ""
+
+msgid "Save & Apply"
+msgstr ""
+
+msgid "Save & Apply Now"
+msgstr ""
+
+msgid "Selected ports are detached from br-lan and connected directly to this bridge (e.g. main router WAN port)."
+msgstr ""
+
+msgid "Service & Features"
+msgstr ""
+
+msgid "Service Role"
+msgstr ""
+
+msgid "Standby"
+msgstr ""
+
+msgid "Start Core 4"
+msgstr ""
+
+msgid "Start Runner Core 4 (hash_l2_fdb) to monitor live hardware L2 MAC learning entries here."
+msgstr ""
+
+msgid "T-CONT %d / GEM %d"
+msgstr ""
+
+msgid "TR069"
+msgstr ""
+
+msgid "TR069 Management"
+msgstr ""
+
+msgid "TR069 VLAN ID (optional)"
+msgstr ""
+
+msgid "Tag"
+msgstr ""
+
+msgid "Tagged Downstream LAN Ports (Single-Line Multiplexing)"
+msgstr ""
+
+msgid "Tagged TR069 remote management VLAN carried on the primary trunk port."
+msgstr ""
+
+msgid "Tagged VLAN port %s is assigned to multiple bridges."
+msgstr ""
+
+msgid "Tagged VoIP service VLAN carried on the primary trunk port."
+msgstr ""
+
+msgid "This will disable PON L2 Bridge, remove all pb_* managed bridges/interfaces, and restore br-lan ports, firewall settings, Runner NATC L2B state, and disabled WAN interfaces from the saved snapshot."
+msgstr ""
+
+msgid "Transparent"
+msgstr ""
+
+msgid "Trunk"
+msgstr ""
+
+msgid "Tuple"
+msgstr ""
+
+msgid "Unassigned"
+msgstr ""
+
+msgid "Uncheck to keep the rule saved without activating it."
+msgstr ""
+
+msgid "Unmanaged 802.1Q device %s conflicts with bridge %s. Remove it first."
+msgstr ""
+
+msgid "Unsaved Changes"
+msgstr ""
+
+msgid "Untag"
+msgstr ""
+
+msgid "Untagged Downstream LAN Ports (Stripped / Access)"
+msgstr ""
+
+msgid "Update Rule"
+msgstr ""
+
+msgid "Uplink"
+msgstr ""
+
+msgid "Uplink %s mixes a transparent bridge with a VLAN-tagged bridge. Prefer separate VLAN bridges when possible."
+msgstr ""
+
+msgid "Uplink Device"
+msgstr ""
+
+msgid "Uplink VLAN ID"
+msgstr ""
+
+msgid "Usually pon0 for Broadcom BCM685xx optical PON uplink."
+msgstr ""
+
+msgid "VID"
+msgstr ""
+
+msgid "VLAN / PPPoE"
+msgstr ""
+
+msgid "VLAN ID"
+msgstr ""
+
+msgid "Validation Error"
+msgstr ""
+
+msgid "Validation Errors"
+msgstr ""
+
+msgid "Validation Failed"
+msgstr ""
+
+msgid "VoIP"
+msgstr ""
+
+msgid "VoIP Service"
+msgstr ""
+
+msgid "VoIP VLAN ID (optional, PCP 5)"
+msgstr ""
+
+msgid "Warnings"
+msgstr ""
+
+msgid "Wizard for Internet + IPTV + VoIP + TR069 VLANs with 802.1p PCP markings over %s."
+msgstr ""
+
+msgid "e.g. Broadband Bridge"
+msgstr ""
+
+msgid "luci-app-bcm685xx-multiwan is currently enabled and manages br-lan / pon0. Use Multi-WAN for bridging or disable it before activating this plugin. "
+msgstr ""
+
+msgid "natc_l2b OFF"
+msgstr ""
+
+msgid "natc_l2b ON"
+msgstr ""

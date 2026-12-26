@@ -1,0 +1,151 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: luci-app-bcm685xx-client-stats\n"
+"POT-Creation-Date: 2026-12-26 00:00+0800\n"
+"PO-Revision-Date: 2026-12-26 00:00+0800\n"
+"Last-Translator: BCM685xx Open Source Enablement\n"
+"Language-Team: Simplified Chinese\n"
+"Language: zh_Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Active"
+msgstr "已激活"
+
+msgid "Active Clients"
+msgstr "在线客户端"
+
+msgid "Active Flows"
+msgstr "活跃流数"
+
+msgid "Aggregate Download"
+msgstr "总下行速率"
+
+msgid "Aggregate Upload"
+msgstr "总上行速率"
+
+msgid "BCM6856 NATC Offload"
+msgstr "BCM6856 NATC 硬件卸载"
+
+msgid "Client"
+msgstr "客户端"
+
+msgid "Client Traffic"
+msgstr "客户端流量"
+
+msgid "Client Traffic & Hardware Offload"
+msgstr "客户端流量与硬件卸载"
+
+msgid "Conntrack"
+msgstr "连接追踪"
+
+msgid "Conntrack Unavailable"
+msgstr "连接追踪不可用"
+
+msgid "Conntrack accounting (/proc/net/nf_conntrack) and BCM6856 NATC flow debugfs are unavailable. Verify net.netfilter.nf_conntrack_acct=1."
+msgstr "连接追踪统计 (/proc/net/nf_conntrack) 与 BCM6856 NATC 硬件流表均不可用，请确认已启用 net.netfilter.nf_conntrack_acct=1。"
+
+msgid "DL"
+msgstr "下行"
+
+msgid "Download"
+msgstr "下载速率"
+
+msgid "Filter by hostname, IP, or MAC..."
+msgstr "按主机名、IP 或 MAC 筛选..."
+
+msgid "Flows"
+msgstr "流数"
+
+msgid "HW"
+msgstr "硬件"
+
+msgid "HW NATC"
+msgstr "硬件 NATC"
+
+msgid "HW Offloaded"
+msgstr "硬件卸载终端"
+
+msgid "HW Offloaded Only"
+msgstr "仅显示硬件卸载终端"
+
+msgid "IPv4"
+msgstr "IPv4 地址"
+
+msgid "IPv4 / IPv6"
+msgstr "IPv4 / IPv6 地址"
+
+msgid "Live Sampling"
+msgstr "实时采样"
+
+msgid "MAC"
+msgstr "MAC 地址"
+
+msgid "NATC + Conntrack"
+msgstr "NATC + 连接追踪"
+
+msgid "NATC Flows"
+msgstr "NATC 硬件流"
+
+msgid "NATC HW"
+msgstr "NATC 硬件"
+
+msgid "No active clients recorded."
+msgstr "暂无在线客户端记录。"
+
+msgid "Online Clients"
+msgstr "在线终端"
+
+msgid "Real-time per-client throughput, session traffic, active flows, and Broadcom BCM6856 NATC hardware offload status."
+msgstr "实时展示每台终端的上下行速率、会话累计流量、活跃连接数与 Broadcom BCM6856 NATC 硬件卸载状态。"
+
+msgid "Reset Counters"
+msgstr "重置统计"
+
+msgid "Session Total"
+msgstr "会话累计"
+
+msgid "Session client traffic counters reset."
+msgstr "客户端会话流量统计已重置。"
+
+msgid "Sort: Active Flows"
+msgstr "排序：活跃流数"
+
+msgid "Sort: Download Speed"
+msgstr "排序：下载速率"
+
+msgid "Sort: Hostname"
+msgstr "排序：主机名"
+
+msgid "Sort: Total Traffic"
+msgstr "排序：累计流量"
+
+msgid "Sort: Upload Speed"
+msgstr "排序：上传速率"
+
+msgid "Standby"
+msgstr "待机"
+
+msgid "Total"
+msgstr "总计"
+
+msgid "Total Traffic"
+msgstr "累计流量"
+
+msgid "UL"
+msgstr "上行"
+
+msgid "Unavailable"
+msgstr "不可用"
+
+msgid "Unnamed"
+msgstr "未命名"
+
+msgid "Upload"
+msgstr "上传速率"
+
+msgid "flows"
+msgstr "条流"

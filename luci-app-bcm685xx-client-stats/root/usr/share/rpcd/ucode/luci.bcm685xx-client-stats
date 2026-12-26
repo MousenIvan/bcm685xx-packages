@@ -1,0 +1,594 @@
+#!/usr/bin/env ucode
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// In-process rpcd ucode backend computing per-MAC live RX/TX bytes, rates,
+// active flow counts, and BCM6856 NATC hardware-offload telemetry from
+// /proc/net/nf_conntrack (with bcm6856_natc CACHE_FLUSH 28b/36b sync) merged
+// with /sys/kernel/debug/bcm6856_rnr/flows and /sys/kernel/bcm6856_rnr/natc_status.
+
+'use strict';
+
+import { access, open, popen, readfile } from 'fs';
+
+const CONNTRACK_PATH = getenv('BCM685XX_CONNTRACK_PATH') || '/proc/net/nf_conntrack';
+const ARP_PATH = getenv('BCM685XX_ARP_PATH') || '/proc/net/arp';
+const LEASES_PATH = getenv('BCM685XX_LEASES_PATH') || '/tmp/dhcp.leases';
+const RNR_FLOWS_PATH = getenv('BCM685XX_RNR_FLOWS_PATH') || '/sys/kernel/debug/bcm6856_rnr/flows';
+const RNR_NATC_STATUS_PATH = getenv('BCM685XX_RNR_NATC_STATUS_PATH') || '/sys/kernel/bcm6856_rnr/natc_status';
+const RNR_CTL_BIN = getenv('BCM685XX_RNR_CTL_BIN') || '/usr/sbin/bcm6856-rnr-ctl';
+const SKIP_IP_NEIGH = getenv('BCM685XX_SKIP_IP_NEIGH') == '1';
+const TTL_MS = 2500;
+
+let cache = null;
+let cache_at = -100000;
+let prev_at = 0;
+let prev_mode = '';
+let prev_flows = {};
+let prev_natc_flows = {};
+let host_totals = {};
+let natc_host_totals = {};
+let prev_totals = {};
+
+function now_ms() {
+	const t = clock(true);
+	return t[0] * 1000 + int(t[1] / 1000000);
+}
+
+function is_valid_mac(s) {
+	if (type(s) != 'string')
+		return false;
+	const m = lc(trim(s));
+	return match(m, /^[0-9a-f]{2}(:[0-9a-f]{2}){5}$/) && m != '00:00:00:00:00:00';
+}
+
+function parse_kv_line(text) {
+	const out = {};
+	if (!text)
+		return out;
+	for (let tok in split(replace('' + text, /[\r\n]+/g, ' '), /[ \t]+/)) {
+		const idx = index(tok, '=');
+		if (idx <= 0)
+			continue;
+		const k = substr(tok, 0, idx);
+		const v = substr(tok, idx + 1);
+		out[k] = match(v, /^[0-9]+$/) ? (+v) : v;
+	}
+	return out;
+}
+
+function ensure_mac_meta(meta_map, mac) {
+	if (!meta_map[mac])
+		meta_map[mac] = { name: '', ip4: '', ip6s: [], dev: '' };
+	return meta_map[mac];
+}
+
+function build_ip_mac_map() {
+	const ip2mac = {};
+	const macs = {};
+	const meta = {};
+
+	/* 1. DHCPv4 leases (/tmp/dhcp.leases): <expiry> <mac> <ip> <hostname> <clientid> */
+	const leases = readfile(LEASES_PATH);
+	if (leases != null) {
+		for (let line in split(leases, '\n')) {
+			const s = trim(line);
+			if (s == '')
+				continue;
+			const cols = split(s, /[ \t]+/);
+			if (length(cols) < 4)
+				continue;
+			const mac = lc(cols[1]);
+			const ip = cols[2];
+			const name = cols[3];
+			if (!is_valid_mac(mac))
+				continue;
+			macs[mac] = true;
+			const info = ensure_mac_meta(meta, mac);
+			if (match(ip, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/)) {
+				ip2mac[ip] = mac;
+				if (info.ip4 == '')
+					info.ip4 = ip;
+			}
+			if (name != '' && name != '*' && info.name == '')
+				info.name = name;
+		}
+	}
+
+	/* 2. IPv4 ARP table (/proc/net/arp) */
+	const arp = readfile(ARP_PATH);
+	if (arp != null) {
+		for (let line in split(arp, '\n')) {
+			const m = match(line, /^([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)[ \t]+0x[0-9a-fA-F]+[ \t]+0x[0-9a-fA-F]+[ \t]+([0-9a-fA-F:]{17})[ \t]+[^ \t]+[ \t]+([^ \t]+)/);
+			if (m && is_valid_mac(m[2])) {
+				const ip = m[1];
+				const mac = lc(m[2]);
+				const dev = trim(m[3]);
+				ip2mac[ip] = mac;
+				macs[mac] = true;
+				const info = ensure_mac_meta(meta, mac);
+				if (info.ip4 == '')
+					info.ip4 = ip;
+				if (info.dev == '')
+					info.dev = dev;
+			}
+		}
+	}
+
+	/* 3. IPv6 neighbor discovery table (ip -6 neigh show) */
+	if (!SKIP_IP_NEIGH) {
+		const ip_bin = access('/sbin/ip', 'x') ? '/sbin/ip' : (access('/usr/sbin/ip', 'x') ? '/usr/sbin/ip' : null);
+		if (ip_bin) {
+			const fd = popen([ip_bin, '-6', 'neigh', 'show'], 'r');
+			if (fd) {
+				const raw = fd.read('all') || '';
+				fd.close();
+				for (let line in split(raw, '\n')) {
+					const m = match(line, /^([0-9a-fA-F:]+)[ \t]+dev[ \t]+([^ \t]+)[ \t]+lladdr[ \t]+([0-9a-fA-F:]{17})/);
+					if (m && is_valid_mac(m[3])) {
+						const ip6 = lc(m[1]);
+						const dev = trim(m[2]);
+						const mac = lc(m[3]);
+						ip2mac[ip6] = mac;
+						macs[mac] = true;
+						const info = ensure_mac_meta(meta, mac);
+						if (index(info.ip6s, ip6) < 0)
+							push(info.ip6s, ip6);
+						if (info.dev == '')
+							info.dev = dev;
+					}
+				}
+			}
+		}
+	}
+
+	return { ip2mac: ip2mac, macs: macs, meta: meta };
+}
+
+function split_host_port(endpoint) {
+	if (!endpoint || endpoint == '')
+		return '';
+	const idx = rindex(endpoint, ':');
+	if (idx <= 0)
+		return lc(endpoint);
+	return lc(substr(endpoint, 0, idx));
+}
+
+function parse_natc_flow_line(line) {
+	const s = trim('' + (line ?? ''));
+	if (s == '' || index(s, '->') < 0)
+		return null;
+
+	const kv = parse_kv_line(s);
+	let tuple = null;
+	for (let tok in split(s, /[ \t]+/)) {
+		if (index(tok, '->') > 0 && index(tok, '=') < 0) {
+			tuple = tok;
+			break;
+		}
+	}
+	if (!tuple)
+		return null;
+
+	const arrow = index(tuple, '->');
+	const src_ip = split_host_port(substr(tuple, 0, arrow));
+	const dst_ip = split_host_port(substr(tuple, arrow + 2));
+	const dnat_ip = kv.dnat ? split_host_port('' + kv.dnat) : '';
+	const snat_ip = kv.snat ? split_host_port('' + kv.snat) : '';
+	const dmac = (kv.dmac && is_valid_mac('' + kv.dmac)) ? lc('' + kv.dmac) : '';
+	const bytes = (kv.bytes != null) ? (+kv.bytes) : 0;
+	const pkts = (kv.pkts != null) ? (+kv.pkts) : 0;
+	const tbl = (kv.tbl != null) ? int(kv.tbl) : (index(src_ip, ':') >= 0 ? 1 : 0);
+	const cookie = kv.cookie ? ('' + kv.cookie) : (tuple + '|' + (kv.idx ?? '0'));
+
+	return {
+		key: cookie + '|' + tbl + '|' + (kv.idx ?? '0'),
+		tbl: tbl,
+		is_v6: tbl == 1 || index(src_ip, ':') >= 0,
+		src_ip: src_ip,
+		dst_ip: dst_ip,
+		snat_ip: (snat_ip != '' && snat_ip != '0.0.0.0') ? snat_ip : '',
+		dnat_ip: (dnat_ip != '' && dnat_ip != '0.0.0.0') ? dnat_ip : '',
+		dmac: dmac,
+		pkts: pkts,
+		bytes: bytes
+	};
+}
+
+function read_natc_status() {
+	const info = {
+		available: false,
+		enabled: false,
+		hw_en: false,
+		active_flows: 0,
+		active_v4: 0,
+		active_v6: 0
+	};
+	const raw = readfile(RNR_NATC_STATUS_PATH);
+	if (raw != null && trim(raw) != '') {
+		const kv = parse_kv_line(raw);
+		info.available = int(kv.mapped || 0) == 1 || exists(kv, 'active_flows');
+		info.enabled = int(kv.enabled || 0) == 1;
+		info.hw_en = int(kv.hw_en || 0) == 1;
+		info.active_flows = int(kv.active_flows || 0);
+		info.active_v4 = int(kv.active_v4 || 0);
+		info.active_v6 = int(kv.active_v6 || 0);
+	}
+	return info;
+}
+
+function read_natc_flows(nmap) {
+	const res = {
+		available: false,
+		total: 0,
+		v4: 0,
+		v6: 0,
+		by_mac: {},
+		cur_flows: {}
+	};
+
+	function acc_flow(f) {
+		if (!f)
+			return;
+		res.total++;
+		if (f.is_v6)
+			res.v6++;
+		else
+			res.v4++;
+
+		const pf = prev_natc_flows[f.key];
+		const d_bytes = pf ? (f.bytes >= pf.bytes ? (f.bytes - pf.bytes) : f.bytes) : f.bytes;
+		res.cur_flows[f.key] = { bytes: f.bytes };
+
+		const mac_src = nmap.ip2mac[f.src_ip];
+		const mac_dst = (f.dnat_ip != '' ? nmap.ip2mac[f.dnat_ip] : null) ||
+			nmap.ip2mac[f.dst_ip] ||
+			((f.dmac != '' && nmap.macs[f.dmac]) ? f.dmac : null);
+
+		/* Skip purely LAN-to-LAN hairpins */
+		if (mac_src && mac_dst)
+			return;
+
+		if (mac_src) {
+			if (!res.by_mac[mac_src])
+				res.by_mac[mac_src] = { hw_flows: 0, hw_v4: 0, hw_v6: 0, d_rx: 0, d_tx: 0, live_rx: 0, live_tx: 0 };
+			res.by_mac[mac_src].hw_flows++;
+			if (f.is_v6) res.by_mac[mac_src].hw_v6++;
+			else res.by_mac[mac_src].hw_v4++;
+			res.by_mac[mac_src].d_rx += d_bytes;
+			res.by_mac[mac_src].live_rx += f.bytes;
+		} else if (mac_dst) {
+			if (!res.by_mac[mac_dst])
+				res.by_mac[mac_dst] = { hw_flows: 0, hw_v4: 0, hw_v6: 0, d_rx: 0, d_tx: 0, live_rx: 0, live_tx: 0 };
+			res.by_mac[mac_dst].hw_flows++;
+			if (f.is_v6) res.by_mac[mac_dst].hw_v6++;
+			else res.by_mac[mac_dst].hw_v4++;
+			res.by_mac[mac_dst].d_tx += d_bytes;
+			res.by_mac[mac_dst].live_tx += f.bytes;
+		}
+	}
+
+	const fd = open(RNR_FLOWS_PATH, 'r');
+	if (fd) {
+		res.available = true;
+		let line;
+		while ((line = fd.read('line')) != null)
+			acc_flow(parse_natc_flow_line(line));
+		fd.close();
+		return res;
+	}
+
+	/* Fallback: invoke bcm6856-rnr-ctl flows if debugfs is not directly accessible */
+	if (access(RNR_CTL_BIN, 'x')) {
+		const p = popen([RNR_CTL_BIN, 'flows'], 'r');
+		if (p) {
+			const raw = p.read('all') || '';
+			p.close();
+			try {
+				const obj = json(raw);
+				if (type(obj) == 'object' && obj.available && type(obj.raw) == 'string') {
+					res.available = true;
+					for (let line in split(obj.raw, '\n'))
+						acc_flow(parse_natc_flow_line(line));
+				}
+			} catch (e) {}
+		}
+	}
+
+	return res;
+}
+
+function parse_conntrack_line(line) {
+	const trimmed = trim('' + (line ?? ''));
+	if (trimmed == '')
+		return null;
+
+	const toks = split(trimmed, /[ \t]+/);
+	const n = length(toks);
+	if (n < 8 || (toks[0] != 'ipv4' && toks[0] != 'ipv6'))
+		return null;
+
+	const proto = toks[2];
+	let tuple = 0;
+	let s1 = null, d1 = null, sp1 = '', dp1 = '', b1 = null;
+	let s2 = null, d2 = null, b2 = null;
+	let hw_off = false;
+
+	for (let i = 4; i < n; i++) {
+		const tok = toks[i];
+		if (tok == '[HW_OFFLOAD]' || tok == '[OFFLOAD]') {
+			hw_off = true;
+		} else if (substr(tok, 0, 4) == 'src=') {
+			tuple++;
+			if (tuple == 1)
+				s1 = lc(substr(tok, 4));
+			else if (tuple == 2)
+				s2 = lc(substr(tok, 4));
+		} else if (substr(tok, 0, 4) == 'dst=') {
+			if (tuple == 1 && d1 == null)
+				d1 = lc(substr(tok, 4));
+			else if (tuple == 2 && d2 == null)
+				d2 = lc(substr(tok, 4));
+		} else if (substr(tok, 0, 6) == 'sport=') {
+			if (tuple == 1 && sp1 == '')
+				sp1 = substr(tok, 6);
+		} else if (substr(tok, 0, 6) == 'dport=') {
+			if (tuple == 1 && dp1 == '')
+				dp1 = substr(tok, 6);
+		} else if (substr(tok, 0, 6) == 'bytes=') {
+			const bstr = substr(tok, 6);
+			if (match(bstr, /^[0-9]+$/)) {
+				if (tuple == 1 && b1 == null)
+					b1 = +bstr;
+				else if (tuple == 2 && b2 == null)
+					b2 = +bstr;
+			}
+		}
+	}
+
+	if (s1 == null || d1 == null || s2 == null || d2 == null)
+		return null;
+
+	const key = proto + '|' + s1 + '|' + sp1 + '|' + d1 + '|' + dp1 + '|' + s2 + '|' + d2;
+	return {
+		key: key,
+		s1: s1,
+		d1: d1,
+		b1: b1 ?? 0,
+		s2: s2,
+		d2: d2,
+		b2: b2 ?? 0,
+		has_bytes: (b1 != null && b2 != null),
+		hw_off: hw_off
+	};
+}
+
+function collect() {
+	const now = now_ms();
+	const dt = prev_at > 0 ? (now - prev_at) / 1000.0 : 0;
+
+	const nmap = build_ip_mac_map();
+	const natc_st = read_natc_status();
+	const natc_fl = read_natc_flows(nmap);
+	const ct_fd = open(CONNTRACK_PATH, 'r');
+
+	/* Accumulate NATC hardware flow byte deltas (used as pure source or zero-acct fallback) */
+	for (let mac, nf in natc_fl.by_mac) {
+		if (!natc_host_totals[mac])
+			natc_host_totals[mac] = { rx: 0, tx: 0 };
+		natc_host_totals[mac].rx += nf.d_rx;
+		natc_host_totals[mac].tx += nf.d_tx;
+	}
+	prev_natc_flows = natc_fl.cur_flows;
+
+	if (!ct_fd && !natc_fl.available) {
+		return {
+			ts: int(now / 1000),
+			dt: 0,
+			mode: 'unavailable',
+			natc: {
+				available: natc_st.available,
+				enabled: natc_st.enabled,
+				active_flows: natc_st.active_flows,
+				active_v4: natc_st.active_v4,
+				active_v6: natc_st.active_v6,
+				offloaded_clients: 0
+			},
+			hosts: {}
+		};
+	}
+
+	const cur_mode = ct_fd
+		? ((natc_st.available || natc_fl.available) ? 'natc+conntrack' : 'conntrack')
+		: 'natc_flows';
+
+	if (prev_mode != '' && prev_mode != cur_mode) {
+		prev_totals = {};
+		prev_flows = {};
+		host_totals = {};
+	}
+	prev_mode = cur_mode;
+
+	const ct_flow_cnt = {};
+	const ct_hw_cnt = {};
+	const ct_has_acct = {};
+
+	for (let mac, _ in nmap.macs) {
+		if (!host_totals[mac])
+			host_totals[mac] = { rx: 0, tx: 0 };
+	}
+
+	if (ct_fd) {
+		const cur_flows = {};
+		let line;
+		while ((line = ct_fd.read('line')) != null) {
+			if (!length(line))
+				continue;
+			const f = parse_conntrack_line(line);
+			if (!f)
+				continue;
+
+			const pf = prev_flows[f.key];
+			const d_b1 = f.has_bytes ? (pf ? (f.b1 >= pf.b1 ? f.b1 - pf.b1 : f.b1) : f.b1) : 0;
+			const d_b2 = f.has_bytes ? (pf ? (f.b2 >= pf.b2 ? f.b2 - pf.b2 : f.b2) : f.b2) : 0;
+			cur_flows[f.key] = { b1: f.b1, b2: f.b2 };
+
+			const mac_s1 = nmap.ip2mac[f.s1];
+			const mac_d1 = nmap.ip2mac[f.d1];
+			const mac_s2 = nmap.ip2mac[f.s2];
+			const mac_d2 = nmap.ip2mac[f.d2];
+
+			/* Skip pure LAN-to-LAN hairpins where both endpoints are known local clients */
+			if ((mac_s1 && mac_d1) || (mac_s2 && mac_d2))
+				continue;
+
+			let client_mac = null;
+
+			/* Original direction (d_b1) */
+			if (mac_s1 && !mac_d1) {
+				client_mac = mac_s1;
+				if (!host_totals[mac_s1]) host_totals[mac_s1] = { rx: 0, tx: 0 };
+				host_totals[mac_s1].rx += d_b1; /* upload from LAN client */
+				if (f.has_bytes) ct_has_acct[mac_s1] = true;
+			} else if (mac_d1 && !mac_s1) {
+				client_mac = mac_d1;
+				if (!host_totals[mac_d1]) host_totals[mac_d1] = { rx: 0, tx: 0 };
+				host_totals[mac_d1].tx += d_b1; /* download to LAN client */
+				if (f.has_bytes) ct_has_acct[mac_d1] = true;
+			} else if (!mac_s1 && !mac_d1 && mac_s2 && !mac_d2) {
+				/* Inbound DNAT port-forward: orig dst is WAN IP, reply src is LAN client */
+				client_mac = mac_s2;
+				if (!host_totals[mac_s2]) host_totals[mac_s2] = { rx: 0, tx: 0 };
+				host_totals[mac_s2].tx += d_b1;
+				if (f.has_bytes) ct_has_acct[mac_s2] = true;
+			}
+
+			/* Reply direction (d_b2) */
+			if (mac_d2 && !mac_s2) {
+				client_mac = client_mac || mac_d2;
+				if (!host_totals[mac_d2]) host_totals[mac_d2] = { rx: 0, tx: 0 };
+				host_totals[mac_d2].tx += d_b2; /* download to LAN client (routed / IPv6) */
+				if (f.has_bytes) ct_has_acct[mac_d2] = true;
+			} else if (mac_s2 && !mac_d2) {
+				client_mac = client_mac || mac_s2;
+				if (!host_totals[mac_s2]) host_totals[mac_s2] = { rx: 0, tx: 0 };
+				host_totals[mac_s2].rx += d_b2; /* upload from LAN client (inbound flow) */
+				if (f.has_bytes) ct_has_acct[mac_s2] = true;
+			} else if (!mac_s2 && !mac_d2 && mac_s1 && !mac_d1) {
+				/* Outbound SNAT: reply dst is router WAN IP, attribute reply bytes to LAN client mac_s1 */
+				if (!host_totals[mac_s1]) host_totals[mac_s1] = { rx: 0, tx: 0 };
+				host_totals[mac_s1].tx += d_b2;
+				if (f.has_bytes) ct_has_acct[mac_s1] = true;
+			}
+
+			if (client_mac) {
+				ct_flow_cnt[client_mac] = (ct_flow_cnt[client_mac] || 0) + 1;
+				if (f.hw_off)
+					ct_hw_cnt[client_mac] = (ct_hw_cnt[client_mac] || 0) + 1;
+			}
+		}
+		ct_fd.close();
+		prev_flows = cur_flows;
+	}
+
+	const all_macs = {};
+	for (let mac, _ in host_totals) all_macs[mac] = true;
+	for (let mac, _ in natc_host_totals) all_macs[mac] = true;
+	for (let mac, _ in natc_fl.by_mac) all_macs[mac] = true;
+
+	const hosts = {};
+	let offloaded_clients = 0;
+
+	for (let mac, _ in all_macs) {
+		const ct_tot = host_totals[mac] || { rx: 0, tx: 0 };
+		const hw_tot = natc_host_totals[mac] || { rx: 0, tx: 0 };
+		const use_hw_bytes = (!ct_fd) || (!ct_has_acct[mac] && (hw_tot.rx > 0 || hw_tot.tx > 0));
+		const rx = use_hw_bytes ? hw_tot.rx : ct_tot.rx;
+		const tx = use_hw_bytes ? hw_tot.tx : ct_tot.tx;
+
+		const pt = prev_totals[mac];
+		let rx_rate = 0, tx_rate = 0;
+		if (pt && dt > 0) {
+			rx_rate = rx >= pt.rx ? int((rx - pt.rx) / dt) : 0;
+			tx_rate = tx >= pt.tx ? int((tx - pt.tx) / dt) : 0;
+		}
+		prev_totals[mac] = { rx: rx, tx: tx };
+
+		const nf = natc_fl.by_mac[mac];
+		const natc_cnt = nf ? nf.hw_flows : 0;
+		const ct_hw = ct_hw_cnt[mac] || 0;
+		const hw_flows = natc_cnt > ct_hw ? natc_cnt : ct_hw;
+		const ct_cnt = ct_flow_cnt[mac] || 0;
+		const flows = ct_cnt > hw_flows ? ct_cnt : hw_flows;
+		const hw_offload = hw_flows > 0;
+		if (hw_offload)
+			offloaded_clients++;
+
+		const m = nmap.meta[mac] || {};
+		hosts[mac] = {
+			name: m.name || '',
+			ip4: m.ip4 || '',
+			ip6: m.ip6s || [],
+			rx: rx,
+			tx: tx,
+			rx_rate: rx_rate,
+			tx_rate: tx_rate,
+			flows: flows,
+			hw_flows: hw_flows,
+			hw_offload: hw_offload
+		};
+	}
+
+	prev_at = now;
+
+	const active_flows = natc_st.active_flows > natc_fl.total ? natc_st.active_flows : natc_fl.total;
+	const active_v4 = natc_st.active_v4 > natc_fl.v4 ? natc_st.active_v4 : natc_fl.v4;
+	const active_v6 = natc_st.active_v6 > natc_fl.v6 ? natc_st.active_v6 : natc_fl.v6;
+
+	return {
+		ts: int(now / 1000),
+		dt: dt,
+		mode: cur_mode,
+		natc: {
+			available: natc_st.available || natc_fl.available,
+			enabled: natc_st.enabled || natc_fl.total > 0,
+			active_flows: active_flows,
+			active_v4: active_v4,
+			active_v6: active_v6,
+			offloaded_clients: offloaded_clients
+		},
+		hosts: hosts
+	};
+}
+
+function reset_counters() {
+	cache = null;
+	cache_at = -100000;
+	prev_at = 0;
+	prev_mode = '';
+	prev_flows = {};
+	prev_natc_flows = {};
+	host_totals = {};
+	natc_host_totals = {};
+	prev_totals = {};
+	return { ok: true };
+}
+
+return {
+	'luci.bcm685xx-client-stats': {
+		stats: {
+			call: function() {
+				const now = now_ms();
+				if (cache == null || now - cache_at >= TTL_MS) {
+					cache = collect();
+					cache_at = now;
+				}
+				return cache;
+			}
+		},
+		reset: {
+			call: function() {
+				return reset_counters();
+			}
+		}
+	}
+};

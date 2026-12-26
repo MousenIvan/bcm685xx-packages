@@ -1,0 +1,29 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+if [ ! -f /etc/config/bcm685xx_multiwan ]; then
+	uci -q batch <<-EOF
+		set bcm685xx_multiwan.global=global
+		set bcm685xx_multiwan.global.enabled='0'
+		set bcm685xx_multiwan.global.uplink_dev='pon0'
+		set bcm685xx_multiwan.global.ui_mode='scene'
+		set bcm685xx_multiwan.global.scene_preset='smart_agg'
+		set bcm685xx_multiwan.global.proxy_compat='1'
+		set bcm685xx_multiwan.global.flush_hw_on_failover='1'
+		commit bcm685xx_multiwan
+	EOF
+else
+	old_int="$(uci -q get bcm685xx_multiwan.global.track_interval)"
+	cur_int="$(uci -q get bcm685xx_multiwan.global.probe_interval)"
+	[ -n "$old_int" ] && [ -z "$cur_int" ] && uci -q set bcm685xx_multiwan.global.probe_interval="$old_int"
+	[ -z "$(uci -q get bcm685xx_multiwan.global.uplink_dev)" ] && uci -q set bcm685xx_multiwan.global.uplink_dev='pon0'
+	[ -z "$(uci -q get bcm685xx_multiwan.global.ui_mode)" ] && uci -q set bcm685xx_multiwan.global.ui_mode='scene'
+	[ -z "$(uci -q get bcm685xx_multiwan.global.scene_preset)" ] && uci -q set bcm685xx_multiwan.global.scene_preset='smart_agg'
+	[ -z "$(uci -q get bcm685xx_multiwan.global.proxy_compat)" ] && uci -q set bcm685xx_multiwan.global.proxy_compat='1'
+	[ -z "$(uci -q get bcm685xx_multiwan.global.flush_hw_on_failover)" ] && uci -q set bcm685xx_multiwan.global.flush_hw_on_failover='1'
+	uci -q commit bcm685xx_multiwan
+fi
+
+rm -f /etc/nftables.d/80-bcm685xx-multiwan.nft
+/etc/init.d/bcm685xx-multiwan enable >/dev/null 2>&1 || true
+exit 0

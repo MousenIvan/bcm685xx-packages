@@ -1,0 +1,775 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: luci-app-bcm685xx-pon-bridge\n"
+"POT-Creation-Date: 2026-12-26 18:00+0800\n"
+"PO-Revision-Date: 2026-12-26 18:00+0800\n"
+"Last-Translator: BCM685xx Open Source Enablement\n"
+"Language-Team: Simplified Chinese\n"
+"Language: zh_Hans\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "%d LAN ports"
+msgstr "%d 个网口"
+
+msgid "%d MACs"
+msgstr "%d 条 MAC"
+
+msgid "%d entries"
+msgstr "%d 条表项"
+
+msgid "%d flows"
+msgstr "%d 条硬件流"
+
+msgid "0-7 (optional)"
+msgstr "0-7（可选）"
+
+msgid "1-10 lowercase letters, digits or underscore (creates br-pb_<id>)."
+msgstr "1-10 位小写字母、数字或下划线（将生成网桥 br-pb_<id>）。"
+
+msgid "1-4094 (blank = transparent)"
+msgstr "1-4094（留空 = 全透明透传）"
+
+msgid "4-Service"
+msgstr "四业务"
+
+msgid "802.1p Priority (PCP)"
+msgstr "802.1p 优先级（PCP）"
+
+msgid "Absent"
+msgstr "未检测到"
+
+msgid "Actions"
+msgstr "操作"
+
+msgid "Active"
+msgstr "已激活"
+
+msgid "Active interface \"%s\" still uses %s. Enable auto-disable or disable it manually to avoid DHCP/PPPoE interference."
+msgstr "原生接口 \"%s\" 仍在使用 %s。建议开启自动停用或手动禁用它，以避免与桥接拨号/DHCP 互相干扰。"
+
+msgid "Active offloaded flows in BCM6856 NATC DDR/Cache (auto-refreshes every 5s)."
+msgstr "BCM6856 NATC DDR/缓存中的活跃卸载硬件流（每 5 秒自动刷新）。"
+
+msgid "Add Bridge Rule"
+msgstr "添加桥接规则"
+
+msgid "Add Rule"
+msgstr "添加规则"
+
+msgid "Add Tagged Port"
+msgstr "添加带标签端口"
+
+msgid "Allow removing all management ports from br-lan"
+msgstr "允许移除 br-lan 中的全部物理管理网口"
+
+msgid "Apply Failed"
+msgstr "应用失败"
+
+msgid "Applying..."
+msgstr "正在应用..."
+
+msgid "At least one LAN port must stay in br-lan so you are not locked out of LuCI/SSH (leave one port unassigned or enable the override option)."
+msgstr "必须至少保留一个 LAN 口在 br-lan 中以防失联无法访问 LuCI/SSH（请留出一个管理网口，或勾选允许移除全部管理口）。"
+
+msgid "Auto-bind bridges to firewall wan zone"
+msgstr "自动将桥接接口绑定到防火墙 wan 区域"
+
+msgid "Auto-disable conflicting native WAN interfaces"
+msgstr "自动停用冲突的原生 WAN 接口"
+
+msgid "Auto-enable Firewall HW Flow Offloading"
+msgstr "自动开启防火墙硬件流卸载"
+
+msgid "Auto-enable Runner NATC L2B Fastpath"
+msgstr "自动开启 Runner NATC L2B 二层快转"
+
+msgid "Automatically ensures flow_offloading=1 and flow_offloading_hw=1 in /etc/config/firewall."
+msgstr "应用时自动确保 /etc/config/firewall 开启 flow_offloading=1 与 flow_offloading_hw=1。"
+
+msgid "BCM6856 Runner NATC L2 Bridge Fastpath (natc_l2b) is disabled. Enable it for XRDP hardware L2 bridging."
+msgstr "BCM6856 Runner NATC 二层桥接快转（natc_l2b）未启用，建议开启以获得 XRDP 硬件二层桥接卸载。"
+
+msgid "Bindings %d"
+msgstr "流表绑定 %d"
+
+msgid "Bound in HW flowtable"
+msgstr "已绑定至硬件流表"
+
+msgid "Bridge"
+msgstr "桥接名称"
+
+msgid "Bridge %s has an invalid 802.1p PCP priority (expected 0-7 or blank)."
+msgstr "桥接 %s 的 802.1p 优先级（PCP）无效（需为 0-7 或留空）。"
+
+msgid "Bridge %s has an invalid VLAN ID (expected 1-4094 or blank)."
+msgstr "桥接 %s 的 VLAN ID 无效（需为 1-4094，或留空表示全透明透传）。"
+
+msgid "Bridge %s has an invalid tagged port entry \"%s\" (expected port:vid)."
+msgstr "桥接 %s 的带标签端口项 \"%s\" 格式无效（应为 port:vid）。"
+
+msgid "Bridge %s must have at least one downstream LAN port selected."
+msgstr "桥接 %s 至少需要选择一个下联 LAN 口。"
+
+msgid "Bridge %s references unavailable LAN port %s."
+msgstr "桥接 %s 引用了不存在的 LAN 口 %s。"
+
+msgid "Bridge %s tagged port %s requires an explicit VLAN ID when uplink is transparent."
+msgstr "当上联为透明透传时，桥接 %s 的带标签端口 %s 必须显式指定 VLAN ID。"
+
+msgid "Bridge %s uses VLAN %s which is managed by active BCM685xx IPTV."
+msgstr "桥接 %s 使用的 VLAN %s 当前正由已启用的 BCM685xx IPTV 插件接管。"
+
+msgid "Bridge Disabled"
+msgstr "桥接已关闭"
+
+msgid "Bridge Enabled"
+msgstr "桥接已启用"
+
+msgid "Bridge ID"
+msgstr "桥接 ID"
+
+msgid "Bridge Rules"
+msgstr "桥接规则列表"
+
+msgid "Bridge broadband VLAN to %s and IPTV VLAN to %s separately with IGMP snooping while keeping management ports safe."
+msgstr "将宽带 VLAN 桥接至 %s、IPTV VLAN 桥接至 %s，开启 IGMP 侦听并保留管理口防失联。"
+
+msgid "Bridge your ISP broadband VLAN untagged to a LAN port (e.g. %s) for main router PPPoE/DHCP dialing while keeping remaining ports in br-lan."
+msgstr "将当地运营商宽带 VLAN 去标签桥接至目标网口（如 %s）供主路由拨号，其余网口自动保留在 br-lan 管理。"
+
+msgid "Broadband / Internet VLAN ID (ISP)"
+msgstr "当地运营商宽带 / 上网 VLAN ID"
+
+msgid "Broadband Bridge"
+msgstr "宽带桥接"
+
+msgid "Broadband Pure Bridge"
+msgstr "宽带纯桥接"
+
+msgid "Broadband port and dedicated IPTV port must be different."
+msgstr "宽带桥接口与独立 IPTV 口不能相同。"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Carry broadband VLAN untagged + IPTV VLAN tagged over one port (%s) with IGMP snooping."
+msgstr "一根网线（%s）同时承载宽带（去标签）与 IPTV（带标签），自动开启 IGMP 侦听。"
+
+msgid "Categorizes the carrier service (Internet, IPTV, VoIP, TR069)."
+msgstr "标识运营商业务类型（宽带、IPTV、语音 VoIP、TR069）。"
+
+msgid "Click to create a bridge rule for this VLAN"
+msgstr "点击快速为该 VLAN 创建桥接规则"
+
+msgid "Close"
+msgstr "关闭"
+
+msgid "Compiling UCI network and firewall plan..."
+msgstr "正在编译网络与防火墙变更计划..."
+
+msgid "Configure Bridge Preset"
+msgstr "配置桥接场景预设"
+
+msgid "Configure Broadband Pure Bridge Preset"
+msgstr "配置宽带纯桥接预设"
+
+msgid "Configure Internet + Dedicated IPTV Preset"
+msgstr "配置宽带 + 独立 IPTV 口预设"
+
+msgid "Configure Internet + IPTV Single-Line Preset"
+msgstr "配置宽带 + IPTV 单线复用预设"
+
+msgid "Confirm Rollback"
+msgstr "确认一键恢复原状"
+
+msgid "Controls automatic firewall4 flowtable enrollment, BCM6856 Runner NATC L2B activation, native WAN conflict handling, and LAN lockout protection."
+msgstr "控制 firewall4 硬件流表自动绑定、BCM6856 Runner NATC L2B 开启、冲突原生 WAN 停用以及管理口防失联保护。"
+
+msgid "Core 4 HASH L2 FDB"
+msgstr "核心 4 HASH L2 FDB"
+
+msgid "Core 4 Idle"
+msgstr "核心 4 空闲"
+
+msgid "Core 4 hash_l2_fdb halted"
+msgstr "核心 4 hash_l2_fdb 已暂停"
+
+msgid "Creates <port>.<vid> so one cable can carry Internet untagged + IPTV/VoIP/TR069 tagged."
+msgstr "自动创建 <端口>.<VLAN>，支持单根网线同时承载宽带（去标签）+ IPTV/VoIP/TR069（带标签）。"
+
+msgid "Custom"
+msgstr "自定义"
+
+msgid "Dangerous: only enable if you manage this ONU via Wi-Fi, serial console, or a tagged management VLAN."
+msgstr "高风险：仅当你通过 Wi-Fi、TTL 串口或带标签管理 VLAN 管理光猫时再勾选。"
+
+msgid "Dedicated IPTV LAN Port"
+msgstr "独立 IPTV 下联 LAN 口"
+
+msgid "Delete"
+msgstr "删除"
+
+msgid "Detached from br-lan to connect to your main router WAN port (eth0 is 2.5G HSGMII)."
+msgstr "将从 br-lan 移出，用于直连主路由 WAN 口（eth0 为 2.5G HSGMII）。"
+
+msgid "Detected PON VLANs (OLT OMCI / EPON OAM / Local Config):"
+msgstr "已发现的 PON VLAN（来源：OLT OMCI / EPON OAM / 本机配置）："
+
+msgid "Detected VLANs:"
+msgstr "已发现 VLAN："
+
+msgid "Device %s is already enslaved in unmanaged bridge %s. Remove it in Network -> Interfaces -> Devices first."
+msgstr "设备 %s 已加入未托管网桥 %s。请先在「网络 -> 接口 -> 设备」中将其移出。"
+
+msgid "Disable"
+msgstr "停用"
+
+msgid "Disabled"
+msgstr "已禁用"
+
+msgid "Discard"
+msgstr "放弃草稿"
+
+msgid "Display Name"
+msgstr "显示名称"
+
+msgid "Downstream LAN Ports"
+msgstr "下联 LAN 口"
+
+msgid "Downstream Port Isolation"
+msgstr "下联端口隔离"
+
+msgid "Duplicate VLAN ID %s across services. Each service must use a distinct VLAN."
+msgstr "不同业务使用了重复的 VLAN ID %s，每项业务须使用不同 VLAN。"
+
+msgid "Duplicate bridge ID \"%s\"."
+msgstr "桥接 ID \"%s\" 重复。"
+
+msgid "Each rule compiles a vlan_filtering=0 hardware bridge, proto=none interface, and firewall4 wan-zone flowtable binding."
+msgstr "每条规则自动编译 vlan_filtering=0 硬件网桥、proto=none 接口与 firewall4 wan 区域硬件流表绑定。"
+
+msgid "Edit"
+msgstr "编辑"
+
+msgid "Edit Bridge Rule"
+msgstr "编辑桥接规则"
+
+msgid "Egress"
+msgstr "出向端口"
+
+msgid "Enable"
+msgstr "启用"
+
+msgid "Enable this bridge rule"
+msgstr "启用此桥接规则"
+
+msgid "Ensures natc_l2b (bit 1 of /sys/kernel/bcm6856_rnr/features) is enabled when bridges are applied."
+msgstr "应用桥接时自动启用 natc_l2b（/sys/kernel/bcm6856_rnr/features 第 1 位）。"
+
+msgid "Enter a valid VLAN ID (1-4094) for the tagged LAN port."
+msgstr "请为带标签下联口输入有效的 VLAN ID（1-4094）。"
+
+msgid "Enter your ISP IPTV VLAN (1-4094)"
+msgstr "请输入当地运营商 IPTV VLAN（1-4094）"
+
+msgid "Enter your ISP broadband VLAN (1-4094)"
+msgstr "请输入当地运营商宽带 VLAN（1-4094）"
+
+msgid "Error"
+msgstr "错误"
+
+msgid "Failed to apply bridge configuration"
+msgstr "应用桥接配置失败"
+
+msgid "Failed to save configuration"
+msgstr "保存配置失败"
+
+msgid "Firewall Software/Hardware Flow Offloading is currently disabled. Enable it for hardware-accelerated L2 bridging."
+msgstr "防火墙软件/硬件流卸载当前未开启，请开启以获得硬件 L2 桥接加速。"
+
+msgid "Firewall wan-zone auto-binding is off. Ensure every pb_* bridge interface belongs to a firewall zone with Hardware Flow Offloading enabled, otherwise L2 bridging falls back to CPU."
+msgstr "防火墙 wan 区域自动绑定已关闭。请手动确保所有 pb_* 桥接接口均已加入防火墙区域并开启硬件流卸载，否则 L2 桥接会回退为 CPU 软转发。"
+
+msgid "Flows %d"
+msgstr "硬件流 %d"
+
+msgid "Friendly label shown in the bridge table."
+msgstr "仅用于界面展示的备注名称。"
+
+msgid "Full Transparent Bridge"
+msgstr "全透明透传桥接"
+
+msgid "HW Bridge Ready"
+msgstr "硬件桥接就绪"
+
+msgid "HW Inactive"
+msgstr "未激活"
+
+msgid "HW Ready"
+msgstr "硬件就绪"
+
+msgid "HW flowtable inactive"
+msgstr "硬件流表未激活"
+
+msgid "Halt Core 4"
+msgstr "暂停核心 4"
+
+msgid "Hardware Bridge Offload Incomplete"
+msgstr "硬件桥接卸载尚未就绪"
+
+msgid "Hardware MAC learning table on BCM6856 Runner Core 4 (hash_l2_fdb)."
+msgstr "BCM6856 Runner 核心 4（hash_l2_fdb）硬件 MAC 学习表。"
+
+msgid "Hardware Offload & Safety Options"
+msgstr "硬件卸载与防失联安全选项"
+
+msgid "Hardware-accelerated PON to LAN L2 bridge configurator for Broadcom BCM685xx ONUs with Runner NATC L2B and Core 4 HASH FDB awareness."
+msgstr "专为 Broadcom BCM685xx 光猫设计的 PON-LAN 硬件桥接配置助手（联动 Runner NATC L2B 与核心 4 HASH FDB，支持单线复用、多业务与一键恢复）。"
+
+msgid "Hits"
+msgstr "命中数"
+
+msgid "Hits %d · Learned %d · CAM %d/48"
+msgstr "命中 %d · 已学 %d · CAM %d/48"
+
+msgid "IGMP Snooping"
+msgstr "IGMP 侦听"
+
+msgid "IGMP Snooping & IPTV Multicast"
+msgstr "IGMP 侦听与 IPTV 组播"
+
+msgid "IPTV"
+msgstr "IPTV"
+
+msgid "IPTV Dedicated Port"
+msgstr "IPTV 独立口桥接"
+
+msgid "IPTV Service"
+msgstr "IPTV 业务"
+
+msgid "IPTV Tagged Mux"
+msgstr "IPTV 单线复用 (Tag)"
+
+msgid "IPTV VLAN ID (ISP)"
+msgstr "当地运营商 IPTV VLAN ID"
+
+msgid "IPTV VLAN ID (optional, PCP 4)"
+msgstr "IPTV VLAN ID（可选，PCP 4）"
+
+msgid "ISP VLAN varies by region and carrier. Check your original ONT or click a detected VLAN above."
+msgstr "全国各地及各运营商 VLAN 均不同，请以原光猫参数为准，或点击上方已检测到的 VLAN 快捷填入。"
+
+msgid "Idle"
+msgstr "空闲"
+
+msgid "In Flowtable"
+msgstr "已入硬件流表"
+
+msgid "Internet"
+msgstr "宽带上网"
+
+msgid "Internet + Dedicated IPTV"
+msgstr "宽带 + 独立 IPTV 口"
+
+msgid "Internet + IPTV Single-Line"
+msgstr "宽带 + IPTV 单线复用"
+
+msgid "Internet Service"
+msgstr "宽带上网业务"
+
+msgid "Invalid bridge ID. Use 1-10 lowercase letters, digits, or underscore starting with a letter."
+msgstr "桥接 ID 无效。请使用 1-10 位以小写字母开头的字母、数字或下划线。"
+
+msgid "Isolate"
+msgstr "端口隔离"
+
+msgid "Isolates multiple downstream LAN ports on the same bridge from each other."
+msgstr "同一桥接包含多个下联口时，隔离下联口之间的二层互访。"
+
+msgid "L2B Fastpath"
+msgstr "L2B 快转已启用"
+
+msgid "L2B Off"
+msgstr "L2B 已关闭"
+
+msgid "LAN port %s is already used by active BCM685xx IPTV."
+msgstr "LAN 口 %s 当前正被已启用的 BCM685xx IPTV 插件占用。"
+
+msgid "LAN port %s is assigned untagged to multiple bridges."
+msgstr "LAN 口 %s 被重复分配为多条桥接的去标签（Untagged）端口。"
+
+msgid "Leave blank for full transparent pass-through (all VLANs)."
+msgstr "留空则直接透传 pon0 全 VLAN（由下联主路由自行剥离 VLAN）。"
+
+msgid "Leave unchecked to trunk IPTV tagged over the primary port alongside VoIP and TR069."
+msgstr "不勾选时，IPTV 将与 VoIP、TR069 一同以带标签方式在主桥接口上单线复用。"
+
+msgid "Link DOWN"
+msgstr "光口未上线"
+
+msgid "Link Down"
+msgstr "未连接"
+
+msgid "Link UP"
+msgstr "光口已上线"
+
+msgid "Link Up"
+msgstr "已连接"
+
+msgid "Live NATC Hardware Flows"
+msgstr "NATC 实时硬件流表"
+
+msgid "Load into Draft"
+msgstr "载入草稿"
+
+msgid "Local %s"
+msgstr "本机 %s"
+
+msgid "Local UCI"
+msgstr "本机配置"
+
+msgid "MAC Address"
+msgstr "MAC 地址"
+
+msgid "Missing in flowtable: %s"
+msgstr "流表缺少端口：%s"
+
+msgid "Moves"
+msgstr "漂移"
+
+msgid "Multi-Service Quad-Play"
+msgstr "多业务四合一向导"
+
+msgid "Multi-Service Wizard (Internet + IPTV + VoIP + TR069)"
+msgstr "多业务配置向导（宽带 + IPTV + VoIP + TR069）"
+
+msgid "Multi-WAN Conflict Detected"
+msgstr "检测到多 WAN 插件冲突"
+
+msgid "Multi-WAN plugin is currently enabled. Disable Multi-WAN or configure L2 bridging inside Multi-WAN to avoid conflicting br-lan / pon0 management."
+msgstr "多 WAN 插件当前已启用。请先停用多 WAN 插件，或直接在多 WAN 插件内配置桥接，以避免争夺 br-lan / pon0 管理权。"
+
+msgid "Multiple bridges share the same uplink %s. Combine their LAN ports into a single bridge rule to avoid kernel -EBUSY."
+msgstr "多条桥接规则共用了同一上联 %s。请将它们的下联 LAN 口合并到同一条规则中，以避免内核报 -EBUSY。"
+
+msgid "Must differ from the broadband VLAN ID."
+msgstr "不能与宽带 VLAN ID 相同。"
+
+msgid "Must differ from the broadband port and leave at least one port in br-lan."
+msgstr "不能与宽带桥接口相同，且须至少保留一个网口在 br-lan 中。"
+
+msgid "NATC L2B & HW flowtable bound"
+msgstr "NATC L2B 与硬件流表已绑定"
+
+msgid "NATC L2B + Core 4 HASH FDB active"
+msgstr "NATC L2B 与核心 4 HASH FDB 已激活"
+
+msgid "No LAN link detected"
+msgstr "暂无已连接的 LAN 网口"
+
+msgid "No VLAN reported by OLT OMCI or local config (normal for EPON / TR-069); enter your ISP VLAN manually."
+msgstr "未从 OLT OMCI 或本机现有配置检测到业务 VLAN（EPON 或 TR-069 下发地区属正常现象，请手动输入当地运营商 VLAN）。"
+
+msgid "No active NATC hardware flows yet. Offloaded flows will appear here once bridged/routed traffic passes through XRDP."
+msgstr "当前暂无活跃的 NATC 硬件流。当桥接或路由业务经过 XRDP 转发后将实时显示于此。"
+
+msgid "No bridge rules configured yet. Pick a Quick Preset above or click \"+ Add Bridge Rule\" to get started."
+msgstr "暂未配置任何桥接规则。可直接点击上方「一键场景预设」，或点击右上角「+ 添加桥接规则」开始。"
+
+msgid "No hardware FDB entries learned yet. Traffic across bridged ports will populate Core 4 HASH FDB automatically."
+msgstr "暂未学习到硬件 FDB 表项。桥接端口产生流量后，核心 4 HASH FDB 将自动记录。"
+
+msgid "No tagged LAN ports added."
+msgstr "暂未添加带标签（Tagged）下联口。"
+
+msgid "Not Ready"
+msgstr "未就绪"
+
+msgid "Not in FT"
+msgstr "未入流表"
+
+msgid "Not in HW flowtable"
+msgstr "尚未绑定至硬件流表"
+
+msgid "Notice"
+msgstr "提示与警告"
+
+msgid "OMCI Mcast"
+msgstr "OMCI 组播"
+
+msgid "Offload Status"
+msgstr "硬件加速状态"
+
+msgid "Open Multi-WAN"
+msgstr "前往多 WAN 设置"
+
+msgid "Optional IPTV VLAN (1-4094)"
+msgstr "可选 IPTV VLAN（1-4094）"
+
+msgid "Optional TR069 VLAN (e.g. 41)"
+msgstr "可选 TR069 VLAN（例如 41）"
+
+msgid "Optional VoIP VLAN (e.g. 46)"
+msgstr "可选 VoIP VLAN（例如 46）"
+
+msgid "Optional egress QoS mapping (0-7), e.g. 0 (Internet), 4 (IPTV), 5 (VoIP)."
+msgstr "可选出向 QoS 映射（0-7），例如 0（宽带）、4（IPTV）、5（VoIP）。"
+
+msgid "Original network and firewall configuration restored. Reloading services..."
+msgstr "已恢复原始网络与防火墙配置，正在重载服务..."
+
+msgid "PON L2 Bridge"
+msgstr "PON 硬件桥接"
+
+msgid "PON L2 Bridge configuration applied. Network and firewall are reloading; Runner NATC L2B and flowtable status will refresh automatically."
+msgstr "PON 硬件桥接配置已应用，正在后台重载网络与防火墙，Runner NATC L2B 与硬件流表状态将自动刷新。"
+
+msgid "PON L2 Bridge disabled and managed network/firewall changes have been cleaned up."
+msgstr "已停用 PON 硬件桥接，并清理托管的网络与防火墙配置。"
+
+msgid "PON L2 Bridge is enabled, but no bridge rules are enabled yet."
+msgstr "PON 硬件桥接总开关已启用，但当前尚未启用任何桥接规则。"
+
+msgid "PON L2 Hardware Bridge"
+msgstr "PON 硬件桥接助手"
+
+msgid "PON Optical Uplink"
+msgstr "PON 光口上联"
+
+msgid "PON optical link down"
+msgstr "PON 光口未上线"
+
+msgid "Packets"
+msgstr "报文数"
+
+msgid "Pass raw pon0 (all VLANs intact) straight to %s so your main router handles all local ISP VLAN tags without configuring VLAN IDs here."
+msgstr "将裸 pon0（全 VLAN 原样透传）直出至 %s，无需在此填写 VLAN，由下联主路由自行处理当地运营商 VLAN。"
+
+msgid "Pending Apply"
+msgstr "待应用"
+
+msgid "Physical LAN Ports"
+msgstr "物理 LAN 口实时拓扑"
+
+msgid "Pick a one-click topology wizard or click a detected VLAN below, then inspect live BCM6856 physical port & flowtable bindings."
+msgstr "可直接套用常见桥接向导，或点击下方已发现的 VLAN 快速建桥，并实时核对 BCM6856 各物理口的硬件流表绑定状态。"
+
+msgid "Please enter a valid %s VLAN ID (1-4094)."
+msgstr "请输入有效的 %s VLAN ID（1-4094）。"
+
+msgid "Please enter a valid IPTV VLAN ID (1-4094)."
+msgstr "请输入有效的 IPTV VLAN ID（1-4094）。"
+
+msgid "Please enter a valid broadband VLAN ID (1-4094)."
+msgstr "请输入有效的宽带 VLAN ID（1-4094）。"
+
+msgid "Port"
+msgstr "端口"
+
+msgid "Preset loaded into draft. Verify the VLAN IDs and LAN ports, then click \"Save & Apply\" to activate."
+msgstr "已载入预设草稿。请核对 VLAN ID 与目标网口，确认无误后点击「保存并应用」生效。"
+
+msgid "Preview Generated Configuration"
+msgstr "预览将生成的 UCI 配置"
+
+msgid "Preview Plan"
+msgstr "预览变更"
+
+msgid "Primary Bridge LAN Port"
+msgstr "主桥接下联 LAN 口"
+
+msgid "Put IPTV untagged on dedicated port %s"
+msgstr "将 IPTV 去标签分配至独立网口 %s"
+
+msgid "Quick Bridge Presets & Port Topology"
+msgstr "一键桥接向导与物理网口拓扑"
+
+msgid "Recommended for IPTV bridges; sets igmp_snooping=1 and multicast_querier=1."
+msgstr "IPTV 桥接建议开启；自动设置 igmp_snooping=1 与 multicast_querier=1。"
+
+msgid "Refresh"
+msgstr "刷新"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "Required on Broadcom BCM685xx so firewall4 puts pon0 and bridged LAN ports into the hardware flowtable."
+msgstr "Broadcom BCM685xx 必需项：使 firewall4 将 pon0 与桥接 LAN 口写入硬件流表。"
+
+msgid "Restore Original Config"
+msgstr "确认恢复原状"
+
+msgid "Review your bridge rules below, then click \"Preview Plan\" or \"Save & Apply\" to activate."
+msgstr "请核对下方桥接规则，随后点击「预览变更」或「保存并应用」使其生效。"
+
+msgid "Rollback"
+msgstr "一键恢复原状"
+
+msgid "Runner Core 4 HASH L2 FDB"
+msgstr "Runner 核心 4 HASH L2 FDB"
+
+msgid "Runner NATC L2B"
+msgstr "Runner NATC L2B"
+
+msgid "Runner NATC disabled"
+msgstr "Runner NATC 已禁用"
+
+msgid "Runner Offload ↗"
+msgstr "Runner 硬件卸载 ↗"
+
+msgid "Runner natc_l2b disabled"
+msgstr "Runner natc_l2b 未启用"
+
+msgid "SW Fallback"
+msgstr "CPU 软转发回退"
+
+msgid "Safely disables default wan/wan6 sharing the bridged PON uplink (backed up for one-click Rollback)."
+msgstr "自动停用占用同一 PON 上联的默认 wan/wan6 接口，避免干扰下联主路由拨号（支持一键恢复原状）。"
+
+msgid "Save & Apply"
+msgstr "保存并应用"
+
+msgid "Save & Apply Now"
+msgstr "立即保存并应用"
+
+msgid "Selected ports are detached from br-lan and connected directly to this bridge (e.g. main router WAN port)."
+msgstr "选中的网口将自动移出 br-lan，直接作为本桥接的下联口（例如直连主路由 WAN 口）。"
+
+msgid "Service & Features"
+msgstr "业务与特性"
+
+msgid "Service Role"
+msgstr "业务角色"
+
+msgid "Standby"
+msgstr "待机"
+
+msgid "Start Core 4"
+msgstr "启动核心 4"
+
+msgid "Start Runner Core 4 (hash_l2_fdb) to monitor live hardware L2 MAC learning entries here."
+msgstr "启动 Runner 核心 4（hash_l2_fdb）即可在此实时查看硬件 L2 MAC 学习表。"
+
+msgid "T-CONT %d / GEM %d"
+msgstr "T-CONT %d / GEM %d"
+
+msgid "TR069"
+msgstr "TR069"
+
+msgid "TR069 Management"
+msgstr "TR069 管理业务"
+
+msgid "TR069 VLAN ID (optional)"
+msgstr "TR069 VLAN ID（可选）"
+
+msgid "Tag"
+msgstr "带标签"
+
+msgid "Tagged Downstream LAN Ports (Single-Line Multiplexing)"
+msgstr "下联带标签 LAN 口（Tagged / 单线复用）"
+
+msgid "Tagged TR069 remote management VLAN carried on the primary trunk port."
+msgstr "在主桥接口上以带标签方式透传 TR069 远程管理 VLAN。"
+
+msgid "Tagged VLAN port %s is assigned to multiple bridges."
+msgstr "带标签（Tagged）端口 %s 被重复分配到了多条桥接规则。"
+
+msgid "Tagged VoIP service VLAN carried on the primary trunk port."
+msgstr "在主桥接口上以带标签方式透传 VoIP 语音业务 VLAN。"
+
+msgid "This will disable PON L2 Bridge, remove all pb_* managed bridges/interfaces, and restore br-lan ports, firewall settings, Runner NATC L2B state, and disabled WAN interfaces from the saved snapshot."
+msgstr "此操作将关闭 PON 硬件桥接，移除全部 pb_* 托管网桥与接口，并根据快照还原 br-lan 网口、防火墙配置、Runner NATC L2B 状态及被自动停用的原生 WAN 接口。"
+
+msgid "Transparent"
+msgstr "全透明透传"
+
+msgid "Trunk"
+msgstr "单线复用"
+
+msgid "Tuple"
+msgstr "五元组"
+
+msgid "Unassigned"
+msgstr "未分配"
+
+msgid "Uncheck to keep the rule saved without activating it."
+msgstr "取消勾选则仅保留配置，暂不下发到系统。"
+
+msgid "Unmanaged 802.1Q device %s conflicts with bridge %s. Remove it first."
+msgstr "未托管的 802.1Q VLAN 设备 %s 与桥接 %s 冲突，请先将其删除。"
+
+msgid "Unsaved Changes"
+msgstr "有未应用的更改"
+
+msgid "Untag"
+msgstr "去标签"
+
+msgid "Untagged Downstream LAN Ports (Stripped / Access)"
+msgstr "下联去标签 LAN 口（Untagged / 直出给主路由拨号）"
+
+msgid "Update Rule"
+msgstr "更新规则"
+
+msgid "Uplink"
+msgstr "上联"
+
+msgid "Uplink %s mixes a transparent bridge with a VLAN-tagged bridge. Prefer separate VLAN bridges when possible."
+msgstr "上联 %s 同时混用了透明透传桥接与带 VLAN 桥接，建议尽量统一拆分为独立 VLAN 桥接。"
+
+msgid "Uplink Device"
+msgstr "上联设备"
+
+msgid "Uplink VLAN ID"
+msgstr "上联 VLAN ID"
+
+msgid "Usually pon0 for Broadcom BCM685xx optical PON uplink."
+msgstr "Broadcom BCM685xx 光口上联通常保持 pon0。"
+
+msgid "VID"
+msgstr "VID"
+
+msgid "VLAN / PPPoE"
+msgstr "VLAN / PPPoE"
+
+msgid "VLAN ID"
+msgstr "VLAN ID"
+
+msgid "Validation Error"
+msgstr "配置校验错误"
+
+msgid "Validation Errors"
+msgstr "校验错误"
+
+msgid "Validation Failed"
+msgstr "配置校验未通过"
+
+msgid "VoIP"
+msgstr "VoIP 语音"
+
+msgid "VoIP Service"
+msgstr "VoIP 语音业务"
+
+msgid "VoIP VLAN ID (optional, PCP 5)"
+msgstr "VoIP VLAN ID（可选，PCP 5）"
+
+msgid "Warnings"
+msgstr "提示与警告"
+
+msgid "Wizard for Internet + IPTV + VoIP + TR069 VLANs with 802.1p PCP markings over %s."
+msgstr "一站式配置宽带 + IPTV + VoIP + TR069 四业务 VLAN 与 802.1p 优先级（经由 %s）。"
+
+msgid "e.g. Broadband Bridge"
+msgstr "例如：宽带桥接"
+
+msgid "luci-app-bcm685xx-multiwan is currently enabled and manages br-lan / pon0. Use Multi-WAN for bridging or disable it before activating this plugin. "
+msgstr "luci-app-bcm685xx-multiwan 当前已启用并接管了 br-lan / pon0。请直接使用多 WAN 插件配置桥接，或先将其停用。"
+
+msgid "natc_l2b OFF"
+msgstr "natc_l2b 关闭"
+
+msgid "natc_l2b ON"
+msgstr "natc_l2b 开启"

@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+[ "$ACTION" = "ifup" ] || [ "$ACTION" = "ifupdate" ] || [ "$ACTION" = "ifdown" ] || exit 0
+[ -x /usr/libexec/bcm685xx-multiwan-apply ] || exit 0
+
+enabled="$(uci -q get bcm685xx_multiwan.global.enabled || echo 0)"
+[ "$enabled" = "1" ] || exit 0
+
+/usr/libexec/bcm685xx-multiwan-apply sync_iface "$INTERFACE" "$ACTION" >/dev/null 2>&1 || true

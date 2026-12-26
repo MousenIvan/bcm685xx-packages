@@ -1,0 +1,970 @@
+#!/usr/bin/env ucode
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// Broadcom BCM685xx IPTV LuCI rpcd/ucode backend.
+// Supports 4 unicast proxy engines (bcm685xx-iptv-msd, rtp2httpd, msd_lite, udpxy),
+// omcproxy / igmpproxy dual-VLAN orchestration, Error-1302 anti-MAC-flap bridge guard,
+// DHCP Option 60/61/121/249, playlist publishing, bcm685xx-iptv-m2u-joiner, and
+// BCM6856 Runner Core 6 (m2u_tunnel) / XRDP NATC / PON telemetry via bcm6856.rnr & bcm6856.pon.
+
+'use strict';
+
+import { access, mkdir, open, popen, readfile, rename, unlink } from 'fs';
+import { connect as ubus_connect } from 'ubus';
+import { cursor } from 'uci';
+import * as iptv from 'bcm685xx.iptv';
+
+const RNR_CLI_PATHS = ['/usr/sbin/bcm6856-rnr-ctl', '/usr/bin/bcm6856-rnr-ctl'];
+const PON_CLI_PATHS = ['/usr/sbin/bcm6856-pon-ctl', '/usr/bin/bcm6856-pon-ctl'];
+
+let _rnr_mod_loaded = false;
+let _rnr_mod = null;
+let _pon_mod_loaded = false;
+let _pon_mod = null;
+
+function try_import(modname) {
+	try {
+		let fn = loadstring(sprintf("import * as m from '%s'; return m;", modname));
+		return fn ? fn() : null;
+	} catch (e) {
+		return null;
+	}
+}
+
+function get_rnr_mod() {
+	if (!_rnr_mod_loaded) {
+		_rnr_mod_loaded = true;
+		_rnr_mod = try_import('bcm6856.rnr');
+	}
+	return _rnr_mod;
+}
+
+function get_pon_mod() {
+	if (!_pon_mod_loaded) {
+		_pon_mod_loaded = true;
+		_pon_mod = try_import('bcm6856.pon');
+	}
+	return _pon_mod;
+}
+
+function find_cli(paths) {
+	for (let p in paths)
+		if (access(p, 'x'))
+			return p;
+	return null;
+}
+
+function run_json_cli(bin, args) {
+	if (!bin)
+		return null;
+	let argv = [bin];
+	for (let a in (args || []))
+		push(argv, '' + a);
+	let fd = null, out = '', rc = null;
+	try {
+		fd = popen(argv, 'r');
+		if (!fd)
+			return null;
+		out = fd.read('all') ?? '';
+		rc = fd.close();
+	} catch (e) {
+		return null;
+	}
+	if (trim(out) == '')
+		return null;
+	try {
+		let data = json(out);
+		return (type(data) == 'object' && data != null) ? data : null;
+	} catch (e) {
+		return null;
+	}
+}
+
+function as_string(v) {
+	if (v == null) return null;
+	if (type(v) == 'string') return length(v) ? v : null;
+	if (type(v) == 'int' || type(v) == 'double') return '' + v;
+	if (type(v) == 'bool') return v ? 'true' : 'false';
+	return null;
+}
+
+function as_int(v) {
+	if (v == null) return null;
+	if (type(v) == 'int' || type(v) == 'double') return int(v);
+	if (type(v) == 'string' && match(trim(v), /^-?[0-9]+$/)) return int(trim(v));
+	return null;
+}
+
+function normalize_ports(v) {
+	let out = [];
+	if (v == null)
+		return out;
+	if (type(v) == 'array') {
+		for (let p in v) {
+			let s = as_string(p);
+			if (s != null) push(out, s);
+		}
+		return out;
+	}
+	if (type(v) == 'string') {
+		for (let p in split(trim(v), /\s+/))
+			if (length(p)) push(out, p);
+	}
+	return out;
+}
+
+function read_engines() {
+	let names = [
+		'bcm685xx-iptv-msd', 'rtp2httpd', 'msd_lite', 'udpxy',
+		'omcproxy', 'igmpproxy', 'bcm685xx-iptv-m2u-joiner'
+	];
+	let bins = {};
+	let installed_names = [];
+	for (let name in names) {
+		let bin = iptv.find_bin(name);
+		bins[name] = bin;
+		if (bin != null)
+			push(installed_names, name);
+	}
+	let running_map = length(installed_names) > 0 ? iptv.scan_running_procs(installed_names) : {};
+	let out = {};
+	for (let name in names) {
+		let bin = bins[name];
+		out[name] = {
+			installed: bin != null,
+			path: bin,
+			running: bin != null ? !!running_map[name] : false
+		};
+	}
+	return out;
+}
+
+function read_bridges() {
+	let ctx;
+	try {
+		ctx = cursor();
+		ctx.load('network');
+	} catch (e) {
+		return { ok: false, error: 'network configuration is unavailable' };
+	}
+
+	let out = [];
+	try {
+		ctx.foreach('network', null, function(s) {
+			if (s.type != 'bridge')
+				return;
+			let stype = s['.type'];
+			if (stype != 'device' && stype != 'interface')
+				return;
+			let section = as_string(s['.name']);
+			let name = (stype == 'device') ? (as_string(s.name) ?? section) : section;
+			if (name == null)
+				return;
+			push(out, {
+				name: name,
+				section: section,
+				kind: stype,
+				ports: normalize_ports(s.ports),
+				igmp_snooping: as_string(s.igmp_snooping)
+			});
+		});
+	} catch (e) {
+		return { ok: false, error: 'unable to read network configuration' };
+	}
+	return { ok: true, data: out };
+}
+
+function read_lan_ip() {
+	try {
+		let ctx = cursor();
+		if (ctx && ctx.load('network')) {
+			let ip = ctx.get('network', 'lan', 'ipaddr');
+			if (type(ip) == 'string' && iptv.valid_ipv4(ip))
+				return ip;
+		}
+	} catch (e) {}
+	return '192.168.1.1';
+}
+
+function read_brport_state(port) {
+	if (!port || !iptv.valid_ifname(port))
+		return null;
+	let bp = '/sys/class/net/' + port + '/brport';
+	if (!access(bp, 'r'))
+		return null;
+	let read_attr = function(a) {
+		let r = readfile(bp + '/' + a);
+		return r == null ? null : trim(r);
+	};
+	return {
+		port: port,
+		learning: read_attr('learning'),
+		isolated: read_attr('isolated'),
+		unicast_flood: read_attr('unicast_flood'),
+		broadcast_flood: read_attr('broadcast_flood'),
+		multicast_router: read_attr('multicast_router')
+	};
+}
+
+function read_iptv_config() {
+	let global_cfg = {
+		enabled: false,
+		mode: 'off',
+		service_vlan: '',
+		mcast_vlan: '',
+		service_port: '',
+		mcast_port: ''
+	};
+	let uplink_cfg = {
+		iface: 'iptv',
+		mcast_iface: 'iptv_mcast',
+		ip4table: 108,
+		sync_opt121_main: true,
+		anti_mac_flap: true,
+		static_fdb_mac: '',
+		omcproxy_enabled: false,
+		igmpproxy_enabled: false,
+		dhcp_opt60: '',
+		dhcp_opt61: '',
+		dhcp_opt121: true,
+		dhcp_opt249: true
+	};
+	let msd_cfg = {
+		enabled: false,
+		engine: 'bcm685xx-iptv-msd',
+		bind_ip: '0.0.0.0',
+		port: 4088,
+		mcast_if: '',
+		igmp_if: '',
+		ucast_if: '',
+		ring_kb: 2048,
+		precache_kb: 512,
+		rcvbuf_kb: 1024,
+		max_clients: 32,
+		drop_slow: true,
+		rejoin_sec: 60,
+		fcc_enabled: true,
+		fcc_addr: '',
+		fcc_timeout_ms: 4000,
+		rtsp_enabled: true,
+		rtsp_ua: 'Lavf/60.16.100',
+		token: ''
+	};
+	let m2u_cfg = {
+		enabled: false,
+		ifname: '',
+		rejoin_sec: 60,
+		groups: []
+	};
+
+	try {
+		let ctx = cursor();
+		if (ctx && ctx.load('bcm685xx_iptv')) {
+			let g = ctx.get_all('bcm685xx_iptv', 'global') || {};
+			let up = ctx.get_all('bcm685xx_iptv', 'uplink') || {};
+			let m = ctx.get_all('bcm685xx_iptv', 'msd') || {};
+			let m2 = ctx.get_all('bcm685xx_iptv', 'm2u') || {};
+
+			global_cfg.enabled = (g.enabled ?? '0') == '1';
+			global_cfg.mode = '' + (g.mode ?? 'off');
+			global_cfg.service_vlan = '' + (g.service_vlan ?? '');
+			global_cfg.mcast_vlan = '' + (g.mcast_vlan ?? '');
+			global_cfg.service_port = '' + (g.service_port ?? '');
+			global_cfg.mcast_port = '' + (g.mcast_port ?? '');
+
+			uplink_cfg.iface = '' + (up.iface ?? 'iptv');
+			uplink_cfg.mcast_iface = '' + (up.mcast_iface ?? 'iptv_mcast');
+			uplink_cfg.ip4table = as_int(up.ip4table) ?? 108;
+			uplink_cfg.sync_opt121_main = (up.sync_opt121_main ?? '1') == '1';
+			uplink_cfg.anti_mac_flap = (up.anti_mac_flap ?? '1') == '1';
+			uplink_cfg.static_fdb_mac = '' + (up.static_fdb_mac ?? '');
+			uplink_cfg.omcproxy_enabled = (up.omcproxy_enabled ?? '0') == '1';
+			uplink_cfg.igmpproxy_enabled = (up.igmpproxy_enabled ?? '0') == '1';
+			uplink_cfg.dhcp_opt60 = '' + (up.dhcp_opt60 ?? '');
+			uplink_cfg.dhcp_opt61 = '' + (up.dhcp_opt61 ?? '');
+			uplink_cfg.dhcp_opt121 = (up.dhcp_opt121 ?? '1') == '1';
+			uplink_cfg.dhcp_opt249 = (up.dhcp_opt249 ?? '1') == '1';
+
+			msd_cfg.enabled = (m.enabled ?? '0') == '1';
+			msd_cfg.engine = '' + (m.engine ?? 'bcm685xx-iptv-msd');
+			msd_cfg.bind_ip = '' + (m.bind_ip ?? '0.0.0.0');
+			msd_cfg.port = as_int(m.port) ?? 4088;
+			msd_cfg.mcast_if = '' + (m.mcast_if ?? '');
+			msd_cfg.igmp_if = '' + (m.igmp_if ?? '');
+			msd_cfg.ucast_if = '' + (m.ucast_if ?? '');
+			msd_cfg.ring_kb = as_int(m.ring_kb) ?? 2048;
+			msd_cfg.precache_kb = as_int(m.precache_kb) ?? 512;
+			msd_cfg.rcvbuf_kb = as_int(m.rcvbuf_kb) ?? 1024;
+			msd_cfg.max_clients = as_int(m.max_clients) ?? 32;
+			msd_cfg.drop_slow = (m.drop_slow ?? '1') == '1';
+			msd_cfg.rejoin_sec = as_int(m.rejoin_sec) ?? 60;
+			msd_cfg.fcc_enabled = (m.fcc_enabled ?? '1') == '1';
+			msd_cfg.fcc_addr = '' + (m.fcc_addr ?? '');
+			msd_cfg.fcc_timeout_ms = as_int(m.fcc_timeout_ms) ?? 4000;
+			msd_cfg.rtsp_enabled = (m.rtsp_enabled ?? '1') == '1';
+			msd_cfg.rtsp_ua = '' + (m.rtsp_ua ?? 'Lavf/60.16.100');
+			msd_cfg.token = '' + (m.token ?? '');
+
+			m2u_cfg.enabled = (m2.enabled ?? '0') == '1';
+			m2u_cfg.ifname = '' + (m2.ifname ?? '');
+			m2u_cfg.rejoin_sec = as_int(m2.rejoin_sec) ?? 60;
+			let grps = m2.groups;
+			if (type(grps) == 'string')
+				grps = split(trim(grps), /\s+/);
+			if (type(grps) == 'array') {
+				for (let grp in grps)
+					if (length(grp))
+						push(m2u_cfg.groups, '' + grp);
+			}
+		}
+	} catch (e) {}
+
+	return { global: global_cfg, uplink: uplink_cfg, msd: msd_cfg, m2u: m2u_cfg };
+}
+
+function read_msd_state() {
+	let cfg_all = read_iptv_config();
+	let cfg = {
+		enabled: cfg_all.global.enabled && cfg_all.msd.enabled,
+		mode: cfg_all.global.mode,
+		iface: cfg_all.uplink.iface,
+		ip4table: cfg_all.uplink.ip4table,
+		engine: cfg_all.msd.engine,
+		bind_ip: cfg_all.msd.bind_ip,
+		port: cfg_all.msd.port,
+		mcast_if: cfg_all.msd.mcast_if,
+		igmp_if: cfg_all.msd.igmp_if,
+		ucast_if: cfg_all.msd.ucast_if,
+		ring_kb: cfg_all.msd.ring_kb,
+		precache_kb: cfg_all.msd.precache_kb,
+		rcvbuf_kb: cfg_all.msd.rcvbuf_kb,
+		max_clients: cfg_all.msd.max_clients,
+		drop_slow: cfg_all.msd.drop_slow,
+		rejoin_sec: cfg_all.msd.rejoin_sec,
+		fcc_enabled: cfg_all.msd.fcc_enabled,
+		fcc_addr: cfg_all.msd.fcc_addr,
+		fcc_timeout_ms: cfg_all.msd.fcc_timeout_ms,
+		rtsp_enabled: cfg_all.msd.rtsp_enabled,
+		rtsp_ua: cfg_all.msd.rtsp_ua,
+		token: cfg_all.msd.token
+	};
+
+	let status = iptv.parse_msd_status_raw(readfile(iptv.MSD_STATUS_FILE));
+	let parsed_lease = iptv.parse_lease_and_opt121_raw(
+		readfile(iptv.STATE_DIR + '/lease.env'),
+		readfile(iptv.STATE_DIR + '/opt121.routes')
+	);
+
+	return {
+		config: cfg,
+		global: cfg_all.global,
+		uplink: cfg_all.uplink,
+		m2u: cfg_all.m2u,
+		lan_ip: read_lan_ip(),
+		runtime: status,
+		lease: parsed_lease.lease,
+		opt121: parsed_lease.routes,
+		playlist_ready: access(iptv.PLAYLIST_M3U_PATH, 'r') ? true : false,
+		binary: iptv.find_bin('bcm685xx-iptv-msd') != null
+	};
+}
+
+function read_runner_telemetry() {
+	let rnr_cli = find_cli(RNR_CLI_PATHS);
+	let rnr = get_rnr_mod();
+
+	let m2u_hw = null;
+	let cores_list = [];
+	let natc = null;
+	let fastpath = null;
+	let fdb = null;
+	let driver_loaded = access(iptv.SYS_RNR, 'r');
+
+	if (rnr != null) {
+		try {
+			let fp = rnr.fastpath_status();
+			let cs = rnr.core_status(fp, null);
+			let st = rnr.stats();
+			m2u_hw = rnr.m2u_status();
+			fdb = rnr.fdb_status();
+			fastpath = fp;
+			cores_list = (cs && type(cs.cores) == 'array') ? cs.cores : [];
+			natc = st ? {
+				enabled: access(iptv.SYS_RNR + '/enable', 'r') ? (trim(readfile(iptv.SYS_RNR + '/enable') ?? '') == '1') : false,
+				active_flows: (st.natc && st.natc.active_flows) ?? 0,
+				active_v4: (st.natc && st.natc.active_v4) ?? 0,
+				active_v6: (st.natc && st.natc.active_v6) ?? 0,
+				ft_bindings: (st.ft && st.ft.bindings) ?? 0,
+				ft_interfaces: (st.ft && st.ft.interfaces) || [],
+				tbl0_hits: (st.natc_ctrs_tbl0 && st.natc_ctrs_tbl0.cache_hit) ?? 0,
+				tbl0_miss: (st.natc_ctrs_tbl0 && st.natc_ctrs_tbl0.cache_miss) ?? 0,
+				tbl1_hits: (st.natc_ctrs_tbl1 && st.natc_ctrs_tbl1.cache_hit) ?? 0
+			} : null;
+		} catch (e) {}
+	}
+
+	if (m2u_hw == null) {
+		let cli_m2u = run_json_cli(rnr_cli, ['m2u']);
+		m2u_hw = cli_m2u || iptv.parse_m2u_status_raw(readfile(iptv.SYS_RNR + '/m2u_status'));
+	}
+	if (length(cores_list) == 0) {
+		let cli_cores = run_json_cli(rnr_cli, ['cores']);
+		if (cli_cores && type(cli_cores.cores) == 'array')
+			cores_list = cli_cores.cores;
+		else
+			cores_list = iptv.parse_cores_detail_raw(readfile(iptv.SYS_RNR + '/cores_detail'));
+	}
+	if (natc == null) {
+		natc = iptv.parse_natc_status_raw(readfile(iptv.SYS_RNR + '/natc_status'));
+	}
+
+	let core6 = null;
+	let core4 = null;
+	for (let c in cores_list) {
+		if (c.id == 6) core6 = c;
+		if (c.id == 4) core4 = c;
+	}
+
+	return {
+		available: !!(driver_loaded || rnr != null || rnr_cli != null),
+		driver_loaded: !!driver_loaded,
+		cli: rnr_cli,
+		core_ctrl_available: !!access(iptv.SYS_RNR + '/core_ctrl', 'w'),
+		m2u_ctrl_available: !!access(iptv.SYS_RNR + '/m2u_status', 'w'),
+		core6: core6,
+		core4: core4,
+		cores: cores_list,
+		m2u_hw: m2u_hw,
+		natc: natc,
+		fastpath: fastpath,
+		fdb: fdb,
+		port_map: iptv.BCM6856_PORT_MAP
+	};
+}
+
+function read_pon_hints() {
+	let pon = get_pon_mod();
+	let st = null;
+	if (pon != null) {
+		try { st = pon.status(); } catch (e) { st = null; }
+	}
+	if (st == null) {
+		let cli = find_cli(PON_CLI_PATHS);
+		st = run_json_cli(cli, ['status', '--json']);
+	}
+	if (st == null) {
+		return {
+			available: !!access(iptv.SYS_PON, 'r'),
+			link_up: false,
+			onu_state: 'unknown',
+			active_mode: 'none',
+			mcast_vlans: []
+		};
+	}
+	let omci = (type(st.omci) == 'object' && st.omci != null) ? st.omci : {};
+	let mcast_vlans = type(omci.mcast_vlans) == 'array' ? omci.mcast_vlans : [];
+	return {
+		available: !!st.driver_loaded,
+		link_up: !!st.link_up,
+		onu_state: st.onu_state || 'O1',
+		active_mode: st.active_mode || 'none',
+		rx_power_dbm: (st.optical && st.optical.rx_power_dbm != null) ? st.optical.rx_power_dbm : null,
+		mcast_vlans: mcast_vlans
+	};
+}
+
+function reload_service(enabled) {
+	if (access('/etc/init.d/bcm685xx-iptv', 'x'))
+		system(['/etc/init.d/bcm685xx-iptv', enabled ? 'reload' : 'stop']);
+}
+
+function set_msd_config(req) {
+	let enabled = (as_int(req.args?.enabled) ?? 0) != 0;
+	let mode = as_string(req.args?.mode) ?? (enabled ? 'routed' : 'off');
+	let port = as_int(req.args?.port) ?? 4088;
+	let iface = as_string(req.args?.iface) ?? 'iptv';
+	let ring_kb = as_int(req.args?.ring_kb) ?? 2048;
+	let precache_kb = as_int(req.args?.precache_kb) ?? 512;
+	let fcc_addr = as_string(req.args?.fcc_addr) ?? '';
+
+	if (port < 1024 || port > 65535)
+		return { ok: false, error: 'port must be between 1024 and 65535' };
+	if (!iptv.valid_ifname(iface))
+		return { ok: false, error: 'invalid IPTV interface name' };
+	if (ring_kb < 256 || ring_kb > 32768)
+		return { ok: false, error: 'ring_kb must be between 256 and 32768' };
+	if (fcc_addr != '' && !iptv.valid_ip_port(fcc_addr))
+		return { ok: false, error: 'fcc_addr must be ip:port or empty' };
+
+	try {
+		let ctx = cursor();
+		ctx.load('bcm685xx_iptv');
+		ctx.set('bcm685xx_iptv', 'global', 'global');
+		ctx.set('bcm685xx_iptv', 'global', 'enabled', enabled ? '1' : '0');
+		ctx.set('bcm685xx_iptv', 'global', 'mode', mode);
+		ctx.set('bcm685xx_iptv', 'uplink', 'uplink');
+		ctx.set('bcm685xx_iptv', 'uplink', 'iface', iface);
+		ctx.set('bcm685xx_iptv', 'msd', 'msd');
+		ctx.set('bcm685xx_iptv', 'msd', 'enabled', enabled ? '1' : '0');
+		ctx.set('bcm685xx_iptv', 'msd', 'port', '' + port);
+		ctx.set('bcm685xx_iptv', 'msd', 'ring_kb', '' + ring_kb);
+		ctx.set('bcm685xx_iptv', 'msd', 'precache_kb', '' + precache_kb);
+		ctx.set('bcm685xx_iptv', 'msd', 'fcc_addr', fcc_addr);
+		ctx.commit('bcm685xx_iptv');
+	} catch (e) {
+		return { ok: false, error: 'unable to save bcm685xx_iptv configuration' };
+	}
+
+	reload_service(enabled);
+	return { ok: true, enabled: enabled, port: port };
+}
+
+function set_fusion_config(req) {
+	let a = req.args ?? {};
+	let mode = trim('' + (a.mode ?? 'off'));
+	let enabled = (mode != 'off') && ((as_int(a.enabled) ?? 1) != 0);
+	let service_vlan = trim('' + (a.service_vlan ?? ''));
+	let mcast_vlan = trim('' + (a.mcast_vlan ?? ''));
+	let service_port = trim('' + (a.service_port ?? ''));
+	let mcast_port = trim('' + (a.mcast_port ?? ''));
+	let iface = trim('' + (a.iface ?? 'iptv'));
+	let mcast_iface = trim('' + (a.mcast_iface ?? 'iptv_mcast'));
+	let ip4table = as_int(a.ip4table) ?? 108;
+	let sync_opt121_main = (as_int(a.sync_opt121_main) ?? 1) != 0;
+	let anti_mac_flap = (as_int(a.anti_mac_flap) ?? 1) != 0;
+	let static_fdb_mac = trim('' + (a.static_fdb_mac ?? ''));
+	let omcproxy_enabled = (as_int(a.omcproxy_enabled) ?? 0) != 0;
+	let igmpproxy_enabled = (as_int(a.igmpproxy_enabled) ?? 0) != 0 && !omcproxy_enabled;
+	let dhcp_opt60 = trim('' + (a.dhcp_opt60 ?? ''));
+	let dhcp_opt61 = trim('' + (a.dhcp_opt61 ?? ''));
+	let dhcp_opt121 = (as_int(a.dhcp_opt121) ?? 1) != 0;
+	let dhcp_opt249 = (as_int(a.dhcp_opt249) ?? 1) != 0;
+
+	if (index(iptv.VALID_MODES, mode) < 0)
+		return { ok: false, error: 'mode must be off, routed, bridge, or single_wire' };
+	if (service_vlan != '' && iptv.valid_vid(service_vlan) == null)
+		return { ok: false, error: 'service_vlan must be 1..4094 or empty' };
+	if (mcast_vlan != '' && iptv.valid_vid(mcast_vlan) == null)
+		return { ok: false, error: 'mcast_vlan must be 1..4094 or empty' };
+	if (service_port != '' && !iptv.valid_ifname(service_port))
+		return { ok: false, error: 'invalid service_port name' };
+	if (mcast_port != '' && !iptv.valid_ifname(mcast_port))
+		return { ok: false, error: 'invalid mcast_port name' };
+	if (!iptv.valid_ifname(iface))
+		return { ok: false, error: 'invalid uplink interface name' };
+	if (mcast_iface != '' && !iptv.valid_ifname(mcast_iface))
+		return { ok: false, error: 'invalid multicast interface name' };
+	if (ip4table < 1 || ip4table > 252)
+		return { ok: false, error: 'ip4table must be between 1 and 252' };
+	if (static_fdb_mac != '' && !iptv.valid_mac(static_fdb_mac))
+		return { ok: false, error: 'static_fdb_mac must be aa:bb:cc:dd:ee:ff or empty' };
+	if (length(dhcp_opt60) > 128 || iptv.has_ctrl_char(dhcp_opt60))
+		return { ok: false, error: 'invalid dhcp_opt60 value' };
+	if (length(dhcp_opt61) > 128 || iptv.has_ctrl_char(dhcp_opt61))
+		return { ok: false, error: 'invalid dhcp_opt61 value' };
+
+	try {
+		let ctx = cursor();
+		ctx.load('bcm685xx_iptv');
+		ctx.set('bcm685xx_iptv', 'global', 'global');
+		ctx.set('bcm685xx_iptv', 'global', 'enabled', enabled ? '1' : '0');
+		ctx.set('bcm685xx_iptv', 'global', 'mode', mode);
+		ctx.set('bcm685xx_iptv', 'global', 'service_vlan', service_vlan);
+		ctx.set('bcm685xx_iptv', 'global', 'mcast_vlan', mcast_vlan);
+		ctx.set('bcm685xx_iptv', 'global', 'service_port', service_port);
+		ctx.set('bcm685xx_iptv', 'global', 'mcast_port', mcast_port);
+
+		ctx.set('bcm685xx_iptv', 'uplink', 'uplink');
+		ctx.set('bcm685xx_iptv', 'uplink', 'mode', mode);
+		ctx.set('bcm685xx_iptv', 'uplink', 'iface', iface);
+		ctx.set('bcm685xx_iptv', 'uplink', 'mcast_iface', mcast_iface);
+		ctx.set('bcm685xx_iptv', 'uplink', 'ip4table', '' + ip4table);
+		ctx.set('bcm685xx_iptv', 'uplink', 'sync_opt121_main', sync_opt121_main ? '1' : '0');
+		ctx.set('bcm685xx_iptv', 'uplink', 'anti_mac_flap', anti_mac_flap ? '1' : '0');
+		ctx.set('bcm685xx_iptv', 'uplink', 'static_fdb_mac', static_fdb_mac);
+		ctx.set('bcm685xx_iptv', 'uplink', 'omcproxy_enabled', omcproxy_enabled ? '1' : '0');
+		ctx.set('bcm685xx_iptv', 'uplink', 'igmpproxy_enabled', igmpproxy_enabled ? '1' : '0');
+		ctx.set('bcm685xx_iptv', 'uplink', 'dhcp_opt60', dhcp_opt60);
+		ctx.set('bcm685xx_iptv', 'uplink', 'dhcp_opt61', dhcp_opt61);
+		ctx.set('bcm685xx_iptv', 'uplink', 'dhcp_opt121', dhcp_opt121 ? '1' : '0');
+		ctx.set('bcm685xx_iptv', 'uplink', 'dhcp_opt249', dhcp_opt249 ? '1' : '0');
+		ctx.commit('bcm685xx_iptv');
+
+		/* Propagate DHCP Option 60/61/121/249 to existing DHCP uplink section if present */
+		if (ctx.load('network') && ctx.get('network', iface, 'proto') == 'dhcp') {
+			if (dhcp_opt60 != '')
+				ctx.set('network', iface, 'vendorid', dhcp_opt60);
+			if (dhcp_opt61 != '')
+				ctx.set('network', iface, 'clientid', dhcp_opt61);
+			let reqopts = ['1', '3', '6', '15', '28', '33'];
+			if (dhcp_opt121) push(reqopts, '121');
+			if (dhcp_opt249) push(reqopts, '249');
+			ctx.set('network', iface, 'reqopts', join(' ', reqopts));
+			ctx.commit('network');
+		}
+	} catch (e) {
+		return { ok: false, error: 'unable to save fusion configuration' };
+	}
+
+	reload_service(enabled);
+	return { ok: true, enabled: enabled, mode: mode };
+}
+
+function set_proxy_config(req) {
+	let a = req.args ?? {};
+	let enabled = (as_int(a.enabled) ?? 0) != 0;
+	let engine = trim('' + (a.engine ?? 'bcm685xx-iptv-msd'));
+	let bind_ip = trim('' + (a.bind_ip ?? '0.0.0.0'));
+	let port = as_int(a.port) ?? 4088;
+	let mcast_if = trim('' + (a.mcast_if ?? ''));
+	let igmp_if = trim('' + (a.igmp_if ?? ''));
+	let ucast_if = trim('' + (a.ucast_if ?? ''));
+	let ring_kb = as_int(a.ring_kb) ?? 2048;
+	let precache_kb = as_int(a.precache_kb) ?? 512;
+	let rcvbuf_kb = as_int(a.rcvbuf_kb) ?? 1024;
+	let max_clients = as_int(a.max_clients) ?? 32;
+	let drop_slow = (as_int(a.drop_slow) ?? 1) != 0;
+	let rejoin_sec = as_int(a.rejoin_sec) ?? 60;
+	let fcc_enabled = (as_int(a.fcc_enabled) ?? 1) != 0;
+	let fcc_addr = trim('' + (a.fcc_addr ?? ''));
+	let fcc_timeout_ms = as_int(a.fcc_timeout_ms) ?? 4000;
+	let rtsp_enabled = (as_int(a.rtsp_enabled) ?? 1) != 0;
+	let rtsp_ua = trim('' + (a.rtsp_ua ?? 'Lavf/60.16.100'));
+	let token = trim('' + (a.token ?? ''));
+
+	if (index(iptv.VALID_ENGINES, engine) < 0)
+		return { ok: false, error: 'unsupported proxy engine' };
+	if (!iptv.valid_ipv4(bind_ip))
+		return { ok: false, error: 'invalid bind_ip' };
+	if (port < 1024 || port > 65535)
+		return { ok: false, error: 'port must be between 1024 and 65535' };
+	for (let ifn in [mcast_if, igmp_if, ucast_if])
+		if (ifn != '' && !iptv.valid_ifname(ifn))
+			return { ok: false, error: 'invalid interface name: ' + ifn };
+	if (ring_kb < 256 || ring_kb > 32768)
+		return { ok: false, error: 'ring_kb must be between 256 and 32768' };
+	if (precache_kb < 0 || precache_kb > 8192)
+		return { ok: false, error: 'precache_kb must be between 0 and 8192' };
+	if (rcvbuf_kb < 128 || rcvbuf_kb > 16384)
+		return { ok: false, error: 'rcvbuf_kb must be between 128 and 16384' };
+	if (max_clients < 1 || max_clients > 128)
+		return { ok: false, error: 'max_clients must be between 1 and 128' };
+	if (rejoin_sec < 0 || rejoin_sec > 3600)
+		return { ok: false, error: 'rejoin_sec must be between 0 and 3600' };
+	if (fcc_addr != '' && !iptv.valid_ip_port(fcc_addr))
+		return { ok: false, error: 'fcc_addr must be ip:port or empty' };
+	if (fcc_timeout_ms < 1000 || fcc_timeout_ms > 15000)
+		return { ok: false, error: 'fcc_timeout_ms must be between 1000 and 15000' };
+	if (rtsp_ua != '' && !match(rtsp_ua, /^[A-Za-z0-9._\/-]+$/))
+		return { ok: false, error: 'invalid rtsp_ua' };
+	if (token != '' && !iptv.valid_token(token))
+		return { ok: false, error: 'token must be 1..64 alphanumeric/._- chars' };
+
+	try {
+		let ctx = cursor();
+		ctx.load('bcm685xx_iptv');
+		ctx.set('bcm685xx_iptv', 'msd', 'msd');
+		ctx.set('bcm685xx_iptv', 'msd', 'enabled', enabled ? '1' : '0');
+		ctx.set('bcm685xx_iptv', 'msd', 'engine', engine);
+		ctx.set('bcm685xx_iptv', 'msd', 'bind_ip', bind_ip);
+		ctx.set('bcm685xx_iptv', 'msd', 'port', '' + port);
+		ctx.set('bcm685xx_iptv', 'msd', 'mcast_if', mcast_if);
+		ctx.set('bcm685xx_iptv', 'msd', 'igmp_if', igmp_if);
+		ctx.set('bcm685xx_iptv', 'msd', 'ucast_if', ucast_if);
+		ctx.set('bcm685xx_iptv', 'msd', 'ring_kb', '' + ring_kb);
+		ctx.set('bcm685xx_iptv', 'msd', 'precache_kb', '' + precache_kb);
+		ctx.set('bcm685xx_iptv', 'msd', 'rcvbuf_kb', '' + rcvbuf_kb);
+		ctx.set('bcm685xx_iptv', 'msd', 'max_clients', '' + max_clients);
+		ctx.set('bcm685xx_iptv', 'msd', 'drop_slow', drop_slow ? '1' : '0');
+		ctx.set('bcm685xx_iptv', 'msd', 'rejoin_sec', '' + rejoin_sec);
+		ctx.set('bcm685xx_iptv', 'msd', 'fcc_enabled', fcc_enabled ? '1' : '0');
+		ctx.set('bcm685xx_iptv', 'msd', 'fcc_addr', fcc_addr);
+		ctx.set('bcm685xx_iptv', 'msd', 'fcc_timeout_ms', '' + fcc_timeout_ms);
+		ctx.set('bcm685xx_iptv', 'msd', 'rtsp_enabled', rtsp_enabled ? '1' : '0');
+		ctx.set('bcm685xx_iptv', 'msd', 'rtsp_ua', rtsp_ua);
+		ctx.set('bcm685xx_iptv', 'msd', 'token', token);
+		ctx.commit('bcm685xx_iptv');
+	} catch (e) {
+		return { ok: false, error: 'unable to save proxy configuration' };
+	}
+
+	reload_service(true);
+	return { ok: true, enabled: enabled, engine: engine, port: port };
+}
+
+function set_m2u_config(req) {
+	let a = req.args ?? {};
+	let enabled = (as_int(a.enabled) ?? 0) != 0;
+	let ifname = trim('' + (a.ifname ?? ''));
+	let rejoin_sec = as_int(a.rejoin_sec) ?? 60;
+	let raw_groups = a.groups ?? [];
+
+	if (ifname != '' && !iptv.valid_ifname(ifname))
+		return { ok: false, error: 'invalid joiner interface name' };
+	if (rejoin_sec < 0 || rejoin_sec > 3600)
+		return { ok: false, error: 'rejoin_sec must be between 0 and 3600' };
+
+	let groups = [];
+	let src = type(raw_groups) == 'string' ? split(trim(raw_groups), /[\s,;]+/) : raw_groups;
+	if (type(src) == 'array') {
+		let seen = {};
+		for (let g in src) {
+			let s = trim('' + g);
+			if (!length(s)) continue;
+			if (!iptv.valid_mcast_ipv4(s))
+				return { ok: false, error: 'invalid IPv4 multicast group: ' + s };
+			if (!(s in seen)) {
+				if (length(groups) >= 32)
+					return { ok: false, error: 'at most 32 multicast groups supported' };
+				seen[s] = true;
+				push(groups, s);
+			}
+		}
+	}
+
+	try {
+		let ctx = cursor();
+		ctx.load('bcm685xx_iptv');
+		ctx.set('bcm685xx_iptv', 'm2u', 'm2u');
+		ctx.set('bcm685xx_iptv', 'm2u', 'enabled', enabled ? '1' : '0');
+		ctx.set('bcm685xx_iptv', 'm2u', 'ifname', ifname);
+		ctx.set('bcm685xx_iptv', 'm2u', 'rejoin_sec', '' + rejoin_sec);
+		if (length(groups) > 0)
+			ctx.set('bcm685xx_iptv', 'm2u', 'groups', groups);
+		else
+			ctx.delete('bcm685xx_iptv', 'm2u', 'groups');
+		ctx.commit('bcm685xx_iptv');
+	} catch (e) {
+		return { ok: false, error: 'unable to save M2U joiner configuration' };
+	}
+
+	reload_service(true);
+	return { ok: true, enabled: enabled, count: length(groups) };
+}
+
+function set_runner_m2u(req) {
+	let enabled = (as_int(req.args?.enabled) ?? 0) != 0;
+	let role = enabled ? 'm2u_tunnel' : 'idle';
+	let rnr = get_rnr_mod();
+
+	if (rnr != null) {
+		try {
+			let r = rnr.set_core_role(6, role);
+			return r || { ok: false, error: 'bcm6856.rnr set_core_role returned empty' };
+		} catch (e) {
+			return { ok: false, error: 'failed to toggle Runner Core 6: ' + e };
+		}
+	}
+
+	/* Direct sysfs fallback if bcm6856.rnr module is unavailable */
+	let ctrl = iptv.SYS_RNR + '/core_ctrl';
+	if (!access(ctrl, 'w'))
+		return { ok: false, error: 'BCM6856 Runner core_ctrl sysfs unavailable' };
+	let f = open(ctrl, 'w');
+	if (!f)
+		return { ok: false, error: 'unable to open Runner core_ctrl' };
+	f.write(sprintf('role 6 %s\n', role));
+	f.close();
+	return { ok: true, core: 6, role: role };
+}
+
+function set_m2u_subscriber(req) {
+	let a = req.args ?? {};
+	let built = iptv.build_m2u_sub_cmd(a.action, a.port, a.ip, a.mac);
+	if (!built.ok)
+		return built;
+
+	let rnr = get_rnr_mod();
+	if (rnr != null) {
+		try {
+			return rnr.set_m2u_ctrl(built.cmd);
+		} catch (e) {
+			return { ok: false, error: 'bcm6856.rnr set_m2u_ctrl failed: ' + e };
+		}
+	}
+
+	let m2u_sys = iptv.SYS_RNR + '/m2u_status';
+	if (!access(m2u_sys, 'w'))
+		return { ok: false, error: 'BCM6856 m2u_status sysfs unavailable (ensure Runner Core 6 is active)' };
+	let f = open(m2u_sys, 'w');
+	if (!f)
+		return { ok: false, error: 'unable to write m2u_status' };
+	f.write(built.cmd + '\n');
+	f.close();
+	return { ok: true, m2u: iptv.parse_m2u_status_raw(readfile(m2u_sys)) };
+}
+
+function write_atomic(path, content) {
+	if (length(content) > iptv.PLAYLIST_MAX_BYTES)
+		return false;
+	let tmp = path + '.tmp';
+	let f = open(tmp, 'w', 0644);
+	if (!f)
+		return false;
+	f.write(content);
+	f.close();
+	if (!rename(tmp, path)) {
+		unlink(tmp);
+		return false;
+	}
+	return true;
+}
+
+function save_playlist(req) {
+	let a = req.args ?? {};
+	let m3u = type(a.m3u) == 'string' ? a.m3u : null;
+	let txt = type(a.txt) == 'string' ? a.txt : null;
+	let mcast_m3u = type(a.mcast_m3u) == 'string' ? a.mcast_m3u : null;
+
+	if (m3u == null && txt == null && mcast_m3u == null)
+		return { ok: false, error: 'no playlist payload provided' };
+
+	mkdir(iptv.STATE_DIR);
+	if (m3u != null && !write_atomic(iptv.PLAYLIST_M3U_PATH, m3u))
+		return { ok: false, error: 'failed to write playlist.m3u (max 2 MiB)' };
+	if (txt != null && !write_atomic(iptv.PLAYLIST_TXT_PATH, txt))
+		return { ok: false, error: 'failed to write playlist.txt (max 2 MiB)' };
+	if (mcast_m3u != null && !write_atomic(iptv.PLAYLIST_MCAST_PATH, mcast_m3u))
+		return { ok: false, error: 'failed to write playlist-mcast.m3u (max 2 MiB)' };
+
+	return {
+		ok: true,
+		m3u_path: iptv.PLAYLIST_M3U_PATH,
+		txt_path: iptv.PLAYLIST_TXT_PATH,
+		mcast_path: iptv.PLAYLIST_MCAST_PATH
+	};
+}
+
+function set_igmp(req) {
+	let bridge = as_string(req.args?.bridge);
+	let enabled = as_int(req.args?.enabled);
+
+	if (bridge == null || length(bridge) > 64)
+		return { ok: false, error: 'bridge name is required' };
+	if (enabled == null || (enabled != 0 && enabled != 1))
+		return { ok: false, error: 'enabled must be 0 or 1' };
+
+	let ctx;
+	try {
+		ctx = cursor();
+		ctx.load('network');
+	} catch (e) {
+		return { ok: false, error: 'network configuration is unavailable' };
+	}
+
+	let target = null;
+	try {
+		ctx.foreach('network', null, function(s) {
+			if (target != null || s.type != 'bridge')
+				return false;
+			let stype = s['.type'];
+			if (stype != 'device' && stype != 'interface')
+				return;
+			let section = as_string(s['.name']);
+			let name = (stype == 'device') ? (as_string(s.name) ?? section) : section;
+			if (section == bridge || name == bridge)
+				target = section;
+		});
+	} catch (e) {
+		return { ok: false, error: 'unable to read network configuration' };
+	}
+
+	if (target == null)
+		return { ok: false, error: 'bridge not found in /etc/config/network' };
+
+	try {
+		ctx.set('network', target, 'igmp_snooping', enabled ? '1' : '0');
+		ctx.commit('network');
+	} catch (e) {
+		return { ok: false, error: 'unable to update network configuration' };
+	}
+
+	let out = { ok: true, bridge: bridge, section: target, enabled: enabled ? true : false };
+	let warning = null;
+	try {
+		let uconn = ubus_connect();
+		if (uconn) {
+			uconn.call('network', 'reload');
+			uconn.disconnect();
+		} else {
+			warning = 'ubus connection failed for network reload';
+		}
+	} catch (e) {
+		warning = 'network reload failed';
+	}
+	if (warning != null)
+		out.warning = warning;
+	return out;
+}
+
+function overview() {
+	let msd_state = read_msd_state();
+	let cfg = msd_state.global || {};
+	return {
+		ok: true,
+		msd: msd_state,
+		engines: read_engines(),
+		interfaces: iptv.detect_bcm_ifaces(),
+		pon: read_pon_hints(),
+		runner: read_runner_telemetry(),
+		bridge_guard: {
+			service_port: read_brport_state(cfg.service_port),
+			mcast_port: read_brport_state(cfg.mcast_port)
+		},
+		bridges: read_bridges()
+	};
+}
+
+return {
+	'luci.bcm685xx-iptv': {
+		overview: {
+			call: overview
+		},
+		setIgmpSnooping: {
+			args: { bridge: '', enabled: 0 },
+			call: set_igmp
+		},
+		setRunnerM2u: {
+			args: { enabled: 0 },
+			call: set_runner_m2u
+		},
+		setM2uSubscriber: {
+			args: { action: 'clear', port: 5, ip: '', mac: '' },
+			call: set_m2u_subscriber
+		},
+		setMsdConfig: {
+			args: { enabled: 0, mode: 'routed', port: 4088, iface: 'iptv', ring_kb: 2048, precache_kb: 512, fcc_addr: '' },
+			call: set_msd_config
+		},
+		setFusionConfig: {
+			args: {
+				enabled: 0, mode: 'off',
+				service_vlan: '', mcast_vlan: '', service_port: '', mcast_port: '',
+				iface: 'iptv', mcast_iface: 'iptv_mcast', ip4table: 108,
+				sync_opt121_main: 1, anti_mac_flap: 1, static_fdb_mac: '',
+				omcproxy_enabled: 0, igmpproxy_enabled: 0,
+				dhcp_opt60: '', dhcp_opt61: '', dhcp_opt121: 1, dhcp_opt249: 1
+			},
+			call: set_fusion_config
+		},
+		setProxyConfig: {
+			args: {
+				enabled: 0, engine: 'bcm685xx-iptv-msd', bind_ip: '0.0.0.0', port: 4088,
+				mcast_if: '', igmp_if: '', ucast_if: '',
+				ring_kb: 2048, precache_kb: 512, rcvbuf_kb: 1024,
+				max_clients: 32, drop_slow: 1, rejoin_sec: 60,
+				fcc_enabled: 1, fcc_addr: '', fcc_timeout_ms: 4000,
+				rtsp_enabled: 1, rtsp_ua: 'Lavf/60.16.100', token: ''
+			},
+			call: set_proxy_config
+		},
+		setM2uConfig: {
+			args: { enabled: 0, ifname: '', rejoin_sec: 60, groups: [] },
+			call: set_m2u_config
+		},
+		savePlaylist: {
+			args: { m3u: '', txt: '', mcast_m3u: '' },
+			call: save_playlist
+		}
+	}
+};

@@ -1,0 +1,961 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+msgid ""
+msgstr ""
+"Project-Id-Version: luci-app-bcm685xx-iptv\n"
+"POT-Creation-Date: 2026-12-26 18:00+0800\n"
+"PO-Revision-Date: 2026-12-26 18:00+0800\n"
+"Last-Translator: BCM685xx Open Source Enablement\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid " isolated"
+msgstr ""
+
+msgid " synced to main"
+msgstr ""
+
+msgid "%d ch · %d clients"
+msgstr ""
+
+msgid "%d groups"
+msgstr ""
+
+msgid "%d valid multicast"
+msgstr ""
+
+msgid "2.5G HSGMII (eth0)"
+msgstr ""
+
+msgid "Access token (optional)"
+msgstr ""
+
+msgid "Action"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "Active Channels"
+msgstr ""
+
+msgid "Active Clients"
+msgstr ""
+
+msgid "Active Groups"
+msgstr ""
+
+msgid "Active Streams"
+msgstr ""
+
+msgid "Active engine"
+msgstr ""
+
+msgid "Add Group"
+msgstr ""
+
+msgid "Add IPv4 multicast group"
+msgstr ""
+
+msgid "Add Subscriber"
+msgstr ""
+
+msgid "Added %s"
+msgstr ""
+
+msgid "Applying"
+msgstr ""
+
+msgid "Awaiting initial read"
+msgstr ""
+
+msgid "Awaiting read"
+msgstr ""
+
+msgid "BCM6856 Core 4 hardware FDB"
+msgstr ""
+
+msgid "BCM6856 Core 6 offload & group keeper"
+msgstr ""
+
+msgid "BCM6856 Runner Core 6 (m2u_tunnel)"
+msgstr ""
+
+msgid "BCM6856 Runner Core 6 (m2u_tunnel) enabled."
+msgstr ""
+
+msgid "BCM6856 Runner Core 6 (m2u_tunnel) hardware multicast-to-unicast offload, IGMP group keeper, and XRDP dataplane health."
+msgstr ""
+
+msgid "BCM6856 Runner Core 6 halted and BPCM power-gated."
+msgstr ""
+
+msgid "BPCM Off"
+msgstr ""
+
+msgid "Batch M3U / TXT Studio"
+msgstr ""
+
+msgid "Bind IP"
+msgstr ""
+
+msgid "Bitrate"
+msgstr ""
+
+msgid "Bridge"
+msgstr ""
+
+msgid "Bridge Guard"
+msgstr ""
+
+msgid "Bridge Guard & %s"
+msgstr ""
+
+msgid "Bridge IGMP Snooping"
+msgstr ""
+
+msgid "Bridge configuration unavailable"
+msgstr ""
+
+msgid "Broadcast Flood"
+msgstr ""
+
+msgid "Broadcom BCM685xx VLAN topology, DHCP Option 60/61/121/249, Error-1302 bridge guard, and IGMP snooping."
+msgstr ""
+
+msgid "Built-in C11 relay with ring buffer, FCC, RTSP replay, and live status.json."
+msgstr ""
+
+msgid "Bytes"
+msgstr ""
+
+msgid "Channel"
+msgstr ""
+
+msgid "Clear All"
+msgstr ""
+
+msgid "Clearing"
+msgstr ""
+
+msgid "Client IP"
+msgstr ""
+
+msgid "Clients"
+msgstr ""
+
+msgid "Configure Runner Coprocessor ↗"
+msgstr ""
+
+msgid "Configured"
+msgstr ""
+
+msgid "Configured IPv4 multicast groups"
+msgstr ""
+
+msgid "Connected Clients"
+msgstr ""
+
+msgid "Convert"
+msgstr ""
+
+msgid "Converted %d channels"
+msgstr ""
+
+msgid "Converted HTTP playlist"
+msgstr ""
+
+msgid "Converted playlist appears here."
+msgstr ""
+
+msgid "Copied to clipboard"
+msgstr ""
+
+msgid "Copy FCC Alias"
+msgstr ""
+
+msgid "Copy URL"
+msgstr ""
+
+msgid "Core 0 Fastpath Hits"
+msgstr ""
+
+msgid "Core 4 HASH L2 FDB"
+msgstr ""
+
+msgid "Core 6 halted & power-gated"
+msgstr ""
+
+msgid "Core 6 m2u_tunnel started"
+msgstr ""
+
+msgid "Core 6: Idle"
+msgstr ""
+
+msgid "Core 6: m2u_tunnel"
+msgstr ""
+
+msgid "DHCP Lease & Routes"
+msgstr ""
+
+msgid "DHCP Lease and Option 121 Routes"
+msgstr ""
+
+msgid "DHCP Option 121"
+msgstr ""
+
+msgid "DHCP Option 249"
+msgstr ""
+
+msgid "DHCP Option 60 (Vendor)"
+msgstr ""
+
+msgid "DHCP Option 61 (Client ID)"
+msgstr ""
+
+msgid "Dedicated STB"
+msgstr ""
+
+msgid "Default FCC (ip:port)"
+msgstr ""
+
+msgid "Delete"
+msgstr ""
+
+msgid "Destination CIDR"
+msgstr ""
+
+msgid "Detected BCM685xx Interfaces"
+msgstr ""
+
+msgid "Device"
+msgstr ""
+
+msgid "Disable IPTV routing, bridge guard, and proxy services."
+msgstr ""
+
+msgid "Disabled"
+msgstr ""
+
+msgid "Down"
+msgstr ""
+
+msgid "Download .m3u"
+msgstr ""
+
+msgid "Download .txt"
+msgstr ""
+
+msgid "Drop slow clients"
+msgstr ""
+
+msgid "Egress UNIMAC Port"
+msgstr ""
+
+msgid "Enable BCM6856 Runner Core 6 (m2u_tunnel hardware offload)"
+msgstr ""
+
+msgid "Enable HTTP proxy"
+msgstr ""
+
+msgid "Enable IPTV"
+msgstr ""
+
+msgid "Enable Multicast Group Keeper (bcm685xx-iptv-m2u-joiner)"
+msgstr ""
+
+msgid "Enable Runner Core 6 m2u_tunnel below"
+msgstr ""
+
+msgid "Enabled"
+msgstr ""
+
+msgid "Enabling IGMP snooping on %s may disrupt mDNS/HomeKit. Continue?"
+msgstr ""
+
+msgid "Engine"
+msgstr ""
+
+msgid "Engine Availability"
+msgstr ""
+
+msgid "Enter a valid IPv4 multicast address (224.0.1.0 - 239.255.255.255)"
+msgstr ""
+
+msgid "Enter a valid subscriber IPv4 address"
+msgstr ""
+
+msgid "Enter a valid subscriber MAC address (aa:bb:cc:dd:ee:ff)"
+msgstr ""
+
+msgid "Error-1302 On"
+msgstr ""
+
+msgid "Error-1302 anti-MAC-flap guard"
+msgstr ""
+
+msgid "FCC alias URL copied to clipboard"
+msgstr ""
+
+msgid "FCC fast switching"
+msgstr ""
+
+msgid "FCC server (optional)"
+msgstr ""
+
+msgid "FCC timeout (ms)"
+msgstr ""
+
+msgid "FT bindings"
+msgstr ""
+
+msgid "Failed"
+msgstr ""
+
+msgid "Failed to read IPTV status. Retrying automatically."
+msgstr ""
+
+msgid "Failed to read M2U status. Retrying automatically."
+msgstr ""
+
+msgid "Gateway"
+msgstr ""
+
+msgid "Generates an immediate playback URL for VLC, Kodi, PotPlayer, or Smart TV apps."
+msgstr ""
+
+msgid "Group"
+msgstr ""
+
+msgid "Group already in list"
+msgstr ""
+
+msgid "Group keeper disabled"
+msgstr ""
+
+msgid "Group keeper enabled"
+msgstr ""
+
+msgid "Group keeper settings saved"
+msgstr ""
+
+msgid "Guard Off"
+msgstr ""
+
+msgid "HTTP Unicast Proxy"
+msgstr ""
+
+msgid "HTTP multicast relay engine selection, live telemetry, single-channel URL generator, and M3U/TXT studio."
+msgstr ""
+
+msgid "HTTP multicast relay supporting FCC, RTSP timeshift, /rtp/, and /udp/."
+msgstr ""
+
+msgid "HTTP port"
+msgstr ""
+
+msgid "HTTP unicast proxy settings saved and reloaded."
+msgstr ""
+
+msgid "HW M2U Replicas"
+msgstr ""
+
+msgid "Halted"
+msgstr ""
+
+msgid "Hardware M2U replication table (up to 16 subscribers via /sys/kernel/bcm6856_rnr/m2u_status)."
+msgstr ""
+
+msgid "Hardware M2U subscriber added"
+msgstr ""
+
+msgid "Hardware M2U subscribers cleared"
+msgstr ""
+
+msgid "Hardware Subscribers"
+msgstr ""
+
+msgid "Hardware-bound to m2u_tunnel role"
+msgstr ""
+
+msgid "Hybrid L2 + L3 Trunk"
+msgstr ""
+
+msgid "Hybrid L2 multicast and L3 service over a single trunk."
+msgstr ""
+
+msgid "IGMP Snooped"
+msgstr ""
+
+msgid "IGMP Snooping"
+msgstr ""
+
+msgid "IGMP control interface"
+msgstr ""
+
+msgid "IGMP group keeper"
+msgstr ""
+
+msgid "IGMP rejoin (s)"
+msgstr ""
+
+msgid "IGMP snooping updated"
+msgstr ""
+
+msgid "IGMP/MLD proxy"
+msgstr ""
+
+msgid "IGMPv2/v3 proxy"
+msgstr ""
+
+msgid "IPTV"
+msgstr ""
+
+msgid "IPTV topology configuration saved and applied."
+msgstr ""
+
+msgid "IPv4 Multicast"
+msgstr ""
+
+msgid "IPv4 Multicast Group"
+msgstr ""
+
+msgid "IPv6 Mcast"
+msgstr ""
+
+msgid "ISP Quick Presets"
+msgstr ""
+
+msgid "Idle"
+msgstr ""
+
+msgid "Import file"
+msgstr ""
+
+msgid "Installed"
+msgstr ""
+
+msgid "Interface"
+msgstr ""
+
+msgid "Isolated"
+msgstr ""
+
+msgid "Isolated route table ID"
+msgstr ""
+
+msgid "Joiner"
+msgstr ""
+
+msgid "Joiner Status"
+msgstr ""
+
+msgid "Joiner running"
+msgstr ""
+
+msgid "Joiner stopped"
+msgstr ""
+
+msgid "Keep br-lan IGMP snooping disabled (0) so mDNS and HomeKit discovery remain intact. Enable only on dedicated IPTV bridges."
+msgstr ""
+
+msgid "L2 Transparent Passthrough"
+msgstr ""
+
+msgid "L2 passthrough with Error-1302 anti-MAC-flap port isolation."
+msgstr ""
+
+msgid "L3 DHCP Option 121/249 into isolated table with unicast proxy."
+msgstr ""
+
+msgid "L3 Table %s"
+msgstr ""
+
+msgid "LAN / Proxy Off"
+msgstr ""
+
+msgid "LAN / Unicast Proxy"
+msgstr ""
+
+msgid "LAN Ethernet"
+msgstr ""
+
+msgid "LAN proxy host"
+msgstr ""
+
+msgid "Last group"
+msgstr ""
+
+msgid "Learned %s · Moves %s · CAM %d/48"
+msgstr ""
+
+msgid "Learning"
+msgstr ""
+
+msgid "Lease IP"
+msgstr ""
+
+msgid "Lightweight UDP-to-HTTP relay (/udp/<group>:<port>) with low RAM usage."
+msgstr ""
+
+msgid "Linux Bridge"
+msgstr ""
+
+msgid "Live Bridge Port Guard"
+msgstr ""
+
+msgid "Live Data-Plane Topology"
+msgstr ""
+
+msgid "Loaded %s (%d bytes)"
+msgstr ""
+
+msgid "M2U Offload"
+msgstr ""
+
+msgid "Max"
+msgstr ""
+
+msgid "Max clients"
+msgstr ""
+
+msgid "Maximum 32 multicast groups reached"
+msgstr ""
+
+msgid "Mcast %s · IGMP %s"
+msgstr ""
+
+msgid "Mcast Router"
+msgstr ""
+
+msgid "Mcast v4 %s · IGMP %s · Subs %d/16"
+msgstr ""
+
+msgid "Missing"
+msgstr ""
+
+msgid "Mobile VLAN 42"
+msgstr ""
+
+msgid "Mode"
+msgstr ""
+
+msgid "Multicast"
+msgstr ""
+
+msgid "Multicast Group Keeper"
+msgstr ""
+
+msgid "Multicast UDP port"
+msgstr ""
+
+msgid "Multicast VLAN ID"
+msgstr ""
+
+msgid "Multicast bridge port"
+msgstr ""
+
+msgid "Multicast group IP"
+msgstr ""
+
+msgid "Multicast interface"
+msgstr ""
+
+msgid "NATC Active Flows"
+msgstr ""
+
+msgid "NATC Table 0 Hits"
+msgstr ""
+
+msgid "No BCM685xx physical interfaces detected."
+msgstr ""
+
+msgid "No Option 121/249 routes installed."
+msgstr ""
+
+msgid "No VLAN assigned"
+msgstr ""
+
+msgid "No active DHCP lease recorded in /var/run/bcm685xx-iptv/lease.env."
+msgstr ""
+
+msgid "No active HTTP clients connected."
+msgstr ""
+
+msgid "No active bridge port guard sysfs nodes detected."
+msgstr ""
+
+msgid "No active multicast channels streaming."
+msgstr ""
+
+msgid "No bridge device configured in /etc/config/network."
+msgstr ""
+
+msgid "No lease"
+msgstr ""
+
+msgid "No multicast groups configured."
+msgstr ""
+
+msgid "No playlist"
+msgstr ""
+
+msgid "No published playlist"
+msgstr ""
+
+msgid "No status.json"
+msgstr ""
+
+msgid "OMCI Detected Multicast VLANs"
+msgstr ""
+
+msgid "ONU %s · %s"
+msgstr ""
+
+msgid "Off"
+msgstr ""
+
+msgid "Offline"
+msgstr ""
+
+msgid "On"
+msgstr ""
+
+msgid "Online"
+msgstr ""
+
+msgid "Operating Mode"
+msgstr ""
+
+msgid "Operating Mode & Quick Presets"
+msgstr ""
+
+msgid "Opt121/249"
+msgstr ""
+
+msgid "Optical PON WAN"
+msgstr ""
+
+msgid "Optical ingress active"
+msgstr ""
+
+msgid "Option 121 routes"
+msgstr ""
+
+msgid "Optional client ID"
+msgstr ""
+
+msgid "Optional token"
+msgstr ""
+
+msgid "Overview"
+msgstr ""
+
+msgid "PON Uplink"
+msgstr ""
+
+msgid "Path"
+msgstr ""
+
+msgid "Physical WAN/PON (pon0, eth0 2.5G) and LAN ports (eth0..eth3 / lan1..lan4 / br-lan)."
+msgstr ""
+
+msgid "Pinned FDB: %s"
+msgstr ""
+
+msgid "Pins service MAC on the service port to prevent Error-1302 flapping."
+msgstr ""
+
+msgid "Pipeline disabled"
+msgstr ""
+
+msgid "Playlist ready"
+msgstr ""
+
+msgid "Port"
+msgstr ""
+
+msgid "Port isolation ready"
+msgstr ""
+
+msgid "Ports"
+msgstr ""
+
+msgid "Power-Gated"
+msgstr ""
+
+msgid "Precache (KiB)"
+msgstr ""
+
+msgid "Preset loaded. Review VLAN IDs and click Save and apply."
+msgstr ""
+
+msgid "Preview (first %d of %d channels)"
+msgstr ""
+
+msgid "Proxy Engine"
+msgstr ""
+
+msgid "Proxy URL"
+msgstr ""
+
+msgid "Proxy off"
+msgstr ""
+
+msgid "Publish /playlist.m3u"
+msgstr ""
+
+msgid "Published /playlist.m3u"
+msgstr ""
+
+msgid "Published playlist files"
+msgstr ""
+
+msgid "Publishing"
+msgstr ""
+
+msgid "RPC request failed"
+msgstr ""
+
+msgid "RTSP User-Agent"
+msgstr ""
+
+msgid "RTSP replay"
+msgstr ""
+
+msgid "Refresh"
+msgstr ""
+
+msgid "Rejoin interval (s)"
+msgstr ""
+
+msgid "Removed %s"
+msgstr ""
+
+msgid "Ring buffer (KiB)"
+msgstr ""
+
+msgid "Role"
+msgstr ""
+
+msgid "Route table"
+msgstr ""
+
+msgid "Routed"
+msgstr ""
+
+msgid "Runner Core 6"
+msgstr ""
+
+msgid "Runner Core 6 M2U"
+msgstr ""
+
+msgid "Running"
+msgstr ""
+
+msgid "Save and apply"
+msgstr ""
+
+msgid "Save interface & interval"
+msgstr ""
+
+msgid "Saved %d groups"
+msgstr ""
+
+msgid "Saved and applied"
+msgstr ""
+
+msgid "Saved and reloaded"
+msgstr ""
+
+msgid "Selected"
+msgstr ""
+
+msgid "Sent"
+msgstr ""
+
+msgid "Service"
+msgstr ""
+
+msgid "Service & Mcast VLAN"
+msgstr ""
+
+msgid "Service VLAN"
+msgstr ""
+
+msgid "Service VLAN ID"
+msgstr ""
+
+msgid "Service bridge port"
+msgstr ""
+
+msgid "Single-Channel URL Generator"
+msgstr ""
+
+msgid "Single-Wire"
+msgstr ""
+
+msgid "Source"
+msgstr ""
+
+msgid "Source playlist (rtp:// or udp://)"
+msgstr ""
+
+msgid "Source protocol"
+msgstr ""
+
+msgid "Standard OpenWrt RTP/UDP-to-HTTP relay for legacy IPTV players."
+msgstr ""
+
+msgid "Standard routing"
+msgstr ""
+
+msgid "Static FDB MAC (optional)"
+msgstr ""
+
+msgid "Status"
+msgstr ""
+
+msgid "Stopped"
+msgstr ""
+
+msgid "Stream"
+msgstr ""
+
+msgid "Stream URL copied to clipboard"
+msgstr ""
+
+msgid "Subscriber IPv4"
+msgstr ""
+
+msgid "Subscriber MAC"
+msgstr ""
+
+msgid "Sync Option 121 to main table"
+msgstr ""
+
+msgid "Table %s"
+msgstr ""
+
+msgid "Telecom Dual 45+51"
+msgstr ""
+
+msgid "Telecom VLAN 43"
+msgstr ""
+
+msgid "Toggle"
+msgstr ""
+
+msgid "Total Throughput"
+msgstr ""
+
+msgid "Transferred"
+msgstr ""
+
+msgid "Tuning Parameters"
+msgstr ""
+
+msgid "Tunnel Offload"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "UDP rcvbuf (KiB)"
+msgstr ""
+
+msgid "URL prefix"
+msgstr ""
+
+msgid "Unavailable"
+msgstr ""
+
+msgid "Unicast Flood"
+msgstr ""
+
+msgid "Unicast Proxy"
+msgstr ""
+
+msgid "Unicast proxy (FCC/RTSP)"
+msgstr ""
+
+msgid "Unicast proxy (UDP relay)"
+msgstr ""
+
+msgid "Unicast proxy (built-in)"
+msgstr ""
+
+msgid "Unicast proxy (legacy)"
+msgstr ""
+
+msgid "Unicast/FCC interface"
+msgstr ""
+
+msgid "Unicom Dual 3964+4000"
+msgstr ""
+
+msgid "Updated"
+msgstr ""
+
+msgid "Updated %s · 4s refresh"
+msgstr ""
+
+msgid "Updated %s · 5s refresh"
+msgstr ""
+
+msgid "Updated with warning"
+msgstr ""
+
+msgid "Updates immediately as you change mode, VLANs, ports, or toggles below before saving."
+msgstr ""
+
+msgid "Uplink L3 interface"
+msgstr ""
+
+msgid "Uplink interface"
+msgstr ""
+
+msgid "Uptime"
+msgstr ""
+
+msgid "Util %.1f%% · Faults %s · PC %s"
+msgstr ""
+
+msgid "VLANs, DHCP Options & Guard Controls"
+msgstr ""
+
+msgid "Waiting"
+msgstr ""
+
+msgid "XRDP / NATC & Runner Dataplane Health"
+msgstr ""
+
+msgid "bcm6856_natc kernel driver is not loaded. Hardware Runner Core 6 telemetry is unavailable; the userspace group keeper can still hold IGMP memberships."
+msgstr ""
+
+msgid "default"
+msgstr ""
+
+msgid "default multicast IF"
+msgstr ""
+
+msgid "igmpproxy IGMP proxy"
+msgstr ""
+
+msgid "m2u_tunnel"
+msgstr ""
+
+msgid "no data"
+msgstr ""
+
+msgid "no response"
+msgstr ""
+
+msgid "omcproxy IGMP proxy"
+msgstr ""
+
+msgid "replicas"
+msgstr ""
+
+msgid "routes"
+msgstr ""
