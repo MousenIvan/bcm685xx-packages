@@ -22,7 +22,7 @@ return view.extend({
 			var sb = strictSel ? parseInt(strictSel.value, 10) : -1;
 			qos.callApplyQueuePreset(presetId, sb, []).then(function(res) {
 				if (res && res.ok)
-					luciUi.addNotification(null, E('p', {}, [_('Hardware 8-VoQ weight preset "%s" applied with zero reboot.').format(presetId)]), 'info');
+					luciUi.addNotification(null, E('p', {}, [_('Linux tc port scheduler preset "%s" applied with zero reboot.').format(presetId)]), 'info');
 				else
 					luciUi.addNotification(null, E('p', {}, [_('Failed to apply queue preset: %s').format(res ? res.error : '')]), 'warning');
 				if (refreshFn) refreshFn();
@@ -34,7 +34,7 @@ return view.extend({
 		function applyScenario(presetId, label, refreshFn) {
 			qos.callApplyPreset(presetId).then(function(res) {
 				if (res && res.ok)
-					luciUi.addNotification(null, E('p', {}, [_('Scenario "%s" applied to DPI, nftables, and 8-VoQ Runner QM/CNPL/ETS scheduler.').format(label)]), 'info');
+					luciUi.addNotification(null, E('p', {}, [_('Scenario "%s" applied to Core 2 DPI, nftables, Core 0 TCAM, and Core 1 4-Queue / CNPL trTCM scheduler.').format(label)]), 'info');
 				else
 					luciUi.addNotification(null, E('p', {}, [_('Failed to apply scenario: %s').format(res ? res.error : '')]), 'warning');
 				if (refreshFn) refreshFn();
@@ -45,6 +45,13 @@ return view.extend({
 
 		var lastRefresh = null;
 		var canWrite = L.hasViewPermission();
+		var CORE1_TONES = ['q6', 'q4', 'q2', 'q1'];
+		var CORE1_DEFAULTS = [
+			{ q: 0, label: _('Q0 · Real-Time'), dscp: 'EF (46) / CS6', wrr: 16 },
+			{ q: 1, label: _('Q1 · Interactive'), dscp: 'AF41 (34) / AF31', wrr: 8 },
+			{ q: 2, label: _('Q2 · Default'), dscp: 'BE (0)', wrr: 4 },
+			{ q: 3, label: _('Q3 · Bulk'), dscp: 'CS1 (8)', wrr: 2 }
+		];
 
 		function renderLive(data) {
 			var dpi = data.dpi || {};
@@ -52,13 +59,21 @@ return view.extend({
 			var rnrQos = data.rnr_qos || {};
 			var rnrCores = data.rnr_cores || {};
 			var rnrDpi = data.rnr_dpi || {};
+			var rnrTcam = data.rnr_tcam || {};
 			var tq = rnrCores.tx_qos || {};
-			var fe = data.fe_summary || { queues: [] };
+			var fe = data.fe_summary || {};
 			var hp = data.hostpol || {};
 			var ar = data.autorate || {};
 			var nft = data.nft || {};
-			var roles = data.queue_roles || [];
 			var curPreset = data.queue_preset || 'smart_default';
+			var cnplActive = rnrQos.active_count != null ? rnrQos.active_count : (rnrQos.active || 0);
+			var cnplGreen = fe.cnpl_green != null ? fe.cnpl_green : (rnrQos.green_total || tq.cnpl_green || 0);
+			var cnplYellow = fe.cnpl_yellow != null ? fe.cnpl_yellow : (rnrQos.yellow_total || tq.cnpl_yellow || 0);
+			var cnplRed = fe.cnpl_red != null ? fe.cnpl_red : (rnrQos.red_total || tq.cnpl_red || 0);
+			var txQosPkts = fe.tx_qos_pkts != null ? fe.tx_qos_pkts : (tq.pkts || 0);
+			var txQosDrops = fe.tx_qos_drops != null ? fe.tx_qos_drops : (tq.drops || 0);
+			var txQosBytes = fe.tx_qos_bytes != null ? fe.tx_qos_bytes : (tq.tx_bytes || 0);
+			var txQosActive = !!(fe.tx_qos_active || tq.active);
 
 			/* 1. Top 4 KPI Cards (Broadcom BCM68560_B1 Runner Core 0 / Core 1 / Core 2 / Autorate) */
 			var dpiAvail = !!(dpi.available || rnrDpi.available);
@@ -89,7 +104,7 @@ return view.extend({
 				])
 			]);
 
-			var natcFlows = Number(rnr.active_flows || 0);
+			var natcFlows = Number(rnr.active_flows || rnr.entries || 0);
 			var natcHits = Number(rnr.natc_hits || 0);
 			var feCard = qos.card(_('Runner Core 0 NATC Offload'), qos.badge(rnr.enabled ? _('0% Steady CPU') : _('Standby'), rnr.enabled ? 'good' : 'warn'), [
 				E('div', { class: 'bcm-qos-kpi' }, [_('%s NATC flows').format(natcFlows.toLocaleString())]),
@@ -104,22 +119,22 @@ return view.extend({
 			]);
 
 			var cnplBadge = rnrQos.ready
-				? qos.badge(_('%d CNPL Active').format(rnrQos.active_count || 0), 'good')
-				: qos.badge(tq.active ? _('Core 1 Active') : _('Standby'), tq.active ? 'good' : '');
+				? qos.badge(_('%d CNPL Active').format(cnplActive), 'good')
+				: qos.badge(txQosActive ? _('Core 1 Active') : _('Standby'), txQosActive ? 'good' : '');
 			var pipeCard = qos.card(_('Runner Core 1 QoS & CNPL'), cnplBadge, [
 				E('div', { class: 'bcm-qos-kpi' }, [
-					_('Q0–Q3: %s pkts').format(Number(tq.pkts || 0).toLocaleString())
+					_('Q0–Q3: %s pkts').format(Number(txQosPkts).toLocaleString())
 				]),
 				E('p', { class: 'bcm-qos-note' }, [
 					_('Q0 %d · Q1 %d · Q2 %d · Q3 %d · TX %s').format(
-						tq.q0 || 0, tq.q1 || 0, tq.q2 || 0, tq.q3 || 0, qos.formatBytes(tq.tx_bytes || 0))
+						tq.q0 || 0, tq.q1 || 0, tq.q2 || 0, tq.q3 || 0, qos.formatBytes(txQosBytes))
 				]),
 				E('p', { class: 'bcm-qos-note' }, [
 					_('CNPL Green %d · Yellow %d · Red %d · Policers %d/%d').format(
-						rnrQos.green_total || tq.cnpl_green || 0,
-						rnrQos.yellow_total || tq.cnpl_yellow || 0,
-						rnrQos.red_total || tq.cnpl_red || 0,
-						rnrQos.active_count || 0,
+						cnplGreen,
+						cnplYellow,
+						cnplRed,
+						cnplActive,
 						rnrQos.total_policers || 96)
 				])
 			]);
@@ -141,33 +156,95 @@ return view.extend({
 				])
 			]);
 
-			/* 2. 8-Queue Telemetry (Runner Core 1 Q0..Q3 + fw4 DiffServ8 / CoS counters) */
-			var qMap = {};
-			var totalQPkts = 0;
-			(fe.queues || []).forEach(function(item) {
-				var c = Number(item.cos);
-				var pkts = Number(item.packets || 0);
-				qMap[c] = item;
-				totalQPkts += pkts;
+			/* 2. Core 0 Hardware TCAM QoS Offload Strip */
+			var tcamRules = Array.isArray(rnrTcam.rules) ? rnrTcam.rules : [];
+			var tcamQosCnt = 0;
+			var tcamManualCnt = 0;
+			tcamRules.forEach(function(r) {
+				if (r.slot >= 32 && r.slot <= 63 && String(r.name || '').indexOf('qos_') === 0)
+					tcamQosCnt++;
+				else
+					tcamManualCnt++;
 			});
-			var qRows = [];
-			for (var c = 7; c >= 0; c--) {
-				var role = roles.filter(function(r) { return r.cos === c; })[0] || { tag: 'Q' + c, name: 'Queue ' + c };
-				var qRec = qMap[c] || { packets: 0, rnr_pkts: 0, nft_pkts: 0 };
-				var pkts = Number(qRec.packets || 0);
-				var pct = totalQPkts > 0 ? Math.round((pkts / totalQPkts) * 100) : 0;
+			var tcamActive = Number(rnrTcam.active != null ? rnrTcam.active : tcamRules.length);
+			var tcamUserSlots = Number(rnrTcam.user_slots || 64);
+			var tcamBadge = !rnrTcam.available
+				? qos.badge(_('Unavailable'), '')
+				: (rnrTcam.ready && rnrTcam.enabled
+					? qos.badge(_('%d / %d active').format(tcamActive, tcamUserSlots), tcamQosCnt > 0 ? 'good' : 'info')
+					: qos.badge(_('Standby'), 'warn'));
+
+			var tcamStrip = qos.card(_('Core 0 Hardware TCAM QoS Offload'), tcamBadge, [
+				E('div', { style: 'display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px' }, [
+					E('div', { class: 'bcm-qos-pill-cloud', style: 'margin-top:0' }, [
+						E('span', { class: 'bcm-qos-hit-pill' }, [
+							E('strong', {}, [_('Managed QoS (#32–#63)')]),
+							E('span', { class: 'bcm-qos-pill-cnt' }, [tcamQosCnt + ' / 32'])
+						]),
+						E('span', { class: 'bcm-qos-hit-pill' }, [
+							E('strong', {}, [_('Manual (#0–#31)')]),
+							E('span', { class: 'bcm-qos-pill-cnt' }, [tcamManualCnt + ' / 32'])
+						]),
+						E('span', { class: 'bcm-qos-hit-pill' }, [
+							E('strong', {}, [_('QoS Classify')]),
+							E('span', { class: 'bcm-qos-pill-cnt' }, [Number(rnrTcam.fp_qos || 0).toLocaleString()])
+						]),
+						E('span', { class: 'bcm-qos-hit-pill' }, [
+							E('strong', {}, [_('HW Drop')]),
+							E('span', { class: 'bcm-qos-pill-cnt' }, [Number(rnrTcam.fp_drop || 0).toLocaleString()])
+						]),
+						E('span', { class: 'bcm-qos-hit-pill' }, [
+							E('strong', {}, [_('Proxy Bypass')]),
+							E('span', { class: 'bcm-qos-pill-cnt' }, [Number(rnrTcam.fp_bypass || 0).toLocaleString()])
+						])
+					]),
+					E('a', {
+						href: L.url(qos.ROUTES.accel_tcam),
+						class: 'btn cbi-button bcm-qos-btn-sm'
+					}, [_('Manage Core 0 TCAM ↗')])
+				])
+			]);
+
+			/* 3. BCM6856 Core 1 4-Queue Hardware Telemetry (Q0 RT .. Q3 Bulk, WRR 16:8:4:2) */
+			var core1List = (Array.isArray(fe.core1_queues) && fe.core1_queues.length)
+				? fe.core1_queues
+				: CORE1_DEFAULTS.map(function(def) {
+					return {
+						q: def.q,
+						label: null,
+						dscp: def.dscp,
+						wrr: def.wrr,
+						packets: tq['q' + def.q] || 0,
+						drops: 0
+					};
+				});
+			var totalC1Pkts = 0;
+			core1List.forEach(function(item) {
+				totalC1Pkts += Number(item.packets || 0);
+			});
+			var qRows = core1List.map(function(item, idx) {
+				var qIdx = item.q != null ? Number(item.q) : idx;
+				var def = CORE1_DEFAULTS[qIdx] || { label: 'Q' + qIdx, dscp: '—', wrr: 0 };
+				var tone = CORE1_TONES[qIdx] || 'q2';
+				var pkts = Number(item.packets || 0);
+				var pct = totalC1Pkts > 0 ? Math.round((pkts / totalC1Pkts) * 100) : 0;
 				var pktStr = pkts >= 10000 ? ((pkts / 1000).toFixed(1) + 'kp') : (pkts + 'p');
-				qRows.push(E('div', { class: 'bcm-qos-q-row' }, [
-					qos.queueTag(c),
-					E('span', { class: 'bcm-qos-q-name', style: 'font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, [_(role.name)]),
+				var qLabel = item.label ? _(item.label) : def.label;
+				var metaStr = _('WRR %d · DSCP %s').format(item.wrr != null ? item.wrr : def.wrr, item.dscp || def.dscp);
+				return E('div', { class: 'bcm-qos-q-row' }, [
+					E('span', { class: 'bcm-qos-q-tag ' + tone }, ['Q' + qIdx]),
+					E('div', { class: 'bcm-qos-q-name', style: 'min-width:0;line-height:1.3', title: qLabel + ' [' + metaStr + ']' }, [
+						E('div', { style: 'font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, [qLabel]),
+						E('div', { style: 'font-size:11px;color:var(--bcm-qos-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, [metaStr])
+					]),
 					E('div', { class: 'bcm-qos-q-bar', title: pktStr + ' (' + pct + '%)' }, [
-						E('span', { class: 'q' + c, style: 'width:' + pct + '%' })
+						E('span', { class: tone, style: 'width:' + pct + '%' })
 					]),
 					E('span', { class: 'bcm-qos-mono', style: 'text-align:right;color:var(--bcm-qos-muted)' }, [
 						'%s (%d%%)'.format(pktStr, pct)
 					])
-				]));
-			}
+				]);
+			});
 
 			strictSel = E('select', { class: 'bcm-qos-sel', disabled: !canWrite ? 'disabled' : null, title: _('Strict Priority Top Bands') }, [
 				E('option', { value: '-1', selected: 'selected' }, _('Preset Default SP')),
@@ -185,24 +262,38 @@ return view.extend({
 				{ id: 'fair_all', label: _('Fair All-Queue') }
 			];
 
-			var qCard = qos.card(_('8-VoQ Hardware Queue Telemetry & Hot Weight Tuning'), qos.badge(_('Preset: %s').format(curPreset), 'info'), [
-				E('div', { class: 'bcm-qos-q-list' }, qRows),
-				E('div', { class: 'bcm-qos-toolbar', style: 'margin:4px 0 0;padding-top:10px;border-top:1px solid var(--bcm-qos-border)' }, [
-					E('span', { class: 'bcm-qos-note', style: 'margin:0 4px 0 0;font-weight:600' }, [_('Hot-Apply 8-VoQ Weights:')]),
-					strictSel
-				].concat(qPresets.map(function(p) {
-					return E('button', {
-						type: 'button',
-						class: 'btn cbi-button bcm-qos-btn-sm bcm-qos-preset-chip' + (curPreset === p.id ? ' is-active' : ''),
-						disabled: !canWrite ? 'disabled' : null,
-						click: function() { applyQueuePreset(p.id, lastRefresh); }
-					}, [p.label]);
-				})).concat([
-					E('a', { href: L.url('admin/network/bcm685xx_qos/conntrack'), class: 'btn cbi-button bcm-qos-btn-sm', style: 'margin-left:auto' }, [_('Inspect Live Connections ↗')])
-				]))
-			]);
+			var qCard = qos.card(
+				_('BCM6856 Core 1 4-Queue Hardware Telemetry'),
+				qos.badge(txQosActive ? _('HW WRR 16:8:4:2 · Active') : _('HW WRR 16:8:4:2 · Standby'), txQosActive ? 'good' : 'info'),
+				[
+					E('div', { class: 'bcm-qos-q-list' }, qRows),
+					E('p', { class: 'bcm-qos-note', style: 'margin:4px 0 8px' }, [
+						_('Core 1 TX QoS: %s pkts (%s) · Drops: %s · CNPL trTCM Green %s / Yellow %s / Red %s').format(
+							Number(txQosPkts).toLocaleString(),
+							qos.formatBytes(txQosBytes),
+							Number(txQosDrops).toLocaleString(),
+							Number(cnplGreen).toLocaleString(),
+							Number(cnplYellow).toLocaleString(),
+							Number(cnplRed).toLocaleString()
+						)
+					]),
+					E('div', { class: 'bcm-qos-toolbar', style: 'margin:4px 0 0;padding-top:10px;border-top:1px solid var(--bcm-qos-border)' }, [
+						E('span', { class: 'bcm-qos-note', style: 'margin:0 4px 0 0;font-weight:600', title: _('Applies to Linux tc egress port schedulers; independent of Core 1 hardware 16:8:4:2 WRR') }, [_('Linux tc Port Scheduler Preset:')]),
+						strictSel
+					].concat(qPresets.map(function(p) {
+						return E('button', {
+							type: 'button',
+							class: 'btn cbi-button bcm-qos-btn-sm bcm-qos-preset-chip' + (curPreset === p.id ? ' is-active' : ''),
+							disabled: !canWrite ? 'disabled' : null,
+							click: function() { applyQueuePreset(p.id, lastRefresh); }
+						}, [p.label]);
+					})).concat([
+						E('a', { href: L.url(qos.ROUTES.conntrack), class: 'btn cbi-button bcm-qos-btn-sm', style: 'margin-left:auto' }, [_('Inspect Live Connections ↗')])
+					]))
+				]
+			);
 
-			/* 3. Per-App & Rule Hit Pills */
+			/* 4. Per-App & Rule Hit Pills */
 			var pills = [];
 			(data.dpi_apps || []).slice(0, 24).forEach(function(a) {
 				pills.push(E('span', { class: 'bcm-qos-hit-pill', title: a.app_id + ' · ' + qos.sourceLabel(a.source) + ' · ' + qos.formatBytes(a.bytes) }, [
@@ -252,31 +343,31 @@ return view.extend({
 						E('span', { class: 'bcm-qos-note', style: 'margin:0;font-weight:600' }, [
 							_('Group Meter Traffic (%s total):').format(qos.formatBytes(auditMib.total_bytes || 0))
 						]),
-						dpiAvail ? E('a', { href: L.url('admin/network/bcm685xx_qos/audit'), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Open Network Behavior Audit ↗')]) : null
+						dpiAvail ? E('a', { href: L.url(qos.ROUTES.audit), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Open Network Behavior Audit ↗')]) : null
 					]),
 					E('div', { class: 'bcm-qos-pill-cloud' }, pol2Pills)
 				]) : (dpiAvail ? E('div', { class: 'bcm-qos-actions-row' }, [
-					E('a', { href: L.url('admin/network/bcm685xx_qos/audit'), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Open Network Behavior Audit ↗')])
+					E('a', { href: L.url(qos.ROUTES.audit), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Open Network Behavior Audit ↗')])
 				]) : null)
 			]);
 
-			/* 4. One-Click Scenario Presets */
+			/* 5. One-Click Scenario Presets */
 			var scenarios = [
 				{
 					id: 'gaming',
 					title: _('Esports Gaming & Anti-Bloat'),
-					tag: dpiAvail ? _('3-SP · DPI + Anti-BT + Elephant + ACK') : _('3-SP · ETS + Port & DNS Rules + ACK'),
+					tag: dpiAvail ? _('3-SP · DPI + Anti-BT + Elephant + ACK') : _('3-SP · Core 1 4-Queue + TCAM + ACK'),
 					desc: dpiAvail
 						? _('Prioritizes mobile/PC/console games, voice, and pure ACKs into Q6 while demoting BT/P2P & large downloads to Q0/Q1.')
-						: _('Prioritizes game/voice ports, dnsmasq app domains, and pure ACKs into Q6 on BCM685xx Runner QM/CNPL 8-VoQ queues.')
+						: _('Prioritizes game/voice ports, dnsmasq app domains, and pure ACKs via Core 1 4-Queue + CNPL trTCM + Core 0 TCAM.')
 				},
 				{
 					id: 'office',
 					title: _('Remote Work & Meetings'),
-					tag: dpiAvail ? _('2-SP · Voice + Remote + Web Hash') : _('2-SP · ETS + Voice/Remote & Web Hash'),
+					tag: dpiAvail ? _('2-SP · Voice + Remote + Web Hash') : _('2-SP · Core 1 4-Queue + Voice/Remote'),
 					desc: dpiAvail
 						? _('Guarantees smooth video meetings, RDP/SSH, and balanced multi-tab browsing across Q4/Q3/Q2 while keeping bulk downloads in Q0.')
-						: _('Guarantees smooth voice/remote ports and balanced multi-tab browsing across Q4/Q3/Q2 in pure hardware QoS mode.')
+						: _('Guarantees smooth voice/remote ports and balanced multi-tab browsing across Core 1 4-Queue + CNPL trTCM + Core 0 TCAM.')
 				},
 				{ id: 'small_only', title: _('Lightweight Small-Packet'), tag: _('Zero DPI · Pure ACK + Small UDP'), desc: _('Minimal rule footprint: prioritizes small interactive packets and pure TCP ACKs without first-packet DPI delay.') },
 				{ id: 'clear', title: _('Reset to Clean Defaults'), tag: _('Disable QoS Rules & DPI'), desc: _('Clears custom SQM rules, disables DPI delayed offload gate, and restores standard wire-speed hardware forwarding.') }
@@ -302,6 +393,7 @@ return view.extend({
 
 			dom.content(liveMount, [
 				E('div', { class: 'bcm-qos-grid' }, [dpiCard, feCard, pipeCard, arCard]),
+				tcamStrip,
 				qCard,
 				pillCard,
 				scenarioCard
@@ -310,7 +402,7 @@ return view.extend({
 
 		return qos.setupLivePage(
 			_('Live Smart Hardware SQM Cockpit'),
-			_('Real-time 8-VoQ ASIC telemetry, First-Packet L7 DPI (TLS SNI / OAF / Anti-BT), Elephant & PPS Guard protection, and RTT Autorate status with zero steady-state CPU overhead.'),
+			_('Real-time BCM6856 Core 1 4-Queue + CNPL trTCM + Core 0 TCAM telemetry, Runner Core 2 L7 DPI, Elephant & PPS Guard protection, and RTT Autorate status with zero steady-state CPU overhead.'),
 			liveMount,
 			function(data) { renderLive(data); refreshNpuBadge(); },
 			null,

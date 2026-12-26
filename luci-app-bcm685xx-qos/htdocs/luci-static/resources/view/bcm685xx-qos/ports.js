@@ -38,15 +38,15 @@ return view.extend({
 				return _('CAKE (%s · %s)').format(eg.cake_diffserv || 'diffserv8', bw);
 			}
 			if (eg.mode === 'tbf+ets')
-				return _('8-VoQ ETS (%d SP + WRR) + TBF %s').format(eg.strict || 0, formatShaperRate(eg));
+				return _('Linux tc ETS (%d SP + WRR) + TBF %s').format(eg.strict || 0, formatShaperRate(eg));
 			if (eg.mode === 'tbf+sp')
-				return _('8-VoQ Strict Priority + TBF %s').format(formatShaperRate(eg));
+				return _('Linux tc Strict Priority + TBF %s').format(formatShaperRate(eg));
 			if (eg.mode === 'tbf+fq_codel')
 				return _('FQ-CoDel + TBF %s').format(formatShaperRate(eg));
 			if (eg.mode === 'tbf')
 				return _('TBF Shaper %s (burst %s)').format(formatShaperRate(eg), eg.burst || '64Kb');
-			if (eg.mode === 'sp') return _('8-VoQ Strict Priority');
-			if (eg.mode === 'ets') return _('8-VoQ ETS (%d SP + WRR)').format(eg.strict || 0);
+			if (eg.mode === 'sp') return _('Linux tc Strict Priority (8-Band)');
+			if (eg.mode === 'ets') return _('Linux tc ETS (%d SP + WRR)').format(eg.strict || 0);
 			if (eg.mode === 'fq_codel') return _('FQ-CoDel AQM');
 			return _('Default / Unlimited');
 		}
@@ -95,7 +95,7 @@ return view.extend({
 
 			var portCard = qos.card(
 				_('Live BCM6856 UNIMAC Port Queueing, CAKE & CNPL Policers'),
-				qos.badge(_('%d ports · %d CNPL active').format(ports.length, cnpl.active_count || 0), 'info'),
+				qos.badge(_('%d ports · %d CNPL active').format(ports.length, cnpl.active_count != null ? cnpl.active_count : (cnpl.active || 0)), 'info'),
 				[
 					E('div', { class: 'bcm-qos-table-wrap' }, [
 						E('table', { class: 'bcm-qos-table' }, [
@@ -177,9 +177,9 @@ return view.extend({
 		o = sAr.option(form.Value, 'rtt_high_ms', _('Congestion RTT Threshold (ms, step down)'));
 		o.datatype = 'range(2,5000)'; o.default = '25';
 
-		/* Section 2: Per-Port Linux CAKE / 8-VoQ ETS / CNPL Configuration */
-		var sPort = m.section(form.GridSection, 'port', _('Port SQM (CAKE / 8-VoQ ETS / FQ-CoDel) & Hardware CNPL Policer'),
-			_('Configure Linux CAKE DiffServ8, 8-VoQ ETS/SP, FQ-CoDel, IFB ingress shaping, and/or BCM6856 Runner Core 1 CNPL hardware port policing per interface.'));
+		/* Section 2: Per-Port CNPL Hardware trTCM Policing & Linux tc Shaping */
+		var sPort = m.section(form.GridSection, 'port', _('CNPL Hardware trTCM Port Policing & Linux tc (CAKE / ETS / TBF) Shaping'),
+			_('Configure BCM6856 Runner Core 1 CNPL hardware trTCM port rate limiting (0% CPU) and/or Linux tc shaping (CAKE DiffServ8, ETS, Strict Priority, FQ-CoDel, TBF, IFB ingress) per interface.'));
 		sPort.addremove = true;
 		sPort.anonymous = true;
 
@@ -205,8 +205,8 @@ return view.extend({
 
 		o = sPort.option(form.ListValue, 'egress_mode', _('Egress Scheduler'));
 		o.value('cake', _('CAKE SQM (DiffServ8 + Per-Host Fairness)'));
-		o.value('ets', _('8-VoQ ETS Hybrid (SP + WRR)'));
-		o.value('sp', _('8-VoQ Strict Priority'));
+		o.value('ets', _('Linux tc ETS (SP + WRR, 8-Band)'));
+		o.value('sp', _('Linux tc Strict Priority (8-Band)'));
 		o.value('fq_codel', _('FQ-CoDel AQM'));
 		o.value('none', _('None (Default Qdisc / TBF Only)'));
 		o.default = 'cake';
@@ -272,8 +272,8 @@ return view.extend({
 
 		return m.render().then(function(formNode) {
 			return qos.setupLivePage(
-				_('Port Shaping (CAKE / ETS / CNPL) & RTT Autorate'),
-				_('Configure Linux CAKE DiffServ8 SQM, 8-VoQ ETS/SP, IFB ingress shaping, BCM6856 Runner Core 1 CNPL hardware policers, and RTT autorate.'),
+				_('Port Shaping (CNPL trTCM / Linux tc) & RTT Autorate'),
+				_('Configure BCM6856 CNPL hardware trTCM port rate limiting, Linux tc shaping (CAKE / ETS / TBF / IFB ingress), and RTT autorate.'),
 				liveMount,
 				function(data) { renderLive(data); refreshRnrBadge(); },
 				formNode,

@@ -166,7 +166,7 @@ return view.extend({
 							draft.error = '';
 							renderModalBody();
 						}
-					}, [q.icon('bolt', 13), _('DPI Host Rate Limit / Monitor')]),
+					}, [q.icon('bolt', 13), _('Per-Device Rate Limit / Monitor')]),
 					E('button', {
 						type: 'button',
 						class: 'bcm-qos-applim-action-btn' + (isBlk ? ' is-block-active' : ''),
@@ -256,7 +256,7 @@ return view.extend({
 				var actionSection = isBlk
 					? E('div', { class: 'bcm-qos-applim-block-note' }, [
 						E('strong', {}, [_('Silent Packet Blackhole (No Disconnect / No Reject): ')]),
-						_('Keeps the device associated on Wi-Fi/Ethernet with its DHCP lease intact and never sends TCP RST or ICMP Reject. All upload and download data packets (IPv4/IPv6, DNS, transparent proxy, and existing hardware-offloaded flows) are silently dropped in both directions without consuming host rate-limiter slots. Caution: do not block your own management device.')
+						_('Enforced by Core 0 TCAM hw_drop (0% CPU wire-speed IPv4 drop, ARP/DHCP safe) + nftables prerouting/bridge (IPv4/IPv6). Keeps Wi-Fi/Ethernet association and DHCP lease intact without sending TCP RST or ICMP Reject, and flushes existing offloaded flows. Caution: do not block your own management device.')
 					])
 					: E('div', {}, [
 						E('div', { class: 'bcm-qos-applim-rate-grid' }, [
@@ -272,7 +272,7 @@ return view.extend({
 							])
 						]),
 						E('div', { class: 'bcm-qos-applim-hint', style: 'margin-top:8px' }, [
-							_('Enforced by the BCM6856 Runner Core 2 L7 DPI host limiter (/proc/bcm685xx_dpi/host_limits). Setting 0/0 monitors live speed and cumulative bytes without enforcing a speed cap.')
+							_('Enforced by Core 0 TCAM proxy_bypass (prevents NATC fastpath from bypassing limits) + nftables per-MAC metering. Setting 0/0 monitors live speed and cumulative bytes without enforcing a speed cap.')
 						])
 					]);
 
@@ -430,13 +430,13 @@ return view.extend({
 
 			/* KPI Row */
 			var k1 = q.card(_('Active Device Limits & Blacklist'),
-				hp.available ? q.badge(_('DPI Limiter Ready'), 'good') : q.badge(_('Driver Not Ready'), 'danger'),
+				hp.available ? q.badge(_('TCAM + nft Ready'), 'good') : q.badge(_('Driver Not Ready'), 'danger'),
 				[
 					E('div', { class: 'bcm-qos-kpi' }, [
 						_('%d limited · %d blocked (%d total)').format(activeLimitCnt, activeBlockCnt, rules.length)
 					]),
 					E('p', { class: 'bcm-qos-note' }, [
-						_('DPI host limiter: %d / %d devices').format(hp.entries_used || 0, hp.entries_max || 128)
+						_('Per-MAC limiter: %d / %d devices').format(hp.entries_used || 0, hp.entries_max || 128)
 						+ (d.router_time && d.router_time.text ? (' · ' + _('Router time: %s').format(d.router_time.text)) : '')
 						+ (waitingSchedCnt > 0 ? (' · ' + _('%d waiting schedule').format(waitingSchedCnt)) : '')
 					])
@@ -452,7 +452,7 @@ return view.extend({
 					]),
 					q.meterBar(usedSlots, maxSlots),
 					E('p', { class: 'bcm-qos-note' }, [
-						_('Each rate-limited LAN device occupies 1 bidirectional BCM6856 Runner Core 2 L7 DPI slot (UL + DL combined). Monitor-only (0/0), silent blacklist, and inactive scheduled rules occupy 0 slots.')
+						_('Active rate limits pair Core 0 TCAM proxy_bypass (managed slots #32–#63) with nftables per-MAC metering so Runner NATC never bypasses limits. Monitor-only (0/0), silent blacklist, and inactive scheduled rules occupy 0 slots.')
 					])
 				]);
 
@@ -473,13 +473,13 @@ return view.extend({
 				}
 			}, [_('Clear Counters')]) : null;
 
-			var k3 = q.card(_('Silent Drops & Runner NATC Flows'), clearAllBtn || q.badge(_('BCM6856 Runner Core 2 L7 DPI'), (hp.entries_used || 0) > 0 ? 'good' : ''), [
+			var k3 = q.card(_('Silent Drops & Runner NATC Flows'), clearAllBtn || q.badge(_('Core 0 TCAM + nftables'), (hp.entries_used || 0) > 0 ? 'good' : ''), [
 				E('div', { class: 'bcm-qos-kpi' }, [
 					_('%d pkts dropped (%s)').format(Number(d.blocked_pkts_total || 0), q.formatBytes(d.blocked_bytes_total || 0))
 				]),
 				E('p', { class: 'bcm-qos-note' }, [
-					_('Runner NATC offloaded flows: %d · DPI rate-limited devices: %d (bypass Runner NATC cleanly for IPv4/IPv6)').format(
-						(ppe && ppe.entries) || 0, hp.entries_used || 0
+					_('Runner NATC offloaded flows: %d · Rate-limited devices: %d (Core 0 TCAM proxy_bypass + nftables per-MAC metering)').format(
+						(ppe && (ppe.active_flows || ppe.entries)) || 0, hp.entries_used || 0
 					)
 				])
 			]);
@@ -560,14 +560,14 @@ return view.extend({
 					engineEl = E('div', { class: 'bcm-qos-mono' }, [
 						E('span', { class: 'bcm-qos-block-tag' }, [q.icon('ban', 12), _('Silent Drop')]),
 						E('div', { class: 'bcm-qos-note', style: 'margin:2px 0 0;font-size:11px' }, [
-							d.mac_block_supported ? _('Pre + Bridge + DPI') : _('Pre + Bridge')
+							_('TCAM hw_drop + nft Pre/Bridge')
 						])
 					]);
 				} else if (r.hw_active) {
 					var inMode = (r.ingress_kbps || 0) > 0 ? _('Limited') : _('Stats only');
 					var outMode = (r.egress_kbps || 0) > 0 ? _('Limited') : _('Stats only');
 					engineEl = E('div', { class: 'bcm-qos-mono' }, [
-						E('strong', {}, ['BCM6856 Runner Core 2 L7 DPI']),
+						E('strong', {}, [_('TCAM Bypass + nft Meter')]),
 						r.idx >= 0
 							? E('div', { class: 'bcm-qos-note', style: 'margin:2px 0 0;font-size:11px' }, [
 								_('Slot #%d · UL %s / DL %s').format(r.idx, inMode, outMode)
@@ -744,8 +744,8 @@ return view.extend({
 			dom.content(liveMount, [
 				qosPausedBanner,
 				q.guideCard(_('How to Use (Per-Device Rate Limiting, Silent Blacklist & Schedules)'), [
-					_('1. Rate Limit / Monitor: Click "+ Add Device Rate Limit" to cap a LAN MAC\'s upload/download speed via BCM6856 Runner Core 2 L7 DPI (/proc/bcm685xx_dpi/host_limits); set 0/0 for unlimited traffic monitoring only.'),
-					_('2. Silent Packet Blackhole: Click "+ Block Device (Silent Drop)" to keep the device connected to Wi-Fi/LAN (ARP/DHCP/ND intact, zero TCP RST or ICMP Reject) while silently dropping 100% of its bidirectional traffic (including transparent proxy and active offloaded flows).'),
+					_('1. Rate Limit / Monitor: Click "+ Add Device Rate Limit" to cap a LAN MAC\'s upload/download speed via Core 0 TCAM proxy_bypass (prevents NATC bypass) + nftables per-MAC metering; set 0/0 for unlimited traffic monitoring only.'),
+					_('2. Silent Packet Blackhole: Click "+ Block Device (Silent Drop)" to enforce Core 0 TCAM hw_drop (0% CPU wire-speed) + nftables prerouting/bridge dropping 100% of bidirectional data packets while keeping Wi-Fi/LAN ARP/DHCP/ND intact with zero TCP RST or ICMP Reject.'),
 					_('3. Scheduled Windows: Both rate limits and silent-block rules support weekly schedules (including overnight ranges like 22:00–07:00). Outside the scheduled window, access/speed is restored automatically.')
 				]),
 				E('div', { class: 'bcm-qos-grid' }, [k1, k2, k3]),
@@ -757,14 +757,14 @@ return view.extend({
 		renderLive();
 
 		var applimitLink = E('a', {
-			href: L.url('admin/network/bcm685xx_qos/applimit'),
+			href: L.url(q.ROUTES.applimit),
 			class: 'btn cbi-button bcm-qos-btn-sm',
 			style: (initData && initData.dpi_available) ? '' : 'display:none'
 		}, [_('App & Domain Limits ↗')]);
 
 		var pageEl = q.setupLivePage(
 			_('Per-Device Rate Limiting & Silent Blacklist'),
-			_('Configure per-MAC BCM6856 Runner Core 2 L7 DPI upload/download rate limits or silent packet-drop blackholes (keeps Wi-Fi/LAN link alive, drops all data packets) with optional weekly & overnight schedules.'),
+			_('Configure per-MAC silent blackholes (Core 0 TCAM hw_drop 0% CPU + nftables prerouting/bridge) or rate limits (Core 0 TCAM proxy_bypass + nftables per-MAC metering) with optional weekly & overnight schedules.'),
 			liveMount,
 			function(next) {
 				if (next && next.ok) {

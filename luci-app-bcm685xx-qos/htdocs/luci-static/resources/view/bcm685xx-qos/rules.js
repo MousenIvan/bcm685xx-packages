@@ -1244,7 +1244,7 @@ function openRuleDrilldownModal(spec, hints, dpiAvail) {
 				]),
 				E('td', {}, [
 					E('a', {
-						href: L.url('admin/network/bcm685xx_qos/conntrack') + (ctQuery ? ('?q=' + encodeURIComponent(ctQuery)) : ''),
+						href: L.url(qos.ROUTES.conntrack) + (ctQuery ? ('?q=' + encodeURIComponent(ctQuery)) : ''),
 						class: 'btn cbi-button bcm-qos-btn-sm'
 					}, [_('Inspect ↗')])
 				])
@@ -1302,7 +1302,7 @@ function openRuleDrilldownModal(spec, hints, dpiAvail) {
 				E('td', { class: 'bcm-qos-mono' }, [formatTtl(e.expires)]),
 				E('td', {}, [
 					E('a', {
-						href: L.url('admin/network/bcm685xx_qos/conntrack') + '?q=' + encodeURIComponent(e.ip),
+						href: L.url(qos.ROUTES.conntrack) + '?q=' + encodeURIComponent(e.ip),
 						class: 'btn cbi-button bcm-qos-btn-sm'
 					}, [_('Inspect ↗')])
 				])
@@ -1545,15 +1545,15 @@ function openRuleDrilldownModal(spec, hints, dpiAvail) {
 			listMount,
 			E('div', { class: 'bcm-qos-cat-footer' }, [
 				E('span', { class: 'bcm-qos-note', style: 'margin:0' }, [
-					_('Live hardware/kernel counters combine First-Packet DPI (/proc/net/bcm685xx_dpi), conntrack, and fw4 nftables.')
+					_('Live counters combine Core 0 TCAM, Runner Core 2 16-slot HW DPI, conntrack, dnsmasq nftset, and fw4 nftables DSCP marking.')
 				]),
 				E('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, [
 					dpiAvail ? E('a', {
-						href: L.url('admin/network/bcm685xx_qos/audit'),
+						href: L.url(qos.ROUTES.audit),
 						class: 'btn cbi-button bcm-qos-btn-sm'
 					}, [_('Hardware Audit ↗')]) : null,
 					E('a', {
-						href: L.url('admin/network/bcm685xx_qos/conntrack') + (d.cos >= 0 ? ('?q=q' + d.cos) : ''),
+						href: L.url(qos.ROUTES.conntrack) + (d.cos >= 0 ? ('?q=q' + d.cos) : ''),
 						class: 'btn cbi-button bcm-qos-btn-sm'
 					}, [_('Open Connection Inspector ↗')]),
 					E('button', { type: 'button', class: 'btn cbi-button cbi-button-action bcm-qos-btn-sm', click: closeModal }, [_('Close')])
@@ -2149,13 +2149,13 @@ return view.extend({
 					E('p', { class: 'bcm-qos-note' }, [
 						dpiAvail
 							? (appSetSummary.length
-								? _('Dual-Engine Active (TLS SNI + DNS nftset + %d ports) · %s').format(catIndex.portTotal || 0, appSetSummary.join(' · '))
+								? _('Core 2 16-Slot HW DPI + dnsmasq nftset + %d ports · %s').format(catIndex.portTotal || 0, appSetSummary.join(' · '))
 								: (catIndex.custom
-									? _('Custom app signature catalog (%d apps · %d ports). Applying rules feeds both kernel TLS SNI DPI (DoH-proof) and dnsmasq nftset.').format(catIndex.appCount || 302, catIndex.portTotal || 0)
-									: _('Curated ZTE-compatible catalog (%d apps · %d ports). Applying rules feeds both kernel TLS SNI DPI (DoH-proof) and dnsmasq nftset.').format(catIndex.appCount || 302, catIndex.portTotal || 0)))
+									? _('Custom app signature catalog (%d apps · %d ports). Applying rules feeds Runner Core 2 16-slot HW DPI, dnsmasq nftset, and nftables DSCP marking into Core 1 4-Queue.').format(catIndex.appCount || 302, catIndex.portTotal || 0)
+									: _('Curated BCM6856 app signature catalog (%d apps · %d ports). Applying rules feeds Runner Core 2 16-slot HW DPI, dnsmasq nftset, and nftables DSCP marking into Core 1 4-Queue (Q0 RT / Q1 Interactive / Q2 Default / Q3 Bulk).').format(catIndex.appCount || 302, catIndex.portTotal || 0)))
 							: (appSetSummary.length
-								? _('Hardware-Only Mode: DNS nftset + %d port rules · %s').format(catIndex.portTotal || 0, appSetSummary.join(' · '))
-								: _('Hardware-Only Mode: applying rules feeds dnsmasq nftset and nftables port rules (%d apps · %d ports). Install BCM6856 Runner Core 2 L7 DPI to add first-packet TLS/QUIC SNI and OAF DPI.').format(catIndex.appCount || 302, catIndex.portTotal || 0))
+								? _('Hardware QoS Mode: dnsmasq nftset + %d port rules + Core 0 TCAM · %s').format(catIndex.portTotal || 0, appSetSummary.join(' · '))
+								: _('Hardware QoS Mode: applying rules feeds dnsmasq nftset, nftables DSCP marking (Core 1 4-Queue), and Core 0 TCAM auto-offload (%d apps · %d ports).').format(catIndex.appCount || 302, catIndex.portTotal || 0))
 					]),
 					E('div', { class: 'bcm-qos-actions-row' }, [
 						E('button', {
@@ -2179,29 +2179,67 @@ return view.extend({
 
 			var dpiTone = !dpiKnown ? '' : (!dpiAvail ? 'warn' : (dpi.enabled ? 'good' : 'warn'));
 			var dpiText = !dpiKnown ? _('Standby') : (!dpiAvail ? _('Hardware Only (No DPI)') : (dpi.enabled ? (nft.dpi_gate ? _('Active · Delay Gate') : _('Active · Passive')) : _('Paused')));
-			var dpiCard = qos.card(_('First-Packet DPI & Tracked IPs'), qos.badge(dpiText, dpiTone), [
+			var dpiCard = qos.card(_('Core 2 16-Slot HW DPI & Tracked IPs'), qos.badge(dpiText, dpiTone), [
 				E('div', { class: 'bcm-qos-kpi' }, [
 					dpiAvail
-						? _('%d DPI rules · %d tracked IPs').format((dpi.dom_rules || 0) + (dpi.sig_rules || 0), nft.app_ip_total || 0)
+						? _('%d / 16 HW DPI · %d tracked IPs').format((dpi.dom_rules || 0) + (dpi.sig_rules || 0), nft.app_ip_total || 0)
 						: _('%d tracked IPs').format(nft.app_ip_total || 0)
 				]),
 				E('p', { class: 'bcm-qos-note' }, [
 					dpiAvail
-						? _('SNI %d · QUIC %d · HTTP %d · OAF %d · Anti-BT %d · Active nft: %d').format(
-							dpi.sni_hits || 0, dpi.quic_hits || 0, dpi.http_hits || 0, dpi.oaf_hits || 0, dpi.bt_hits || 0,
+						? _('SNI %d · QUIC %d · HTTP %d · P2P %d · Active nft: %d → Core 1 4-Queue (Q0 RT / Q1 Interactive / Q2 Default / Q3 Bulk)').format(
+							dpi.sni_hits || 0, dpi.quic_hits || 0, dpi.http_hits || 0, dpi.bt_hits || 0,
 							Object.keys(nft.rules || {}).length)
-						: _('Hardware QoS mode active: Runner NATC/Runner QM/CNPL 8-VoQ queues, dnsmasq nftset, Port Shaper, and Netfilter DoS run at wire speed with zero DPI overhead.')
+						: _('Hardware QoS active: Core 0 TCAM + nftables DSCP marking → Core 1 4-Queue (Q0 RT / Q1 Interactive / Q2 Default / Q3 Bulk) + CNPL trTCM & dnsmasq nftset.')
 				]),
 				E('div', { class: 'bcm-qos-actions-row' }, [
-					dpiAvail ? E('a', { href: L.url('admin/network/bcm685xx_qos/applimit'), class: 'btn cbi-button cbi-button-action bcm-qos-btn-sm' }, [_('App & Domain Limits ↗')]) : null,
-					dpiAvail ? E('a', { href: L.url('admin/network/bcm685xx_qos/audit'), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Hardware Audit ↗')]) : null,
-					E('a', { href: L.url('admin/network/bcm685xx_qos/conntrack'), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Inspect Live Connections ↗')]),
-					E('a', { href: L.url('admin/network/bcm685xx_qos/cockpit'), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Scenario Presets ↗')])
+					dpiAvail ? E('a', { href: L.url(qos.ROUTES.applimit), class: 'btn cbi-button cbi-button-action bcm-qos-btn-sm' }, [_('App & Domain Limits ↗')]) : null,
+					dpiAvail ? E('a', { href: L.url(qos.ROUTES.audit), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Hardware Audit ↗')]) : null,
+					E('a', { href: L.url(qos.ROUTES.conntrack), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Inspect Live Connections ↗')]),
+					E('a', { href: L.url(qos.ROUTES.cockpit), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Scenario Presets ↗')])
+				])
+			]);
+
+			var rnrTcam = (data && data.rnr_tcam) || {};
+			var tcamRules = Array.isArray(rnrTcam.rules) ? rnrTcam.rules : [];
+			var clTcamCnt = 0;
+			var cgTcamCnt = 0;
+			var tcamClassifyHits = 0;
+			var tcamManagedCnt = 0;
+			tcamRules.forEach(function(r) {
+				var nm = String(r.name || '');
+				if (r.slot >= 32 && r.slot <= 63 && nm.indexOf('qos_') === 0) {
+					tcamManagedCnt++;
+					if (nm.indexOf('qos_cl_') === 0) {
+						clTcamCnt++;
+						tcamClassifyHits += Number(r.hits || 0);
+					} else if (nm.indexOf('qos_cg_') === 0) {
+						cgTcamCnt++;
+						tcamClassifyHits += Number(r.hits || 0);
+					}
+				}
+			});
+			var tcamClsTotal = clTcamCnt + cgTcamCnt;
+			var tcamTone = !rnrTcam.available ? '' : ((rnrTcam.ready && rnrTcam.enabled) ? (tcamClsTotal > 0 ? 'good' : 'info') : 'warn');
+			var tcamText = !rnrTcam.available ? _('Unavailable') : ((rnrTcam.ready && rnrTcam.enabled) ? _('%d auto-offloaded').format(tcamClsTotal) : _('Standby'));
+			var tcamCard = qos.card(_('Core 0 TCAM Auto-Offload (#32–#63)'), qos.badge(tcamText, tcamTone), [
+				E('div', { class: 'bcm-qos-kpi' }, [
+					_('%d classify · %d console').format(clTcamCnt, cgTcamCnt)
+				]),
+				E('p', { class: 'bcm-qos-note' }, [
+					_('Offloads eligible IPv4 classify (qos_cl_*) & console boost (qos_cg_*) to Core 0 TCAM qos_classify (Q0..Q3 + HW IPv4 DSCP remark). Hits %s · Total fp_qos %s · Managed %d/32').format(
+						tcamClassifyHits.toLocaleString(),
+						Number(rnrTcam.fp_qos || 0).toLocaleString(),
+						tcamManagedCnt
+					)
+				]),
+				E('div', { class: 'bcm-qos-actions-row' }, [
+					E('a', { href: L.url(qos.ROUTES.accel_tcam), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Manage Core 0 TCAM ↗')])
 				])
 			]);
 
 			dom.content(statusMount, [
-				E('div', { class: 'bcm-qos-grid' }, [catCard, dpiCard]),
+				E('div', { class: 'bcm-qos-grid' }, [catCard, dpiCard, tcamCard]),
 				renderActiveRulesTable(data, catIndex, oafMeta, hints)
 			]);
 		}
@@ -2266,7 +2304,7 @@ return view.extend({
 		o.default = '1'; o.rmempty = false;
 
 		o = sGlb.option(form.Flag, 'pure_ack_boost', _('Pure TCP ACK Acceleration'),
-			_('Prioritizes pure TCP ACK packets (<=80 bytes) into high-priority VoQ to prevent download stalls under uplink saturation.'));
+			_('Prioritizes pure TCP ACK packets (<=80 bytes) via high-priority DSCP into Core 1 Q0 Real-Time queue to prevent download stalls under uplink saturation.'));
 		o.default = '1'; o.rmempty = false;
 
 		o = sGlb.option(form.ListValue, 'pure_ack_cos', _('Pure ACK Queue'));
@@ -2292,7 +2330,8 @@ return view.extend({
 		o.default = '2';
 
 		/* Section 3: Console Game One-Click Boost */
-		var sCon = m.section(form.GridSection, 'console_game', _('Console & Gaming Host Boost (UDP ≠ 80,443)'));
+		var sCon = m.section(form.GridSection, 'console_game', _('Console & Gaming Host Boost (UDP ≠ 80,443)'),
+			_('Automatically offloads MAC / IPv4 entries to Core 0 TCAM qos_classify (managed slots #32–#63, Q0..Q3 + HW IPv4 DSCP remarking) alongside nftables DSCP marking.'));
 		sCon.addremove = true;
 		sCon.anonymous = true;
 		o = sCon.option(form.Flag, 'enabled', _('Enabled')); o.default = '1'; o.editable = true;
@@ -2428,7 +2467,8 @@ return view.extend({
 		].forEach(function(pair) { o.value(pair[0], pair[1]); });
 
 		/* Section 5: Custom Classify Rules (IPv6 Suffix Mask & ≠ Port Exclusion) */
-		var sCls = m.section(form.GridSection, 'classify', _('Custom Classification Rules (Supports IPv6 Suffix Mask & ≠ Port Exclusion)'));
+		var sCls = m.section(form.GridSection, 'classify', _('Custom Classification Rules (Supports IPv6 Suffix Mask & ≠ Port Exclusion)'),
+			_('Eligible IPv4 rules auto-offload to Core 0 TCAM qos_classify (managed slots #32–#63, Q0..Q3 + HW IPv4 DSCP remarking) while IPv6 and negated-port rules run in nftables → Core 1 4-Queue.'));
 		sCls.addremove = true;
 		sCls.anonymous = true;
 		sCls.sortable = true;
@@ -2454,7 +2494,7 @@ return view.extend({
 				dpiFormWrap.style.display = lastDpiAvail ? '' : 'none';
 			return qos.setupLivePage(
 				_('DPI Engine, App Catalog & Classification Rules'),
-				_('Manage & apply the %d-app signature catalog (TLS SNI + dnsmasq nftset + ports), live OpenAppFilter byte-offset rules, dynamic anti-bufferbloat protections, and custom IPv6-suffix rules.').format(catIndex.appCount || 302),
+				_('Core 0 TCAM auto-offload (#32–#63 Q0..Q3 + HW IPv4 DSCP remarking) + nftables DSCP marking → Core 1 4-Queue (Q0 RT / Q1 Interactive / Q2 Default / Q3 Bulk), paired with Core 2 16-slot HW DPI, %d-app catalog, and dnsmasq nftset.').format(catIndex.appCount || 302),
 				liveMount,
 				function(next) { renderTopLive(next); refreshNpuBadge(); },
 				formNode,

@@ -7427,3 +7427,1235 @@ msgstr "硬件转发与 Runner 卸载"
 msgid "Hardware Pipeline (CNPL/QM)"
 msgstr "硬件流水线 (CNPL / QM)"
 
+
+# BCM68560_B1 hardware QoS / Security / Behavior Audit alignment
+
+msgid "%d / %d ready"
+msgstr "%d / %d 已就绪"
+
+msgid "%d / %d up"
+msgstr "%d / %d 已连接"
+
+msgid "%d / 16 HW DPI · %d tracked IPs"
+msgstr "%d / 16 硬件 DPI · %d 已跟踪 IP"
+
+msgid "%d / 32 slots"
+msgstr "%d / 32 槽位"
+
+msgid "%d IPv4 (Tbl0) · %d IPv6 (Tbl1)"
+msgstr "%d IPv4 (表 0) · %d IPv6 (表 1)"
+
+msgid "%d Mbps Up"
+msgstr "%d Mbps 已连接"
+
+msgid "%d NATC Flows · %d DPI Pkts"
+msgstr "%d 条 NATC 流 · %d DPI 包"
+
+msgid "%d NATC · %d Flowtable · %d CPU"
+msgstr "%d NATC · %d 软加速 · %d CPU"
+
+msgid "%d QoS / %d total"
+msgstr "%d QoS / 共 %d 条"
+
+msgid "%d Tagged"
+msgstr "%d 已标记"
+
+msgid "%d auto-offloaded"
+msgstr "%d 条已自动卸载"
+
+msgid "%d classify · %d console"
+msgstr "%d 分类 · %d 主机"
+
+msgid "%d%% of displayed conntrack flows"
+msgstr "占当前显示连接的 %d%%"
+
+msgid "%s (%d Mbps) → %s (%d Mbps)"
+msgstr "%s (%d Mbps) → %s (%d Mbps)"
+
+msgid "%s FP hits"
+msgstr "%s 快路径命中"
+
+msgid "%s LVL1 pkts"
+msgstr "%s LVL1 包"
+
+msgid "%s RAM + %s CAM"
+msgstr "%s RAM + %s CAM"
+
+msgid "0% CPU wire-speed drop"
+msgstr "0% CPU 线速硬件丢弃"
+
+msgid "1. App / Domain Rate Limit: Click a Quick Preset or \"+ Add App / Domain Limit\" to cap upload/download speed of any domain, single app, multi-app combo, or port range via nftables metering + dnsmasq nftset + Runner Core 2 16-slot HW DPI."
+msgstr "1. 应用 / 域名限速：点击快捷预设或「+ 新增应用 / 域名限速」，通过 nftables 限速 + dnsmasq nftset + Runner 核心 2 16 槽硬件 DPI 对任意域名、单应用、多应用组合或端口段限制上下行速率。"
+
+msgid "1. Broadcom Brahma-B53 (2× 1.50 GHz ARMv8-A) provides hardware ARMv8 AES-CE, PMULL, SHA2-CE, SHA1-CE, CRC32, and ASIMD / NEON ChaCha20-Poly1305 acceleration for WireGuard, IPsec, OpenVPN, and kTLS."
+msgstr "1. 博通 Brahma-B53（双核 1.50 GHz ARMv8-A）提供硬件 ARMv8 AES-CE、PMULL、SHA2-CE、SHA1-CE、CRC32 与 ASIMD / NEON ChaCha20-Poly1305 加速，覆盖 WireGuard、IPsec、OpenVPN 与 kTLS。"
+
+msgid "1. Core 0 TCAM (managed slots #32–#63, qos_*) executes wire-speed hw_drop, proxy_bypass, and qos_classify (Q0..Q3 + HW IPv4 DSCP remarking) before NATC fastpath."
+msgstr "1. 核心 0 TCAM（托管槽位 #32–#63，qos_*）在 NATC 快路径前单周期执行线速 hw_drop、proxy_bypass 与 qos_classify（Q0–Q3 + 硬件 IPv4 DSCP 重标）。"
+
+msgid "1. Layer 1 — Runner Core 5 (dos_shield) executes 14 silicon-level anomaly checks (LAND/Blat, Xmas/NULL, SYN+FIN/RST, Bad Frag/IHL, ICMP PoD, Bogon, Scan, Smurf/Fraggle, IPv6 Hop0/RH0)."
+msgstr "1. 第 1 层 — Runner 核心 5（dos_shield）在硬件级并行执行 14 项异常报文检测（LAND/Blat、Xmas/NULL、SYN+FIN/RST、异常分片/IHL、ICMP 死亡之 Ping、Bogon、扫描、Smurf/Fraggle、IPv6 Hop0/RH0）。"
+
+msgid "1. Rate Limit / Monitor: Click \"+ Add Device Rate Limit\" to cap a LAN MAC's upload/download speed via Core 0 TCAM proxy_bypass (prevents NATC bypass) + nftables per-MAC metering; set 0/0 for unlimited traffic monitoring only."
+msgstr "1. 终端限速 / 监控：点击「+ 新增终端限速」，通过核心 0 TCAM proxy_bypass（防止 NATC 绕过限速）+ nftables 按 MAC 计量限制局域网终端上下行速率；填 0/0 仅监控不限速。"
+
+msgid "14-check pipeline"
+msgstr "14 项硬件检测管线"
+
+msgid "2-SP · Core 1 4-Queue + Voice/Remote"
+msgstr "2-SP · 核心 1 四队列 + 语音/远程"
+
+msgid "2. App / Domain / Port Blacklist: Click \"+ Block App / Domain\" (or switch Policy Action to Blacklist in the editor) to block apps or domains via nftables + dnsmasq nftset + Runner Core 2 16-slot HW DPI; single-port blocks automatically offload to Core 0 TCAM hw_drop (0% CPU wire-speed) without consuming custom meter slots."
+msgstr "2. 应用 / 域名 / 端口拉黑：点击「+ 拉黑应用 / 域名」（或在编辑器中将动作切为拉黑），通过 nftables + dnsmasq nftset + 核心 2 16 槽硬件 DPI 阻断目标；单端口阻断自动卸载至核心 0 TCAM hw_drop（0% CPU 线速丢弃），不占用自定义限速槽位。"
+
+msgid "2. Broadcom iproc-rng200 hardware TRNG feeds /dev/hwrng directly into the Linux kernel entropy pool; userspace urngd is optional/redundant while iproc-rng200 is active."
+msgstr "2. 博通 iproc-rng200 硬件真随机数发生器经 /dev/hwrng 直接向内核熵池供熵；iproc-rng200 运行时用户态 urngd 为可选/冗余组件。"
+
+msgid "2. Core 1 (tx_qos_engine) drives native 4-queue hardware WRR (16:8:4:2) and 96 CNPL trTCM port policers across UNIMAC ports 0–5 at 0% CPU. Inline Configure edits persist directly to UCI."
+msgstr "2. 核心 1（tx_qos_engine）以 0% CPU 驱动原生四队列硬件 WRR（16:8:4:2）及 96 路 CNPL trTCM 端口限速器（覆盖 UNIMAC 端口 0–5），在线配置会直接持久化到 UCI。"
+
+msgid "2. Layer 2 — Runner Core 4 (hash_l2_fdb) operates the 2,048 RAM + 64 CAM HASH engine for hardware L2 FDB learning, port-move detection, and MAC Spoof Lock."
+msgstr "2. 第 2 层 — Runner 核心 4（hash_l2_fdb）驱动 2,048 RAM + 64 CAM 硬件 HASH 引擎，实现二层 MAC 转发表学习、端口漂移检测与 MAC 防欺骗锁。"
+
+msgid "2. Silent Packet Blackhole: Click \"+ Block Device (Silent Drop)\" to enforce Core 0 TCAM hw_drop (0% CPU wire-speed) + nftables prerouting/bridge dropping 100% of bidirectional data packets while keeping Wi-Fi/LAN ARP/DHCP/ND intact with zero TCP RST or ICMP Reject."
+msgstr "2. 静默断网黑洞：点击「+ 静默拉黑终端」，由核心 0 TCAM hw_drop（0% CPU 线速）+ nftables prerouting/bridge 100% 静默丢弃双向数据包，同时保持 Wi-Fi/LAN 的 ARP/DHCP/ND 在线且不回发 TCP RST 或 ICMP 拒绝。"
+
+msgid "3-SP · Core 1 4-Queue + TCAM + ACK"
+msgstr "3-SP · 核心 1 四队列 + TCAM + ACK"
+
+msgid "3. Layer 3 — Runner Core 0 512×256-bit TCAM HW_DROP enforces single-cycle 0% CPU wire-speed drop for malicious source IPs, CIDRs, MACs, and L4 ports."
+msgstr "3. 第 3 层 — Runner 核心 0 512×256-bit 硬件 TCAM HW_DROP 对恶意源 IP、CIDR、MAC 及四层端口执行单周期 0% CPU 线速丢弃。"
+
+msgid "3. QM 160-Queue structured counters monitor LVL1 throughput, WRED drops, FPM congestion drops, and DQM full events in real time."
+msgstr "3. QM 160 队列结构化计数器实时监测 LVL1 吞吐、WRED 丢弃、FPM 拥塞丢弃与 DQM 队列满事件。"
+
+msgid "3. Runner Core 6 (m2u_tunnel) accelerates VXLAN, GRE, MAP-T/6in4, and IPv4/IPv6 multicast-to-unicast offload counters and can be armed or slept directly below."
+msgstr "3. Runner 核心 6（m2u_tunnel）负责 VXLAN、GRE、MAP-T/6in4 及 IPv4/IPv6 组播转单播卸载统计，并可在下方一键唤醒或休眠。"
+
+msgid "4. Layer 4 — Netfilter chain \"inet fw4 bcm685xx_qos_dos\" adds 8 configurable prerouting flood rate-limiters (SYN / FIN / ICMP pkt/s) before connection tracking."
+msgstr "4. 第 4 层 — Netfilter 链「inet fw4 bcm685xx_qos_dos」在连接跟踪前补充 8 项可调速率的泛洪限速规则（SYN / FIN / ICMP 每秒包数）。"
+
+msgid "ARMv8 Crypto Extensions · Broadcom Brahma-B53 (2× 1.50 GHz ARMv8-A)"
+msgstr "ARMv8 硬件加密扩展 · 博通 Brahma-B53（双核 1.50 GHz ARMv8-A）"
+
+msgid "Action / Queue"
+msgstr "动作 / 队列"
+
+msgid "Active (%d HW_DROP)"
+msgstr "已生效（%d 条丢弃）"
+
+msgid "Active Conntrack & NATC Hardware Flow Inspector"
+msgstr "实时连接追踪与 NATC 硬件流表检视器"
+
+msgid "Active HW_DROP Rules"
+msgstr "已生效 HW_DROP 规则"
+
+msgid "Active QM queues"
+msgstr "活跃 QM 队列"
+
+msgid "Active limits: %d groups (%d dropped pkts)"
+msgstr "活跃限速：%d 组（丢弃 %d 包）"
+
+msgid "Active queue drops"
+msgstr "主动队列丢弃"
+
+msgid "Active rate limits pair Core 0 TCAM proxy_bypass (managed slots #32–#63) with nftables per-MAC metering so Runner NATC never bypasses limits. Monitor-only (0/0), silent blacklist, and inactive scheduled rules occupy 0 slots."
+msgstr "生效中的限速规则通过核心 0 TCAM proxy_bypass（托管槽位 #32–#63）联动 nftables 按 MAC 计量，确保 Runner NATC 不会绕过限速。仅监控（0/0）、静默拉黑与休眠时段规则不占用槽位。"
+
+msgid "Active table rows: %d · Misses: %s"
+msgstr "当前表项：%d · 未命中：%s"
+
+msgid "Active · /dev/hwrng"
+msgstr "已启用 · /dev/hwrng"
+
+msgid "Add"
+msgstr "添加"
+
+msgid "Add HW Drop Rule"
+msgstr "新增硬件丢弃规则"
+
+msgid "Add watch domain substring (e.g. youtube.com, bilibili, tiktokcdn)…"
+msgstr "输入硬件监视域名关键词（如 youtube.com、bilibili、tiktokcdn）…"
+
+msgid "Added hardware watch domain: %s"
+msgstr "已添加硬件监视域名：%s"
+
+msgid "Aggregates recent accessed apps and domains per LAN client MAC/IP from Runner Core 2 L7 DPI (/sys/kernel/bcm6856_rnr/dpi_audit), paired with per-device nftables Host Limit byte counters when configured. Names resolve automatically via custom alias → DHCP hostname → domain fingerprint → MAC vendor, and can be renamed with one click."
+msgstr "基于 Runner 核心 2 L7 DPI（/sys/kernel/bcm6856_rnr/dpi_audit）按局域网终端 MAC/IP 汇总近期访问的应用与域名，配置终端限速后自动联动显示 nftables 字节计数；设备名按自定义别名 → DHCP 主机名 → 域名指纹 → MAC 厂商自动识别，支持一键重命名。"
+
+msgid "Alert #%d"
+msgstr "告警 #%d"
+
+msgid "All %d hardware domain watch slots are full. Clear rules before adding more."
+msgstr "全部 %d 个硬件域名监视槽位已满，请先清空后再添加。"
+
+msgid "All (%d)"
+msgstr "全部 (%d)"
+
+msgid "All Offloaded (%d)"
+msgstr "全部已卸载 (%d)"
+
+msgid "All Offloaded (NATC + Flowtable)"
+msgstr "全部已卸载（NATC + 软加速）"
+
+msgid "All TCAM rules: %d / %d slots"
+msgstr "全部 TCAM 规则：%d / %d 槽位"
+
+msgid "Anomalies detected"
+msgstr "已检出异常"
+
+msgid "Any"
+msgstr "任意"
+
+msgid "App/domain block rule activated (nftables + dnsmasq nftset + Core 2 HW DPI / Core 0 TCAM hw_drop) and existing sessions flushed."
+msgstr "应用/域名阻断规则已生效（nftables + dnsmasq nftset + 核心 2 硬件 DPI / 核心 0 TCAM hw_drop），已刷新既有硬件流。"
+
+msgid "App/domain rate limit updated live in nftables + Runner Core 2 HW DPI (<5 ms, zero disconnection)."
+msgstr "应用/域名限速已在 nftables + Runner 核心 2 硬件 DPI 中实时更新（<5 ms，零断流）。"
+
+msgid "App/domain rate-limit rule saved and synced to nftables + dnsmasq nftset + Runner Core 2 HW DPI."
+msgstr "应用/域名限速规则已保存，并已同步至 nftables + dnsmasq nftset + Runner 核心 2 硬件 DPI。"
+
+msgid "Applies to Linux tc egress port schedulers; independent of Core 1 hardware 16:8:4:2 WRR"
+msgstr "作用于 Linux tc 出口端口调度器，独立于核心 1 硬件 16:8:4:2 WRR"
+
+msgid "Apply MAC Limit"
+msgstr "应用 MAC 限速"
+
+msgid "Automatically offloads MAC / IPv4 entries to Core 0 TCAM qos_classify (managed slots #32–#63, Q0..Q3 + HW IPv4 DSCP remarking) alongside nftables DSCP marking."
+msgstr "在 nftables DSCP 标记之外，自动将 MAC / IPv4 条目卸载至核心 0 TCAM qos_classify（托管槽位 #32–#63，Q0–Q3 + 硬件 IPv4 DSCP 重标）。"
+
+msgid "BCM6856 Core 1 4-Queue Hardware Telemetry"
+msgstr "BCM6856 核心 1 原生四队列硬件遥测"
+
+msgid "BCM6856 Hardware + nftables Blocking: "
+msgstr "BCM6856 硬件 + nftables 阻断："
+
+msgid "BCM6856 NATC Dual-Stack Hardware Offload"
+msgstr "BCM6856 NATC 双栈硬件流表卸载"
+
+msgid "BCM6856 QoS Hardware Pipeline"
+msgstr "BCM6856 硬件流控管线"
+
+msgid "BCM6856 Runner Core 2 Hardware L7 DPI & 16-Slot Domain Watchlist"
+msgstr "BCM6856 Runner 核心 2 硬件 L7 DPI 与 16 槽域名监视表"
+
+msgid "BCM68560_B1 3-Layer Hardware Security Shield + Netfilter Flood Policing"
+msgstr "BCM68560_B1 三层硬件安全护盾 + Netfilter 泛洪限速"
+
+msgid "BCM68560_B1 3-layer hardware defense — Runner Core 5 14-check DoS Shield, Core 4 HASH L2 FDB & MAC Spoof Lock, Core 0 TCAM HW_DROP ACL — paired with Netfilter rate-limited flood policing."
+msgstr "BCM68560_B1 三层硬件安全防御 — Runner 核心 5 14 项硬件防攻击护盾、核心 4 HASH L2 FDB 与 MAC 防欺骗锁、核心 0 TCAM HW_DROP 线速丢弃 — 协同 Netfilter 速率限制抗泛洪。"
+
+msgid "BT / P2P (%d)"
+msgstr "BT / P2P (%d)"
+
+msgid "Backpressure"
+msgstr "存在背压"
+
+msgid "Bad Frag / IHL"
+msgstr "异常分片 / IHL"
+
+msgid "Behavior Audit & Logs"
+msgstr "行为审计与日志"
+
+msgid "Blacklist / Block (TCAM + nft / DPI)"
+msgstr "拉黑阻断（TCAM + nft / DPI）"
+
+msgid "Blat"
+msgstr "Blat 攻击"
+
+msgid "Bogon Source"
+msgstr "Bogon 非法源地址"
+
+msgid "Broadcom BCM6856 DPI Audit · Runner Core 2 L7 DPI (/sys/kernel/bcm6856_rnr/dpi_audit) + nftables App Metering"
+msgstr "博通 BCM6856 行为审计 · Runner 核心 2 硬件 L7 DPI（/sys/kernel/bcm6856_rnr/dpi_audit）+ nftables 应用计量"
+
+msgid "Broadcom BCM6856 nftables app-limit statistics and Runner Core 2 L7 DPI (/sys/kernel/bcm6856_rnr/dpi_audit) paired with TLS SNI, QUIC (HTTP/3), HTTP Host, and DNS behavior auditing."
+msgstr "博通 BCM6856 nftables 应用限速统计与 Runner 核心 2 硬件 L7 DPI（/sys/kernel/bcm6856_rnr/dpi_audit），支持 TLS SNI、QUIC（HTTP/3）、HTTP Host 与 DNS 行为审计。"
+
+msgid "Broadcom BCM68560_B1 Network Security · Brahma-B53 ARMv8 Crypto + iproc-rng200 TRNG + Runner Core 6"
+msgstr "博通 BCM68560_B1 网络安全 · Brahma-B53 ARMv8 硬件加密 + iproc-rng200 真随机数 + Runner 核心 6"
+
+msgid "Broadcom BCM68560_B1 Network Security · Core 5 DoS + Core 4 HASH FDB + Core 0 TCAM + Netfilter"
+msgstr "博通 BCM68560_B1 网络安全 · 核心 5 防攻击 + 核心 4 HASH FDB + 核心 0 TCAM + Netfilter"
+
+msgid "Broadcom BCM68560_B1 Network Security · UNIMAC tc clsact/mirred & NATC Capture Guidance"
+msgstr "博通 BCM68560_B1 网络安全 · UNIMAC tc clsact/mirred 镜像与 NATC 抓包指引"
+
+msgid "Broadcom Brahma-B53 ARMv8 Crypto Extensions"
+msgstr "博通 Brahma-B53 ARMv8 硬件加密扩展"
+
+msgid "Built-in"
+msgstr "内核内建"
+
+msgid "Bypass %s · Direct %s · QoS %s"
+msgstr "代理旁路 %s · 直通 %s · QoS %s"
+
+msgid "Bypass (0 ns)"
+msgstr "零开销旁路（0 ns）"
+
+msgid "CAM Used %d/%d · PM Hits %s / %s"
+msgstr "CAM 已用 %d/%d · 硬件命中 %s / %s"
+
+msgid "CNPL 96-Policer trTCM"
+msgstr "CNPL 96 路硬件 trTCM 限速"
+
+msgid "CNPL 96-Policer trTCM Per-Port Table (UCI Persisted)"
+msgstr "CNPL 96 路硬件 trTCM 端口限速表（UCI 持久化）"
+
+msgid "CNPL Hardware trTCM Port Policing & Linux tc (CAKE / ETS / TBF) Shaping"
+msgstr "CNPL 硬件 trTCM 端口限速与 Linux tc（CAKE / ETS / TBF）整形"
+
+msgid "CPU"
+msgstr "CPU 转发"
+
+msgid "Classification & TCAM Rules"
+msgstr "分类与硬件 TCAM 规则"
+
+msgid "Cleared all Runner Core 2 hardware domain watch rules."
+msgstr "已清空全部 Runner 核心 2 硬件域名监视规则。"
+
+msgid "Click \"Wake Core 2 (L7 DPI)\" to enable wire-speed hardware TLS SNI, HTTP Host, DNS, QUIC, SSH, P2P/STUN, and Fake-IP inspection with zero connection drops."
+msgstr "点击「唤醒核心 2 (L7 DPI)」即可零断流开启线速硬件 TLS SNI、HTTP Host、DNS、QUIC、SSH、P2P/STUN 与 Fake-IP 识别。"
+
+msgid "Complements Core 5 hardware anomaly detection and Core 0 TCAM wire-speed drop with per-second SYN/FIN/ICMP rate-limited flood policing in prerouting. Dropped: %s · Thresholds: ICMP %s · SYN %s · FIN %s (pkt/s)."
+msgstr "与核心 5 硬件异常检测及核心 0 TCAM 线速丢弃互补，在 prerouting 阶段执行每秒 SYN/FIN/ICMP 泛洪速率限制。已拦截：%s · 阈值：ICMP %s · SYN %s · FIN %s（包/秒）。"
+
+msgid "Configure App & Domain Limits ↗"
+msgstr "配置应用与域名限速 ↗"
+
+msgid "Configure BCM6856 CNPL hardware trTCM port rate limiting, Linux tc shaping (CAKE / ETS / TBF / IFB ingress), and RTT autorate."
+msgstr "配置 BCM6856 CNPL 硬件 trTCM 端口限速、Linux tc 整形（CAKE / ETS / TBF / IFB 入向）及 RTT 自适应调速。"
+
+msgid "Configure BCM6856 Runner Core 1 CNPL hardware trTCM port rate limiting (0% CPU) and/or Linux tc shaping (CAKE DiffServ8, ETS, Strict Priority, FQ-CoDel, TBF, IFB ingress) per interface."
+msgstr "按网口配置 BCM6856 Runner 核心 1 CNPL 硬件 trTCM 端口限速（0% CPU）及/或 Linux tc 整形（CAKE DiffServ8、ETS、严格优先级、FQ-CoDel、TBF、IFB 入向）。"
+
+msgid "Configure per-MAC silent blackholes (Core 0 TCAM hw_drop 0% CPU + nftables prerouting/bridge) or rate limits (Core 0 TCAM proxy_bypass + nftables per-MAC metering) with optional weekly & overnight schedules."
+msgstr "按终端 MAC 配置静默拉黑（核心 0 TCAM hw_drop 0% CPU + nftables prerouting/bridge）或上下行限速（核心 0 TCAM proxy_bypass + nftables 计量），支持按周与跨夜时段生效。"
+
+msgid "Confirm Core 0 TCAM Hardware Drop"
+msgstr "确认写入核心 0 TCAM 硬件丢弃"
+
+msgid "Confirm TCAM HW Drop"
+msgstr "确认 TCAM 硬件丢弃"
+
+msgid "Core %d switch failed: %s"
+msgstr "核心 %d 切换失败：%s"
+
+msgid "Core 0 Hardware TCAM QoS Offload"
+msgstr "核心 0 硬件 TCAM 流控卸载"
+
+msgid "Core 0 TCAM + nftables"
+msgstr "核心 0 TCAM + nftables"
+
+msgid "Core 0 TCAM Auto-Offload (#32–#63)"
+msgstr "核心 0 TCAM 自动卸载（#32–#63）"
+
+msgid "Core 0 TCAM IPv4 quick actions apply to IPv4 flows only."
+msgstr "核心 0 TCAM 快捷硬件操作仅支持 IPv4 流。"
+
+msgid "Core 0 TCAM Managed QoS Rules (#32–#63)"
+msgstr "核心 0 TCAM 流控托管规则（#32–#63）"
+
+msgid "Core 0 TCAM QoS Offload"
+msgstr "核心 0 TCAM 流控卸载"
+
+msgid "Core 0 TCAM Rules ↗"
+msgstr "核心 0 TCAM 规则 ↗"
+
+msgid "Core 0 TCAM auto-offload (#32–#63 Q0..Q3 + HW IPv4 DSCP remarking) + nftables DSCP marking → Core 1 4-Queue (Q0 RT / Q1 Interactive / Q2 Default / Q3 Bulk), paired with Core 2 16-slot HW DPI, %d-app catalog, and dnsmasq nftset."
+msgstr "核心 0 TCAM 自动卸载（#32–#63 槽位 Q0–Q3 + 硬件 IPv4 DSCP 重标）+ nftables DSCP 标记 → 核心 1 四队列（Q0 实时 / Q1 交互 / Q2 默认 / Q3 批量），协同核心 2 16 槽硬件 DPI、%d 项应用特征库与 dnsmasq nftset。"
+
+msgid "Core 0 TCAM hw_drop + nft"
+msgstr "核心 0 TCAM hw_drop + nft"
+
+msgid "Core 0 TCAM ↗"
+msgstr "核心 0 TCAM ↗"
+
+msgid "Core 0 hardware TCAM engine is currently paused; HW_DROP rules will not enforce until TCAM is enabled."
+msgstr "核心 0 硬件 TCAM 引擎当前已暂停，重新启用前 HW_DROP 规则不会生效。"
+
+msgid "Core 0 hardware TCAM ingress classifier enabled."
+msgstr "已启用核心 0 硬件 TCAM 入站分类器。"
+
+msgid "Core 1 4-Queue Hardware Breakdown (Q0..Q3)"
+msgstr "核心 1 原生四队列硬件分布（Q0–Q3）"
+
+msgid "Core 1 4-Queue TX QoS"
+msgstr "核心 1 四队列硬件发送 QoS"
+
+msgid "Core 1 TX QoS: %s pkts (%s) · Drops: %s · CNPL trTCM Green %s / Yellow %s / Red %s"
+msgstr "核心 1 TX QoS：%s 包（%s）· 丢弃：%s · CNPL trTCM 绿 %s / 黄 %s / 红 %s"
+
+msgid "Core 2 16-Slot HW DPI & Tracked IPs"
+msgstr "核心 2 16 槽硬件 DPI 与跟踪 IP"
+
+msgid "Core 2 16-Slot HW DPI + dnsmasq nftset + %d ports · %s"
+msgstr "核心 2 16 槽硬件 DPI + dnsmasq nftset + %d 端口规则 · %s"
+
+msgid "Core 2 Active · %d / %d Rules"
+msgstr "核心 2 运行中 · %d / %d 条规则"
+
+msgid "Core 2 DPI"
+msgstr "核心 2 硬件 DPI"
+
+msgid "Core 2 Idle"
+msgstr "核心 2 已休眠"
+
+msgid "Core 2 L7 classified: %d / %d inspected pkts (%s) · Works even when QoS shaping is paused."
+msgstr "核心 2 L7 识别：%d / %d 检测包（%s）· 即使暂停 QoS 整形仍独立工作。"
+
+msgid "Core 4 (hash_l2_fdb) is idle. Enable Core 4 above to activate hardware L2 FDB learning and MAC Spoof Lock."
+msgstr "核心 4（hash_l2_fdb）当前处于休眠状态，点击上方「启用核心 4」即可开启硬件二层 FDB 学习与 MAC 防欺骗锁。"
+
+msgid "Core 5 (dos_shield) is currently sleeping (e.g. balanced profile). Click \"Enable Core 5 (dos_shield)\" above to arm silicon-level 14-check anomaly inspection."
+msgstr "核心 5（dos_shield）当前处于休眠状态（如均衡功耗档位），点击上方「启用核心 5 (dos_shield)」即可立即开启 14 项芯片级异常检测。"
+
+msgid "Core 5 dos_shield"
+msgstr "核心 5 防攻击引擎"
+
+msgid "Core 5 hardware shield is armed and inspecting forwarded traffic. No malicious source IP alerts recorded yet."
+msgstr "核心 5 硬件防攻击护盾已布防并实时检测转发流量，暂未记录恶意源 IP 告警。"
+
+msgid "Core 6 (m2u_tunnel) is currently sleeping. Click \"Enable Core 6 (m2u_tunnel)\" above to arm hardware VXLAN / GRE / MAP-T and multicast-to-unicast acceleration."
+msgstr "核心 6（m2u_tunnel）当前处于休眠状态，点击上方「启用核心 6 (m2u_tunnel)」即可开启硬件 VXLAN / GRE / MAP-T 与组播转单播加速。"
+
+msgid "Core 6 switch failed: %s"
+msgstr "核心 6 切换失败：%s"
+
+msgid "Create rules in App & Domain Limits to track per-category upload/download traffic and enforce bandwidth caps, or add watch domains to Runner Core 2 L7 DPI (/sys/kernel/bcm6856_rnr/dpi_audit) above."
+msgstr "前往「应用与域名限速」创建规则即可跟踪分类上下行流量并限速，或在上方为 Runner 核心 2 L7 DPI（/sys/kernel/bcm6856_rnr/dpi_audit）添加硬件监视域名。"
+
+msgid "Crypto & Tunnel Kernel Components / Tools"
+msgstr "加解密与隧道内核组件 / 工具"
+
+msgid "Curated BCM6856 app signature catalog (%d apps · %d ports). Applying rules feeds Runner Core 2 16-slot HW DPI, dnsmasq nftset, and nftables DSCP marking into Core 1 4-Queue (Q0 RT / Q1 Interactive / Q2 Default / Q3 Bulk)."
+msgstr "内置 BCM6856 应用特征库（%d 个应用 · %d 项端口）。应用规则后自动下发至 Runner 核心 2 16 槽硬件 DPI、dnsmasq nftset 与 nftables DSCP 标记，联动核心 1 四队列（Q0 实时 / Q1 交互 / Q2 默认 / Q3 批量）。"
+
+msgid "Custom app signature catalog (%d apps · %d ports). Applying rules feeds Runner Core 2 16-slot HW DPI, dnsmasq nftset, and nftables DSCP marking into Core 1 4-Queue."
+msgstr "自定义应用特征库（%d 个应用 · %d 项端口）。应用规则后同步下发至 Runner 核心 2 16 槽硬件 DPI、dnsmasq nftset 及 nftables DSCP 标记（联动核心 1 四队列）。"
+
+msgid "DDR #%s · %s · %d pkts / %s"
+msgstr "DDR #%s · %s · %d 包 / %s"
+
+msgid "DPI / SNI (%d)"
+msgstr "DPI / SNI (%d)"
+
+msgid "DQM Full Events"
+msgstr "DQM 队满事件"
+
+msgid "DQM Non-Empty Queues"
+msgstr "DQM 非空队列数"
+
+msgid "Deleted TCAM HW_DROP rule #%d."
+msgstr "已删除 TCAM HW_DROP 规则 #%d。"
+
+msgid "Descriptor queue full"
+msgstr "描述符队列满次数"
+
+msgid "Dest Port"
+msgstr "目的端口"
+
+msgid "Direct /dev/hwrng kernel entropy feeding is active; urngd is optional/redundant."
+msgstr "已通过 /dev/hwrng 直接向内核熵池供熵，urngd 为可选/冗余组件。"
+
+msgid "Dst %s"
+msgstr "目的 %s"
+
+msgid "Eligible IPv4 rules auto-offload to Core 0 TCAM qos_classify (managed slots #32–#63, Q0..Q3 + HW IPv4 DSCP remarking) while IPv6 and negated-port rules run in nftables → Core 1 4-Queue."
+msgstr "符合条件的 IPv4 规则自动卸载至核心 0 TCAM qos_classify（托管槽位 #32–#63，Q0–Q3 + 硬件 IPv4 DSCP 重标），IPv6 与取反端口规则通过 nftables 联动核心 1 四队列。"
+
+msgid "Enable Core 2 for L7 tagging"
+msgstr "启用核心 2 开启 L7 标记"
+
+msgid "Enable Core 4 (hash_l2_fdb)"
+msgstr "启用核心 4 (hash_l2_fdb)"
+
+msgid "Enable Core 5 (dos_shield)"
+msgstr "启用核心 5 (dos_shield)"
+
+msgid "Enable Core 6 (m2u_tunnel)"
+msgstr "启用核心 6 (m2u_tunnel)"
+
+msgid "Enable TCAM Engine"
+msgstr "启用 TCAM 引擎"
+
+msgid "Enforced by Core 0 TCAM hw_drop (0% CPU wire-speed IPv4 drop, ARP/DHCP safe) + nftables prerouting/bridge (IPv4/IPv6). Keeps Wi-Fi/Ethernet association and DHCP lease intact without sending TCP RST or ICMP Reject, and flushes existing offloaded flows. Caution: do not block your own management device."
+msgstr "由核心 0 TCAM hw_drop（0% CPU 线速丢弃 IPv4，不影响 ARP/DHCP）+ nftables prerouting/bridge（IPv4/IPv6）联合执行，保持 Wi-Fi/有线关联与 DHCP 租约完整，不发 TCP RST/ICMP 拒绝，并自动清理既有硬件流。注意：切勿拉黑当前管理终端。"
+
+msgid "Enforced by Core 0 TCAM proxy_bypass (prevents NATC fastpath from bypassing limits) + nftables per-MAC metering. Setting 0/0 monitors live speed and cumulative bytes without enforcing a speed cap."
+msgstr "由核心 0 TCAM proxy_bypass（防止 NATC 硬件快路径绕过限速）+ nftables 按 MAC 计量执行；填 0/0 仅统计实时速率与累计字节而不限速。"
+
+msgid "Enforced via nftables + dnsmasq nftset + Runner Core 2 16-slot HW DPI (TLS/QUIC SNI & HTTP Host), with single-port blocks auto-offloaded to Core 0 TCAM hw_drop (0% CPU wire-speed). Existing offloaded sessions are cut off on apply without consuming the 14 custom meter slots."
+msgstr "由 nftables + dnsmasq nftset + Runner 核心 2 16 槽硬件 DPI（TLS/QUIC SNI 与 HTTP Host）联合执行，单端口阻断自动卸载至核心 0 TCAM hw_drop（0% CPU 线速）；应用时自动切断既有硬件流且不占用 14 个自定义限速槽位。"
+
+msgid "Enforced via nftables metering + dnsmasq nftset + Runner Core 2 16-slot HW DPI. Active connections are updated seamlessly without dropping TCP/QUIC sessions."
+msgstr "由 nftables 计量 + dnsmasq nftset + Runner 核心 2 16 槽硬件 DPI 执行，调整限速即时生效且不中断现有 TCP/QUIC 连接。"
+
+msgid "Enforces per-device bandwidth caps via BCM6856 Core 0 TCAM proxy_bypass + nftables per-MAC metering (persists across reboot). Set 0 for unlimited (stats only)."
+msgstr "通过 BCM6856 核心 0 TCAM proxy_bypass + nftables 按 MAC 计量实施单设备带宽上限（重启保留）；填 0 表示不限速仅统计。"
+
+msgid "Enter a valid domain substring without spaces (1–58 characters)."
+msgstr "请输入不含空格的有效域名关键词（1–58 字符）。"
+
+msgid "FDB Lookups / Hits"
+msgstr "FDB 查表 / 命中"
+
+msgid "FDB command failed: %s"
+msgstr "FDB 控制命令失败：%s"
+
+msgid "FDB control RPC failed"
+msgstr "FDB 控制 RPC 调用失败"
+
+msgid "FPM Congestion Drops"
+msgstr "FPM 拥塞丢弃"
+
+msgid "Failed to add watch domain: %s"
+msgstr "添加硬件监视域名失败：%s"
+
+msgid "Failed to clear watch rules: %s"
+msgstr "清空硬件监视规则失败：%s"
+
+msgid "Failed to delete TCAM rule"
+msgstr "删除 TCAM 规则失败"
+
+msgid "Failed to enable TCAM"
+msgstr "启用 TCAM 引擎失败"
+
+msgid "Failed to enable TCAM: %s"
+msgstr "启用 TCAM 引擎失败：%s"
+
+msgid "Failed to switch Runner core role"
+msgstr "切换 Runner 核心角色失败"
+
+msgid "Failed to toggle TCAM rule"
+msgstr "切换 TCAM 规则状态失败"
+
+msgid "Failed to wake Runner Core 2: %s"
+msgstr "唤醒 Runner 核心 2 失败：%s"
+
+msgid "Fake-IP"
+msgstr "Fake-IP"
+
+msgid "Flush FDB"
+msgstr "清空 FDB"
+
+msgid "Free-pool exhaustion"
+msgstr "空闲缓冲池耗尽"
+
+msgid "Full TCAM Classifier ↗"
+msgstr "完整 TCAM 分类器 ↗"
+
+msgid "Guarantees smooth voice/remote ports and balanced multi-tab browsing across Core 1 4-Queue + CNPL trTCM + Core 0 TCAM."
+msgstr "通过核心 1 四队列 + CNPL trTCM + 核心 0 TCAM 保障语音/远程桌面流畅与多标签网页均衡。"
+
+msgid "HASH Capacity"
+msgstr "HASH 硬件容量"
+
+msgid "HASH Self-Test"
+msgstr "HASH 硅片自检"
+
+msgid "HASH Self-Test FAIL"
+msgstr "HASH 自检失败"
+
+msgid "HASH Self-Test PASS"
+msgstr "HASH 自检通过"
+
+msgid "HASH engine self-test failed: %s"
+msgstr "HASH 硬件引擎自检失败：%s"
+
+msgid "HASH engine silicon self-test passed: %s"
+msgstr "HASH 硬件引擎硅片自检通过：%s"
+
+msgid "HASH self-test failed"
+msgstr "HASH 自检调用失败"
+
+msgid "HW DoS Shield & FDB Lock"
+msgstr "硬件防攻击与防欺骗"
+
+msgid "HW Hits"
+msgstr "硬件命中"
+
+msgid "HW Searches: %s"
+msgstr "硬件查表：%s"
+
+msgid "HW WRR 16:8:4:2 · Active"
+msgstr "硬件 WRR 16:8:4:2 · 运行中"
+
+msgid "HW WRR 16:8:4:2 · Standby"
+msgstr "硬件 WRR 16:8:4:2 · 待机"
+
+msgid "Hardware Checks"
+msgstr "硬件检测次数"
+
+msgid "Hardware L2 FDB table flushed."
+msgstr "硬件二层 FDB 转发表已清空。"
+
+msgid "Hardware Offload ↗"
+msgstr "硬件卸载 ↗"
+
+msgid "Hardware QoS Mode: applying rules feeds dnsmasq nftset, nftables DSCP marking (Core 1 4-Queue), and Core 0 TCAM auto-offload (%d apps · %d ports)."
+msgstr "硬件流控模式：应用规则后自动下发至 dnsmasq nftset、nftables DSCP 标记（核心 1 四队列）及核心 0 TCAM 自动卸载（%d 个应用 · %d 项端口）。"
+
+msgid "Hardware QoS Mode: dnsmasq nftset + %d port rules + Core 0 TCAM · %s"
+msgstr "硬件流控模式：dnsmasq nftset + %d 端口规则 + 核心 0 TCAM · %s"
+
+msgid "Hardware QoS active: Core 0 TCAM + nftables DSCP marking → Core 1 4-Queue (Q0 RT / Q1 Interactive / Q2 Default / Q3 Bulk) + CNPL trTCM & dnsmasq nftset."
+msgstr "硬件流控运行中：核心 0 TCAM + nftables DSCP 标记 → 核心 1 四队列（Q0 实时 / Q1 交互 / Q2 默认 / Q3 批量）+ CNPL trTCM 与 dnsmasq nftset。"
+
+msgid "Hardware Security Shield (Core 5 DoS · Core 4 FDB · Core 0 TCAM)"
+msgstr "硬件安全护盾（核心 5 防攻击 · 核心 4 FDB · 核心 0 TCAM）"
+
+msgid "Hardware Smart QoS"
+msgstr "硬件智能流控"
+
+msgid "Hardware watchlist: %d / %d slots used · /sys/kernel/bcm6856_rnr/dpi_audit"
+msgstr "硬件监视表：已用 %d / %d 槽位 · /sys/kernel/bcm6856_rnr/dpi_audit"
+
+msgid "ICMP Frag / PoD"
+msgstr "ICMP 分片 / PoD"
+
+msgid "IPv6 Hop0 / RH0"
+msgstr "IPv6 Hop0 / RH0 异常"
+
+msgid "Idle / Standby"
+msgstr "休眠 / 待机"
+
+msgid "Inspected Packets"
+msgstr "已检测报文"
+
+msgid "Install a persistent 0% CPU wire-speed HW Drop entry in BCM6856 Core 0 TCAM matching this IPv4 flow?"
+msgstr "是否向 BCM6856 核心 0 TCAM 写入一条持久化的 0% CPU 线速 HW_DROP 规则以丢弃此 IPv4 流？"
+
+msgid "Kernel Entropy Pool: %s bits · IRQs: %s"
+msgstr "内核熵池：%s bits · 中断：%s"
+
+msgid "Kernel components ready: %d / %d · Userspace tools: %d / %d"
+msgstr "内核组件就绪：%d / %d · 用户态工具：%d / %d"
+
+msgid "LAND"
+msgstr "LAND 攻击"
+
+msgid "LAND / Blat"
+msgstr "LAND / Blat 攻击"
+
+msgid "LVL1 %s · WRED %s · FPM %s · DQM Full %s"
+msgstr "LVL1 %s · WRED %s · FPM %s · DQM 满 %s"
+
+msgid "LVL1 Good Bytes"
+msgstr "LVL1 转发字节"
+
+msgid "LVL1 Good Packets"
+msgstr "LVL1 转发包数"
+
+msgid "Last Alert: %s (#%d)"
+msgstr "最近告警：%s (#%d)"
+
+msgid "Last VNI %s · Last Group %s"
+msgstr "最近 VNI %s · 最近组播组 %s"
+
+msgid "Layer 1 · Runner Core 5 Hardware DoS Shield (14-Check Silicon Inspection)"
+msgstr "第 1 层 · Runner 核心 5 硬件防攻击护盾（14 项芯片级检测）"
+
+msgid "Layer 2 · Runner Core 4 HASH L2 FDB (%s RAM + %s CAM) & MAC Spoof Lock"
+msgstr "第 2 层 · Runner 核心 4 HASH L2 FDB（%s RAM + %s CAM）与 MAC 防欺骗锁"
+
+msgid "Layer 3 · Core 0 Hardware TCAM HW_DROP ACL (0% CPU Wire-Speed Drop)"
+msgstr "第 3 层 · 核心 0 硬件 TCAM HW_DROP ACL（0% CPU 线速丢弃）"
+
+msgid "Layer 4 · Netfilter Rate-Limited Flood & Scan Shield (inet fw4 bcm685xx_qos_dos)"
+msgstr "第 4 层 · Netfilter 速率限制抗泛洪与扫描防护（inet fw4 bcm685xx_qos_dos）"
+
+msgid "Learned Entries"
+msgstr "已学习表项"
+
+msgid "Link Down"
+msgstr "未连接"
+
+msgid "Link State"
+msgstr "链路状态"
+
+msgid "Link: %s · Speed: %s · RX / TX: %s / %s"
+msgstr "链路：%s · 速率：%s · 收 / 发：%s / %s"
+
+msgid "Linux Flowtable"
+msgstr "Linux 软加速"
+
+msgid "Linux nf_conntrack + BCM6856 NATC Dual-Stack Hardware Flow Table + Runner Core 2 L7 DPI inspection with Core 0 TCAM hardware actions, console UDP game boost, and per-MAC rate limiting."
+msgstr "融合 Linux nf_conntrack、BCM6856 NATC 双栈硬件流表与 Runner 核心 2 硬件 L7 DPI，支持核心 0 TCAM 硬件快捷提权/丢弃、主机游戏 UDP 加速与按 MAC 限速。"
+
+msgid "Linux tc ETS (%d SP + WRR)"
+msgstr "Linux tc ETS（%d 严格优先 + WRR）"
+
+msgid "Linux tc ETS (%d SP + WRR) + TBF %s"
+msgstr "Linux tc ETS（%d 严格优先 + WRR）+ TBF %s"
+
+msgid "Linux tc ETS (SP + WRR, 8-Band)"
+msgstr "Linux tc ETS（严格优先 + WRR，8 频段）"
+
+msgid "Linux tc Port Scheduler Preset:"
+msgstr "Linux tc 端口调度预设："
+
+msgid "Linux tc Strict Priority (8-Band)"
+msgstr "Linux tc 严格优先级（8 频段）"
+
+msgid "Linux tc Strict Priority + TBF %s"
+msgstr "Linux tc 严格优先级 + TBF %s"
+
+msgid "Linux tc port scheduler preset \"%s\" applied with zero reboot."
+msgstr "Linux tc 端口调度预设「%s」已热生效（无需重启）。"
+
+msgid "Live Broadcom BCM6856 Core 1 4-Queue WRR, 96-policer CNPL trTCM (UCI persisted), QM 160-Queue structured KPIs, and Core 0 TCAM managed QoS rules (#32–#63)."
+msgstr "实时呈现博通 BCM6856 核心 1 四队列硬件 WRR、96 路 CNPL trTCM（UCI 持久化）、QM 160 队列结构化遥测及核心 0 TCAM 流控托管规则（#32–#63）。"
+
+msgid "Live Broadcom Brahma-B53 (2× 1.50 GHz ARMv8-A) AES-CE/PMULL/SHA2/CRC32, ChaCha20-Poly1305 NEON, iproc-rng200 TRNG, Runner Core 6 VXLAN/GRE/MAP-T/M2U, and VPN interfaces."
+msgstr "实时监控博通 Brahma-B53（双核 1.50 GHz ARMv8-A）AES-CE/PMULL/SHA2/CRC32、NEON ChaCha20-Poly1305、iproc-rng200 硬件真随机数、Runner 核心 6 隧道/组播转单播及 VPN 接口。"
+
+msgid "Live Connections & NATC"
+msgstr "实时连接与 NATC 流表"
+
+msgid "Live QoS Cockpit"
+msgstr "实时流控驾驶舱"
+
+msgid "Live UNIMAC Port Status (eth0–eth3)"
+msgstr "UNIMAC 物理网口实时状态（eth0–eth3）"
+
+msgid "Live counters combine Core 0 TCAM, Runner Core 2 16-slot HW DPI, conntrack, dnsmasq nftset, and fw4 nftables DSCP marking."
+msgstr "实时计数融合核心 0 TCAM、Runner 核心 2 16 槽硬件 DPI、conntrack、dnsmasq nftset 与 fw4 nftables DSCP 标记。"
+
+msgid "M2U Replicas %s · IGMP %s"
+msgstr "M2U 复制 %s · IGMP %s"
+
+msgid "M2U Subscribers"
+msgstr "M2U 订阅终端"
+
+msgid "MAC"
+msgstr "MAC 地址"
+
+msgid "MAC Spoof Lock ON"
+msgstr "MAC 防欺骗锁已开启"
+
+msgid "MAC Spoof Lock disabled."
+msgstr "MAC 防欺骗锁已关闭。"
+
+msgid "MAC Spoof Lock enabled — port moves for learned MACs will raise spoof alerts."
+msgstr "MAC 防欺骗锁已开启 — 已学习 MAC 跨口漂移时将触发硬件欺骗告警。"
+
+msgid "MAC Spoof Lock: OFF (Enable)"
+msgstr "MAC 防欺骗锁：已关（点击开启）"
+
+msgid "MAC Spoof Lock: ON (Unlock)"
+msgstr "MAC 防欺骗锁：已开（点击解锁）"
+
+msgid "Manage Core 0 TCAM ↗"
+msgstr "管理核心 0 TCAM ↗"
+
+msgid "Manage in Core 0 TCAM ↗"
+msgstr "在核心 0 TCAM 中管理 ↗"
+
+msgid "Managed QoS (#32–#63)"
+msgstr "流控托管（#32–#63）"
+
+msgid "Manual (#0–#31)"
+msgstr "手动规则（#0–#31）"
+
+msgid "Match Fields"
+msgstr "匹配条件"
+
+msgid "Matched in Conntrack"
+msgstr "连接表已关联 NATC"
+
+msgid "Meter engine: nftables app/domain metering + Runner Core 2 L7 DPI (/sys/kernel/bcm6856_rnr/dpi_audit) · %d active rate-limited group(s)"
+msgstr "计量引擎：nftables 应用/域名计量 + Runner 核心 2 硬件 L7 DPI（/sys/kernel/bcm6856_rnr/dpi_audit）· %d 个活跃限速组"
+
+msgid "Mirror Role"
+msgstr "镜像角色"
+
+msgid "Mirrored Source"
+msgstr "被镜像源口"
+
+msgid "Mode: %s%s · 0% CPU hardware policing across UNIMAC/PON ports."
+msgstr "模式：%s%s · 覆盖 UNIMAC/PON 端口的 0% CPU 硬件限速。"
+
+msgid "Monitor Target"
+msgstr "镜像观察口"
+
+msgid "Monitor bandwidth bottleneck: %s. Mirroring a faster port into a slower monitor port can cause egress drops during bursts — consider mirroring a single direction or capturing a specific host."
+msgstr "镜像带宽瓶颈警告：%s。将高速口镜像至低速观察口在突发流量下可能产生发送丢包，建议仅镜像单方向或按单主机抓包。"
+
+msgid "Monitor port %s is currently link-down. Mirrored frames transmitted to a link-down port are dropped — connect a capture host before starting Wireshark/tcpdump."
+msgstr "镜像观察口 %s 当前未连接，发往断开端口的镜像帧会被直接丢弃 — 请先接入抓包主机再启动 Wireshark/tcpdump。"
+
+msgid "Multi-token filter: IP, port, SNI, app, MAC, natc, tbl0, tbl1, eth0, Q6…"
+msgstr "多词过滤：IP、端口、SNI、应用、MAC、natc、tbl0、tbl1、eth0、Q6…"
+
+msgid "Multicast v4 / v6"
+msgstr "组播 IPv4 / IPv6"
+
+msgid "NATC Active · %s flows"
+msgstr "NATC 运行中 · %s 条流"
+
+msgid "NATC Flows: %s"
+msgstr "NATC 流数：%s"
+
+msgid "NATC HW Flows"
+msgstr "NATC 硬件流表"
+
+msgid "NATC HW Only"
+msgstr "仅看 NATC 硬件流"
+
+msgid "NATC HW Only (%d)"
+msgstr "仅 NATC 硬件流 (%d)"
+
+msgid "NATC Hardware Fastpath Capture Notice"
+msgstr "NATC 硬件快路径抓包提示"
+
+msgid "NATC Hardware Table ↗"
+msgstr "NATC 硬件流表 ↗"
+
+msgid "NATC Offload & Tuning ↗"
+msgstr "NATC 硬件卸载与调优 ↗"
+
+msgid "NATC Ready"
+msgstr "NATC 就绪"
+
+msgid "NATC Tbl0 (IPv4)"
+msgstr "NATC 表 0 (IPv4)"
+
+msgid "NATC Tbl1 (IPv6)"
+msgstr "NATC 表 1 (IPv6)"
+
+msgid "NATC Unavailable"
+msgstr "NATC 未就绪"
+
+msgid "Name"
+msgstr "名称"
+
+msgid "Negotiated Speed"
+msgstr "协商速率"
+
+msgid "Network Security"
+msgstr "网络安全防护"
+
+msgid "No active TCAM HW_DROP rules installed. Add a rule above or click \"TCAM HW Drop\" on an alert/FDB entry; other TCAM rule types can be managed in Full TCAM Classifier."
+msgstr "暂无已生效的 TCAM HW_DROP 规则。可在上方快捷新增，或在告警/FDB 行点击「TCAM 硬件丢弃」；其余类型规则可在「完整 TCAM 分类器」管理。"
+
+msgid "No active app-limit metering groups yet"
+msgstr "暂无活跃的应用限速计量组"
+
+msgid "No hardware TRNG bound to /dev/hwrng; fallback software entropy daemon (urngd) recommended."
+msgstr "未检测到绑定至 /dev/hwrng 的硬件真随机数发生器，建议保留软件熵守护进程 urngd。"
+
+msgid "No hardware domain watch rules programmed (0 / %d slots used). Add a domain substring above to count wire-speed Core 2 L7 DPI matches (/sys/kernel/bcm6856_rnr/dpi_audit)."
+msgstr "尚未配置硬件域名监视规则（已用 0 / %d 槽位）。在上方添加域名关键词即可统计核心 2 L7 DPI 线速命中次数（/sys/kernel/bcm6856_rnr/dpi_audit）。"
+
+msgid "No learned hardware FDB entries reported yet."
+msgstr "暂未上报硬件学习到的 FDB 表项。"
+
+msgid "No managed Core 0 TCAM QoS rules active in slots #32–#63. Active host blocks/limits, single-port app blocks, console boosts, and IPv4 classify rules auto-offload here when QoS rules are applied."
+msgstr "托管槽位 #32–#63 当前无活跃流控 TCAM 规则。应用终端拉黑/限速、单端口应用阻断、主机游戏加速或 IPv4 分类规则后将自动卸载至此。"
+
+msgid "Offload / Path"
+msgstr "卸载 / 路径"
+
+msgid "Offloads eligible IPv4 classify (qos_cl_*) & console boost (qos_cg_*) to Core 0 TCAM qos_classify (Q0..Q3 + HW IPv4 DSCP remark). Hits %s · Total fp_qos %s · Managed %d/32"
+msgstr "将符合条件的 IPv4 分类（qos_cl_*）与主机加速（qos_cg_*）自动卸载至核心 0 TCAM qos_classify（Q0–Q3 + 硬件 IPv4 DSCP 重标）。命中 %s · 累计 fp_qos %s · 托管 %d/32"
+
+msgid "Ops %s · Volume %s"
+msgstr "操作 %s · 流量 %s"
+
+msgid "Optional (HW TRNG active)"
+msgstr "可选（硬件 TRNG 已启用）"
+
+msgid "P2P/STUN"
+msgstr "P2P/STUN"
+
+msgid "PHY / Role"
+msgstr "物理口 / 角色"
+
+msgid "Parsed %d port range(s) — enforced by nftables metering; single-port block rules auto-offload to Core 0 TCAM hw_drop (0% CPU)."
+msgstr "已解析 %d 组端口范围 — 由 nftables 计量执行；单端口阻断规则自动卸载至核心 0 TCAM hw_drop（0% CPU）。"
+
+msgid "Pattern"
+msgstr "匹配关键词"
+
+msgid "Per-Device Rate Limit / Monitor"
+msgstr "单终端限速 / 流量监控"
+
+msgid "Per-MAC Rate Limit (Core 0 TCAM + nftables)"
+msgstr "按 MAC 限速（核心 0 TCAM + nftables）"
+
+msgid "Per-MAC limiter: %d / %d devices"
+msgstr "按 MAC 限速设备：%d / %d 台"
+
+msgid "Per-MAC rate limit applied to %s."
+msgstr "已对 %s 应用按 MAC 限速。"
+
+msgid "Please enter at least one match condition (Source IPv4/CIDR, Source MAC, Protocol, or Dest Port)."
+msgstr "请至少填写一项匹配条件（源 IPv4/CIDR、源 MAC、协议或目的端口）。"
+
+msgid "Port %s"
+msgstr "端口 %s"
+
+msgid "Port Moves"
+msgstr "端口漂移"
+
+msgid "Port Moves / Spoof Alerts"
+msgstr "端口漂移 / 欺骗告警"
+
+msgid "Port Shaping (CNPL / Linux tc) & Autorate"
+msgstr "端口整形（CNPL / Linux tc）与自适应"
+
+msgid "Port Shaping (CNPL trTCM / Linux tc) & RTT Autorate"
+msgstr "端口硬件整形（CNPL trTCM / Linux tc）与 RTT 自适应"
+
+msgid "Port Warning: "
+msgstr "端口告警："
+
+msgid "Prioritizes game/voice ports, dnsmasq app domains, and pure ACKs via Core 1 4-Queue + CNPL trTCM + Core 0 TCAM."
+msgstr "通过核心 1 四队列 + CNPL trTCM + 核心 0 TCAM 优先调度游戏/语音端口、dnsmasq 应用域名与纯 ACK 报文。"
+
+msgid "Prioritizes pure TCP ACK packets (<=80 bytes) via high-priority DSCP into Core 1 Q0 Real-Time queue to prevent download stalls under uplink saturation."
+msgstr "将纯 TCP ACK 报文（≤80 字节）以高优 DSCP 送入核心 1 Q0 实时队列，防止上行打满时下行卡顿。"
+
+msgid "Program Core 0 TCAM Q0 Boost rule (RT / DSCP EF 46)"
+msgstr "写入核心 0 TCAM Q0 实时提权规则（RT / DSCP EF 46）"
+
+msgid "Program Core 0 TCAM wire-speed HW Drop rule (0% CPU)"
+msgstr "写入核心 0 TCAM 线速硬件丢弃规则（0% CPU）"
+
+msgid "Programmed Core 0 TCAM HW Drop rule %s for %s → %s:%s (0% CPU). "
+msgstr "已为核心 0 TCAM 写入线速丢弃规则 %s（%s → %s:%s，0% CPU）。"
+
+msgid "Programmed Core 0 TCAM HW_DROP rule at slot #%d (%s)."
+msgstr "已将核心 0 TCAM HW_DROP 规则写入槽位 #%d（%s）。"
+
+msgid "Programmed Core 0 TCAM Q0 RT Boost rule %s (EF remark) for %s → %s:%s. "
+msgstr "已为核心 0 TCAM 写入 Q0 实时提权规则 %s（EF 重标，%s → %s:%s）。"
+
+msgid "Programs a 256-bit ternary HW_DROP entry in BCM68560_B1 Core 0 TCAM (slots #0–#63) for single-cycle 0% CPU wire-speed drop. Blank fields act as hardware wildcards."
+msgstr "向 BCM68560_B1 核心 0 TCAM（槽位 #0–#63）写入 256 位三态 HW_DROP 规则，实现单周期 0% CPU 线速丢弃；留空字段为硬件通配符。"
+
+msgid "Proxy Bypass"
+msgstr "代理旁路"
+
+msgid "Pure Hardware QoS Mode (No Core 2 DPI): "
+msgstr "纯硬件流控模式（未启用核心 2 DPI）："
+
+msgid "Q0 · Real-Time"
+msgstr "Q0 · 实时优先"
+
+msgid "Q1 · Interactive"
+msgstr "Q1 · 交互优先"
+
+msgid "Q2 · Default"
+msgstr "Q2 · 默认转发"
+
+msgid "Q3 · Bulk"
+msgstr "Q3 · 批量下载"
+
+msgid "QM 160-Queue Health"
+msgstr "QM 160 队列健康度"
+
+msgid "QM 160-Queue Structured Telemetry"
+msgstr "QM 160 队列结构化遥测"
+
+msgid "QM debugfs (/sys/kernel/debug/bcm6856_rnr/qm_status) unavailable."
+msgstr "QM 调试节点（/sys/kernel/debug/bcm6856_rnr/qm_status）不可用。"
+
+msgid "QM dequeued frames"
+msgstr "QM 已出队帧数"
+
+msgid "QM forwarded volume"
+msgstr "QM 转发总量"
+
+msgid "QoS %s · Drop %s · Bypass %s · Direct %s · Slots #32–#63"
+msgstr "QoS %s · 丢弃 %s · 旁路 %s · 直通 %s · 托管槽位 #32–#63"
+
+msgid "QoS Classify"
+msgstr "QoS 分类"
+
+msgid "QoS Hardware Pipeline"
+msgstr "硬件流控管线 (Core 1 / CNPL / QM)"
+
+msgid "Queue / Engine"
+msgstr "队列 / 引擎"
+
+msgid "Quick Per-Device Rate Limit (Core 0 TCAM + nftables MAC)"
+msgstr "快捷单终端限速（核心 0 TCAM + nftables MAC）"
+
+msgid "RX / TX Bytes"
+msgstr "接收 / 发送字节"
+
+msgid "Rate-limit or block apps, domains, categories, and ports via nftables + dnsmasq nftset + Runner Core 2 16-slot HW DPI, with single-port blocks auto-offloaded to Core 0 TCAM hw_drop (0% CPU)."
+msgstr "通过 nftables + dnsmasq nftset + Runner 核心 2 16 槽硬件 DPI 对应用、域名、分类与端口进行限速或拉黑；单端口阻断自动卸载至核心 0 TCAM hw_drop（0% CPU）。"
+
+msgid "Raw XRDP Register Snapshots (QM / FPM / SBPM / CNPL)"
+msgstr "原始 XRDP 硬件寄存器快照（QM / FPM / SBPM / CNPL）"
+
+msgid "Real-Time Group Traffic Ranking (nftables & Core 2 L7 DPI)"
+msgstr "实时分组流量排行（nftables 与核心 2 硬件 L7 DPI）"
+
+msgid "Real-time BCM6856 Core 1 4-Queue + CNPL trTCM + Core 0 TCAM telemetry, Runner Core 2 L7 DPI, Elephant & PPS Guard protection, and RTT Autorate status with zero steady-state CPU overhead."
+msgstr "实时监控 BCM6856 核心 1 四队列 + CNPL trTCM + 核心 0 TCAM 硬件遥测、Runner 核心 2 硬件 L7 DPI 及 RTT 自适应调速状态。"
+
+msgid "Removed per-MAC rate limit for %s."
+msgstr "已移除 %s 的按 MAC 限速。"
+
+msgid "Reset failed"
+msgstr "重置失败"
+
+msgid "Rule #%d"
+msgstr "规则 #%d"
+
+msgid "Rule Hits"
+msgstr "规则命中"
+
+msgid "Runner Core %d armed (%s)."
+msgstr "Runner 核心 %d 已启动（%s）。"
+
+msgid "Runner Core %d placed into idle power-saving mode."
+msgstr "Runner 核心 %d 已进入休眠节能模式。"
+
+msgid "Runner Core 0 NATC hardware-offloaded flows bypass Linux tc clsact/mirred, so only CPU-path packets are mirrored while NATC is active. To capture a single host in full without disabling global 2.5G hardware offload, add a TCAM Proxy Bypass rule for that host IP/MAC."
+msgstr "Runner 核心 0 NATC 硬件卸载流会绕过 Linux tc clsact/mirred，因此 NATC 开启时仅会镜像经过 CPU 路径的报文。若需在不关闭全局 2.5G 硬件卸载的情况下完整抓包某台主机，请为其 IP/MAC 添加一条 TCAM 代理旁路（proxy_bypass）规则。"
+
+msgid "Runner Core 2 16-slot HW DPI is not loaded. L7 DPI matching is inactive; Core 0 TCAM, Core 1 4-Queue + CNPL trTCM, nftables + dnsmasq nftset, and Port Shaper remain active."
+msgstr "Runner 核心 2 16 槽硬件 DPI 未加载，L7 DPI 匹配暂未运行；核心 0 TCAM、核心 1 四队列 + CNPL trTCM、nftables + dnsmasq nftset 与端口整形仍正常运行。"
+
+msgid "Runner Core 2 L7 DPI awakened and active."
+msgstr "Runner 核心 2 硬件 L7 DPI 已唤醒并运行。"
+
+msgid "Runner Core 2 L7 DPI is currently idle: "
+msgstr "Runner 核心 2 硬件 L7 DPI 当前处于休眠状态："
+
+msgid "Runner Core 2 L7 DPI sysfs (/sys/kernel/bcm6856_rnr/dpi_audit) is not available on this kernel."
+msgstr "当前内核未提供 Runner 核心 2 L7 DPI sysfs 节点（/sys/kernel/bcm6856_rnr/dpi_audit）。"
+
+msgid "Runner Core 6 M2U & Tunnel Offload (m2u_tunnel)"
+msgstr "Runner 核心 6 组播转单播与隧道卸载（m2u_tunnel）"
+
+msgid "Runner Core 6 armed (m2u_tunnel)."
+msgstr "Runner 核心 6 已启动（m2u_tunnel）。"
+
+msgid "Runner Core 6 placed into idle power-saving mode."
+msgstr "Runner 核心 6 已进入休眠节能模式。"
+
+msgid "Runner Cores ↗"
+msgstr "Runner 核心控制台 ↗"
+
+msgid "Runner HW Shield"
+msgstr "Runner 硬件护盾"
+
+msgid "Runner NATC & Core 2 L7 DPI"
+msgstr "Runner NATC 与核心 2 L7 DPI"
+
+msgid "Runner NATC offloaded flows: %d · Rate-limited devices: %d (Core 0 TCAM proxy_bypass + nftables per-MAC metering)"
+msgstr "Runner NATC 硬件流：%d 条 · 限速设备：%d 台（核心 0 TCAM proxy_bypass + nftables 按 MAC 计量）"
+
+msgid "SNI %d · QUIC %d · HTTP %d · P2P %d · Active nft: %d → Core 1 4-Queue (Q0 RT / Q1 Interactive / Q2 Default / Q3 Bulk)"
+msgstr "SNI %d · QUIC %d · HTTP %d · P2P %d · 生效 nft：%d → 核心 1 四队列（Q0 实时 / Q1 交互 / Q2 默认 / Q3 批量）"
+
+msgid "SNI / Host / App joined"
+msgstr "已关联 SNI / 域名 / 应用"
+
+msgid "SSH"
+msgstr "SSH"
+
+msgid "SYN Flood / Port Scan"
+msgstr "SYN 泛洪 / 端口扫描"
+
+msgid "SYN tracker"
+msgstr "SYN 追踪计数"
+
+msgid "SYN+FIN / SYN+RST"
+msgstr "SYN+FIN / SYN+RST 非法标志"
+
+msgid "Scenario \"%s\" applied to Core 2 DPI, nftables, Core 0 TCAM, and Core 1 4-Queue / CNPL trTCM scheduler."
+msgstr "场景预设「%s」已应用至核心 2 DPI、nftables、核心 0 TCAM 与核心 1 四队列 / CNPL trTCM 调度器。"
+
+msgid "Set CIR = 0 to disable hardware policing on this UNIMAC port. PIR defaults to CIR when smaller. Changes apply immediately to CNPL hardware and persist to UCI."
+msgstr "将 CIR 设为 0 可关闭该 UNIMAC 端口硬件限速；PIR 小于 CIR 时自动对齐 CIR。保存后即时下发至 CNPL 硬件并持久化到 UCI。"
+
+msgid "Sleep Core 4"
+msgstr "休眠核心 4"
+
+msgid "Sleep Core 5"
+msgstr "休眠核心 5"
+
+msgid "Sleep Core 6"
+msgstr "休眠核心 6"
+
+msgid "Slot #%d"
+msgstr "槽位 #%d"
+
+msgid "Slower Target"
+msgstr "观察口速率偏低"
+
+msgid "Smurf / Fraggle"
+msgstr "Smurf / Fraggle 放大攻击"
+
+msgid "Source IPv4 / CIDR"
+msgstr "源 IPv4 / CIDR"
+
+msgid "Source MAC"
+msgstr "源 MAC 地址"
+
+msgid "Spoof Lock armed"
+msgstr "防欺骗锁已布防"
+
+msgid "Spoof Lock unlocked"
+msgstr "防欺骗锁未锁定"
+
+msgid "Src %s"
+msgstr "源 %s"
+
+msgid "Standby · 0 Active Rules"
+msgstr "待机 · 0 条生效规则"
+
+msgid "TCAM + nft Drop"
+msgstr "TCAM + nft 丢弃"
+
+msgid "TCAM + nft Ready"
+msgstr "TCAM + nft 就绪"
+
+msgid "TCAM 256-Bit Hits"
+msgstr "TCAM 256 位命中"
+
+msgid "TCAM Bypass + nft Meter"
+msgstr "TCAM 旁路 + nft 计量"
+
+msgid "TCAM HW Drop"
+msgstr "TCAM 硬件丢弃"
+
+msgid "TCAM HW Drop IP"
+msgstr "TCAM 拉黑该 IP"
+
+msgid "TCAM HW Drop MAC"
+msgstr "TCAM 拉黑 MAC"
+
+msgid "TCAM HW Drop RPC failed"
+msgstr "TCAM 硬件丢弃 RPC 调用失败"
+
+msgid "TCAM HW Drop failed: %s"
+msgstr "TCAM 硬件丢弃写入失败：%s"
+
+msgid "TCAM HW Drops"
+msgstr "TCAM 硬件丢弃数"
+
+msgid "TCAM Proxy Bypass ↗"
+msgstr "TCAM 代理旁路 ↗"
+
+msgid "TCAM Q0 Boost"
+msgstr "TCAM Q0 提权"
+
+msgid "TCAM hw_drop + nft Pre/Bridge"
+msgstr "TCAM hw_drop + nft 桥/预路由"
+
+msgid "TCAM rule programming failed: %s"
+msgstr "写入 TCAM 规则失败：%s"
+
+msgid "TCP SYN Seen"
+msgstr "TCP SYN 报文数"
+
+msgid "TX %s · Drops %s · HW WRR 16:8:4:2 · tc: %s"
+msgstr "发送 %s · 丢弃 %s · 硬件 WRR 16:8:4:2 · tc：%s"
+
+msgid "Testing HASH…"
+msgstr "正在自检 HASH…"
+
+msgid "Tip: NATC Tbl0 (IPv4) / Tbl1 (IPv6) badges identify flows accelerated directly in BCM6856 Runner NATC hardware tables. For IPv4 flows, TCAM Q0 programs a Core 0 hardware TCAM entry into Core 1 Q0 (RT / EF) and TCAM Drop installs a wire-speed 0% CPU drop rule. Game boosts Console UDP traffic and Limit applies Core 0 TCAM proxy_bypass + nftables per-MAC metering."
+msgstr "提示：NATC 表 0 (IPv4) / 表 1 (IPv6) 徽章标识已直接在 BCM6856 Runner NATC 硬件流表卸载的连接。对 IPv4 流可一键执行「TCAM Q0 提权」送入核心 1 Q0（RT / EF）或「TCAM 硬件丢弃」执行 0% CPU 线速拦截；「游戏」加速主机 UDP，「限速」通过核心 0 TCAM proxy_bypass + nftables 按 MAC 限速。"
+
+msgid "Tip: Runner Core 2 L7 DPI is currently standby/unavailable. NATC Tbl0/Tbl1 hardware offload detection, IPv4 Core 0 TCAM Q0 Boost / HW Drop, Console UDP boost, and per-MAC rate limiting remain active."
+msgstr "提示：Runner 核心 2 硬件 L7 DPI 当前休眠或不可用，但 NATC 表 0/表 1 硬件流表识别、IPv4 核心 0 TCAM Q0 提权 / 硬件丢弃、主机 UDP 加速与按 MAC 限速均正常工作。"
+
+msgid "Total Alerts"
+msgstr "累计告警"
+
+msgid "Total Conntrack"
+msgstr "当前连接总数"
+
+msgid "Total Core 1 TX: %s pkts (%s) · Drops: %s · NATC Hits: %s"
+msgstr "核心 1 累计发送：%s 包（%s）· 丢弃：%s · NATC 命中：%s"
+
+msgid "Total FP TCAM Hits"
+msgstr "快路径 TCAM 总命中"
+
+msgid "Total Pkts"
+msgstr "总包数"
+
+msgid "Tracks per-category and per-app upload & download traffic via nftables app-limit counters paired with Runner Core 2 L7 DPI (/sys/kernel/bcm6856_rnr/dpi_audit). Click any active group row to inspect matching domains and LAN devices."
+msgstr "通过 nftables 应用限速计数器联动 Runner 核心 2 硬件 L7 DPI（/sys/kernel/bcm6856_rnr/dpi_audit）统计各分类与应用上下行流量；点击活跃行可下钻查看域名与局域网设备。"
+
+msgid "Tunnel & Mcast Packets"
+msgstr "隧道与组播报文"
+
+msgid "Ucast %s · Bcast %s · Mcast %s"
+msgstr "单播 %s · 广播 %s · 组播 %s"
+
+msgid "Updated CNPL policer on port %d (%s) and persisted to UCI."
+msgstr "已更新端口 %d（%s）CNPL 硬件限速器并持久化至 UCI。"
+
+msgid "Uses 14 custom app-limit pools (Groups #11–#24) backed by nftables + dnsmasq nftset + Runner Core 2 16-slot HW DPI. Block rules (including Core 0 TCAM hw_drop port blocks), categories, and BT/Elephant do not consume these 14 slots."
+msgstr "使用 14 个自定义应用限速池（组 #11–#24），底层由 nftables + dnsmasq nftset + Runner 核心 2 16 槽硬件 DPI 驱动；阻断规则（含核心 0 TCAM hw_drop 端口阻断）、大类与 BT/大象流不占用这 14 个槽位。"
+
+msgid "VLAN"
+msgstr "VLAN"
+
+msgid "VXLAN / GRE / MAP-T"
+msgstr "VXLAN / GRE / MAP-T"
+
+msgid "VXLAN · GRE · MAP-T / 6in4"
+msgstr "VXLAN · GRE · MAP-T / 6in4"
+
+msgid "VXLAN: %s · GRE: %s · MAP-T/6in4: %s · IPv4 Mcast: %s · IPv6 Mcast: %s · M2U Replicas: %s · Subscribers: %s · Last VNI: %s · Last Group: %s"
+msgstr "VXLAN：%s · GRE：%s · MAP-T/6in4：%s · IPv4 组播：%s · IPv6 组播：%s · M2U 复制：%s · 订阅终端：%s · 最近 VNI：%s · 最近组播组：%s"
+
+msgid "WRED Drops"
+msgstr "WRED 主动丢弃"
+
+msgid "WRR %d · DSCP %s"
+msgstr "WRR 权重 %d · DSCP %s"
+
+msgid "Wake Core 2 (L7 DPI)"
+msgstr "唤醒核心 2 (L7 DPI)"
+
+msgid "Waking…"
+msgstr "正在唤醒…"
+
+msgid "Xmas / NULL Scan"
+msgstr "Xmas / NULL 扫描"
+
+msgid "e.g. 192.168.1.50/32"
+msgstr "例：192.168.1.50/32"
+
+msgid "e.g. 443 or 23"
+msgstr "例：443 或 23"
+
+msgid "e.g. aa:bb:cc:dd:ee:ff"
+msgstr "例：aa:bb:cc:dd:ee:ff"
+
+msgid "e.g. block_attacker"
+msgstr "例：block_attacker"
+
+msgid "nft + DPI Drop"
+msgstr "nft + DPI 丢弃"
+
+msgid "nftables + Core 2 HW DPI"
+msgstr "nftables + 核心 2 硬件 DPI"
+
+msgid "nftables / DPI Rate Limit"
+msgstr "nftables / DPI 限速"
+
+msgid "nftables App Meter"
+msgstr "nftables 应用计量"
+
+msgid "nftables App Meter · %d Active"
+msgstr "nftables 应用计量 · %d 活跃"
+
+msgid "nftables application metering counters are currently unavailable"
+msgstr "nftables 应用计量计数器当前不可用"
+
+msgid "tc clsact / mirred"
+msgstr "tc clsact / mirred 软件镜像"

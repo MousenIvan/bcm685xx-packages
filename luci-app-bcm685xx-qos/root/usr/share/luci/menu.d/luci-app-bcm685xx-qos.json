@@ -1,6 +1,6 @@
 {
 	"admin/network/bcm685xx_qos": {
-		"title": "Smart SQM & Security",
+		"title": "Hardware Smart QoS",
 		"order": 59,
 		"action": {
 			"type": "firstchild"
@@ -10,7 +10,7 @@
 		}
 	},
 	"admin/network/bcm685xx_qos/cockpit": {
-		"title": "Live SQM Cockpit",
+		"title": "Live QoS Cockpit",
 		"order": 10,
 		"action": {
 			"type": "view",
@@ -20,20 +20,9 @@
 			"acl": [ "luci-app-bcm685xx-qos" ]
 		}
 	},
-	"admin/network/bcm685xx_qos/conntrack": {
-		"title": "Live Connections",
-		"order": 20,
-		"action": {
-			"type": "view",
-			"path": "bcm685xx-qos/conntrack"
-		},
-		"depends": {
-			"acl": [ "luci-app-bcm685xx-qos" ]
-		}
-	},
 	"admin/network/bcm685xx_qos/rules": {
-		"title": "DPI & Priority Rules",
-		"order": 30,
+		"title": "Classification & TCAM Rules",
+		"order": 20,
 		"action": {
 			"type": "view",
 			"path": "bcm685xx-qos/rules"
@@ -44,7 +33,7 @@
 	},
 	"admin/network/bcm685xx_qos/hosts": {
 		"title": "Per-Device Rate Limiting",
-		"order": 40,
+		"order": 30,
 		"action": {
 			"type": "view",
 			"path": "bcm685xx-qos/hosts"
@@ -55,7 +44,7 @@
 	},
 	"admin/network/bcm685xx_qos/applimit": {
 		"title": "App & Domain Rate Limiting",
-		"order": 45,
+		"order": 40,
 		"action": {
 			"type": "view",
 			"path": "bcm685xx-qos/applimit"
@@ -75,64 +64,9 @@
 			"acl": [ "luci-app-bcm685xx-qos" ]
 		}
 	},
-	"admin/network/bcm685xx_qos/audit": {
-		"title": "Network Behavior Audit",
-		"order": 55,
-		"action": {
-			"type": "view",
-			"path": "bcm685xx-qos/audit"
-		},
-		"depends": {
-			"acl": [ "luci-app-bcm685xx-qos" ]
-		}
-	},
-	"admin/network/bcm685xx_qos/dos": {
-		"title": "DoS & Flood Protection",
-		"order": 60,
-		"action": {
-			"type": "view",
-			"path": "bcm685xx-qos/dos"
-		},
-		"depends": {
-			"acl": [ "luci-app-bcm685xx-qos" ]
-		}
-	},
-	"admin/network/bcm685xx_qos/mirror": {
-		"title": "Port Traffic Mirroring",
-		"order": 65,
-		"action": {
-			"type": "view",
-			"path": "bcm685xx-qos/mirror"
-		},
-		"depends": {
-			"acl": [ "luci-app-bcm685xx-qos" ]
-		}
-	},
-	"admin/network/bcm685xx_qos/offload": {
-		"title": "Forwarding & Runner Offload",
-		"order": 70,
-		"action": {
-			"type": "view",
-			"path": "bcm685xx-qos/offload"
-		},
-		"depends": {
-			"acl": [ "luci-app-bcm685xx-qos" ]
-		}
-	},
-	"admin/network/bcm685xx_qos/vpn": {
-		"title": "Crypto, VPN & TRNG",
-		"order": 75,
-		"action": {
-			"type": "view",
-			"path": "bcm685xx-qos/vpn"
-		},
-		"depends": {
-			"acl": [ "luci-app-bcm685xx-qos" ]
-		}
-	},
 	"admin/network/bcm685xx_qos/te": {
-		"title": "Hardware Pipeline (CNPL/QM)",
-		"order": 80,
+		"title": "QoS Hardware Pipeline",
+		"order": 60,
 		"action": {
 			"type": "view",
 			"path": "bcm685xx-qos/te"
@@ -141,19 +75,151 @@
 			"acl": [ "luci-app-bcm685xx-qos" ]
 		}
 	},
-	"admin/network/bcm685xx_offload": {
+
+	"admin/network/bcm685xx_security": {
+		"title": "Network Security",
+		"order": 60,
 		"action": {
-			"type": "alias",
-			"path": "admin/network/bcm685xx_qos/offload"
+			"type": "firstchild"
 		},
 		"depends": {
 			"acl": [ "luci-app-bcm685xx-qos" ]
 		}
 	},
+	"admin/network/bcm685xx_security/dos": {
+		"title": "HW DoS Shield & FDB Lock",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "bcm685xx-qos/dos"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm685xx-qos" ]
+		}
+	},
+	"admin/network/bcm685xx_security/vpn": {
+		"title": "Crypto, VPN & TRNG",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "bcm685xx-qos/vpn"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm685xx-qos" ]
+		}
+	},
+	"admin/network/bcm685xx_security/mirror": {
+		"title": "Port Traffic Mirroring",
+		"order": 30,
+		"action": {
+			"type": "view",
+			"path": "bcm685xx-qos/mirror"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm685xx-qos" ]
+		}
+	},
+
+	"admin/network/bcm685xx_audit": {
+		"title": "Network Behavior Audit",
+		"order": 61,
+		"action": {
+			"type": "firstchild"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm685xx-qos" ]
+		}
+	},
+	"admin/network/bcm685xx_audit/audit": {
+		"title": "Behavior Audit & Logs",
+		"order": 10,
+		"action": {
+			"type": "view",
+			"path": "bcm685xx-qos/audit"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm685xx-qos" ]
+		}
+	},
+	"admin/network/bcm685xx_audit/conntrack": {
+		"title": "Live Connections & NATC",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "bcm685xx-qos/conntrack"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm685xx-qos" ]
+		}
+	},
+
+	"admin/network/bcm685xx_qos/offload": {
+		"action": {
+			"type": "alias",
+			"path": "admin/network/bcm6856_accel/offload"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm6856-rnr" ]
+		}
+	},
+	"admin/network/bcm685xx_qos/dos": {
+		"action": {
+			"type": "alias",
+			"path": "admin/network/bcm685xx_security/dos"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm685xx-qos" ]
+		}
+	},
+	"admin/network/bcm685xx_qos/vpn": {
+		"action": {
+			"type": "alias",
+			"path": "admin/network/bcm685xx_security/vpn"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm685xx-qos" ]
+		}
+	},
+	"admin/network/bcm685xx_qos/mirror": {
+		"action": {
+			"type": "alias",
+			"path": "admin/network/bcm685xx_security/mirror"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm685xx-qos" ]
+		}
+	},
+	"admin/network/bcm685xx_qos/audit": {
+		"action": {
+			"type": "alias",
+			"path": "admin/network/bcm685xx_audit/audit"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm685xx-qos" ]
+		}
+	},
+	"admin/network/bcm685xx_qos/conntrack": {
+		"action": {
+			"type": "alias",
+			"path": "admin/network/bcm685xx_audit/conntrack"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm685xx-qos" ]
+		}
+	},
+	"admin/network/bcm685xx_offload": {
+		"action": {
+			"type": "alias",
+			"path": "admin/network/bcm6856_accel/offload"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm6856-rnr" ]
+		}
+	},
 	"admin/network/bcm685xx_vpn": {
 		"action": {
 			"type": "alias",
-			"path": "admin/network/bcm685xx_qos/vpn"
+			"path": "admin/network/bcm685xx_security/vpn"
 		},
 		"depends": {
 			"acl": [ "luci-app-bcm685xx-qos" ]
@@ -162,7 +228,7 @@
 	"admin/network/bcm685xx_dos": {
 		"action": {
 			"type": "alias",
-			"path": "admin/network/bcm685xx_qos/dos"
+			"path": "admin/network/bcm685xx_security/dos"
 		},
 		"depends": {
 			"acl": [ "luci-app-bcm685xx-qos" ]
@@ -171,16 +237,7 @@
 	"admin/network/bcm685xx_mirror": {
 		"action": {
 			"type": "alias",
-			"path": "admin/network/bcm685xx_qos/mirror"
-		},
-		"depends": {
-			"acl": [ "luci-app-bcm685xx-qos" ]
-		}
-	},
-	"admin/network/bcm685xx_audit": {
-		"action": {
-			"type": "alias",
-			"path": "admin/network/bcm685xx_qos/audit"
+			"path": "admin/network/bcm685xx_security/mirror"
 		},
 		"depends": {
 			"acl": [ "luci-app-bcm685xx-qos" ]

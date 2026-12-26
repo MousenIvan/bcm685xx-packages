@@ -160,6 +160,10 @@ export const parse_rnr_cores_detail = hw.parse_rnr_cores_detail;
 export const parse_rnr_dpi_audit = hw.parse_rnr_dpi_audit;
 export const parse_rnr_dos_status = hw.parse_rnr_dos_status;
 export const parse_rnr_m2u_status = hw.parse_rnr_m2u_status;
+export const parse_rnr_fdb_table = hw.parse_rnr_fdb_table;
+export const parse_rnr_hash_status = hw.parse_rnr_hash_status;
+export const parse_rnr_tcam_rules = hw.parse_rnr_tcam_rules;
+export const parse_rnr_natc_flows = hw.parse_rnr_natc_flows;
 export const parse_bcm6856_crypto = hw.parse_bcm6856_crypto;
 export const parse_host_limit_nft_status = hw.parse_host_limit_nft_status;
 export const parse_port_mirror = hw.parse_port_mirror;
@@ -1825,10 +1829,24 @@ export function build_nft_rules(enabled, classify_sections, global_sec, app_sect
 			let m = match(s, /meta priority set 0:([0-7]) return/);
 			if (m != null && index(s, 'dscp set') < 0) {
 				let dval = COS_DSCP_MAP[+m[1]];
-				if (index(s, 'meta nfproto ipv4') >= 0) {
-					s = replace(s, 'meta priority set 0:' + m[1] + ' return', `ip dscp set ${dval} meta priority set 0:${m[1]} return`);
-				} else if (index(s, 'meta nfproto ipv6') >= 0) {
-					s = replace(s, 'meta priority set 0:' + m[1] + ' return', `ip6 dscp set ${dval} meta priority set 0:${m[1]} return`);
+				let has_v4 = index(s, 'meta nfproto ipv4') >= 0 || index(s, 'ip saddr') >= 0 || index(s, 'ip daddr') >= 0;
+				let has_v6 = index(s, 'meta nfproto ipv6') >= 0 || index(s, 'ip6 saddr') >= 0 || index(s, 'ip6 daddr') >= 0;
+				if (has_v4 && !has_v6) {
+					push(dscp_stmts, replace(s, 'meta priority set 0:' + m[1] + ' return', `ip dscp set ${dval} meta priority set 0:${m[1]} return`));
+					continue;
+				}
+				if (has_v6 && !has_v4) {
+					push(dscp_stmts, replace(s, 'meta priority set 0:' + m[1] + ' return', `ip6 dscp set ${dval} meta priority set 0:${m[1]} return`));
+					continue;
+				}
+				if (!has_v4 && !has_v6 && index(s, 'ipv6-icmp') < 0) {
+					/* Dual-stack rule: split into IPv4 + IPv6 DSCP marking so BCM6856 Core 1 Q0..Q3 & CAKE diffserv both see DSCP */
+					let body_trim = replace(s, /^\t+/, '');
+					let s4 = '\t\tmeta nfproto ipv4 ' + replace(body_trim, 'meta priority set 0:' + m[1] + ' return', `ip dscp set ${dval} meta priority set 0:${m[1]} return`);
+					let s6 = '\t\tmeta nfproto ipv6 ' + replace(body_trim, 'meta priority set 0:' + m[1] + ' return', `ip6 dscp set ${dval} meta priority set 0:${m[1]} return`);
+					push(dscp_stmts, s4);
+					push(dscp_stmts, s6);
+					continue;
 				}
 			}
 			push(dscp_stmts, s);

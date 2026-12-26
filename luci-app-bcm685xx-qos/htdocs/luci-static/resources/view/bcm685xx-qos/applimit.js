@@ -331,7 +331,7 @@ return view.extend({
 							draft.error = '';
 							renderModalBody();
 						}
-					}, [qos.icon('bolt', 13), _('DPI Token-Bucket Limit')]),
+					}, [qos.icon('bolt', 13), _('nftables / DPI Rate Limit')]),
 					E('button', {
 						type: 'button',
 						class: 'bcm-qos-applim-action-btn' + (isBlk ? ' is-block-active' : ''),
@@ -340,7 +340,7 @@ return view.extend({
 							draft.error = '';
 							renderModalBody();
 						}
-					}, [qos.icon('ban', 13), _('Blacklist / Block App (DPI Drop)')])
+					}, [qos.icon('ban', 13), _('Blacklist / Block (TCAM + nft / DPI)')])
 				];
 
 				/* Segmented match mode selector (reuses native .bcm-qos-cat-tabs/.bcm-qos-cat-tab) */
@@ -532,7 +532,7 @@ return view.extend({
 								: _('Enter at least one port or port range for TCP (wildcard all-TCP is disabled for safety).');
 						} else {
 							portHintEl.style.color = '';
-							portHintEl.textContent = _('Parsed %d port range(s) — enforced by BCM6856 Runner Core 2 L7 DPI meter (overrides passive category groups 1–10).').format(pv.specs.length);
+							portHintEl.textContent = _('Parsed %d port range(s) — enforced by nftables metering; single-port block rules auto-offload to Core 0 TCAM hw_drop (0% CPU).').format(pv.specs.length);
 						}
 					};
 					updatePortHint();
@@ -721,11 +721,11 @@ return view.extend({
 							if (res.schedule_enabled && !res.schedule_active) {
 								okMsg = _('Scheduled rule saved (%s–%s); currently waiting for active time window.').format(draft.schedule_start, draft.schedule_end);
 							} else if (res.action === 'block') {
-								okMsg = _('App/domain block rule activated in kernel DPI and existing sessions flushed.');
+								okMsg = _('App/domain block rule activated (nftables + dnsmasq nftset + Core 2 HW DPI / Core 0 TCAM hw_drop) and existing sessions flushed.');
 							} else if (res.fast_path) {
-								okMsg = _('App/domain rate limit updated live in BCM6856 Runner Core 2 L7 DPI (<5 ms, zero disconnection).');
+								okMsg = _('App/domain rate limit updated live in nftables + Runner Core 2 HW DPI (<5 ms, zero disconnection).');
 							} else {
-								okMsg = _('App/domain rate-limit rule saved and synced to BCM6856 Runner Core 2 L7 DPI meter.');
+								okMsg = _('App/domain rate-limit rule saved and synced to nftables + dnsmasq nftset + Runner Core 2 HW DPI.');
 							}
 							luciUi.addNotification(null, E('p', {}, [okMsg]), 'info');
 							if (triggerRefresh) triggerRefresh();
@@ -739,8 +739,8 @@ return view.extend({
 
 				var actionSection = isBlk
 					? E('div', { class: 'bcm-qos-applim-block-note' }, [
-						E('strong', {}, [_('Kernel DPI First-Packet Blocking: ')]),
-						_('Matched connections (TLS SNI, QUIC (HTTP/3) SNI, HTTP Host, port/byte signatures, or dynamic BT/Elephant) are dropped immediately in kernel DPI (DoH-proof), existing offloaded sessions are cut off on apply, and none of the 14 custom group meter slots are consumed.')
+						E('strong', {}, [_('BCM6856 Hardware + nftables Blocking: ')]),
+						_('Enforced via nftables + dnsmasq nftset + Runner Core 2 16-slot HW DPI (TLS/QUIC SNI & HTTP Host), with single-port blocks auto-offloaded to Core 0 TCAM hw_drop (0% CPU wire-speed). Existing offloaded sessions are cut off on apply without consuming the 14 custom meter slots.')
 					])
 					: E('div', {}, [
 						E('div', { class: 'bcm-qos-applim-rate-grid' }, [
@@ -756,7 +756,7 @@ return view.extend({
 							])
 						]),
 						E('div', { class: 'bcm-qos-applim-hint', style: 'margin-top:8px' }, [
-							_('Enforced by the BCM6856 Runner Core 2 L7 DPI kernel token-bucket meter (/proc/bcm685xx_dpi/group_stats). Active connections are updated seamlessly without dropping TCP/QUIC sessions.')
+							_('Enforced via nftables metering + dnsmasq nftset + Runner Core 2 16-slot HW DPI. Active connections are updated seamlessly without dropping TCP/QUIC sessions.')
 						])
 					]);
 
@@ -825,8 +825,8 @@ return view.extend({
 			var dpiAvail = !!dpi.available;
 
 			var noDpiBanner = !dpiAvail ? E('div', { class: 'bcm-qos-cat-result is-error', style: 'margin-bottom:14px' }, [
-				E('strong', {}, [_('Pure Hardware QoS Mode (No Kernel DPI): ')]),
-				_('BCM6856 Runner Core 2 L7 DPI is not installed or loaded. App/domain rate limiting, DPI blocking, and behavior auditing are disabled; Runner NATC/Runner QM/CNPL 8-VoQ queues, Port Shaper, and Netfilter DoS remain active.')
+				E('strong', {}, [_('Pure Hardware QoS Mode (No Core 2 DPI): ')]),
+				_('Runner Core 2 16-slot HW DPI is not loaded. L7 DPI matching is inactive; Core 0 TCAM, Core 1 4-Queue + CNPL trTCM, nftables + dnsmasq nftset, and Port Shaper remain active.')
 			]) : null;
 
 			var qosPausedBanner = (d.qos_enabled === false) ? E('div', { class: 'bcm-qos-cat-result is-error', style: 'margin-bottom:14px' }, [
@@ -864,7 +864,7 @@ return view.extend({
 				E('div', { class: 'bcm-qos-kpi' }, [_('%d / %d slots used').format(slotsUsed, slotsMax)]),
 				qos.meterBar(slotsUsed, slotsMax),
 				E('p', { class: 'bcm-qos-note' }, [
-					_('Uses 14 custom app-limit pools (Groups #11–#24) in BCM6856 Runner Core 2 L7 DPI (UL + DL per pool). Block rules, categories, and BT/Elephant do not consume these 14 slots.')
+					_('Uses 14 custom app-limit pools (Groups #11–#24) backed by nftables + dnsmasq nftset + Runner Core 2 16-slot HW DPI. Block rules (including Core 0 TCAM hw_drop port blocks), categories, and BT/Elephant do not consume these 14 slots.')
 				])
 			]);
 
@@ -894,7 +894,7 @@ return view.extend({
 						totalHwDrops || mib.total_drop_pkts || 0,
 						totalBlockedPkts,
 						qos.formatBytes(totalBlockedBytes),
-						(ppe && ppe.entries) || 0,
+						(ppe && (ppe.active_flows || ppe.entries)) || 0,
 						(dpi && dpi.flows_tracked) || 0
 					)
 				])
@@ -1002,9 +1002,11 @@ return view.extend({
 				} else if (isBlk) {
 					hwSlotEl = r.enabled
 						? E('div', { class: 'bcm-qos-mono' }, [
-							E('span', { class: 'bcm-qos-block-tag' }, [qos.icon('ban', 12), _('DPI Block')]),
+							E('span', { class: 'bcm-qos-block-tag' }, [qos.icon('ban', 12), (r.match_type === 'proto_port' && !r.wildcard_udp) ? _('TCAM + nft Drop') : _('nft + DPI Drop')]),
 							E('div', { class: 'bcm-qos-note', style: 'margin:2px 0 0;font-size:11px' }, [
-								r.grp > 0 ? _('Group #%d blocked').format(r.grp) : _('No meter slot used')
+								(r.match_type === 'proto_port' && !r.wildcard_udp)
+									? _('Core 0 TCAM hw_drop + nft')
+									: (r.grp > 0 ? _('Group #%d blocked').format(r.grp) : _('No meter slot used'))
 							])
 						])
 						: E('span', { class: 'bcm-qos-note', style: 'margin:0' }, [_('Disabled')]);
@@ -1013,7 +1015,7 @@ return view.extend({
 						? E('div', { class: 'bcm-qos-mono' }, [
 							E('strong', {}, [_('Group #%d').format(r.grp)]),
 							E('div', { class: 'bcm-qos-note', style: 'margin:2px 0 0;font-size:11px' }, [
-								_('BCM6856 Runner Core 2 L7 DPI meter')
+								_('nftables + Core 2 HW DPI')
 							])
 						])
 						: E('span', { class: 'bcm-qos-note', style: 'margin:0' }, [r.enabled ? _('Waiting Apply') : _('Disabled')]);
@@ -1147,8 +1149,8 @@ return view.extend({
 				qosPausedBanner,
 				kmodBlockWarnBanner,
 				qos.guideCard(_('How to Use (App & Domain Rate Limiting & Blacklist)'), [
-					_('1. Token-Bucket Rate Limit: Click a Quick Preset or "+ Add App / Domain Limit" to cap upload/download speed of any domain, single app, or multi-app combo via the BCM6856 Runner Core 2 L7 DPI kernel token-bucket meter.'),
-					_('2. App / Domain Blacklist (Block): Click "+ Block App / Domain" (or switch Policy Action to Blacklist in the editor) to immediately block any app, custom domain, entire app category, or BT/P2P at the first packet via kernel DPI (DoH-proof, supports TLS & QUIC (HTTP/3) SNI, zero custom meter slots consumed).'),
+					_('1. App / Domain Rate Limit: Click a Quick Preset or "+ Add App / Domain Limit" to cap upload/download speed of any domain, single app, multi-app combo, or port range via nftables metering + dnsmasq nftset + Runner Core 2 16-slot HW DPI.'),
+					_('2. App / Domain / Port Blacklist: Click "+ Block App / Domain" (or switch Policy Action to Blacklist in the editor) to block apps or domains via nftables + dnsmasq nftset + Runner Core 2 16-slot HW DPI; single-port blocks automatically offload to Core 0 TCAM hw_drop (0% CPU wire-speed) without consuming custom meter slots.'),
 					_('3. Instant Effect & Reversibility: Enabling a block rule immediately flushes matching offloaded sessions to cut off active connections; toggling it off or deleting it restores access within seconds.'),
 					_('4. Scheduled Windows: Both rate limits and block rules support weekly time schedules (including overnight ranges like 22:00–07:00). Outside the scheduled window, rules pause automatically and free their meter slot.')
 				]),
@@ -1162,7 +1164,7 @@ return view.extend({
 
 		var pageEl = qos.setupLivePage(
 			_('App & Domain Rate Limiting & Blacklist'),
-			_('Rate-limit any domain or app combo via BCM6856 Runner Core 2 L7 DPI token-bucket meters (/proc/bcm685xx_dpi/group_stats), or blacklist/block unwanted apps, domains, categories, and BT/P2P directly in kernel first-packet DPI.'),
+			_('Rate-limit or block apps, domains, categories, and ports via nftables + dnsmasq nftset + Runner Core 2 16-slot HW DPI, with single-port blocks auto-offloaded to Core 0 TCAM hw_drop (0% CPU).'),
 			liveMount,
 			function(next) {
 				if (next && next.ok) {
@@ -1181,7 +1183,7 @@ return view.extend({
 					function(refresh) {
 						triggerRefresh = refresh;
 						return E('a', {
-							href: L.url('admin/network/bcm685xx_qos/hosts'),
+							href: L.url(qos.ROUTES.hosts),
 							class: 'btn cbi-button bcm-qos-btn-sm'
 						}, [_('Per-Device Limits ↗')]);
 					}

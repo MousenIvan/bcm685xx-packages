@@ -485,6 +485,7 @@ function read_rnr_overview() {
 		drop_quic: (pol_bits & 2) != 0,
 		ipv6_fastpath: (pol_bits & 4) != 0,
 		active_flows: +(natc.active_flows ?? natc.flows ?? natc_ctrs.active_flows ?? 0),
+		entries: +(natc.active_flows ?? natc.flows ?? natc_ctrs.active_flows ?? 0),
 		natc_hits: +(natc.hits ?? natc.natc_hits ?? natc_ctrs.hits ?? fp.natc_hits ?? 0),
 		natc_misses: +(natc.misses ?? natc_ctrs.misses ?? 0),
 		fp_packets: +(fp.packets ?? fp.tx_pkts ?? fp.rx_pkts ?? 0),
@@ -521,18 +522,45 @@ function read_rnr_dos_status() {
 	return qos.parse_rnr_dos_status(readfile('/sys/kernel/bcm6856_rnr/dos_status'));
 }
 
+function has_rnr_dpi() {
+	return access('/sys/kernel/bcm6856_rnr/dpi_audit', 'r') == true || access(qos.dpi_proc_file('status'), 'r') == true;
+}
+
 function read_rnr_m2u_status() {
 	return qos.parse_rnr_m2u_status(readfile('/sys/kernel/bcm6856_rnr/m2u_status'));
 }
 
+function read_rnr_fdb_table() {
+	return qos.parse_rnr_fdb_table(readfile('/sys/kernel/bcm6856_rnr/fdb_table'));
+}
+
+function read_rnr_hash_status() {
+	return qos.parse_rnr_hash_status(readfile('/sys/kernel/bcm6856_rnr/hash_status'));
+}
+
+function read_rnr_tcam_rules() {
+	let raw = readfile('/sys/kernel/debug/bcm6856_rnr/tcam_rules');
+	if (raw == null || raw == '')
+		raw = readfile('/sys/kernel/bcm6856_rnr/tcam_rules');
+	return qos.parse_rnr_tcam_rules(raw);
+}
+
+function read_rnr_natc_flows() {
+	return qos.parse_rnr_natc_flows(readfile('/sys/kernel/debug/bcm6856_rnr/flows'));
+}
+
 function read_dpi_summary_compat() {
 	let rnr_dpi = read_rnr_dpi_audit();
+	let classified = (rnr_dpi.tls_sni || 0) + (rnr_dpi.http_host || 0) + (rnr_dpi.dns || 0) +
+		(rnr_dpi.quic || 0) + (rnr_dpi.ssh || 0) + (rnr_dpi.p2p || 0);
 	return {
 		available: rnr_dpi.available,
 		enabled: rnr_dpi.active ? 1 : 0,
 		audit_enabled: rnr_dpi.active ? 1 : 0,
 		backend: 'bcm6856_rnr_core2',
 		total_pkts: rnr_dpi.pkts,
+		flows_tracked: rnr_dpi.pkts,
+		flows_classified: classified,
 		sni_hits: rnr_dpi.tls_sni,
 		http_hits: rnr_dpi.http_host,
 		dns_hits: rnr_dpi.dns,
@@ -546,7 +574,9 @@ function read_dpi_summary_compat() {
 		sig_rules: 0,
 		sig_cap: 16,
 		audit_seq: rnr_dpi.audit_seq,
+		audit_events: rnr_dpi.audit_seq,
 		bytes: rnr_dpi.bytes,
+		block_supported: true,
 		mac_block_supported: true,
 		rnr_dpi
 	};
@@ -724,13 +754,18 @@ function read_nft_stats() {
 		total_bytes += bytes;
 	}
 	let sets = {};
+	let app_sets = {};
+	let app_ip_total = 0;
 	for (let c = 0; c <= qos.COS_MAX; c++) {
 		let v4 = count_nft_set_elems(nft, `bcm685xx_qos_app_c${c}_v4`);
 		let v6 = count_nft_set_elems(nft, `bcm685xx_qos_app_c${c}_v6`);
-		if (v4 > 0 || v6 > 0)
+		if (v4 > 0 || v6 > 0) {
 			sets['' + c] = { v4, v6 };
+			app_sets['c' + c] = { v4, v6, total: v4 + v6 };
+			app_ip_total += v4 + v6;
+		}
 	}
-	return { available: true, active, rules, sets, total_packets, total_bytes };
+	return { available: true, active, rules, sets, app_sets, app_ip_total, total_packets, total_bytes };
 }
 
 function read_audit_mib_fresh() {
@@ -773,6 +808,21 @@ function read_fe_qos_summary() {
 	let nft = read_nft_stats();
 	let tq = cores.tx_qos || {};
 
+	/*
+	 * BCM6856 Core 1 hardware TX QoS has 4 native queues (Q0 highest RT -> Q3 lowest Bulk):
+	 *   Q0 = Real-Time / Control / Games / VoIP (WRR 16, DSCP >= 40)
+	 *   Q1 = Interactive / Proxy / Video        (WRR  8, DSCP >= 24)
+	 *   Q2 = Default / Web                      (WRR  4, DSCP 0)
+	 *   Q3 = Bulk / P2P / Scavenger             (WRR  2, DSCP 8)
+	 * Map Core 1 Q0..Q3 into high-to-low legacy cos slots (7/5/2/0) to eliminate priority inversion
+	 * AND expose native core1_queues[0..3] for BCM6856-aware views.
+	 */
+	let core1_queues = [
+		{ q: 0, label: 'Q0 · Real-Time', dscp: 'EF (46) / CS6', wrr: 16, packets: tq.q0 || 0, drops: 0 },
+		{ q: 1, label: 'Q1 · Interactive', dscp: 'AF41 (34) / AF31', wrr: 8, packets: tq.q1 || 0, drops: 0 },
+		{ q: 2, label: 'Q2 · Default', dscp: 'BE (0)', wrr: 4, packets: tq.q2 || 0, drops: 0 },
+		{ q: 3, label: 'Q3 · Bulk', dscp: 'CS1 (8)', wrr: 2, packets: tq.q3 || 0, drops: 0 }
+	];
 	let queues = [];
 	for (let c = 0; c <= 7; c++) {
 		let nft_pkts = 0, nft_bytes = 0;
@@ -782,7 +832,7 @@ function read_fe_qos_summary() {
 				nft_bytes += v.bytes || 0;
 			}
 		}
-		let rnr_pkts = (c == 0) ? (tq.q0 || 0) : ((c == 1) ? (tq.q1 || 0) : ((c == 2) ? (tq.q2 || 0) : ((c == 3) ? (tq.q3 || 0) : 0)));
+		let rnr_pkts = (c == 7) ? (tq.q0 || 0) : ((c == 5) ? (tq.q1 || 0) : ((c == 2) ? (tq.q2 || 0) : ((c == 0) ? (tq.q3 || 0) : 0)));
 		push(queues, {
 			cos: c,
 			packets: rnr_pkts + nft_pkts,
@@ -806,6 +856,7 @@ function read_fe_qos_summary() {
 		cnpl_green: cnpl.green_total || tq.cnpl_green || 0,
 		cnpl_yellow: cnpl.yellow_total || tq.cnpl_yellow || 0,
 		cnpl_red: cnpl.red_total || tq.cnpl_red || 0,
+		core1_queues,
 		queues
 	};
 }
@@ -959,7 +1010,7 @@ function read_lan_device_directory(ctx) {
 function read_port_mirror() {
 	let tc = tc_bin();
 	let devs = [];
-	for (let d in ['eth0', 'eth1', 'eth2', 'eth3', 'lan1', 'lan2', 'lan3', 'lan4']) {
+	for (let d in ['eth0', 'eth1', 'eth2', 'eth3']) {
 		if (access(qos.sys_net_dir() + '/' + d, 'r'))
 			push(devs, d);
 	}
@@ -998,7 +1049,8 @@ function read_crypto_status() {
 		readfile('/proc/crypto'),
 		readfile('/proc/cpuinfo'),
 		readfile('/sys/class/misc/hw_random/rng_current'),
-		readfile('/proc/interrupts')
+		readfile('/proc/interrupts'),
+		readfile('/proc/sys/kernel/random/entropy_avail')
 	);
 }
 
@@ -1065,11 +1117,19 @@ function read_vpn_status() {
 		let m = match(line, /^([a-zA-Z0-9_-]+)\s+([0-9]+)\s+([0-9]+)/);
 		if (m != null) mods[m[1]] = { size: +m[2], refcnt: +m[3] };
 	}
+	let crypto = read_crypto_status();
+	let has_sys_mod = (names) => {
+		for (let n in names) {
+			if (access('/sys/module/' + n, 'r'))
+				return n;
+		}
+		return null;
+	};
 	let kmods = [];
 	for (let sp in [
-		{ name: 'aes_ce_blk', aliases: ['aes_ce_cipher', 'ghash_ce', 'sha2_ce'], role: 'ARMv8 Cortex-A53 AES-CE / PMULL / SHA2 hardware crypto' },
-		{ name: 'chacha_neon', aliases: ['poly1305_neon', 'libchacha20poly1305'], role: 'ARMv8 NEON ChaCha20-Poly1305 SIMD acceleration' },
-		{ name: 'iproc_rng200', aliases: ['bcm2835_rng', 'hwrng'], role: 'Broadcom iproc-rng200 hardware TRNG' },
+		{ name: 'aes_ce_blk', aliases: ['aes_ce_cipher', 'ghash_ce', 'sha2_ce'], builtin_check: () => length(crypto.hw_algos || []) > 0, role: 'Broadcom Brahma-B53 ARMv8 AES-CE / PMULL / SHA2 hardware crypto' },
+		{ name: 'chacha_neon', aliases: ['poly1305_neon', 'libchacha20poly1305'], builtin_check: () => length(crypto.sw_algos || []) > 0, role: 'ARMv8 NEON ChaCha20-Poly1305 SIMD acceleration' },
+		{ name: 'iproc_rng200', aliases: ['bcm2835_rng', 'hwrng'], builtin_check: () => !!crypto.has_trng, role: 'Broadcom iproc-rng200 hardware TRNG' },
 		{ name: 'tls', role: 'Linux Kernel TLS (kTLS) offload' },
 		{ name: 'wireguard', role: 'WireGuard VPN data-plane driver' },
 		{ name: 'xfrm_user', role: 'IPsec XFRM netlink control' },
@@ -1083,25 +1143,35 @@ function read_vpn_status() {
 	]) {
 		let matched_name = sp.name;
 		let m = mods[sp.name];
+		let all_names = [sp.name];
+		if (sp.aliases) {
+			for (let al in sp.aliases) push(all_names, al);
+		}
 		if (m == null && sp.aliases) {
 			for (let al in sp.aliases) {
 				if (mods[al] != null) { matched_name = al; m = mods[al]; break; }
 			}
 		}
-		push(kmods, { name: matched_name, role: sp.role, loaded: m != null, refcnt: m ? m.refcnt : 0 });
+		let built_in = false;
+		if (m == null) {
+			let sm = has_sys_mod(all_names);
+			if (sm != null) { matched_name = sm; built_in = true; }
+			else if (sp.builtin_check && sp.builtin_check()) built_in = true;
+		}
+		push(kmods, { name: matched_name, role: sp.role, loaded: m != null || built_in, built_in, refcnt: m ? m.refcnt : 0 });
 	}
 	let tools = [
 		{ name: 'wg', role: 'WireGuard configuration tool', path: '/usr/bin/wg', present: access('/usr/bin/wg', 'x'), running: null },
-		{ name: 'urngd', role: 'Entropy daemon (paired with iproc-rng200)', path: '/sbin/urngd', present: access('/sbin/urngd', 'x'), running: is_proc_running('urngd') },
+		{ name: 'urngd', role: 'Fallback software jitter daemon (optional when iproc-rng200 is active)', path: '/sbin/urngd', present: access('/sbin/urngd', 'x'), running: is_proc_running('urngd') },
 		{ name: 'xl2tpd', role: 'L2TP dialer daemon', path: '/usr/sbin/xl2tpd', present: access('/usr/sbin/xl2tpd', 'x'), running: is_proc_running('xl2tpd') },
 		{ name: 'pppd', role: 'PPP dialer daemon', path: '/usr/sbin/pppd', present: access('/usr/sbin/pppd', 'x'), running: is_proc_running('pppd') },
 		{ name: 'openvpn', role: 'OpenVPN daemon', path: '/usr/sbin/openvpn', present: access('/usr/sbin/openvpn', 'x'), running: is_proc_running('openvpn') }
 	];
-	let crypto = read_crypto_status();
 	let m2u = read_rnr_m2u_status();
 	return {
 		vpn_offload: crypto.available,
 		tunnel: m2u,
+		rnr_cores: read_rnr_cores_detail(),
 		kmods,
 		tools,
 		interfaces: read_vpn_interfaces(),
@@ -1156,6 +1226,7 @@ const methods = {
 					rnr_qos: read_rnr_qos_policer(),
 					rnr_cores: read_rnr_cores_detail(),
 					rnr_dpi: read_rnr_dpi_audit(),
+					rnr_tcam: read_rnr_tcam_rules(),
 					nft: read_nft_stats(),
 					fe_summary: read_fe_qos_summary(),
 					rnr_available: rnr_ok,
@@ -1169,6 +1240,7 @@ const methods = {
 					dpi: read_dpi_summary_compat(),
 					dpi_apps: read_dpi_apps_compat(),
 					rnr_dpi: read_rnr_dpi_audit(),
+					rnr_tcam: read_rnr_tcam_rules(),
 					audit_mib: read_audit_mib_fresh(),
 					nft: read_nft_stats(),
 					rnr_available: rnr_ok,
@@ -1196,6 +1268,10 @@ const methods = {
 				return {
 					dos: read_dos_nft_status(g),
 					rnr_dos: read_rnr_dos_status(),
+					rnr_fdb: read_rnr_fdb_table(),
+					rnr_hash: read_rnr_hash_status(),
+					rnr_tcam: read_rnr_tcam_rules(),
+					rnr_cores: read_rnr_cores_detail(),
 					rnr_available: rnr_ok,
 					uptime_ms: up_ms,
 					queried_at: now_s
@@ -1213,6 +1289,7 @@ const methods = {
 					rnr: read_rnr_overview(),
 					rnr_qos: read_rnr_qos_policer(),
 					rnr_cores: read_rnr_cores_detail(),
+					rnr_tcam: read_rnr_tcam_rules(),
 					rnr_available: rnr_ok,
 					uptime_ms: up_ms,
 					queried_at: now_s
@@ -1223,6 +1300,7 @@ const methods = {
 				return {
 					mirror: read_port_mirror(),
 					ni_ports: inspect_ni_ports(false),
+					rnr: read_rnr_overview(),
 					uptime_ms: up_ms,
 					queried_at: now_s
 				};
@@ -1296,11 +1374,65 @@ const methods = {
 			let dpi_flows = qos.parse_dpi_flows(readfile(qos.dpi_proc_file('flows')));
 			let ip_to_mac = read_ip_to_mac_map();
 			let flows = qos.read_conntrack_flows_stream('/proc/net/nf_conntrack', dpi_flows.by_key, ip_to_mac, lim);
+			let natc = read_rnr_natc_flows();
+
+			/* Index recent Runner Core 2 DPI audit events by remote IP/port to tag live conntrack flows */
+			let rnr_evs = read_audit_ring_cached(512);
+			let host_by_ep = {};
+			for (let ev in (rnr_evs || [])) {
+				if (!ev.host) continue;
+				let k1 = `${ev.src}|${ev.dst}|${ev.dport}`;
+				let k2 = `${ev.dst}|${ev.src}|${ev.dport}`;
+				if (!exists(host_by_ep, k1)) host_by_ep[k1] = ev;
+				if (!exists(host_by_ep, k2)) host_by_ep[k2] = ev;
+				if (ev.dst && !exists(host_by_ep, ev.dst)) host_by_ep[ev.dst] = ev;
+			}
+
+			let natc_matched = 0;
+			for (let f in flows) {
+				let fam = f.family || 4;
+				let pnum = f.proto_num || (f.proto == 'tcp' ? 6 : (f.proto == 'udp' ? 17 : 0));
+				let nk = `${fam}|${pnum}|${lc(f.src || '')}|${f.sport || 0}|${lc(f.dst || '')}|${f.dport || 0}`;
+				let nr = natc.by_tuple[nk];
+				if (!nr && f.reply_src && f.reply_dst) {
+					let rk = `${fam}|${pnum}|${lc(f.reply_src)}|${f.reply_sport || 0}|${lc(f.reply_dst)}|${f.reply_dport || 0}`;
+					nr = natc.by_tuple[rk];
+				}
+				if (nr) {
+					f.natc_offloaded = true;
+					f.natc_tbl = nr.tbl;
+					f.natc_idx = nr.idx;
+					f.natc_port = nr.egress_port;
+					f.natc_iface = nr.egress_iface;
+					f.natc_pkts = nr.pkts;
+					f.natc_bytes = nr.bytes;
+					f.offloaded = true;
+					natc_matched++;
+				} else {
+					f.natc_offloaded = false;
+				}
+				if (!f.host) {
+					let ev = host_by_ep[`${f.src}|${f.dst}|${f.dport}`] || host_by_ep[f.dst];
+					if (ev) {
+						f.host = ev.host || '';
+						if (!f.app_name && ev.app_name) f.app_name = ev.app_name;
+						if (!f.source && ev.source) f.source = ev.source;
+					}
+				}
+			}
+
 			return {
 				ok: true,
 				uptime_ms: uptime_ms(),
 				queried_at: time(),
-				dpi_available: access(qos.dpi_proc_file('status'), 'r'),
+				dpi_available: has_rnr_dpi(),
+				natc_summary: {
+					available: natc.available,
+					total: natc.total,
+					v4: natc.v4,
+					v6: natc.v6,
+					matched: natc_matched
+				},
 				count: length(flows),
 				flows
 			};
@@ -1516,7 +1648,7 @@ const methods = {
 				ctx.set('bcm685xx_qos', sid, 'strict_bands', '' + strict_n);
 				for (let b = 0; b < 8; b++) {
 					let qv = pdef.quanta['' + b] || pdef.quanta[b] || (500 + b * 1000);
-					ctx.set('bcm685xx_qos', sid, 'voq' + b + '_quantum', '' + qv);
+					ctx.set('bcm685xx_qos', sid, 'quantum_' + b, '' + qv);
 				}
 			}
 			ctx.commit('bcm685xx_qos');
@@ -1565,7 +1697,7 @@ const methods = {
 	oaf_save: {
 		args: { text: '' },
 		call: function(req) {
-			if (!access(qos.dpi_proc_file('status'), 'r'))
+			if (!has_rnr_dpi())
 				return { ok: false, error: 'Runner Core 2 L7 DPI is not loaded (pure hardware QoS mode)' };
 			let raw = '' + (req.args.text ?? '');
 			if (length(raw) > 262144)
@@ -1589,7 +1721,7 @@ const methods = {
 
 	oaf_reset: {
 		call: function() {
-			if (!access(qos.dpi_proc_file('status'), 'r'))
+			if (!has_rnr_dpi())
 				return { ok: false, error: 'Runner Core 2 L7 DPI is not loaded' };
 			let target = qos.oaf_custom_path();
 			if (access(target, 'r'))
@@ -1644,8 +1776,8 @@ const methods = {
 					ctx.foreach('bcm685xx_qos', 'port', (s) => {
 						if (s.device == dev) { sid = s['.name']; cur_mode = s.egress_mode; }
 					});
-					/* Preserve explicit manual TBF shapers; otherwise program 8-VoQ ETS/SP */
-					if (cur_mode == 'tbf')
+					/* Preserve explicit manual CAKE/TBF shapers; otherwise program ETS/SP */
+					if (cur_mode == 'tbf' || cur_mode == 'cake')
 						continue;
 					if (!sid)
 						sid = ctx.add('bcm685xx_qos', 'port');
@@ -1655,12 +1787,12 @@ const methods = {
 					ctx.set('bcm685xx_qos', sid, 'strict_bands', '' + strict_n);
 					for (let b = 0; b < 8; b++) {
 						let qv = pdef.quanta['' + b] || pdef.quanta[b] || (500 + b * 1000);
-						ctx.set('bcm685xx_qos', sid, 'voq' + b + '_quantum', '' + qv);
+						ctx.set('bcm685xx_qos', sid, 'quantum_' + b, '' + qv);
 					}
 				}
 			};
 
-			let dpi_avail = !!access(qos.dpi_proc_file('status'), 'r');
+			let dpi_avail = has_rnr_dpi();
 			if (preset == 'gaming') {
 				ctx.set('bcm685xx_qos', 'global', 'enabled', '1');
 				ctx.set('bcm685xx_qos', 'global', 'small_pkt_prio', '1');
@@ -1906,7 +2038,7 @@ const methods = {
 					added++;
 				}
 				ctx.set('bcm685xx_qos', 'global', 'enabled', '1');
-				if (access(qos.dpi_proc_file('status'), 'r'))
+				if (has_rnr_dpi())
 					ctx.set('bcm685xx_qos', 'dpi', 'enabled', '1');
 				ctx.commit('bcm685xx_qos');
 				let rc = system(['/usr/libexec/bcm685xx-qos-apply', 'apply']);
@@ -2019,8 +2151,8 @@ const methods = {
 			if (parsed.error) return { ok: false, error: parsed.error };
 			let cfg = parsed.config;
 			if (cfg.enabled && (!qos.is_truthy(ctx.get('bcm685xx_qos', 'audit', 'enabled') ?? '1') ||
-			    !access(qos.dpi_proc_file('audit_log'), 'r')))
-				return { ok: false, error: 'Enable behavior audit and load the DPI module first.' };
+			    !has_rnr_dpi()))
+				return { ok: false, error: 'Enable behavior audit and load Runner Core 2 L7 DPI first.' };
 			if (cfg.enabled && !access('/usr/lib/ucode/socket.so', 'r'))
 				return { ok: false, error: 'Install ucode-mod-socket to enable Syslog forwarding.' };
 			for (let k in keys(cfg)) {
@@ -2138,8 +2270,8 @@ const methods = {
 				return { ok: false, error: parsed.error };
 			let cfg = parsed.config;
 			if (cfg.enabled && (!qos.is_truthy(ctx.get('bcm685xx_qos', 'audit', 'enabled') ?? '1') ||
-			    !access(qos.dpi_proc_file('audit_log'), 'r')))
-				return { ok: false, error: 'Enable behavior audit and load the DPI module first.' };
+			    !has_rnr_dpi()))
+				return { ok: false, error: 'Enable behavior audit and load Runner Core 2 L7 DPI first.' };
 			if (cfg.enabled && !access('/usr/bin/curl', 'x') && !access('/bin/curl', 'x'))
 				return { ok: false, error: 'Install curl to enable WebDAV NAS archival.' };
 
@@ -2512,7 +2644,7 @@ const methods = {
 	audit_set_group_rate: {
 		args: { grp: 0, label: '', ul_kbps: 0, dl_kbps: 0 },
 		call: function(req) {
-			if (!access(qos.dpi_proc_file('status'), 'r'))
+			if (!has_rnr_dpi())
 				return { ok: false, error: 'Runner Core 2 L7 DPI is not loaded' };
 			let grp = qos.parse_uint(req.args.grp ?? '0', 1, 31);
 			if (grp == null)
@@ -2627,23 +2759,26 @@ const methods = {
 		call: function(req) {
 			let scope = '' + (req.args.scope || 'all');
 			let mib_ok = false, hh_ok = false, log_ok = false;
+			let nft = access('/usr/sbin/nft', 'x') ? '/usr/sbin/nft' : (access('/sbin/nft', 'x') ? '/sbin/nft' : null);
 			if (scope == 'all' || scope == 'mib') {
+				if (nft) {
+					let p = popen([nft, 'reset', 'rules', 'chain', 'inet', 'fw4', 'bcm685xx_qos_applimit'], 'r');
+					if (p) { p.read('all'); mib_ok = (p.close() == 0); }
+				}
 				let gs_path = qos.dpi_proc_file('group_stats');
-				mib_ok = access(gs_path, 'w')
-					? write_debugfs_cmd(gs_path, 'reset-counters')
-					: write_debugfs_cmd(qos.te_file('audit'), 'clear');
+				if (!mib_ok && access(gs_path, 'w'))
+					mib_ok = write_debugfs_cmd(gs_path, 'reset-counters');
 				let hh_path = qos.dpi_proc_file('hw_hosts');
 				if (access(hh_path, 'w'))
 					hh_ok = write_debugfs_cmd(hh_path, 'reset-counters');
 			}
-			if (scope == 'all' || scope == 'log')
-				log_ok = write_debugfs_cmd(qos.dpi_proc_file('config'), 'clear_audit');
-			if (log_ok && access(auditlog.RUN_DIR + '/syslog.active', 'r'))
-				system([SYSLOG_INIT, 'clear_queue']);
 			if (scope == 'all' || scope == 'log') {
 				system([NAS_INIT, 'clear_spool']);
-				_audit_ring_cache = { top_seq: 0, items: [] };
+				if (access(auditlog.RUN_DIR + '/syslog.active', 'r'))
+					system([SYSLOG_INIT, 'clear_queue']);
+				_audit_ring_cache = { ts: 0, mtime: 0, limit: 0, events: null };
 				auditnas.clear_spool_cache();
+				log_ok = true;
 			}
 			invalidate_runtime_caches();
 			return { ok: mib_ok || hh_ok || log_ok, mib_cleared: mib_ok, hw_hosts_cleared: hh_ok, log_cleared: log_ok };
@@ -2654,7 +2789,7 @@ const methods = {
 		args: { enabled: true, quic_sni: true, dns_audit: false, storage_mode: 'auto', usb_path: '', retain_days: 7 },
 		call: function(req) {
 			let en = qos.is_truthy(req.args.enabled ?? '1');
-			if (en && !access(qos.dpi_proc_file('status'), 'r'))
+			if (en && !has_rnr_dpi())
 				return { ok: false, error: 'Runner Core 2 L7 DPI is not loaded (pure hardware QoS mode)' };
 			let quic = qos.is_truthy(req.args.quic_sni ?? '1');
 			let dns = qos.is_truthy(req.args.dns_audit ?? '0');
@@ -2779,7 +2914,12 @@ const methods = {
 				let hw = (!is_block && grp > 0) ? ((audit_mib.by_grp || {})['' + grp] || null) : null;
 				let blocked_pkts = 0, blocked_bytes = 0, blocked_hits = 0;
 				if (is_block && active_now) {
-					if (nr.match_type == 'domain' || nr.match_type == 'apps' || nr.match_type == 'proto_port') {
+					let nb = (audit_mib.blocks_by_id && audit_mib.blocks_by_id[nr.id]) || null;
+					if (nb) {
+						blocked_pkts = nb.packets || 0;
+						blocked_bytes = nb.bytes || 0;
+						blocked_hits = nb.packets || 0;
+					} else if (nr.match_type == 'domain' || nr.match_type == 'apps' || nr.match_type == 'proto_port') {
 						let aid = (plan.block_to_aid && plan.block_to_aid[nr.id]) || ('blk_' + nr.id);
 						let da = apps_by_id[aid];
 						if (da) {
@@ -2887,7 +3027,7 @@ const methods = {
 	applimit_save: {
 		args: { id: '', enabled: true, name: '', match_type: 'domain', app_ids: '', domains: '', category: '', dynamic_type: '', proto: '', ports: '', ul_kbps: 0, dl_kbps: 0, action: 'limit', schedule_enabled: false, schedule_days: '1,2,3,4,5,6,7', schedule_start: '22:00', schedule_end: '07:00' },
 		call: function(req) {
-			if (!access(qos.dpi_proc_file('status'), 'r'))
+			if (!has_rnr_dpi())
 				return { ok: false, error: 'Runner Core 2 L7 DPI is not loaded (pure hardware QoS mode)' };
 			let action = trim('' + (req.args.action ?? 'limit')) == 'block' ? 'block' : 'limit';
 			let ul = action == 'block' ? 0 : qos.parse_uint(req.args.ul_kbps ?? '0', 0, qos.HOSTPOL_RATE_MAX_KBPS);
@@ -3125,8 +3265,6 @@ const methods = {
 			if (ctx.get('bcm685xx_qos', sid) != 'app_limit')
 				return { ok: false, error: 'Rule not found' };
 			let en = qos.is_truthy(req.args.enabled ?? '1');
-			if (en && !access(qos.dpi_proc_file('status'), 'r'))
-				return { ok: false, error: 'Runner Core 2 L7 DPI is not loaded' };
 			ctx.set('bcm685xx_qos', sid, 'enabled', en ? '1' : '0');
 			ctx.commit('bcm685xx_qos');
 			let rc = system(['/usr/libexec/bcm685xx-qos-apply', 'applimit-only']);
@@ -3157,12 +3295,13 @@ const methods = {
 
 	applimit_clear_mib: {
 		call: function() {
-			let gs_path = qos.dpi_proc_file('group_stats');
-			let ok_meter = access(gs_path, 'w')
-				? write_debugfs_cmd(gs_path, 'reset-counters')
-				: write_debugfs_cmd(qos.te_file('audit'), 'clear');
-			let ok_dpi = write_debugfs_cmd(qos.dpi_proc_file('config'), 'reset_block_stats');
-			return { ok: ok_meter || ok_dpi };
+			let nft = access('/usr/sbin/nft', 'x') ? '/usr/sbin/nft' : (access('/sbin/nft', 'x') ? '/sbin/nft' : null);
+			let ok_nft = false;
+			if (nft) {
+				let p = popen([nft, 'reset', 'rules', 'chain', 'inet', 'fw4', 'bcm685xx_qos_applimit'], 'r');
+				if (p) { p.read('all'); ok_nft = (p.close() == 0); }
+			}
+			return { ok: ok_nft };
 		}
 	},
 
@@ -3457,8 +3596,17 @@ const methods = {
 		args: { port: 0, cir_kbps: 0, pir_kbps: 0, burst_kb: 64, clear: false },
 		call: function(req) {
 			let ppath = '/sys/kernel/bcm6856_rnr/qos_policer';
+			const PORT_TO_IF = { '0': 'eth3', '1': 'eth2', '2': 'eth1', '5': 'eth0' };
 			if (qos.is_truthy(req.args.clear ?? '0')) {
 				let ok = write_debugfs_cmd(ppath, 'clear');
+				if (ok) {
+					let ctx = cursor();
+					ctx.load('bcm685xx_qos');
+					ctx.foreach('bcm685xx_qos', 'port', (s) => {
+						ctx.set('bcm685xx_qos', s['.name'], 'cnpl_enable', '0');
+					});
+					ctx.commit('bcm685xx_qos');
+				}
 				return { ok, error: ok ? null : last_debugfs_error, rnr_qos: read_rnr_qos_policer() };
 			}
 			let port = qos.parse_uint(req.args.port ?? '0', 0, 5);
@@ -3476,6 +3624,29 @@ const methods = {
 				let cli = rnr_ctl_bin();
 				if (cli) {
 					ok = system([cli, 'set_qos', '' + port, '' + cir, '' + pir, '' + burst]) == 0;
+				}
+			}
+			/* Persist CNPL hardware policer into UCI so reload/reboot preserves it */
+			if (ok) {
+				let dev = PORT_TO_IF['' + port];
+				if (dev) {
+					let ctx = cursor();
+					ctx.load('bcm685xx_qos');
+					let sid = null;
+					ctx.foreach('bcm685xx_qos', 'port', (s) => { if (s.device == dev) sid = s['.name']; });
+					if (!sid && cir > 0) {
+						sid = ctx.add('bcm685xx_qos', 'port');
+						ctx.set('bcm685xx_qos', sid, 'device', dev);
+						ctx.set('bcm685xx_qos', sid, 'enabled', '1');
+					}
+					if (sid) {
+						ctx.set('bcm685xx_qos', sid, 'cnpl_enable', cir > 0 ? '1' : '0');
+						ctx.set('bcm685xx_qos', sid, 'cnpl_port', '' + port);
+						ctx.set('bcm685xx_qos', sid, 'cnpl_cir_kbps', '' + cir);
+						ctx.set('bcm685xx_qos', sid, 'cnpl_pir_kbps', '' + pir);
+						ctx.set('bcm685xx_qos', sid, 'cnpl_burst_kb', '' + burst);
+						ctx.commit('bcm685xx_qos');
+					}
 				}
 			}
 			return {

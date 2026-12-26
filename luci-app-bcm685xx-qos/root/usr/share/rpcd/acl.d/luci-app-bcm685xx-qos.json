@@ -1,6 +1,6 @@
 {
 	"luci-app-bcm685xx-qos": {
-		"description": "Manage Broadcom BCM685xx Smart Hardware SQM, Runner L7 DPI, CNPL Policers, Live Conntrack, Autorate, and XRDP Offload",
+		"description": "Manage Broadcom BCM685xx Hardware Smart QoS, Network Security (Core 5 DoS / Core 4 FDB / TCAM), and Behavior Audit (Core 2 L7 DPI / NATC)",
 		"read": {
 			"uci": [ "bcm685xx_qos", "bcm685xx_audit_nas", "bcm685xx_audit_syslog", "bcm6856_rnr" ],
 			"ubus": {
@@ -19,11 +19,11 @@
 					"app_catalog_full"
 				],
 				"luci-rpc": [ "getHostHints", "getNetworkDevices" ],
-				"luci.bcm6856-rnr": [ "status", "qos_status", "stats", "flows", "sys_status" ]
+				"luci.bcm6856-rnr": [ "status", "qos_status", "stats", "flows", "sys_status", "tcam_status", "hash_status" ]
 			}
 		},
 		"write": {
-			"uci": [ "bcm685xx_qos", "bcm685xx_audit_nas", "bcm685xx_audit_syslog" ],
+			"uci": [ "bcm685xx_qos", "bcm685xx_audit_nas", "bcm685xx_audit_syslog", "bcm6856_rnr" ],
 			"ubus": {
 				"luci.bcm685xx-qos": [
 					"apply",
@@ -66,6 +66,19 @@
 					"set_cnpl_policer",
 					"run_cnpl_selftest",
 					"set_rnr_tuning"
+				],
+				"luci.bcm6856-rnr": [
+					"tcam_set_enabled",
+					"tcam_add_rule",
+					"tcam_del_rule",
+					"tcam_toggle_rule",
+					"tcam_clear_hits",
+					"tcam_selftest",
+					"fdb_ctrl",
+					"dpi_rule",
+					"set_core_role",
+					"m2u_ctrl",
+					"hash_selftest"
 				]
 			}
 		}

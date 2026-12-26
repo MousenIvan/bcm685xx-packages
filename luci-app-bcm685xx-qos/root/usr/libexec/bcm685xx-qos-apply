@@ -11,8 +11,11 @@ const RUN_DIR = getenv('BCM685XX_RUN_DIR') || '/var/run/bcm685xx-qos';
 const MY_PID = readlink('/proc/self') || ('' + time());
 const RNR_QOS_PATH = '/sys/kernel/bcm6856_rnr/qos_policer';
 const RNR_DPI_PATH = '/sys/kernel/bcm6856_rnr/dpi_audit';
+const RNR_TCAM_PATH = '/sys/kernel/bcm6856_rnr/tcam_rules';
 const RNR_FLUSH_PATH = '/sys/kernel/bcm6856_rnr/flush';
 const RNR_CTL_BIN = '/usr/sbin/bcm6856-rnr-ctl';
+const TCAM_QOS_SLOT_MIN = 32;
+const TCAM_QOS_SLOT_MAX = 63;
 
 let active_temps = [];
 let apply_lock_fd = null;
@@ -372,6 +375,8 @@ function apply_host_limits_nft(enabled, host_sections, now_tm) {
 		log_warn('failed to apply inet fw4 bcm685xx_qos_host_limit chain');
 		return 1;
 	}
+	if (length(rules) > 0)
+		flush_rnr_natc();
 	return 0;
 }
 
@@ -575,8 +580,173 @@ function apply_cnpl_policers(enabled, port_sections) {
 			let r = write_sysfs(RNR_QOS_PATH, `${pnum} ${cir} ${pir} ${burst}\n`);
 			if (!r.ok) errors++;
 		}
+		/* Clear hardware policers on ports whose cnpl_enable was turned off */
+		for (let p = 0; p < 6; p++) {
+			if (!exists(configured_ports, '' + p))
+				write_sysfs(RNR_QOS_PATH, `${p} 0 0 0\n`);
+		}
 	} else {
 		write_sysfs(RNR_QOS_PATH, 'clear\n');
+	}
+	return errors;
+}
+
+/* --- 7b. BCM6856 Core 0 Hardware TCAM QoS/ACL Auto-Offload (Managed Slots 32..63) --- */
+function cos_to_core1_q(cos) {
+	let c = +cos || 0;
+	if (c >= 6) return { q: 0, dscp: 46 };
+	if (c >= 4) return { q: 1, dscp: 34 };
+	if (c >= 2) return { q: 2, dscp: 0 };
+	return { q: 3, dscp: 8 };
+}
+
+function sync_qos_tcam_rules(enabled, hosts, classifies, consoles, app_limits, now_tm) {
+	if (!getenv('BCM685XX_DRY_RUN') && !access(RNR_TCAM_PATH, 'w'))
+		return 0;
+	let cur = qos.parse_rnr_tcam_rules(readfile(RNR_TCAM_PATH));
+	if (!getenv('BCM685XX_DRY_RUN') && !cur.ready)
+		return 0;
+
+	/* Free ONLY previously managed qos_* slots in 32..63; preserve all manual slots 0..31 & non-qos rules */
+	let occupied = {};
+	for (let r in (cur.rules || [])) {
+		if (r.slot >= TCAM_QOS_SLOT_MIN && r.slot <= TCAM_QOS_SLOT_MAX && substr(r.name || '', 0, 4) == 'qos_') {
+			if (!getenv('BCM685XX_DRY_RUN'))
+				write_sysfs(RNR_TCAM_PATH, `del ${r.slot}\n`);
+		} else {
+			occupied['' + r.slot] = true;
+		}
+	}
+
+	if (!enabled) {
+		if (getenv('BCM685XX_DRY_RUN')) print('TCAM_QOS: disabled\n');
+		return 0;
+	}
+
+	let next_slot = () => {
+		for (let s = TCAM_QOS_SLOT_MIN; s <= TCAM_QOS_SLOT_MAX; s++) {
+			if (!exists(occupied, '' + s)) {
+				occupied['' + s] = true;
+				return s;
+			}
+		}
+		return -1;
+	};
+
+	let cmds = [];
+	/* 1. Per-host silent block -> 0% CPU wire-speed IPv4 HW_DROP (ARP/DHCP safe) */
+	for (let h in (hosts || [])) {
+		if (!qos.is_truthy(h.enabled ?? '1')) continue;
+		if ((h.action || 'limit') != 'block') continue;
+		let sched = qos.normalize_schedule(h);
+		if (!qos.is_schedule_active(sched, now_tm)) continue;
+		let mac = qos.normalize_mac(h.mac);
+		if (!mac) continue;
+		let s1 = next_slot();
+		if (s1 >= 0) push(cmds, `add slot=${s1} action=hw_drop en=1 et=0x0800 smac=${mac} name=qos_blk_s${s1}`);
+		let s2 = next_slot();
+		if (s2 >= 0) push(cmds, `add slot=${s2} action=hw_drop en=1 et=0x0800 dmac=${mac} name=qos_blk_d${s2}`);
+	}
+
+	/* 2. Per-host rate limits -> Core 0 TCAM proxy_bypass so NATC fastpath cannot bypass nftables metering */
+	for (let h in (hosts || [])) {
+		if (!qos.is_truthy(h.enabled ?? '1')) continue;
+		if ((h.action || 'limit') == 'block') continue;
+		let in_k = qos.parse_uint(h.ingress_kbps ?? '0', 0, qos.HOSTPOL_RATE_MAX_KBPS) ?? 0;
+		let eg_k = qos.parse_uint(h.egress_kbps ?? '0', 0, qos.HOSTPOL_RATE_MAX_KBPS) ?? 0;
+		if (in_k <= 0 && eg_k <= 0) continue;
+		let sched = qos.normalize_schedule(h);
+		if (!qos.is_schedule_active(sched, now_tm)) continue;
+		let mac = qos.normalize_mac(h.mac);
+		if (!mac) continue;
+		if (in_k > 0) {
+			let s1 = next_slot();
+			if (s1 >= 0) push(cmds, `add slot=${s1} action=proxy_bypass en=1 et=0x0800 smac=${mac} name=qos_lim_s${s1}`);
+		}
+		if (eg_k > 0) {
+			let s2 = next_slot();
+			if (s2 >= 0) push(cmds, `add slot=${s2} action=proxy_bypass en=1 et=0x0800 dmac=${mac} name=qos_lim_d${s2}`);
+		}
+	}
+
+	/* 3. Port-based app_limit blocks (e.g. QUIC UDP/443) -> 0% CPU wire-speed HW_DROP */
+	for (let al in (app_limits || [])) {
+		if (!qos.is_truthy(al.enabled ?? '1') || (al.action || 'limit') != 'block') continue;
+		if ((al.match_type || '') != 'proto_port') continue;
+		let sched = qos.normalize_schedule(al);
+		if (!qos.is_schedule_active(sched, now_tm)) continue;
+		let pr = lc(trim('' + (al.proto ?? 'udp')));
+		let pnums = pr == 'tcp' ? [6] : (pr == 'tcp_udp' ? [6, 17] : [17]);
+		let pv = qos.validate_custom_port_input(al.ports);
+		if (!pv.ok || !length(pv.specs)) continue;
+		for (let sp in pv.specs) {
+			if (sp.start != sp.end) continue;
+			for (let pn in pnums) {
+				let s1 = next_slot();
+				if (s1 >= 0) push(cmds, `add slot=${s1} action=hw_drop en=1 proto=${pn} dport=${sp.start} name=qos_ab_${pn}_${sp.start}`);
+			}
+		}
+	}
+
+	/* 4. Console Game & IPv4 classify rules -> Core 0 TCAM qos_classify (Q0..Q3 + HW IPv4 DSCP remark) */
+	for (let cg in (consoles || [])) {
+		if (!qos.is_truthy(cg.enabled ?? '1')) continue;
+		let qm = cos_to_core1_q(cg.cos ?? 6);
+		let mac = qos.normalize_mac(cg.mac);
+		let ip = trim('' + (cg.ip ?? ''));
+		if (mac) {
+			let s1 = next_slot();
+			if (s1 >= 0) push(cmds, `add slot=${s1} action=qos_classify en=1 q=${qm.q} dscp_rmk=${qm.dscp} et=0x0800 smac=${mac} name=qos_cg_${s1}`);
+		} else if (match(ip, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/)) {
+			let s1 = next_slot();
+			if (s1 >= 0) push(cmds, `add slot=${s1} action=qos_classify en=1 q=${qm.q} dscp_rmk=${qm.dscp} src=${ip} name=qos_cg_${s1}`);
+		}
+	}
+
+	for (let cl in (classifies || [])) {
+		if (!qos.is_truthy(cl.enabled ?? '1')) continue;
+		if ((cl.family || 'any') == 'ipv6') continue;
+		let qm = cos_to_core1_q(cl.cos ?? 2);
+		let pr = lc(trim('' + (cl.proto ?? 'any')));
+		let pnums = pr == 'tcp' ? [6] : (pr == 'udp' ? [17] : (pr == 'icmp' ? [1] : (pr == 'tcp_udp' ? [6, 17] : [0])));
+		let src = trim('' + (cl.src_ip ?? ''));
+		let dst = trim('' + (cl.dst_ip ?? ''));
+		if (src != '' && !match(src, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/)) continue;
+		if (dst != '' && !match(dst, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/)) continue;
+		let dports = [];
+		let dp_raw = trim('' + (cl.dst_port ?? ''));
+		if (dp_raw != '') {
+			for (let tok in split(dp_raw, /[,\s]+/)) {
+				if (match(tok, /^[0-9]+$/) && +tok >= 1 && +tok <= 65535)
+					push(dports, +tok);
+			}
+			if (!length(dports)) continue;
+		}
+		let dplist = length(dports) ? slice(dports, 0, 2) : [0];
+		for (let pn in pnums) {
+			for (let dp in dplist) {
+				if (pn == 0 && dp == 0 && src == '' && dst == '') continue;
+				let s1 = next_slot();
+				if (s1 < 0) break;
+				let parts = [`add slot=${s1} action=qos_classify en=1 q=${qm.q} dscp_rmk=${qm.dscp}`];
+				if (pn > 0) push(parts, `proto=${pn}`);
+				if (src != '') push(parts, `src=${src}`);
+				if (dst != '') push(parts, `dst=${dst}`);
+				if (dp > 0) push(parts, `dport=${dp}`);
+				push(parts, `name=qos_cl_${s1}`);
+				push(cmds, join(' ', parts));
+			}
+		}
+	}
+
+	if (getenv('BCM685XX_DRY_RUN')) {
+		print(`TCAM_QOS: programmed=${length(cmds)}\n`);
+		return 0;
+	}
+	let errors = 0;
+	for (let cmd in cmds) {
+		let r = write_sysfs(RNR_TCAM_PATH, cmd + '\n');
+		if (!r.ok) errors++;
 	}
 	return errors;
 }
@@ -724,7 +894,7 @@ function apply_ports(enabled, port_sections, target_iface) {
 function apply_mirror(enabled, global_sec) {
 	let dry_run = !!getenv('BCM685XX_DRY_RUN');
 	let mcfg = qos.normalize_mirror_config(global_sec);
-	let cand_devs = ['eth0', 'eth1', 'eth2', 'eth3', 'lan1', 'lan2', 'lan3', 'lan4'];
+	let cand_devs = ['eth0', 'eth1', 'eth2', 'eth3'];
 	let tc = tc_bin();
 	let errors = 0;
 
@@ -738,6 +908,12 @@ function apply_mirror(enabled, global_sec) {
 			let del_argv = ['tc', 'filter', 'del', 'dev', dev, flt.dir, 'protocol', flt.proto || 'all', 'pref', '' + flt.pref];
 			if (flt.handle != null) push(del_argv, 'handle', flt.handle, flt.kind || 'matchall');
 			run_cmd(tc_with_bin(del_argv), true);
+		}
+		if ((!enabled || !mcfg.enabled) && length(parsed.filters) > 0 && tc) {
+			let ing_after = trim(read_cmd([tc, 'filter', 'show', 'dev', dev, 'ingress']) || '');
+			let egr_after = trim(read_cmd([tc, 'filter', 'show', 'dev', dev, 'egress']) || '');
+			if (ing_after == '' && egr_after == '')
+				run_cmd(tc_with_bin(['tc', 'qdisc', 'del', 'dev', dev, 'clsact']), true);
 		}
 	}
 
@@ -817,6 +993,7 @@ if (mode == 'apply') {
 	rc += apply_host_blocks(cfg.enabled, cfg.hosts, now_tm);
 	rc += apply_dos_nft(cfg.enabled, cfg.global_sec);
 	rc += apply_nftables(cfg.enabled, cfg.classifies, cfg.global_sec, cfg.app_rules, cfg.dpi_sec, cfg.audit_sec, cfg.consoles, shared_catalog);
+	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm);
 	rc += apply_cnpl_policers(cfg.enabled, cfg.ports);
 	rc += apply_ports(cfg.enabled, cfg.ports, null);
 	rc += apply_mirror(cfg.enabled, cfg.global_sec);
@@ -825,23 +1002,27 @@ if (mode == 'apply') {
 	rc += apply_host_limits_nft(cfg.enabled, cfg.hosts, now_tm);
 	rc += apply_host_blocks(cfg.enabled, cfg.hosts, now_tm);
 	rc += apply_dos_nft(cfg.enabled, cfg.global_sec);
+	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm);
 } else if (mode == 'dpi-only' || mode == 'audit-only' || mode == 'applimit-only') {
 	ensure_conntrack_acct();
 	let shared_catalog = qos.load_app_catalog();
 	rc += apply_applimits_and_dpi(cfg.enabled, cfg.app_rules, cfg.app_limits, cfg.dpi_sec, shared_catalog, now_tm);
 	rc += apply_nftables(cfg.enabled, cfg.classifies, cfg.global_sec, cfg.app_rules, cfg.dpi_sec, cfg.audit_sec, cfg.consoles, shared_catalog);
+	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm);
 } else if (mode == 'schedule-sync') {
 	ensure_conntrack_acct();
 	let shared_catalog = qos.load_app_catalog();
 	rc += apply_host_limits_nft(cfg.enabled, cfg.hosts, now_tm);
 	rc += apply_host_blocks(cfg.enabled, cfg.hosts, now_tm);
 	rc += apply_applimits_and_dpi(cfg.enabled, cfg.app_rules, cfg.app_limits, cfg.dpi_sec, shared_catalog, now_tm);
+	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm);
 } else if (mode == 'ports-only') {
 	rc += apply_cnpl_policers(cfg.enabled, cfg.ports);
 	rc += apply_ports(cfg.enabled, cfg.ports, null);
 } else if (mode == 'hostpol-only') {
 	rc += apply_host_limits_nft(cfg.enabled, cfg.hosts, now_tm);
 	rc += apply_host_blocks(cfg.enabled, cfg.hosts, now_tm);
+	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm);
 } else if (mode == 'mirror-only') {
 	rc += apply_mirror(cfg.enabled, cfg.global_sec);
 } else if (mode == 'dos-only') {
@@ -852,6 +1033,7 @@ if (mode == 'apply') {
 	rc += apply_host_blocks(false, [], now_tm);
 	rc += apply_dos_nft(false, {});
 	rc += apply_nftables(false, [], {}, [], {}, { enabled: '0' }, [], null);
+	rc += sync_qos_tcam_rules(false, [], [], [], [], now_tm);
 	rc += apply_cnpl_policers(false, []);
 	rc += apply_ports(false, [], null);
 	rc += apply_mirror(false, {});

@@ -3829,7 +3829,10 @@ export function parse_rnr_m2u_status(text) {
 		mcast_v6: 0,
 		last_vni: 0,
 		bytes: 0,
-		subs: 0
+		subs: 0,
+		last_grp: '',
+		last_proto: 0,
+		last_port: 0
 	};
 	if (text == null || trim('' + text) == '')
 		return out;
@@ -3843,13 +3846,227 @@ export function parse_rnr_m2u_status(text) {
 			let k = substr(tok, 0, eq);
 			let v = substr(tok, eq + 1);
 			if (k == 'active') out.active = (v == '1');
+			else if (k == 'last_grp') out.last_grp = v;
 			else if (exists(out, k)) out[k] = +v;
 		}
 	}
 	return out;
 };
 
-export function parse_bcm6856_crypto(proc_crypto_text, proc_cpuinfo_text, rng_current_text, proc_irq_text) {
+export function parse_rnr_fdb_table(text) {
+	let out = {
+		available: false,
+		active: false,
+		pkts: 0,
+		lookups: 0,
+		hits: 0,
+		learned: 0,
+		moves: 0,
+		spoof_alerts: 0,
+		spoof_lock: false,
+		bcast: 0,
+		mcast: 0,
+		ucast: 0,
+		cam_used: 0,
+		entries: []
+	};
+	if (text == null || trim('' + text) == '')
+		return out;
+	for (let raw in split('' + text, '\n')) {
+		let s = trim(raw);
+		if (s == '') continue;
+		out.available = true;
+		if (substr(s, 0, 4) == 'fdb ') {
+			let row = { slot: 0, mac: '', vid: 0, port: 0, ifname: '', hits: 0, moves: 0 };
+			for (let tok in split(substr(s, 4), /\s+/)) {
+				let eq = index(tok, '=');
+				if (eq <= 0) continue;
+				let k = substr(tok, 0, eq);
+				let v = substr(tok, eq + 1);
+				if (k == 'mac' || k == 'ifname') row[k] = v;
+				else if (exists(row, k)) row[k] = +v;
+			}
+			if (row.mac != '')
+				push(out.entries, row);
+			continue;
+		}
+		for (let tok in split(s, /\s+/)) {
+			let eq = index(tok, '=');
+			if (eq <= 0) continue;
+			let k = substr(tok, 0, eq);
+			let v = substr(tok, eq + 1);
+			if (k == 'active') out.active = (v == '1');
+			else if (k == 'spoof_lock') out.spoof_lock = (v == '1');
+			else if (exists(out, k)) out[k] = +v;
+		}
+	}
+	sort(out.entries, (a, b) => (b.hits - a.hits) || (a.slot - b.slot));
+	return out;
+};
+
+export function parse_rnr_hash_status(text) {
+	let out = {
+		available: false,
+		ready: false,
+		ram_cap: 2048,
+		cam_cap: 64,
+		total_cap: 2112,
+		cam_used: 0,
+		verify_hits: 0,
+		verify_miss: 0,
+		pm_hits: 0,
+		pm_srchs: 0,
+		pm_miss: 0,
+		hit_1st: 0,
+		hit_2nd: 0,
+		hit_3rd: 0,
+		hit_4th: 0,
+		mult_hit_err: 0,
+		pwr_sav: false
+	};
+	if (text == null || trim('' + text) == '')
+		return out;
+	out.available = true;
+	for (let tok in split(trim('' + text), /\s+/)) {
+		let eq = index(tok, '=');
+		if (eq <= 0) continue;
+		let k = substr(tok, 0, eq);
+		let v = substr(tok, eq + 1);
+		if (k == 'ready') out.ready = (v == '1');
+		else if (k == 'pwr_sav') out.pwr_sav = (v == '1');
+		else if (exists(out, k)) out[k] = +v;
+	}
+	return out;
+};
+
+export function parse_rnr_tcam_rules(text) {
+	let out = {
+		available: false,
+		ready: false,
+		enabled: false,
+		active: 0,
+		capacity: 512,
+		user_slots: 64,
+		bank_en: '0x00',
+		srch256: 0,
+		hit256: 0,
+		srch512: 0,
+		hit512: 0,
+		fp_hits: 0,
+		fp_drop: 0,
+		fp_bypass: 0,
+		fp_direct: 0,
+		fp_qos: 0,
+		rules: []
+	};
+	if (text == null || trim('' + text) == '')
+		return out;
+	let lines = split('' + text, '\n');
+	for (let raw in lines) {
+		let s = trim(raw);
+		if (s == '') continue;
+		out.available = true;
+		if (substr(s, 0, 5) == 'rule ') {
+			let r = {
+				slot: 0, enabled: false, action: 'none', q: 0, dscp_rmk: -1, hits: 0,
+				port: 'any', vlan: 'any', et: 'any', proto: 'any', dscp: 'any',
+				src: 'any', dst: 'any', sport: 'any', dport: 'any',
+				smac: 'any', dmac: 'any', name: ''
+			};
+			for (let tok in split(substr(s, 5), /\s+/)) {
+				let eq = index(tok, '=');
+				if (eq <= 0) continue;
+				let k = substr(tok, 0, eq);
+				let v = substr(tok, eq + 1);
+				if (k == 'en') r.enabled = (v == '1');
+				else if (k == 'slot' || k == 'q' || k == 'dscp_rmk' || k == 'hits') r[k] = +v;
+				else if (k == 'name') r.name = (v == '-') ? '' : v;
+				else if (exists(r, k)) r[k] = v;
+			}
+			push(out.rules, r);
+			continue;
+		}
+		for (let tok in split(s, /\s+/)) {
+			let eq = index(tok, '=');
+			if (eq <= 0) continue;
+			let k = substr(tok, 0, eq);
+			let v = substr(tok, eq + 1);
+			if (k == 'ready') out.ready = (v == '1');
+			else if (k == 'enabled') out.enabled = (v == '1');
+			else if (k == 'bank_en') out.bank_en = v;
+			else if (k == 'srch_256') out.srch256 = +v;
+			else if (k == 'hit_256') out.hit256 = +v;
+			else if (k == 'srch_512') out.srch512 = +v;
+			else if (k == 'hit_512') out.hit512 = +v;
+			else if (exists(out, k)) out[k] = +v;
+		}
+	}
+	return out;
+};
+
+const NATC_PORT_IFACE = { '0': 'eth3', '1': 'eth2', '2': 'eth1', '5': 'eth0' };
+
+export function parse_rnr_natc_flows(text) {
+	let out = { available: text != null, total: 0, v4: 0, v6: 0, items: [], by_tuple: {} };
+	if (text == null || trim('' + text) == '')
+		return out;
+	for (let raw in split('' + text, '\n')) {
+		let s = trim(raw);
+		if (s == '') continue;
+		let kv = {};
+		let tuple = '';
+		for (let tok in split(s, /\s+/)) {
+			let eq = index(tok, '=');
+			if (eq > 0)
+				kv[substr(tok, 0, eq)] = substr(tok, eq + 1);
+			else if (index(tok, '->') > 0)
+				tuple = tok;
+		}
+		if (tuple == '' || kv.proto == null) continue;
+		let arrow = index(tuple, '->');
+		let lhs = substr(tuple, 0, arrow);
+		let rhs = substr(tuple, arrow + 2);
+		let split_ep = (ep) => {
+			let col = rindex(ep, ':');
+			if (col <= 0) return { ip: lc(ep), port: 0 };
+			let ip = substr(ep, 0, col);
+			if (substr(ip, 0, 1) == '[' && substr(ip, length(ip) - 1) == ']')
+				ip = substr(ip, 1, length(ip) - 2);
+			return { ip: lc(ip), port: +(substr(ep, col + 1) || 0) };
+		};
+		let a = split_ep(lhs);
+		let b = split_ep(rhs);
+		let tbl = +(kv.tbl || 0);
+		let is_v6 = (tbl == 1) || (index(a.ip, ':') >= 0);
+		let port_num = +(kv.port || 0);
+		let rec = {
+			tbl,
+			idx: +(kv.idx || 0),
+			family: is_v6 ? 6 : 4,
+			proto: +(kv.proto || 0),
+			src: a.ip,
+			sport: a.port,
+			dst: b.ip,
+			dport: b.port,
+			egress_port: port_num,
+			egress_iface: NATC_PORT_IFACE['' + port_num] || ('port' + port_num),
+			vlan: +(kv.vlan || 0),
+			pppoe: +(kv.pppoe || 0),
+			pkts: +(kv.pkts || 0),
+			bytes: +(kv.bytes || 0)
+		};
+		out.total++;
+		if (is_v6) out.v6++; else out.v4++;
+		push(out.items, rec);
+		let k1 = `${rec.family}|${rec.proto}|${rec.src}|${rec.sport}|${rec.dst}|${rec.dport}`;
+		let k2 = `${rec.family}|${rec.proto}|${rec.dst}|${rec.dport}|${rec.src}|${rec.sport}`;
+		out.by_tuple[k1] = rec;
+		if (!exists(out.by_tuple, k2)) out.by_tuple[k2] = rec;
+	}
+	return out;
+};
+
+export function parse_bcm6856_crypto(proc_crypto_text, proc_cpuinfo_text, rng_current_text, proc_irq_text, entropy_avail_text) {
 	let features = { aes: false, pmull: false, sha1: false, sha2: false, crc32: false, asimd: false };
 	if (proc_cpuinfo_text != null) {
 		for (let raw in split('' + proc_cpuinfo_text, '\n')) {
@@ -3871,8 +4088,8 @@ export function parse_bcm6856_crypto(proc_crypto_text, proc_cpuinfo_text, rng_cu
 		let push_cur = () => {
 			if (cur == null || !cur.driver) return;
 			let d = lc(cur.driver);
-			let is_ce = index(d, '-ce') >= 0 || index(d, 'aes-ce') >= 0 || index(d, 'ghash-ce') >= 0 || index(d, 'sha2-ce') >= 0 || index(d, 'sha1-ce') >= 0 || index(d, 'spu') >= 0 || index(d, 'bcm') >= 0;
-			let is_neon = index(d, 'neon') >= 0 || index(d, 'chacha') >= 0 || index(d, 'poly1305') >= 0;
+			let is_ce = index(d, '-ce') >= 0 || index(d, 'aes-ce') >= 0 || index(d, 'ghash-ce') >= 0 || index(d, 'sha2-ce') >= 0 || index(d, 'sha1-ce') >= 0 || index(d, 'pmull') >= 0;
+			let is_neon = !is_ce && (index(d, 'neon') >= 0 || index(d, 'arm64') >= 0);
 			if (!is_ce && !is_neon) return;
 			let rec = {
 				name: cur.name || cur.driver,
@@ -3907,12 +4124,13 @@ export function parse_bcm6856_crypto(proc_crypto_text, proc_cpuinfo_text, rng_cu
 
 	let rng_current = trim('' + (rng_current_text ?? ''));
 	let has_trng = rng_current != '' && rng_current != 'none';
+	let entropy_avail = entropy_avail_text != null ? +(trim('' + entropy_avail_text) || 0) : 0;
 	let irqs = [];
 	let irq_total = 0;
 	if (proc_irq_text != null) {
 		for (let raw in split('' + proc_irq_text, '\n')) {
 			let l = lc(raw);
-			if (index(l, 'rng') < 0 && index(l, 'crypto') < 0 && index(l, 'spu') < 0)
+			if (index(l, 'rng') < 0 && index(l, 'crypto') < 0)
 				continue;
 			let parts = split(trim(raw), /\s+/);
 			if (length(parts) < 2) continue;
@@ -3932,13 +4150,14 @@ export function parse_bcm6856_crypto(proc_crypto_text, proc_cpuinfo_text, rng_cu
 		available,
 		supported: available,
 		engine: available ? 'armv8_ce_bcm6856' : 'armv8_neon',
-		device: 'ARMv8 Cortex-A53 Crypto Extensions',
+		device: 'Broadcom Brahma-B53 ARMv8 Crypto Extensions',
 		mode: available ? 'hw' : 'sw',
 		kat: available ? 'pass' : 'sw',
 		kat_passed: available,
 		features,
 		trng: rng_current || 'none',
 		has_trng,
+		entropy_avail,
 		irq_total,
 		irqs,
 		algorithms: algos,

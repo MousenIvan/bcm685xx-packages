@@ -69,8 +69,51 @@ var callHostHintsRpc = rpc.declare({
 	reject: false
 });
 
+function rnrDecl(method, params, reject) {
+	var spec = {
+		object: 'luci.bcm6856-rnr',
+		method: method,
+		expect: { '': {} },
+		reject: reject !== false
+	};
+	if (params)
+		spec.params = params;
+	return rpc.declare(spec);
+}
+
+var callRnrTcamStatusRpc = rnrDecl('tcam_status', null, false);
+var callRnrTcamSetEnabledRpc = rnrDecl('tcam_set_enabled', ['enabled']);
+var callRnrTcamAddRuleRpc = rnrDecl('tcam_add_rule', ['slot', 'enabled', 'action', 'q', 'dscp_rmk', 'port', 'vlan', 'et', 'proto', 'dscp', 'src', 'dst', 'sport', 'dport', 'smac', 'dmac', 'name']);
+var callRnrTcamDelRuleRpc = rnrDecl('tcam_del_rule', ['slot']);
+var callRnrTcamToggleRuleRpc = rnrDecl('tcam_toggle_rule', ['slot', 'enabled']);
+var callRnrTcamClearHitsRpc = rnrDecl('tcam_clear_hits');
+var callRnrTcamSelftestRpc = rnrDecl('tcam_selftest');
+var callRnrFdbCtrlRpc = rnrDecl('fdb_ctrl', ['cmd']);
+var callRnrDpiRuleRpc = rnrDecl('dpi_rule', ['action', 'domain']);
+var callRnrSetCoreRoleRpc = rnrDecl('set_core_role', ['core', 'role']);
+var callRnrM2uCtrlRpc = rnrDecl('m2u_ctrl', ['cmd']);
+var callRnrHashSelftestRpc = rnrDecl('hash_selftest');
+
+var ROUTES = {
+	cockpit: 'admin/network/bcm685xx_qos/cockpit',
+	rules: 'admin/network/bcm685xx_qos/rules',
+	hosts: 'admin/network/bcm685xx_qos/hosts',
+	applimit: 'admin/network/bcm685xx_qos/applimit',
+	ports: 'admin/network/bcm685xx_qos/ports',
+	te: 'admin/network/bcm685xx_qos/te',
+	dos: 'admin/network/bcm685xx_security/dos',
+	vpn: 'admin/network/bcm685xx_security/vpn',
+	mirror: 'admin/network/bcm685xx_security/mirror',
+	audit: 'admin/network/bcm685xx_audit/audit',
+	conntrack: 'admin/network/bcm685xx_audit/conntrack',
+	accel_offload: 'admin/network/bcm6856_accel/offload',
+	accel_runner: 'admin/network/bcm6856_accel/runner',
+	accel_tcam: 'admin/network/bcm6856_accel/tcam',
+	accel_pipeline: 'admin/network/bcm6856_accel/pipeline'
+};
+
 var CATALOG_CACHE_KEY = 'bcm_qos_app_catalog_v1';
-var CSS_VER = '20261226a';
+var CSS_VER = '20261227f1';
 var _catalogMemCache = null;
 
 function invalidateAppCatalogCache() {
@@ -728,6 +771,7 @@ function setupLivePage(title, subtitle, liveMount, onData, formNode, opts) {
 
 return baseclass.extend({
 	CSS_VER: CSS_VER,
+	ROUTES: ROUTES,
 	callStatus: callStatusRpc,
 	callStatusScoped: callStatusScopedRpc,
 	callConntrack: callConntrackRpc,
@@ -773,6 +817,18 @@ return baseclass.extend({
 	callSetCnplPolicer: callSetCnplPolicerRpc,
 	callRunCnplSelftest: callRunCnplSelftestRpc,
 	callSetRnrTuning: callSetRnrTuningRpc,
+	callRnrTcamStatus: callRnrTcamStatusRpc,
+	callRnrTcamSetEnabled: callRnrTcamSetEnabledRpc,
+	callRnrTcamAddRule: callRnrTcamAddRuleRpc,
+	callRnrTcamDelRule: callRnrTcamDelRuleRpc,
+	callRnrTcamToggleRule: callRnrTcamToggleRuleRpc,
+	callRnrTcamClearHits: callRnrTcamClearHitsRpc,
+	callRnrTcamSelftest: callRnrTcamSelftestRpc,
+	callRnrFdbCtrl: callRnrFdbCtrlRpc,
+	callRnrDpiRule: callRnrDpiRuleRpc,
+	callRnrSetCoreRole: callRnrSetCoreRoleRpc,
+	callRnrM2uCtrl: callRnrM2uCtrlRpc,
+	callRnrHashSelftest: callRnrHashSelftestRpc,
 	callHostHints: callHostHintsRpc,
 	ensureCss: ensureCss,
 	icon: icon,

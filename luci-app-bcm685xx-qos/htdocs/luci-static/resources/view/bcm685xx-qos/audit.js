@@ -25,6 +25,12 @@ var callAuditSaveConfig = (qos && typeof qos.callAuditSaveConfig === 'function')
 	? qos.callAuditSaveConfig : auditDecl('audit_save_config', ['enabled', 'quic_sni', 'dns_audit', 'storage_mode', 'usb_path', 'retain_days']);
 var callAuditSetDeviceName = (qos && typeof qos.callAuditSetDeviceName === 'function')
 	? qos.callAuditSetDeviceName : auditDecl('audit_set_device_name', ['mac', 'name']);
+var callRnrDpiRule = (qos && typeof qos.callRnrDpiRule === 'function')
+	? qos.callRnrDpiRule
+	: rpc.declare({ object: 'luci.bcm6856-rnr', method: 'dpi_rule', params: ['action', 'domain'], expect: { '': {} }, reject: true });
+var callRnrSetCoreRole = (qos && typeof qos.callRnrSetCoreRole === 'function')
+	? qos.callRnrSetCoreRole
+	: rpc.declare({ object: 'luci.bcm6856-rnr', method: 'set_core_role', params: ['core', 'role'], expect: { '': {} }, reject: true });
 
 var SVG_NS = 'http://www.w3.org/2000/svg';
 var VIZ_COLORS = [
@@ -303,6 +309,10 @@ return view.extend({
 		var npuBadgeMount = E('span', { style: 'display:inline-flex;align-items:center' });
 		var refreshNpuBadge = rnrHook.mountBadge(npuBadgeMount, ['dpi'], _('BCM6856 Runner DPI'));
 		var kpiMount = E('div');
+		var rnrDpiHeadRight = E('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' });
+		var rnrDpiWakeMount = E('div');
+		var rnrDpiStatsMount = E('div');
+		var rnrDpiRulesMount = E('div');
 		var tabBarMount = E('div');
 		var filterBarMount = E('div');
 		var tabBodyMount = E('div');
@@ -313,6 +323,253 @@ return view.extend({
 		exporter.refresh(initStatus);
 		var lastRefresh = null;
 		var canWriteView = L.hasViewPermission();
+		var rnrDpiBusy = false;
+
+		function doWakeCore2() {
+			if (rnrDpiBusy || !canWriteView) return;
+			rnrDpiBusy = true;
+			renderRnrDpiCard();
+			callRnrSetCoreRole(2, 'l7_dpi').then(function(res) {
+				rnrDpiBusy = false;
+				if (res && res.ok) {
+					luciUi.addNotification(null, E('p', {}, [_('Runner Core 2 L7 DPI awakened and active.')]), 'info');
+				} else {
+					luciUi.addNotification(null, E('p', {}, [
+						_('Failed to wake Runner Core 2: %s').format((res && res.error) ? res.error : _('unknown error'))
+					]), 'warning');
+				}
+				if (lastRefresh) lastRefresh();
+				else renderRnrDpiCard();
+			}).catch(function(err) {
+				rnrDpiBusy = false;
+				luciUi.addNotification(null, E('p', {}, [
+					_('Failed to wake Runner Core 2: %s').format(err && err.message ? err.message : String(err))
+				]), 'error');
+				renderRnrDpiCard();
+			});
+		}
+
+		/* Persistent inline Watch Domain input (mounted ONCE so 4s live poll never steals focus) */
+		var watchDomInput = E('input', {
+			type: 'text',
+			maxlength: '58',
+			style: 'flex:1 1 260px;min-width:180px',
+			placeholder: _('Add watch domain substring (e.g. youtube.com, bilibili, tiktokcdn)…')
+		});
+
+		function doAddWatchDomain() {
+			if (rnrDpiBusy || !canWriteView) return;
+			var dom = String(watchDomInput.value || '').trim();
+			if (!dom || dom.length > 58 || /\s/.test(dom)) {
+				luciUi.addNotification(null, E('p', {}, [_('Enter a valid domain substring without spaces (1–58 characters).')]), 'warning');
+				return;
+			}
+			var dpiObj = (state.status && state.status.dpi) || {};
+			var rnrDpi = dpiObj.rnr_dpi || {};
+			var curRules = Array.isArray(rnrDpi.rules) ? rnrDpi.rules : [];
+			var cap = Number(dpiObj.dom_cap || 16);
+			if (curRules.length >= cap) {
+				luciUi.addNotification(null, E('p', {}, [_('All %d hardware domain watch slots are full. Clear rules before adding more.').format(cap)]), 'warning');
+				return;
+			}
+			rnrDpiBusy = true;
+			renderRnrDpiCard();
+			callRnrDpiRule('add', dom).then(function(res) {
+				rnrDpiBusy = false;
+				if (res && res.ok) {
+					watchDomInput.value = '';
+					luciUi.addNotification(null, E('p', {}, [_('Added hardware watch domain: %s').format(dom)]), 'info');
+				} else {
+					luciUi.addNotification(null, E('p', {}, [
+						_('Failed to add watch domain: %s').format((res && res.error) ? res.error : _('unknown error'))
+					]), 'warning');
+				}
+				if (lastRefresh) lastRefresh();
+				else renderRnrDpiCard();
+			}).catch(function(err) {
+				rnrDpiBusy = false;
+				luciUi.addNotification(null, E('p', {}, [
+					_('Failed to add watch domain: %s').format(err && err.message ? err.message : String(err))
+				]), 'error');
+				renderRnrDpiCard();
+			});
+		}
+
+		function doClearWatchDomains() {
+			if (rnrDpiBusy || !canWriteView) return;
+			rnrDpiBusy = true;
+			renderRnrDpiCard();
+			callRnrDpiRule('clear', '').then(function(res) {
+				rnrDpiBusy = false;
+				if (res && res.ok) {
+					luciUi.addNotification(null, E('p', {}, [_('Cleared all Runner Core 2 hardware domain watch rules.')]), 'info');
+				} else {
+					luciUi.addNotification(null, E('p', {}, [
+						_('Failed to clear watch rules: %s').format((res && res.error) ? res.error : _('unknown error'))
+					]), 'warning');
+				}
+				if (lastRefresh) lastRefresh();
+				else renderRnrDpiCard();
+			}).catch(function(err) {
+				rnrDpiBusy = false;
+				luciUi.addNotification(null, E('p', {}, [
+					_('Failed to clear watch rules: %s').format(err && err.message ? err.message : String(err))
+				]), 'error');
+				renderRnrDpiCard();
+			});
+		}
+
+		watchDomInput.addEventListener('keydown', function(ev) {
+			if (ev.key === 'Enter') {
+				ev.preventDefault();
+				doAddWatchDomain();
+			}
+		});
+
+		var watchAddBtn = E('button', {
+			type: 'button',
+			class: 'btn cbi-button cbi-button-apply bcm-qos-btn-sm',
+			click: doAddWatchDomain
+		}, [_('Add')]);
+
+		var watchClearBtn = E('button', {
+			type: 'button',
+			class: 'btn cbi-button cbi-button-remove bcm-qos-btn-sm',
+			click: doClearWatchDomains
+		}, [_('Clear')]);
+
+		var watchToolbar = E('div', { class: 'bcm-qos-toolbar', style: 'margin-bottom:10px' }, [
+			watchDomInput,
+			watchAddBtn,
+			watchClearBtn
+		]);
+
+		var rnrDpiCardNode = qos.card(
+			_('BCM6856 Runner Core 2 Hardware L7 DPI & 16-Slot Domain Watchlist'),
+			rnrDpiHeadRight,
+			[
+				rnrDpiWakeMount,
+				rnrDpiStatsMount,
+				watchToolbar,
+				rnrDpiRulesMount
+			]
+		);
+
+		function renderRnrDpiCard() {
+			var st = state.status || {};
+			var dpi = st.dpi || {};
+			var rnrDpi = dpi.rnr_dpi || {};
+			var avail = !!(rnrDpi.available || dpi.available);
+			var active = rnrDpi.active !== undefined ? !!rnrDpi.active : !!dpi.enabled;
+			var domCap = Number(dpi.dom_cap || 16);
+			var rules = Array.isArray(rnrDpi.rules) ? rnrDpi.rules : [];
+
+			var statusBadge = !avail
+				? qos.badge(_('Unavailable'), 'warn')
+				: (active
+					? qos.badge(_('Core 2 Active · %d / %d Rules').format(rules.length, domCap), 'good')
+					: qos.badge(_('Core 2 Idle'), 'warn'));
+
+			var wakeBtn = (avail && !active && canWriteView) ? E('button', {
+				type: 'button',
+				class: 'btn cbi-button cbi-button-apply bcm-qos-btn-sm',
+				disabled: rnrDpiBusy ? 'disabled' : null,
+				click: doWakeCore2
+			}, [rnrDpiBusy ? _('Waking…') : _('Wake Core 2 (L7 DPI)')]) : null;
+
+			dom.content(rnrDpiHeadRight, [
+				statusBadge,
+				wakeBtn,
+				E('a', {
+					href: L.url(qos.ROUTES.accel_runner),
+					class: 'btn cbi-button bcm-qos-btn-sm'
+				}, [_('Runner Cores ↗')])
+			]);
+
+			if (avail && !active) {
+				dom.content(rnrDpiWakeMount, [
+					E('div', { class: 'bcm-qos-notice', style: 'margin-bottom:12px' }, [
+						E('strong', {}, [_('Runner Core 2 L7 DPI is currently idle: ')]),
+						_('Click "Wake Core 2 (L7 DPI)" to enable wire-speed hardware TLS SNI, HTTP Host, DNS, QUIC, SSH, P2P/STUN, and Fake-IP inspection with zero connection drops.')
+					])
+				]);
+			} else {
+				dom.content(rnrDpiWakeMount, []);
+			}
+
+			var metrics = [
+				{ lbl: _('Total Pkts'), val: String(Number(rnrDpi.pkts != null ? rnrDpi.pkts : (dpi.total_pkts || 0))) },
+				{ lbl: _('Bytes'), val: qos.formatBytes(Number(rnrDpi.bytes != null ? rnrDpi.bytes : (dpi.bytes || 0))) },
+				{ lbl: _('TLS SNI'), val: String(Number(rnrDpi.tls_sni != null ? rnrDpi.tls_sni : (dpi.sni_hits || 0))) },
+				{ lbl: _('HTTP Host'), val: String(Number(rnrDpi.http_host != null ? rnrDpi.http_host : (dpi.http_hits || 0))) },
+				{ lbl: _('DNS'), val: String(Number(rnrDpi.dns != null ? rnrDpi.dns : (dpi.dns_hits || 0))) },
+				{ lbl: _('QUIC'), val: String(Number(rnrDpi.quic != null ? rnrDpi.quic : (dpi.quic_hits || 0))) },
+				{ lbl: _('SSH'), val: String(Number(rnrDpi.ssh != null ? rnrDpi.ssh : (dpi.ssh_hits || 0))) },
+				{ lbl: _('P2P/STUN'), val: String(Number(rnrDpi.p2p != null ? rnrDpi.p2p : (dpi.bt_hits || 0))) },
+				{ lbl: _('Fake-IP'), val: String(Number(rnrDpi.fakeip != null ? rnrDpi.fakeip : (dpi.fakeip_hits || 0))) },
+				{ lbl: _('Rule Hits'), val: String(Number(rnrDpi.rule_hits != null ? rnrDpi.rule_hits : (dpi.rule_hits || 0))) }
+			];
+
+			dom.content(rnrDpiStatsMount, [
+				E('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px;margin-bottom:12px' }, metrics.map(function(m) {
+					return E('div', { class: 'bcm-qos-drill-kpi' }, [
+						E('div', { class: 'bcm-qos-drill-kpi-lbl' }, [m.lbl]),
+						E('div', { class: 'bcm-qos-drill-kpi-val' }, [m.val])
+					]);
+				}))
+			]);
+
+			var controlsDisabled = !avail || !canWriteView || rnrDpiBusy;
+			watchDomInput.disabled = controlsDisabled;
+			watchAddBtn.disabled = controlsDisabled || (rules.length >= domCap);
+			watchClearBtn.disabled = controlsDisabled || (rules.length === 0);
+
+			if (rules.length > 0) {
+				var rRows = rules.map(function(r) {
+					var hits = Number(r.hits || 0);
+					return E('tr', {}, [
+						E('td', { class: 'bcm-qos-mono' }, [
+							E('span', { class: 'bcm-qos-drill-tag' }, [_('Slot #%d').format(r.idx)])
+						]),
+						E('td', { class: 'bcm-qos-mono bcm-qos-wrap', style: 'font-weight:600;color:var(--bcm-qos-accent)' }, [r.pattern]),
+						E('td', { class: 'bcm-qos-mono' }, [
+							E('strong', { style: hits > 0 ? 'color:var(--bcm-qos-good)' : 'color:var(--bcm-qos-muted)' }, [String(hits)])
+						]),
+						E('td', {}, [
+							E('button', {
+								type: 'button',
+								class: 'btn cbi-button bcm-qos-btn-sm',
+								click: function() { applyVisualFilter({ reset: true, q: r.pattern }, true); }
+							}, [_('Logs ▸')])
+						])
+					]);
+				});
+				dom.content(rnrDpiRulesMount, [
+					E('div', { class: 'bcm-qos-table-wrap' }, [
+						E('table', { class: 'bcm-qos-table' }, [
+							E('thead', {}, [E('tr', {}, [
+								E('th', {}, [_('Slot')]),
+								E('th', {}, [_('Pattern')]),
+								E('th', {}, [_('HW Hits')]),
+								E('th', {}, [_('Action')])
+							])]),
+							E('tbody', {}, rRows)
+						])
+					]),
+					E('p', { class: 'bcm-qos-note bcm-qos-mono', style: 'margin:8px 0 0' }, [
+						_('Hardware watchlist: %d / %d slots used · /sys/kernel/bcm6856_rnr/dpi_audit').format(rules.length, domCap)
+					])
+				]);
+			} else {
+				dom.content(rnrDpiRulesMount, [
+					E('p', { class: 'bcm-qos-note', style: 'margin:0' }, [
+						avail
+							? _('No hardware domain watch rules programmed (0 / %d slots used). Add a domain substring above to count wire-speed Core 2 L7 DPI matches (/sys/kernel/bcm6856_rnr/dpi_audit).').format(domCap)
+							: _('Runner Core 2 L7 DPI sysfs (/sys/kernel/bcm6856_rnr/dpi_audit) is not available on this kernel.')
+					])
+				]);
+			}
+		}
 
 		function devNamesMap() {
 			return (state.status && state.status.device_names) || {};
@@ -701,8 +958,9 @@ return view.extend({
 			var sto = st.storage || { has_usb_host: false, mounts: [], active_mode: 'ram' };
 
 			var dpiAvail = !!dpi.available;
-			var mibTone = !dpiAvail ? 'warn' : (!mib.available ? 'danger' : (!mib.enabled ? 'warn' : (mib.hw_acnt ? 'good' : 'warn')));
-			var mibBadge = !dpiAvail ? _('Hardware Only (No DPI)') : (!mib.available ? _('Kernel Offline') : (!mib.enabled ? _('Paused') : (mib.hw_acnt ? _('Runner QM/CNPL HW Accounting') : _('DPI Meter (Pre-Offload)'))));
+			var rnrDpi = dpi.rnr_dpi || {};
+			var mibTone = !dpiAvail ? 'warn' : (!mib.available ? 'danger' : (!mib.enabled ? 'warn' : 'good'));
+			var mibBadge = !dpiAvail ? _('Hardware Only (No DPI)') : (!mib.available ? _('Kernel Offline') : (!mib.enabled ? _('Paused') : _('nftables App Meter')));
 			var k1 = qos.card(_('Group Meter Total Traffic'), qos.badge(mibBadge, mibTone), [
 				E('div', { class: 'bcm-qos-kpi' }, [qos.formatBytes(mib.total_bytes || 0)]),
 				E('p', { class: 'bcm-qos-note' }, [
@@ -716,18 +974,22 @@ return view.extend({
 					)
 				]),
 				(mib.rate_limited_groups || mib.rate_limited) > 0 ? E('p', { class: 'bcm-qos-note', style: 'color:var(--bcm-qos-warn);font-weight:500' }, [
-					_('HW limits: %d groups (%d dropped pkts)').format(mib.rate_limited_groups || mib.rate_limited || 0, mib.total_drop_pkts || 0)
+					_('Active limits: %d groups (%d dropped pkts)').format(mib.rate_limited_groups || mib.rate_limited || 0, mib.total_drop_pkts || 0)
 				]) : null
 			]);
 
-			var ppeEntries = (ppe && ppe.entries) || 0;
-			var dpiTracked = (dpi && dpi.flows_tracked) || 0;
-			var dpiClassified = (dpi && dpi.flows_classified) || 0;
-			var k2 = qos.card(_('Runner NATC & Tracked DPI Flows'), qos.badge((ppeEntries > 0 || dpiTracked > 0) ? _('Active') : _('Standby'), (ppeEntries > 0 || dpiTracked > 0) ? 'good' : ''), [
-				E('div', { class: 'bcm-qos-kpi' }, [_('%d Runner NATC · %d DPI').format(ppeEntries, dpiTracked)]),
-				qos.meterBar(dpiClassified, Math.max(1, dpiTracked), true),
+			var ppeFlows = Number((ppe && (ppe.active_flows || ppe.entries)) || 0);
+			var dpiTotalPkts = Number((dpi && (dpi.total_pkts || dpi.flows_tracked)) || rnrDpi.pkts || 0);
+			var dpiClassified = Number((dpi && dpi.flows_classified) || 0);
+			var core2Active = !!(rnrDpi.active || dpi.enabled);
+			var k2Active = ppeFlows > 0 || core2Active || dpiTotalPkts > 0;
+			var k2 = qos.card(_('Runner NATC & Core 2 L7 DPI'), qos.badge(k2Active ? _('Active') : _('Standby'), k2Active ? 'good' : ''), [
+				E('div', { class: 'bcm-qos-kpi' }, [_('%d NATC Flows · %d DPI Pkts').format(ppeFlows, dpiTotalPkts)]),
+				qos.meterBar(dpiClassified, Math.max(1, dpiTotalPkts), true),
 				E('p', { class: 'bcm-qos-note' }, [
-					_('DPI classified: %d / %d tracked flows · Works even when QoS shaping is paused.').format(dpiClassified, dpiTracked)
+					_('Core 2 L7 classified: %d / %d inspected pkts (%s) · Works even when QoS shaping is paused.').format(
+						dpiClassified, dpiTotalPkts, qos.formatBytes(Number(dpi.bytes || rnrDpi.bytes || 0))
+					)
 				])
 			]);
 
@@ -737,6 +999,7 @@ return view.extend({
 			var effCnt = (ramSp && ramSp.buffered_events > ringCnt) ? ramSp.buffered_events : ringCnt;
 			var effCap = (ramSp && ramSp.ram_max_entries > ringCap) ? ramSp.ram_max_entries : ringCap;
 			var srcs = rs.sources || {};
+			var hwAuditTotal = Number(dpi.audit_seq || dpi.audit_events || rnrDpi.audit_seq || 0);
 			var k3 = qos.card(_('Behavior Audit Events'), qos.badge(!dpiAvail ? _('Unavailable') : (dpi.audit_enabled ? _('Capturing') : _('Paused')), !dpiAvail ? 'warn' : (dpi.audit_enabled ? 'good' : 'warn')), [
 				E('div', { class: 'bcm-qos-kpi' }, [
 					effCap > 4096
@@ -745,7 +1008,7 @@ return view.extend({
 				]),
 				E('p', { class: 'bcm-qos-note' }, [
 					_('Total captured: %d · %d devices · %d unique domains').format(
-						dpi.audit_events || 0, rs.unique_devices || 0, rs.unique_hosts || 0
+						hwAuditTotal, rs.unique_devices || 0, rs.unique_hosts || 0
 					)
 				]),
 				E('p', { class: 'bcm-qos-note' }, [
@@ -792,7 +1055,10 @@ return view.extend({
 
 		function renderTabBar() {
 			var st = state.status || {};
-			var activeGrps = ((st.audit_mib && st.audit_mib.groups) || []).filter(function(g) { return g.total_bytes > 0 || g.total_pkts > 0; }).length;
+			var activeGrps = ((st.audit_mib && st.audit_mib.groups) || []).filter(function(g) {
+				return Number(g.total_bytes || 0) > 0 || Number(g.total_pkts || 0) > 0 ||
+					Number(g.drop_pkts || g.drops || 0) > 0 || Number(g.ul_kbps || 0) > 0 || Number(g.dl_kbps || 0) > 0;
+			}).length;
 			var ringCnt = (st.dpi && st.dpi.audit_ring_count != null) ? st.dpi.audit_ring_count : ((st.ring_summary && st.ring_summary.total_in_ring) || 0);
 			var devCnt = (st.devices || []).length;
 
@@ -1549,7 +1815,7 @@ return view.extend({
 		}
 
 		function engineColor(src) {
-			if (src === 'tls_sni' || src === 'oaf_bytes') return 'var(--v-chart-2, #2e63ff)';
+			if (src === 'tls_sni' || src === 'rnr_core2_dpi') return 'var(--v-chart-2, #2e63ff)';
 			if (src === 'quic_sni') return 'var(--v-chart-4, #11cdef)';
 			if (src === 'http_host') return 'var(--v-chart-1, #059669)';
 			if (src === 'audit_sni' || src === 'audit_dns') return 'var(--v-chart-5, #8965e0)';
@@ -1768,7 +2034,7 @@ return view.extend({
 				['http_host', _('HTTP'), 'is-accent'],
 				['audit_sni', _('SNI'), ''],
 				['audit_dns', _('DNS'), ''],
-				['oaf_bytes', _('OAF'), 'is-accent'],
+				['rnr_core2_dpi', _('Core 2 DPI'), 'is-accent'],
 				['bt_dpi', _('BT'), 'is-warn'],
 				['elephant', _('Bulk'), 'is-warn'],
 				['port_sig', _('Port'), '']
@@ -2006,7 +2272,9 @@ return view.extend({
 			var totalBytes = Math.max(1, Number(mib.total_bytes || 0));
 
 			var groups = (mib.groups || []).filter(function(g) {
-				return (g.total_bytes > 0 || g.total_pkts > 0 || g.ul_kbps > 0 || g.dl_kbps > 0 || g.label !== '');
+				return (Number(g.total_bytes || 0) > 0 || Number(g.total_pkts || 0) > 0 ||
+					Number(g.drop_pkts || g.drops || 0) > 0 ||
+					Number(g.ul_kbps || 0) > 0 || Number(g.dl_kbps || 0) > 0);
 			});
 
 			var rows = groups.map(function(g) {
@@ -2055,60 +2323,64 @@ return view.extend({
 				]);
 			});
 
-			if (!rows.length) {
-				rows.push(E('tr', {}, [
-					E('td', { colspan: 9, class: 'bcm-qos-note' }, [
-						!mib.available
-							? _('Kernel DPI group stats interface (/proc/bcm685xx_dpi/group_stats) is not available on this kernel.')
-							: _('No group meter traffic recorded yet. Classified internet traffic tracked by BCM6856 Runner Core 2 L7 DPI will increment per-category counters automatically.')
-					])
-				]));
-			}
-
 			var hwNote = mib.available
-				? (mib.hw_acnt
-					? _('Meter engine: BCM6856 Runner QM/CNPL 64-bit HW ACNT_G0 + BCM6856 Runner Core 2 L7 DPI · %d active rate-limited group(s)').format(mib.rate_limited_groups || 0)
-					: _('Meter engine: BCM6856 Runner Core 2 L7 DPI (/proc/bcm685xx_dpi/group_stats) · %d active rate-limited group(s)').format(mib.rate_limited_groups || 0))
+				? _('Meter engine: nftables app/domain metering + Runner Core 2 L7 DPI (/sys/kernel/bcm6856_rnr/dpi_audit) · %d active rate-limited group(s)').format(mib.rate_limited_groups || 0)
 				: '';
 
-			var dpiAvailRank = !!(st.dpi && st.dpi.available);
-			var rankBadge = mib.hw_acnt
-				? qos.badge(_('0% Steady CPU · 31 Runner QM/CNPL Groups'), mib.enabled ? 'good' : '')
-				: qos.badge(_('SW DPI Meter (Pre-Offload Only)'), 'warn');
-			var rankNote = mib.hw_acnt
-				? _('Tracks full wire-speed upload & download bytes via BCM6856 Runner QM/CNPL0/Runner QM/CNPL1 64-bit hardware accounting (ACNT_G0) merged with first-packet DPI across 31 bidirectional category/app buckets (groups 1..31), at 0% steady-state CPU.')
-				: _('Tracks upload & download bytes via BCM6856 Runner Core 2 L7 DPI group meters across 31 bidirectional category/app buckets (groups 1..31), independent of per-device host limits. Click any row to inspect matching domains and devices.');
-			return qos.card(
-				_('Real-Time Group Traffic Ranking (/proc/bcm685xx_dpi/group_stats)'),
-				E('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, [
-					rankBadge,
-					dpiAvailRank ? E('a', {
-						href: L.url('admin/network/bcm685xx_qos/applimit'),
-						class: 'btn cbi-button bcm-qos-btn-sm'
-					}, [_('QoS App & Domain Limits ↗')]) : null
+			var rankBadge = groups.length > 0
+				? qos.badge(_('nftables App Meter · %d Active').format(groups.length), 'good')
+				: qos.badge(_('Standby · 0 Active Rules'), '');
+			var rankNote = _('Tracks per-category and per-app upload & download traffic via nftables app-limit counters paired with Runner Core 2 L7 DPI (/sys/kernel/bcm6856_rnr/dpi_audit). Click any active group row to inspect matching domains and LAN devices.');
+
+			var bodyContent = rows.length ? [
+				E('p', { class: 'bcm-qos-note', style: 'margin:0 0 10px' }, [rankNote]),
+				E('div', { class: 'bcm-qos-table-wrap' }, [
+					E('table', { class: 'bcm-qos-table' }, [
+						E('thead', {}, [E('tr', {}, [
+							E('th', {}, [_('Category / App Group')]),
+							E('th', {}, [_('Live UL')]),
+							E('th', {}, [_('Live DL')]),
+							E('th', {}, [_('Total UL')]),
+							E('th', {}, [_('Total DL')]),
+							E('th', {}, [_('Total Traffic')]),
+							E('th', {}, [_('QoS Limit')]),
+							E('th', {}, [_('Share')]),
+							E('th', {}, [_('Action')])
+						])]),
+						E('tbody', {}, rows)
+					])
 				]),
-				[
-					E('p', { class: 'bcm-qos-note', style: 'margin:0 0 10px' }, [
-						rankNote
-					]),
-					E('div', { class: 'bcm-qos-table-wrap' }, [
-						E('table', { class: 'bcm-qos-table' }, [
-							E('thead', {}, [E('tr', {}, [
-								E('th', {}, [_('Category / App Group')]),
-								E('th', {}, [_('Live UL')]),
-								E('th', {}, [_('Live DL')]),
-								E('th', {}, [_('Total UL')]),
-								E('th', {}, [_('Total DL')]),
-								E('th', {}, [_('Total Traffic')]),
-								E('th', {}, [_('QoS Limit')]),
-								E('th', {}, [_('Share')]),
-								E('th', {}, [_('Action')])
-							])]),
-							E('tbody', {}, rows)
+				hwNote ? E('p', { class: 'bcm-qos-note bcm-qos-mono', style: 'margin:10px 0 0' }, [hwNote]) : null
+			] : [
+				E('div', { class: 'bcm-qos-notice', style: 'margin:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px' }, [
+					E('div', { style: 'min-width:0;flex:1 1 280px' }, [
+						E('strong', {}, [
+							!mib.available
+								? _('nftables application metering counters are currently unavailable')
+								: _('No active app-limit metering groups yet')
+						]),
+						E('p', { class: 'bcm-qos-note', style: 'margin:4px 0 0' }, [
+							_('Create rules in App & Domain Limits to track per-category upload/download traffic and enforce bandwidth caps, or add watch domains to Runner Core 2 L7 DPI (/sys/kernel/bcm6856_rnr/dpi_audit) above.')
 						])
 					]),
-					hwNote ? E('p', { class: 'bcm-qos-note bcm-qos-mono', style: 'margin:10px 0 0' }, [hwNote]) : null
-				]
+					E('a', {
+						href: L.url(qos.ROUTES.applimit),
+						class: 'btn cbi-button cbi-button-apply bcm-qos-btn-sm'
+					}, [_('Configure App & Domain Limits ↗')])
+				]),
+				hwNote ? E('p', { class: 'bcm-qos-note bcm-qos-mono', style: 'margin:10px 0 0' }, [hwNote]) : null
+			];
+
+			return qos.card(
+				_('Real-Time Group Traffic Ranking (nftables & Core 2 L7 DPI)'),
+				E('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, [
+					rankBadge,
+					E('a', {
+						href: L.url(qos.ROUTES.applimit),
+						class: 'btn cbi-button bcm-qos-btn-sm'
+					}, [_('QoS App & Domain Limits ↗')])
+				]),
+				bodyContent
 			);
 		}
 
@@ -2185,7 +2457,7 @@ return view.extend({
 				['http_host', _('HTTP Host')],
 				['audit_sni', _('General TLS SNI')],
 				['audit_dns', _('DNS Query')],
-				['oaf_bytes', _('OAF Bytes')],
+				['rnr_core2_dpi', _('Runner Core 2 DPI')],
 				['bt_dpi', _('Anti-BT DPI')],
 				['elephant', _('Elephant')]
 			].map(function(p) {
@@ -2763,7 +3035,7 @@ return view.extend({
 								])
 							])
 							: E('a', {
-								href: L.url('admin/network/bcm685xx_qos/hosts'),
+								href: L.url(qos.ROUTES.hosts),
 								class: 'bcm-qos-note',
 								style: 'color:var(--bcm-qos-accent)'
 							}, [_('Add Host Limit for bytes ↗')])
@@ -2808,7 +3080,7 @@ return view.extend({
 				qos.badge(_('%d devices').format(devs.length), devs.length ? 'good' : ''),
 				[
 					E('p', { class: 'bcm-qos-note', style: 'margin:0 0 10px' }, [
-						_('Aggregates recent accessed apps and domains per LAN client MAC/IP, paired with automatic 63-device BCM6856 Runner QM/CNPL 64-bit hardware ACNT_G2 byte counters (falling back to host limiter counters when HW accounting is unavailable). Names resolve automatically via custom alias → DHCP hostname → domain fingerprint → MAC vendor, and can be renamed with one click.')
+						_('Aggregates recent accessed apps and domains per LAN client MAC/IP from Runner Core 2 L7 DPI (/sys/kernel/bcm6856_rnr/dpi_audit), paired with per-device nftables Host Limit byte counters when configured. Names resolve automatically via custom alias → DHCP hostname → domain fingerprint → MAC vendor, and can be renamed with one click.')
 					]),
 					E('div', { class: 'bcm-qos-table-wrap' }, [
 						E('table', { class: 'bcm-qos-table' }, [
@@ -3023,7 +3295,7 @@ return view.extend({
 			]);
 		}
 
-		dom.content(liveMount, [kpiMount, tabBarMount, filterBarMount, tabBodyMount, cfgMount, nasExp.node, exporter.node]);
+		dom.content(liveMount, [kpiMount, rnrDpiCardNode, tabBarMount, filterBarMount, tabBodyMount, cfgMount, nasExp.node, exporter.node]);
 
 		function onStatusUpdate(next, prev) {
 			if (!next) return;
@@ -3042,6 +3314,7 @@ return view.extend({
 			nasExp.refresh(next);
 			exporter.refresh(next);
 			renderKpis();
+			renderRnrDpiCard();
 			renderTabBar();
 			renderFilterBar();
 			if (state.tab === 'visual' || state.tab === 'ranking' || state.tab === 'devices')
@@ -3054,6 +3327,7 @@ return view.extend({
 		}
 
 		renderKpis();
+		renderRnrDpiCard();
 		renderTabBar();
 		renderFilterBar();
 		renderTabBody();
@@ -3061,7 +3335,7 @@ return view.extend({
 
 		return qos.setupLivePage(
 			_('Network Behavior Audit'),
-			_('Broadcom BCM685xx per-category/app traffic auditing (/proc/bcm685xx_dpi/group_stats) paired with first-packet TLS SNI, QUIC (HTTP/3), HTTP Host, and optional DNS behavior logging.'),
+			_('Broadcom BCM6856 nftables app-limit statistics and Runner Core 2 L7 DPI (/sys/kernel/bcm6856_rnr/dpi_audit) paired with TLS SNI, QUIC (HTTP/3), HTTP Host, and DNS behavior auditing.'),
 			liveMount,
 			onStatusUpdate,
 			null,
@@ -3070,7 +3344,7 @@ return view.extend({
 				skipInitialFetch: true,
 				fetcher: callAuditStatus,
 				hideApply: true,
-				eyebrow: _('Broadcom BCM685xx DPI Audit · BCM6856 Runner Core 2 L7 DPI Group Stats + QUIC/TLS First-Packet DPI'),
+				eyebrow: _('Broadcom BCM6856 DPI Audit · Runner Core 2 L7 DPI (/sys/kernel/bcm6856_rnr/dpi_audit) + nftables App Metering'),
 				extraControls: [
 					function() { return npuBadgeMount; },
 					function(refreshFn) {

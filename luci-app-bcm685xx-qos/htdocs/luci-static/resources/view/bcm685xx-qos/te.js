@@ -13,6 +13,41 @@ function fmtNum(n) {
 	return Number(n).toLocaleString();
 }
 
+function formatTcamMatch(r) {
+	var parts = [];
+	if (r.port && r.port !== 'any') parts.push('port=' + r.port);
+	if (r.vlan && r.vlan !== 'any') parts.push('vlan=' + r.vlan);
+	if (r.et && r.et !== 'any') parts.push('et=' + r.et);
+	if (r.proto && r.proto !== 'any') parts.push('proto=' + r.proto);
+	if (r.dscp && r.dscp !== 'any') parts.push('dscp=' + r.dscp);
+	if (r.src && r.src !== 'any') parts.push('src=' + r.src);
+	if (r.dst && r.dst !== 'any') parts.push('dst=' + r.dst);
+	if (r.sport && r.sport !== 'any') parts.push('sport=' + r.sport);
+	if (r.dport && r.dport !== 'any') parts.push('dport=' + r.dport);
+	if (r.smac && r.smac !== 'any') parts.push('smac=' + r.smac);
+	if (r.dmac && r.dmac !== 'any') parts.push('dmac=' + r.dmac);
+	return parts.length ? parts.join(' · ') : '—';
+}
+
+function formatTcamAction(r) {
+	var act = String(r.action || 'none');
+	if (act === 'qos_classify') {
+		var txt = 'qos_classify → Q' + (r.q != null ? r.q : 0);
+		if (r.dscp_rmk != null && Number(r.dscp_rmk) >= 0)
+			txt += ' · DSCP ' + r.dscp_rmk;
+		return txt;
+	}
+	return act;
+}
+
+var CORE1_TONES = ['q6', 'q4', 'q2', 'q1'];
+var CORE1_DEFAULTS = [
+	{ q: 0, label: _('Q0 · Real-Time'), dscp: 'EF (46) / CS6', wrr: 16 },
+	{ q: 1, label: _('Q1 · Interactive'), dscp: 'AF41 (34) / AF31', wrr: 8 },
+	{ q: 2, label: _('Q2 · Default'), dscp: 'BE (0)', wrr: 4 },
+	{ q: 3, label: _('Q3 · Bulk'), dscp: 'CS1 (8)', wrr: 2 }
+];
+
 return view.extend({
 	handleSaveApply: null,
 	handleSave: null,
@@ -28,72 +63,203 @@ return view.extend({
 		function renderLive(data) {
 			var d = data || {};
 			var rnr = d.rnr || {};
+			var qm = rnr.qm || {};
 			var cnpl = d.rnr_qos || {};
 			var cores = d.rnr_cores || {};
 			var tq = cores.tx_qos || {};
+			var fe = d.fe_summary || {};
+			var tcam = d.rnr_tcam || {};
 			var preset = d.queue_preset || 'smart_default';
 
-			var kpiNatc = q.card(
-				_('Runner Core 0 NATC Fastpath'),
-				q.badge(rnr.available ? (rnr.enabled ? _('Active') : _('Standby')) : _('Unavailable'),
-					rnr.available ? (rnr.enabled ? 'good' : 'warn') : ''),
-				[
-					E('div', { class: 'bcm-qos-kpi' }, [_('%s flows').format(fmtNum(rnr.active_flows || 0))]),
-					E('p', { class: 'bcm-qos-note' }, [
-						_('NATC Hits: %s · Misses: %s · Policy: FakeIP=%s IPv6=%s').format(
-							fmtNum(rnr.natc_hits || 0),
-							fmtNum(rnr.natc_misses || 0),
-							rnr.fakeip_bypass ? _('On') : _('Off'),
-							rnr.ipv6_fastpath ? _('On') : _('Off')
-						)
-					])
-				]
-			);
+			var cnplActive = cnpl.active_count != null ? cnpl.active_count : (cnpl.active || 0);
+			var cnplGreen = fe.cnpl_green != null ? fe.cnpl_green : (cnpl.green_total || tq.cnpl_green || 0);
+			var cnplYellow = fe.cnpl_yellow != null ? fe.cnpl_yellow : (cnpl.yellow_total || tq.cnpl_yellow || 0);
+			var cnplRed = fe.cnpl_red != null ? fe.cnpl_red : (cnpl.red_total || tq.cnpl_red || 0);
+			var txQosActive = !!(fe.tx_qos_active || tq.active);
+			var txQosPkts = fe.tx_qos_pkts != null ? fe.tx_qos_pkts : (tq.pkts || 0);
+			var txQosDrops = fe.tx_qos_drops != null ? fe.tx_qos_drops : (tq.drops || 0);
+			var txQosBytes = fe.tx_qos_bytes != null ? fe.tx_qos_bytes : (tq.tx_bytes || 0);
 
+			var tcamRules = Array.isArray(tcam.rules) ? tcam.rules : [];
+			var qosTcamRules = tcamRules.filter(function(r) {
+				return r.slot >= 32 && r.slot <= 63 && String(r.name || '').indexOf('qos_') === 0;
+			});
+			var tcamActive = Number(tcam.active != null ? tcam.active : tcamRules.length);
+
+			var qmHasData = (qm.good_lvl1_pkts != null || qm.good_lvl1_bytes != null || qm.wred_drops != null || qm.dqm_full != null);
+			var qmWred = Number(qm.wred_drops || 0);
+			var qmFpm = Number(qm.fpm_congest_drops || 0);
+			var qmFull = Number(qm.dqm_full || 0);
+			var qmNotEmpty = Number(qm.dqm_not_empty || 0);
+			var qmAlert = qmWred > 0 || qmFpm > 0 || qmFull > 0;
+
+			/* 1. Top 4 Pipeline KPI Cards */
 			var kpiTxQos = q.card(
-				_('Runner Core 1 TX QoS Engine'),
-				q.badge(tq.active ? _('Active') : _('Standby'), tq.active ? 'good' : ''),
+				_('Core 1 4-Queue TX QoS'),
+				q.badge(txQosActive ? _('Active') : _('Standby'), txQosActive ? 'good' : ''),
 				[
-					E('div', { class: 'bcm-qos-kpi' }, [_('%s pkts').format(fmtNum(tq.pkts || 0))]),
+					E('div', { class: 'bcm-qos-kpi' }, [_('%s pkts').format(fmtNum(txQosPkts))]),
 					E('p', { class: 'bcm-qos-note' }, [
-						_('Q0=%s · Q1=%s · Q2=%s · Q3=%s · Drops=%s').format(
-							fmtNum(tq.q0 || 0), fmtNum(tq.q1 || 0), fmtNum(tq.q2 || 0), fmtNum(tq.q3 || 0), fmtNum(tq.drops || 0)
+						_('TX %s · Drops %s · HW WRR 16:8:4:2 · tc: %s').format(
+							q.formatBytes(txQosBytes),
+							fmtNum(txQosDrops),
+							preset
 						)
 					])
 				]
 			);
 
 			var kpiCnpl = q.card(
-				_('Hardware CNPL trTCM Policers'),
-				q.badge(cnpl.ready ? _('%d / %d active').format(cnpl.active_count || 0, cnpl.total_policers || 96) : _('Standby'),
+				_('CNPL 96-Policer trTCM'),
+				q.badge(cnpl.ready ? _('%d / %d active').format(cnplActive, cnpl.total_policers || 96) : _('Standby'),
 					cnpl.ready ? 'good' : 'warn'),
 				[
 					E('div', { class: 'bcm-qos-kpi' }, [
 						_('G %s · Y %s · R %s').format(
-							fmtNum(cnpl.green_total || 0),
-							fmtNum(cnpl.yellow_total || 0),
-							fmtNum(cnpl.red_total || 0)
+							fmtNum(cnplGreen),
+							fmtNum(cnplYellow),
+							fmtNum(cnplRed)
 						)
 					]),
 					E('p', { class: 'bcm-qos-note' }, [
-						_('Mode: %s · 96 hardware token-bucket policers across 6 UNIMAC/PON ports.').format(cnpl.mode || 'trTCM')
+						_('Mode: %s%s · 0% CPU hardware policing across UNIMAC/PON ports.').format(
+							cnpl.mode || 'trTCM',
+							cnpl.period_us ? (' · ' + cnpl.period_us + ' µs') : ''
+						)
 					])
 				]
 			);
 
 			var kpiQm = q.card(
-				_('QM 160-Queue & Buffer Pools'),
-				q.badge(rnr.available ? _('XRDP Live') : _('Unavailable'), rnr.available ? 'info' : ''),
+				_('QM 160-Queue Health'),
+				q.badge(qmHasData ? (qmAlert ? _('Backpressure') : _('Healthy')) : _('Unavailable'),
+					qmHasData ? (qmAlert ? 'warn' : 'good') : ''),
 				[
 					E('div', { class: 'bcm-qos-kpi' }, [
-						_('Preset: %s').format(preset)
+						qmHasData ? _('%s LVL1 pkts').format(fmtNum(qm.good_lvl1_pkts || 0)) : '—'
 					]),
 					E('p', { class: 'bcm-qos-note' }, [
-						_('TX Volume: %s · QM / FPM / SBPM / TCAM / HASH telemetry below.').format(q.formatBytes(tq.tx_bytes || 0))
+						qmHasData
+							? _('LVL1 %s · WRED %s · FPM %s · DQM Full %s').format(
+								q.formatBytes(qm.good_lvl1_bytes || 0),
+								fmtNum(qmWred),
+								fmtNum(qmFpm),
+								fmtNum(qmFull)
+							)
+							: _('QM debugfs (/sys/kernel/debug/bcm6856_rnr/qm_status) unavailable.')
 					])
 				]
 			);
 
+			var kpiTcam = q.card(
+				_('Core 0 TCAM QoS Offload'),
+				q.badge(tcam.ready && tcam.enabled ? _('%d QoS / %d total').format(qosTcamRules.length, tcamActive) : (tcam.available ? _('Standby') : _('Unavailable')),
+					tcam.ready && tcam.enabled ? (qosTcamRules.length > 0 ? 'good' : 'info') : (tcam.available ? 'warn' : '')),
+				[
+					E('div', { class: 'bcm-qos-kpi' }, [_('%s FP hits').format(fmtNum(tcam.fp_hits || 0))]),
+					E('p', { class: 'bcm-qos-note' }, [
+						_('QoS %s · Drop %s · Bypass %s · Direct %s · Slots #32–#63').format(
+							fmtNum(tcam.fp_qos || 0),
+							fmtNum(tcam.fp_drop || 0),
+							fmtNum(tcam.fp_bypass || 0),
+							fmtNum(tcam.fp_direct || 0)
+						)
+					])
+				]
+			);
+
+			/* 2. Core 1 4-Queue (Q0..Q3) Live Breakdown */
+			var core1List = (Array.isArray(fe.core1_queues) && fe.core1_queues.length)
+				? fe.core1_queues
+				: CORE1_DEFAULTS.map(function(def) {
+					return {
+						q: def.q,
+						label: null,
+						dscp: def.dscp,
+						wrr: def.wrr,
+						packets: tq['q' + def.q] || 0,
+						drops: 0
+					};
+				});
+			var totalC1Pkts = 0;
+			core1List.forEach(function(item) { totalC1Pkts += Number(item.packets || 0); });
+			var c1Rows = core1List.map(function(item, idx) {
+				var qIdx = item.q != null ? Number(item.q) : idx;
+				var def = CORE1_DEFAULTS[qIdx] || { label: 'Q' + qIdx, dscp: '—', wrr: 0 };
+				var tone = CORE1_TONES[qIdx] || 'q2';
+				var pkts = Number(item.packets || 0);
+				var pct = totalC1Pkts > 0 ? Math.round((pkts / totalC1Pkts) * 100) : 0;
+				var pktStr = pkts >= 10000 ? ((pkts / 1000).toFixed(1) + 'kp') : (pkts + 'p');
+				var qLabel = item.label ? _(item.label) : def.label;
+				var metaStr = _('WRR %d · DSCP %s').format(item.wrr != null ? item.wrr : def.wrr, item.dscp || def.dscp);
+				return E('div', { class: 'bcm-qos-q-row' }, [
+					E('span', { class: 'bcm-qos-q-tag ' + tone }, ['Q' + qIdx]),
+					E('div', { class: 'bcm-qos-q-name', style: 'min-width:0;line-height:1.3', title: qLabel + ' [' + metaStr + ']' }, [
+						E('div', { style: 'font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, [qLabel]),
+						E('div', { style: 'font-size:11px;color:var(--bcm-qos-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, [metaStr])
+					]),
+					E('div', { class: 'bcm-qos-q-bar', title: pktStr + ' (' + pct + '%)' }, [
+						E('span', { class: tone, style: 'width:' + pct + '%' })
+					]),
+					E('span', { class: 'bcm-qos-mono', style: 'text-align:right;color:var(--bcm-qos-muted)' }, [
+						'%s (%d%%)'.format(pktStr, pct)
+					])
+				]);
+			});
+
+			var cardCore1 = q.card(
+				_('Core 1 4-Queue Hardware Breakdown (Q0..Q3)'),
+				q.badge(_('NATC Flows: %s').format(fmtNum(rnr.active_flows || rnr.entries || 0)), 'info'),
+				[
+					E('div', { class: 'bcm-qos-q-list' }, c1Rows),
+					E('p', { class: 'bcm-qos-note', style: 'margin:2px 0 0' }, [
+						_('Total Core 1 TX: %s pkts (%s) · Drops: %s · NATC Hits: %s').format(
+							fmtNum(txQosPkts),
+							q.formatBytes(txQosBytes),
+							fmtNum(txQosDrops),
+							fmtNum(rnr.natc_hits || 0)
+						)
+					])
+				]
+			);
+
+			/* 3. Structured QM 160-Queue Hardware KPIs */
+			var qmMetrics = [
+				{ lbl: _('LVL1 Good Packets'), val: qmHasData ? fmtNum(qm.good_lvl1_pkts || 0) : '—', sub: _('QM dequeued frames'), warn: false },
+				{ lbl: _('LVL1 Good Bytes'), val: qmHasData ? q.formatBytes(qm.good_lvl1_bytes || 0) : '—', sub: _('QM forwarded volume'), warn: false },
+				{ lbl: _('WRED Drops'), val: qmHasData ? fmtNum(qmWred) : '—', sub: _('Active queue drops'), warn: qmWred > 0 },
+				{ lbl: _('FPM Congestion Drops'), val: qmHasData ? fmtNum(qmFpm) : '—', sub: _('Free-pool exhaustion'), warn: qmFpm > 0 },
+				{ lbl: _('DQM Full Events'), val: qmHasData ? fmtNum(qmFull) : '—', sub: _('Descriptor queue full'), warn: qmFull > 0 },
+				{ lbl: _('DQM Non-Empty Queues'), val: qmHasData ? fmtNum(qmNotEmpty) : '—', sub: _('Active QM queues'), warn: false }
+			];
+			var qmFold = (rnr.fpm_raw || rnr.sbpm_raw || rnr.cnpl_raw || rnr.qm_raw) ? E('details', { class: 'bcm-qos-fold' }, [
+				E('summary', {}, [_('Raw XRDP Register Snapshots (QM / FPM / SBPM / CNPL)')]),
+				E('pre', {}, [
+					[
+						rnr.qm_raw ? ('[QM]\n' + rnr.qm_raw) : '',
+						rnr.fpm_raw ? ('[FPM]\n' + rnr.fpm_raw) : '',
+						rnr.sbpm_raw ? ('[SBPM]\n' + rnr.sbpm_raw) : '',
+						rnr.cnpl_raw ? ('[CNPL]\n' + rnr.cnpl_raw) : ''
+					].filter(Boolean).join('\n\n')
+				])
+			]) : null;
+
+			var cardQm = q.card(
+				_('QM 160-Queue Structured Telemetry'),
+				q.badge(qmHasData ? _('XRDP Live') : _('Unavailable'), qmHasData ? 'info' : ''),
+				[
+					E('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px' }, qmMetrics.map(function(m) {
+						return E('div', { class: 'bcm-qos-drill-kpi' }, [
+							E('div', { class: 'bcm-qos-drill-kpi-lbl' }, [m.lbl]),
+							E('div', { class: 'bcm-qos-drill-kpi-val', style: m.warn ? 'color:var(--bcm-qos-warn)' : null }, [m.val]),
+							E('div', { class: 'bcm-qos-drill-kpi-sub' }, [m.sub])
+						]);
+					})),
+					qmFold
+				]
+			);
+
+			/* 4. Live CNPL 96-Policer trTCM Per-Port Table + UCI-Persisted Inline Editor + Self-Test */
 			var selftestBtn = canWrite ? E('button', {
 				type: 'button',
 				class: 'btn cbi-button bcm-qos-btn-sm',
@@ -138,7 +304,7 @@ return view.extend({
 
 				luciUi.showModal(_('Configure CNPL Policer · Port %d (%s)').format(p.port, p.ifname), [
 					E('p', { class: 'bcm-qos-note' }, [
-						_('Set CIR = 0 to disable hardware policing on this UNIMAC port. PIR defaults to CIR when smaller.')
+						_('Set CIR = 0 to disable hardware policing on this UNIMAC port. PIR defaults to CIR when smaller. Changes apply immediately to CNPL hardware and persist to UCI.')
 					]),
 					E('div', { class: 'cbi-value' }, [
 						E('label', { class: 'cbi-value-title' }, [_('CIR (kbps)')]),
@@ -165,7 +331,7 @@ return view.extend({
 									luciUi.hideModal();
 									luciUi.addNotification(null, E('p', {}, [
 										(res && res.ok)
-											? _('Updated CNPL policer on port %d (%s).').format(p.port, p.ifname)
+											? _('Updated CNPL policer on port %d (%s) and persisted to UCI.').format(p.port, p.ifname)
 											: _('CNPL update failed: %s').format((res && res.error) || '')
 									]), (res && res.ok) ? 'info' : 'warning');
 									if (lastRefresh) lastRefresh();
@@ -198,7 +364,7 @@ return view.extend({
 			}
 
 			var cardCnpl = q.card(
-				_('BCM6856 Hardware CNPL Port Policers (trTCM)'),
+				_('CNPL 96-Policer trTCM Per-Port Table (UCI Persisted)'),
 				E('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, [selftestBtn, clearAllBtn]),
 				[
 					E('div', { class: 'bcm-qos-table-wrap' }, [
@@ -218,95 +384,79 @@ return view.extend({
 				]
 			);
 
-			var coreRows = (cores.cores || []).map(function(c) {
+			/* 5. Compact Core 0 TCAM Managed QoS Rules (#32–#63) Table */
+			var tcamRows = qosTcamRules.map(function(r) {
+				var act = String(r.action || 'none');
+				var actTone = act === 'hw_drop' ? 'danger' : (act === 'qos_classify' ? 'good' : 'info');
 				return E('tr', {}, [
-					E('td', { class: 'bcm-qos-mono' }, [E('strong', {}, ['Core ' + c.id])]),
-					E('td', { class: 'bcm-qos-mono' }, [c.role || '—']),
-					E('td', {}, [q.badge(c.active ? _('Active') : _('Idle'), c.active ? 'good' : '')]),
-					E('td', { class: 'bcm-qos-mono' }, [fmtNum(c.pkts || 0)]),
-					E('td', { class: 'bcm-qos-mono' }, [fmtNum(c.drops || 0)])
+					E('td', { class: 'bcm-qos-mono' }, [E('strong', {}, ['#' + r.slot])]),
+					E('td', { class: 'bcm-qos-mono' }, [r.name || '—']),
+					E('td', {}, [q.badge(formatTcamAction(r), actTone)]),
+					E('td', { class: 'bcm-qos-mono bcm-qos-wrap' }, [formatTcamMatch(r)]),
+					E('td', {}, [q.badge(r.enabled ? _('Active') : _('Disabled'), r.enabled ? 'good' : '')]),
+					E('td', { class: 'bcm-qos-mono' }, [E('strong', {}, [fmtNum(r.hits || 0)])])
 				]);
 			});
-			if (!coreRows.length) {
-				coreRows.push(E('tr', {}, [
-					E('td', { colspan: 5, class: 'bcm-qos-note' }, [_('Runner per-core telemetry (/sys/kernel/bcm6856_rnr/cores_detail) unavailable.')])
+			if (!tcamRows.length) {
+				tcamRows.push(E('tr', {}, [
+					E('td', { colspan: 6, class: 'bcm-qos-note' }, [
+						_('No managed Core 0 TCAM QoS rules active in slots #32–#63. Active host blocks/limits, single-port app blocks, console boosts, and IPv4 classify rules auto-offload here when QoS rules are applied.')
+					])
 				]));
 			}
 
-			var cardCores = q.card(
-				_('BCM6856 8-Core XRDP Runner Telemetry'),
-				q.badge(cores.available ? _('%d cores').format((cores.cores || []).length) : _('Unavailable'), cores.available ? 'info' : ''),
+			var cardTcam = q.card(
+				_('Core 0 TCAM Managed QoS Rules (#32–#63)'),
+				E('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, [
+					q.badge(_('%d / 32 slots').format(qosTcamRules.length), qosTcamRules.length > 0 ? 'good' : ''),
+					E('a', { href: L.url(q.ROUTES.accel_tcam), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Manage Core 0 TCAM ↗')])
+				]),
 				[
 					E('div', { class: 'bcm-qos-table-wrap' }, [
 						E('table', { class: 'bcm-qos-table' }, [
 							E('thead', {}, [E('tr', {}, [
-								E('th', {}, [_('Core')]),
-								E('th', {}, [_('Firmware Role')]),
+								E('th', {}, [_('Slot')]),
+								E('th', {}, [_('Rule Name')]),
+								E('th', {}, [_('Action / Queue')]),
+								E('th', {}, [_('Match Fields')]),
 								E('th', {}, [_('State')]),
-								E('th', {}, [_('Packets')]),
-								E('th', {}, [_('Drops')])
+								E('th', {}, [_('HW Hits')])
 							])]),
-							E('tbody', {}, coreRows)
+							E('tbody', {}, tcamRows)
 						])
 					])
 				]
 			);
 
-			var hwBlocks = [
-				{ name: _('QM (160 Queues)'), raw: rnr.qm_raw },
-				{ name: _('FPM (Free Pool Manager)'), raw: rnr.fpm_raw },
-				{ name: _('SBPM (SRAM Buffer Pool)'), raw: rnr.sbpm_raw },
-				{ name: _('CNPL (Counter/Policer)'), raw: rnr.cnpl_raw },
-				{ name: _('TCAM Engine'), raw: rnr.tcam_raw },
-				{ name: _('HASH / L2 FDB Engine'), raw: rnr.hash_raw }
-			];
-			var cardBlocks = q.card(
-				_('XRDP Hardware Subsystems (QM / FPM / SBPM / TCAM / HASH)'),
-				q.badge(rnr.available ? 'debugfs' : _('Unavailable'), ''),
-				[
-					E('div', { class: 'bcm-qos-table-wrap' }, [
-						E('table', { class: 'bcm-qos-table' }, [
-							E('thead', {}, [E('tr', {}, [
-								E('th', {}, [_('Hardware Block')]),
-								E('th', {}, [_('Live Status Snapshot')])
-							])]),
-							E('tbody', {}, hwBlocks.map(function(b) {
-								return E('tr', {}, [
-									E('td', { style: 'white-space:nowrap' }, [E('strong', {}, [b.name])]),
-									E('td', { class: 'bcm-qos-mono bcm-qos-wrap', style: 'font-size:12px' }, [b.raw || '—'])
-								]);
-							}))
-						])
-					])
-				]
-			);
-
+			/* 6. Cross-Links */
 			var navCard = q.card(_('Related Hardware & QoS Views'), null, [
 				E('div', { style: 'display:flex;flex-wrap:wrap;gap:8px' }, [
-					E('a', { href: L.url('admin/network/bcm685xx_qos/ports'), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Port Shaping (CAKE / ETS) & Autorate')]),
-					E('a', { href: L.url('admin/network/bcm685xx_qos/dos'), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('DoS Shield (Core 5 + Netfilter)')]),
-					E('a', { href: L.url('admin/network/bcm685xx_qos/offload'), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('NATC Offload & Tuning')]),
-					E('a', { href: L.url('admin/network/bcm6856_accel/runner'), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Runner Offload Control ↗')])
+					E('a', { href: L.url(q.ROUTES.ports), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Port Shaping (CNPL / Linux tc) & Autorate')]),
+					E('a', { href: L.url(q.ROUTES.dos), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('DoS Shield (Core 5 + Netfilter)')]),
+					E('a', { href: L.url(q.ROUTES.accel_offload), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('NATC Offload & Tuning ↗')]),
+					E('a', { href: L.url(q.ROUTES.accel_runner), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Runner Offload Control ↗')]),
+					E('a', { href: L.url(q.ROUTES.accel_tcam), class: 'btn cbi-button bcm-qos-btn-sm' }, [_('Core 0 TCAM Rules ↗')])
 				])
 			]);
 
 			dom.content(liveMount, [
-				q.guideCard(_('BCM6856 Runner Core 1 CNPL & XRDP Hardware Pipeline'), [
-					_('1. Runner Core 1 (tx_qos_engine) drives hardware Q0–Q3 queues and 96 CNPL trTCM token-bucket policers across UNIMAC ports 0–5 at 0% CPU load.'),
-					_('2. Click Configure on any port to program live CIR/PIR/Burst hardware policing, or run CNPL Selftest to verify token-bucket marking.'),
-					_('3. Hardware subsystems (QM 160 queues, FPM, SBPM, TCAM, HASH) are read directly from /sys/kernel/debug/bcm6856_rnr/.')
+				q.guideCard(_('BCM6856 QoS Hardware Pipeline'), [
+					_('1. Core 0 TCAM (managed slots #32–#63, qos_*) executes wire-speed hw_drop, proxy_bypass, and qos_classify (Q0..Q3 + HW IPv4 DSCP remarking) before NATC fastpath.'),
+					_('2. Core 1 (tx_qos_engine) drives native 4-queue hardware WRR (16:8:4:2) and 96 CNPL trTCM port policers across UNIMAC ports 0–5 at 0% CPU. Inline Configure edits persist directly to UCI.'),
+					_('3. QM 160-Queue structured counters monitor LVL1 throughput, WRED drops, FPM congestion drops, and DQM full events in real time.')
 				]),
-				E('div', { class: 'bcm-qos-grid' }, [kpiNatc, kpiTxQos, kpiCnpl, kpiQm]),
+				E('div', { class: 'bcm-qos-grid' }, [kpiTxQos, kpiCnpl, kpiQm, kpiTcam]),
+				cardCore1,
+				cardQm,
 				cardCnpl,
-				cardCores,
-				cardBlocks,
+				cardTcam,
 				navCard
 			]);
 		}
 
 		return q.setupLivePage(
-			_('Runner CNPL Policers & QM Hardware Pipeline'),
-			_('Live Broadcom BCM68560_B1 Runner Core 1 tx_qos_engine, 96-slot CNPL trTCM hardware policers, 160-queue QM, FPM, SBPM, TCAM, and HASH telemetry.'),
+			_('BCM6856 QoS Hardware Pipeline'),
+			_('Live Broadcom BCM6856 Core 1 4-Queue WRR, 96-policer CNPL trTCM (UCI persisted), QM 160-Queue structured KPIs, and Core 0 TCAM managed QoS rules (#32–#63).'),
 			liveMount,
 			function(next) { renderLive(next); refreshRnrBadge(); },
 			null,

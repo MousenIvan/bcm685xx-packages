@@ -40,16 +40,5 @@
 			"type": "view",
 			"path": "bcm6856-pon/diagnostics"
 		}
-	},
-	"admin/network/pon": {
-		"title": "Optical PON",
-		"order": 55,
-		"action": {
-			"type": "alias",
-			"path": "admin/onu/status"
-		},
-		"depends": {
-			"acl": [ "luci-app-bcm6856-pon" ]
-		}
 	}
 }
