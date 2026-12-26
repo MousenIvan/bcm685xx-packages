@@ -10,7 +10,7 @@ const QOS_PKG = 'bcm685xx_qos';
 const RING = getenv('BCM685XX_AUDIT_RING') || (access('/proc/bcm685xx_dpi/audit_log', 'r') ? '/proc/bcm685xx_dpi/audit_log' : '/sys/kernel/bcm6856_rnr/dpi_audit');
 const TOKEN = nas.RUN_DIR + '/nas.active';
 const PID = readlink('/proc/self') || ('' + time());
-const COLLECT_INTERVAL_MS = 15000;
+const COLLECT_INTERVAL_MS = 3000;
 
 function log_msg(msg) {
 	if (!getenv('BCM685XX_NO_SYSLOG'))

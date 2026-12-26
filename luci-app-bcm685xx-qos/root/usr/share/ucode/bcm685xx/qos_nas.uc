@@ -649,7 +649,7 @@ export function read_extended_audit_events(proc_events, spool_dir, max_entries, 
 };
 
 export function read_delta(path, last_seq) {
-	if (path && access(path, 'r')) {
+	if (path && path != RNR_DPI_SYSFS && access(path, 'r')) {
 		let f = open(path, 'r');
 		if (!f) return null;
 		let rows = [], first = null, oldest = null, malformed = 0, line;

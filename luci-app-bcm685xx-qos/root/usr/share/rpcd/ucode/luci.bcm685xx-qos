@@ -120,6 +120,7 @@ function read_audit_ring_cached(limit) {
 	}
 
 	let evs = [];
+	let cat = null;
 	if (use_proc) {
 		let raw = readfile(proc_path);
 		if (raw != null && raw != '')
@@ -128,7 +129,7 @@ function read_audit_ring_cached(limit) {
 		let raw = readfile(rnr_path);
 		if (raw != null && raw != '') {
 			let parsed = qos.parse_rnr_dpi_audit(raw);
-			let cat = load_catalog_cached();
+			cat = load_catalog_cached();
 			evs = qos.enrich_rnr_audit_events(parsed.events, cat, null);
 		}
 	}
@@ -139,17 +140,18 @@ function read_audit_ring_cached(limit) {
 		for (let ev in evs) {
 			if (ev.seq > 0) seen_seq['' + ev.seq] = true;
 		}
-		let active_sp = readfile(nas.SPOOL_DIR + '/active.jsonl', 262144);
+		let active_sp = readfile(auditnas.SPOOL_DIR + '/active.jsonl', 262144);
 		if (active_sp) {
+			let sp_extra = [];
 			let sp_lines = split(active_sp, '\n');
-			for (let i = length(sp_lines) - 1; i >= 0 && length(evs) < max_n; i--) {
+			for (let i = length(sp_lines) - 1; i >= 0 && (length(evs) + length(sp_extra)) < max_n; i--) {
 				let ln = trim(sp_lines[i]);
 				if (ln == '') continue;
 				try {
 					let o = json(ln);
 					if (o && o.seq != null && !exists(seen_seq, '' + o.seq)) {
 						seen_seq['' + o.seq] = true;
-						push(evs, {
+						push(sp_extra, {
 							seq: +o.seq,
 							ts: +(o.ts || 0),
 							family: +(o.family || 4),
@@ -169,6 +171,11 @@ function read_audit_ring_cached(limit) {
 						});
 					}
 				} catch (err) {}
+			}
+			if (length(sp_extra) > 0) {
+				if (!cat) cat = load_catalog_cached();
+				for (let se in qos.enrich_rnr_audit_events(sp_extra, cat, null))
+					push(evs, se);
 			}
 		}
 	}
