@@ -426,13 +426,86 @@
 #define HASH_CAM_SELFTEST_SLOT		63U
 #define HASH_CAM_AUDIT_SLOTS		4U
 
+#define TCAM_CONTEXT_RAM(w)		(0x0000U + (w) * 4U)
 #define TCAM_BANK_EN			0x4000U
+#define TCAM_GLOBAL_MASK(i)		(0x4010U + (i) * 4U)
 #define TCAM_SRCH_256_CNT		0x4100U
 #define TCAM_HIT_256_CNT		0x4104U
 #define TCAM_SRCH_512_CNT		0x4108U
 #define TCAM_HIT_512_CNT		0x410cU
 #define TCAM_INDIRECT_OP		0x4200U
+#define  TCAM_OP_READ			0U
+#define  TCAM_OP_WRITE			1U
+#define  TCAM_OP_COMPARE		2U
+#define  TCAM_OP_INVALIDATE_ALL		3U
 #define TCAM_INDIRECT_OP_DONE		0x4204U
+#define TCAM_INDIRECT_ADDR		0x4208U
+#define TCAM_INDIRECT_VLID_IN		0x420cU
+#define TCAM_INDIRECT_VLID_OUT		0x4214U
+#define TCAM_INDIRECT_RSLT		0x4218U
+#define  TCAM_RSLT_MATCH		BIT(0)
+#define  TCAM_RSLT_IDX_MASK		GENMASK(13, 4)
+#define  TCAM_RSLT_IDX_SHIFT		4U
+#define TCAM_INDIRECT_KEY_IN(i)		(0x4220U + (i) * 4U)
+#define TCAM_INDIRECT_KEY_OUT(i)	(0x4240U + (i) * 4U)
+#define TCAM_DEBUG_BUS_SEL		0x4500U
+#define TCAM_HW_CAPACITY		512U
+#define TCAM_USER_SLOTS			64U
+#define TCAM_SELFTEST_SLOT		509U
+
+enum bcm6856_tcam_action {
+	BCM6856_TCAM_ACT_NONE = 0,
+	BCM6856_TCAM_ACT_HW_DROP = 1,
+	BCM6856_TCAM_ACT_PROXY_BYPASS = 2,
+	BCM6856_TCAM_ACT_DIRECT_FASTPATH = 3,
+	BCM6856_TCAM_ACT_QOS_CLASSIFY = 4,
+};
+
+struct bcm6856_tcam_rule {
+	bool valid;
+	bool enabled;
+	u16 slot;
+	u8 action;
+	u8 qos_q;
+	bool dscp_remark_en;
+	u8 dscp_remark_val;
+	char name[32];
+
+	/* Match criteria (when has_* is false, corresponding TCAM mask bits = 0) */
+	bool has_port;
+	u8 src_port;
+	bool has_proto;
+	u8 ip_proto;
+	bool has_dscp;
+	u8 dscp;
+	bool has_vlan;
+	u16 vlan_id;
+	bool has_ethertype;
+	u16 ethertype;
+	bool has_src_ip;
+	u32 saddr4;		/* host order */
+	u8 src_prefix;		/* 0..32 */
+	bool has_dst_ip;
+	u32 daddr4;		/* host order */
+	u8 dst_prefix;		/* 0..32 */
+	bool has_sport;
+	u16 sport;
+	u16 sport_mask;
+	bool has_dport;
+	u16 dport;
+	u16 dport_mask;
+	bool has_smac;
+	u8 smac[ETH_ALEN];
+	u8 smac_mask[ETH_ALEN];
+	bool has_dmac;
+	u8 dmac[ETH_ALEN];
+	u8 dmac_mask[ETH_ALEN];
+
+	/* Encoded 256-bit (32B) ternary key/mask + 128-bit context */
+	u8 key[32];
+	u8 mask[32];
+	u32 ctx[4];
+};
 
 #define SBPM_INIT_FREE_LIST		0x0000U
 #define SBPM_BN_ALLOC_RPLY		0x0008U
@@ -630,6 +703,15 @@ struct bcm6856_rnr_dev {
 	spinlock_t eng_lock;
 	spinlock_t cnpl_lock;
 	spinlock_t hash_lock;
+	spinlock_t tcam_lock;
+	bool tcam_ready;
+	bool tcam_master_en;
+	u32 tcam_active_rules;
+	u64 tcam_srch256_acc;
+	u64 tcam_hit256_acc;
+	u64 tcam_srch512_acc;
+	u64 tcam_hit512_acc;
+	struct bcm6856_tcam_rule tcam_rules[TCAM_USER_SLOTS];
 	bool cnpl_ready;
 	u32 cnpl_policer_mask;
 	struct bcm6856_port_policer policers[CNPL_PL_NUM_PORTS];

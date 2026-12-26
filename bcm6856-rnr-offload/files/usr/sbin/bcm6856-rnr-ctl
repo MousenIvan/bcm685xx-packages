@@ -53,7 +53,19 @@ case 'sbpm':
 	res = rnr.block_status('sbpm_status');
 	break;
 case 'tcam':
-	res = rnr.block_status('tcam_status');
+	res = rnr.tcam_status();
+	break;
+case 'tcam_selftest':
+	res = rnr.tcam_selftest();
+	break;
+case 'tcam_flush':
+	res = rnr.tcam_flush();
+	break;
+case 'tcam_del':
+	res = rnr.tcam_del_rule(int(ARGV[1] || 0));
+	break;
+case 'tcam_enable':
+	res = rnr.tcam_set_enabled(ARGV[1] ?? '1');
 	break;
 case 'unimac':
 	res = rnr.unimac_status();

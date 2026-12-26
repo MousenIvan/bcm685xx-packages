@@ -122,6 +122,17 @@
 .equ TAP_C7_TAIL,           0x1140	/* Core 7 RX RSS Q1 ingress ring producer (0..127) */
 .equ RX_IRQ1_ITR_VAL_OFF,   0x1148	/* 8B-aligned BE32 = 2 -> UBUS_SLV_ITR BIT(1) */
 .equ FP_C7_DESC_BUF,        0x1150	/* 16B 8B-aligned dedicated async PD buffer -> Core 7 */
+.equ FP_TCAM_KEY,           0x1180	/* 32B 64B-aligned 256-bit HW TCAM search key */
+.equ FP_TCAM_RES,           0x11c0	/* 32B 64B-aligned HW TCAM result (16B ctx + 4B hit/idx) */
+.equ FP_TCAM_VERDICT_W2,    0x11e0	/* BE32: per-pkt RX W2 TCAM QoS/slot metadata */
+.equ FP_TCAM_DIRECT_FLAG,   0x11e4	/* BE32: 1=TCAM DIRECT_FASTPATH bypasses proxy guard */
+.equ FP_STAT_TCAM_HITS,     0x11e8	/* BE32: Core 0 hardware TCAM hits */
+.equ FP_STAT_TCAM_DROP,     0x11ec	/* BE32: Core 0 TCAM wire-speed HW drops */
+.equ FP_STAT_TCAM_BYPASS,   0x11f0	/* BE32: Core 0 TCAM proxy/host escalations */
+.equ FP_STAT_TCAM_DIRECT,   0x11f4	/* BE32: Core 0 TCAM forced direct fastpath */
+.equ FP_STAT_TCAM_QOS,      0x11f8	/* BE32: Core 0 TCAM QoS classifications */
+.equ FP_TCAM_DSCP_DIRTY,    0x11fc	/* BE32: 1=IPv4 DSCP remarked in FP_BLK0_BUF */
+.equ FP_TCAM_RULE_HITS,     0x1200	/* 512 x BE32 per-slot hardware hit counters (0x1200..0x19ff) */
 
 /* Protocol constants */
 .equ ETH_P_IP,              0x0800
@@ -258,6 +269,9 @@ rx_slowpath:
 	movi	r13, 0
 	ins	r22, r4, 1, 0, 31		/* W2[31]    = valid */
 	ins	r22, r20, 5, 3, 25		/* W2[29:25] = src_port */
+	ld.w	r12, [FP_TCAM_VERDICT_W2]
+	st.w	r0,  [FP_TCAM_VERDICT_W2]
+	or	r22, r22, r12			/* stamp optional TCAM QoS/slot bits [23:0] */
 	ins	r8, r19, 18, 0, 14		/* W0[31:14] = first_bn */
 	ins	r13, r15, 14, 0, 2		/* W1[15:2]  = packet_len */
 
@@ -397,7 +411,7 @@ fp_skip_c4_tap:
 
 	/* Require >= 54 bytes for L3/L4 NATC fastpath (short ARP/ICMP -> slowpath+taps) */
 	cmpi	r22, MIN_FP_PKT_LEN
-	blo.0	fp_nonip_slow
+	blo.0	fp_short_slow
 
 	/* Walk ingress L2 headers: optional 802.1Q VLAN (4B) + optional PPPoE (8B) */
 	movi	r21, FP_ETH_IN + 12		/* r21 = EtherType cursor (0x101e) */
@@ -450,6 +464,21 @@ fp_l2_done:
 	st.w	r31, [FP_SCRATCH_L3PTR]
 	st.w	r26, [FP_SCRATCH_INEXT]
 	st.w	r8,  [TAP_INNER_ET]
+
+	/* Hardware 512x256b TCAM Classifier (0x82e00000): 3-cycle bypass when bit3==0 */
+	ld.w	r12, [FP_POLICY_FLAGS_OFF]
+	nop
+	bclr.0	r12, 3, fp_tcam_done
+	call	fp_tcam_classify
+	nop
+	nop
+	cmpi	r12, 1
+	beq.0	fp_drop_sbpm_done
+	cmpi	r12, 2
+	beq.0	fp_slow_drain
+	ld.w	r8,  [TAP_INNER_ET]
+	nop
+fp_tcam_done:
 
 	/* Verify packet length covers in_ext + minimum L3/L4 header */
 	addi	r13, r26, MIN_FP_PKT_LEN
@@ -510,6 +539,11 @@ fp_v4_proxy_guard:
 	ld.h	r13, [r31 + 16]			/* daddr_hi */
 	ld.h	r10, [r31 + 20]			/* sport */
 	ld.h	r12, [r31 + 22]			/* dport */
+
+	/* TCAM DIRECT_FASTPATH verdict exempts packet from Fake-IP/DNS/QUIC guard */
+	ld.w	r27, [FP_TCAM_DIRECT_FLAG]
+	st.w	r0,  [FP_TCAM_DIRECT_FLAG]
+	cbnz.0	r27, fp_v4_build_key
 
 	/* Check Fake-IP 198.18.0.0/15: (addr_hi >> 1) == 0x6309 */
 	movi	r14, FAKEIP_SHIFT1_PREFIX
@@ -814,6 +848,9 @@ fp_v6_check_tcp:
 fp_v6_dns_guard:
 	ld.h	r10, [r31 + 40]			/* sport */
 	ld.h	r12, [r31 + 42]			/* dport */
+	ld.w	r8,  [FP_TCAM_DIRECT_FLAG]
+	st.w	r0,  [FP_TCAM_DIRECT_FLAG]
+	cbnz.0	r8,  fp_v6_build_key
 	bclr.0	r14, 0, fp_v6_build_key
 	cmpi	r10, PORT_DNS
 	beq.0	fp_fakeip_slow
@@ -1313,11 +1350,17 @@ fp_fakeip_slow:
 
 fp_nonip_slow_nodma:
 	st.w	r0,  [TAP_INNER_ET]
+	st.w	r0,  [FP_TCAM_VERDICT_W2]
+	st.w	r0,  [FP_TCAM_DSCP_DIRTY]
 	ld.w	r8,  [FP_STAT_NONIP_OFF]
 	nop
 	addi	r8,  r8,  1
 	st.w	r8,  [FP_STAT_NONIP_OFF]
 	jmp.0	fp_slow_drain_notap
+
+fp_short_slow:
+	st.w	r0,  [FP_TCAM_VERDICT_W2]
+	st.w	r0,  [FP_TCAM_DSCP_DIRTY]
 
 fp_nonip_slow:
 	ld.w	r8,  [FP_STAT_NONIP_OFF]
@@ -1349,6 +1392,18 @@ fp_drop_sbpm_done:
 	jmp.0	rx_dsptchr_done
 
 fp_slow_drain:
+	/* If TCAM QOS_CLASSIFY remarked IPv4 DSCP, write modified L3 header to PSRAM */
+	ld.w	r10, [FP_TCAM_DSCP_DIRTY]
+	nop
+	cbz.0	r10, fp_slow_dscp_clean
+	st.w	r0,  [FP_TCAM_DSCP_DIRTY]
+	ext	r25, r19, 14, 0, 0
+	movi	r8,  FP_BLK0_BUF
+	dma_wr.imm r8, r25, mode=2, len=56, flags=0x17
+	nop
+	nop
+
+fp_slow_dscp_clean:
 	/* Zero-CPU Inter-Core Taps -> Core 5 (14-Check DoS Shield) & Core 6 (M2U/Tunnel) */
 	ld.w	r10, [FP_DISPATCH_MASK_OFF]
 	nop
@@ -1700,6 +1755,9 @@ fp_c3_q0_do:
 	ins	r14, r15, 14, 0, 2		/* W1[15:2]  = pkt_len (written LAST @ +12!) */
 	ins	r22, r4,  1,  0, 31		/* W2[31]    = valid */
 	ins	r22, r20, 5,  3, 25		/* W2[29:25] = src_port */
+	ld.w	r13, [FP_TCAM_VERDICT_W2]
+	st.w	r0,  [FP_TCAM_VERDICT_W2]
+	or	r22, r22, r13
 	st.w	r8,  [FP_C3_DESC_BUF + 0]
 	st.w	r22, [FP_C3_DESC_BUF + 4]
 	st.w	r0,  [FP_C3_DESC_BUF + 8]
@@ -1747,6 +1805,9 @@ fp_c3_q1_do:
 	ins	r14, r15, 14, 0, 2		/* W1[15:2]  = pkt_len (written LAST @ +12!) */
 	ins	r22, r4,  1,  0, 31		/* W2[31]    = valid */
 	ins	r22, r20, 5,  3, 25		/* W2[29:25] = src_port */
+	ld.w	r13, [FP_TCAM_VERDICT_W2]
+	st.w	r0,  [FP_TCAM_VERDICT_W2]
+	or	r22, r22, r13
 	st.w	r8,  [FP_C7_DESC_BUF + 0]
 	st.w	r22, [FP_C7_DESC_BUF + 4]
 	st.w	r0,  [FP_C7_DESC_BUF + 8]
@@ -1873,4 +1934,268 @@ tx_pace_yield:
 
 tx_ring_sleep:
 	ctx_sleep tx_entry, 7
+	.nop	2
+
+/* -------------------------------------------------------------------------
+ * Hardware 512x256-bit TCAM (0x82e00000) Ingress Classifier Subroutine
+ * Inputs:
+ *   r8  = inner_et, r20[7:3] = src_port, r22 = pkt_len, r26 = in_ext,
+ *   r27 = in_flags (bit0=vlan, bit1=pppoe), r31 = l3_ptr (4B-aligned)
+ * Preserves: r4, r9, r11, r15, r16, r17, r18, r19, r20, r22, r24, r25, r26, r27, r31
+ * Returns: r12 = 0 (continue), 1 (HW_DROP), 2 (PROXY_BYPASS -> slowpath)
+ *
+ * 32-Byte 256-bit Key at FP_TCAM_KEY (0x1180, 64B-aligned):
+ *   +0: src_port(1)  +1: ip_proto(1)  +2: dscp(1)     +3: flags(1)
+ *   +4: vlan_id(2)   +6: ethertype(2) +8: saddr4(4)   +12: daddr4(4)
+ *   +16: sport(2)    +18: dport(2)    +20: smac(6)    +26: dmac(6)
+ * ------------------------------------------------------------------------- */
+fp_tcam_classify:
+	st.w	r0, [FP_TCAM_VERDICT_W2]
+	st.w	r0, [FP_TCAM_DIRECT_FLAG]
+	st.w	r0, [FP_TCAM_DSCP_DIRTY]
+
+	/* Zero key bytes 0..19 (5 x BE32 words) */
+	st.w	r0, [FP_TCAM_KEY + 0]
+	st.w	r0, [FP_TCAM_KEY + 4]
+	st.w	r0, [FP_TCAM_KEY + 8]
+	st.w	r0, [FP_TCAM_KEY + 12]
+	st.w	r0, [FP_TCAM_KEY + 16]
+
+	/* +0 src_port, +4 vlan_id, +6 ethertype */
+	ext	r12, r20, 5, 3, 0
+	st.b	r12, [FP_TCAM_KEY + 0]
+	st.h	r8,  [FP_TCAM_KEY + 6]
+	bclr.0	r27, 0, tcam_no_vlan
+	ld.w	r13, [FP_SCRATCH_INTCI]
+	movi	r14, 0x0fff
+	and	r13, r13, r14
+	st.h	r13, [FP_TCAM_KEY + 4]
+tcam_no_vlan:
+
+	/* +20..+25 SMAC, +26..+31 DMAC (from FP_ETH_IN = 0x1012) */
+	ld.h	r12, [FP_ETH_IN + 6]
+	ld.h	r13, [FP_ETH_IN + 8]
+	ld.h	r14, [FP_ETH_IN + 10]
+	st.h	r12, [FP_TCAM_KEY + 20]
+	st.h	r13, [FP_TCAM_KEY + 22]
+	st.h	r14, [FP_TCAM_KEY + 24]
+	ld.h	r12, [FP_ETH_IN + 0]
+	ld.h	r13, [FP_ETH_IN + 2]
+	ld.h	r14, [FP_ETH_IN + 4]
+	st.h	r12, [FP_TCAM_KEY + 26]
+	st.h	r13, [FP_TCAM_KEY + 28]
+	st.h	r14, [FP_TCAM_KEY + 30]
+
+	/* Parse L3/L4 into key using 100% GEN4-safe 0x30 [rB] loads (VLAN-safe!) */
+	mov	r14, r27			/* r14 = flags byte */
+	movi	r12, ETH_P_IP
+	cmp	r8,  r12
+	beq.0	tcam_parse_v4
+	movi	r12, ETH_P_IPV6
+	cmp	r8,  r12
+	beq.0	tcam_parse_v6
+	jmp.0	tcam_store_flags
+
+tcam_parse_v4:
+	addi	r12, r26, 34			/* 14 + in_ext + 20B IPv4 hdr */
+	cmp	r22, r12
+	blo.0	tcam_store_flags
+	ld.b	r12, [r31]			/* ver_ihl */
+	addi	r13, r31, 1			/* tos ptr */
+	addi	r21, r31, 9			/* proto ptr */
+	ext	r10, r12, 4, 4, 0		/* version */
+	cmpi	r10, 4
+	bne.0	tcam_store_flags
+	andi	r10, r12, 0x0f			/* ihl (words) */
+	cmpi	r10, 5
+	blo.0	tcam_store_flags
+	cmpi	r10, 12
+	bhs.0	tcam_store_flags
+	ori	r14, r14, 8			/* flags.bit3 = is_ipv4 */
+	addi	r28, r31, 12			/* saddr4 ptr */
+	addi	r29, r31, 16			/* daddr4 ptr */
+	ld.b	r13, [r13]			/* tos */
+	ld.b	r21, [r21]			/* ip_proto */
+	ld.w	r28, [r28]			/* saddr4 */
+	ld.w	r29, [r29]			/* daddr4 */
+	ext	r13, r13, 6, 2, 0		/* dscp = tos >> 2 */
+	st.b	r21, [FP_TCAM_KEY + 1]
+	st.b	r13, [FP_TCAM_KEY + 2]
+	st.w	r28, [FP_TCAM_KEY + 8]
+	st.w	r29, [FP_TCAM_KEY + 12]
+
+	cmpi	r21, IPPROTO_TCP
+	beq.0	tcam_v4_l4
+	cmpi	r21, IPPROTO_UDP
+	bne.0	tcam_store_flags
+tcam_v4_l4:
+	shli	r10, r10, 2			/* ihl bytes */
+	addi	r12, r26, 18			/* 14 + in_ext + 4B ports */
+	add	r12, r12, r10
+	cmp	r22, r12
+	blo.0	tcam_store_flags
+	add	r28, r31, r10			/* l4_ptr (4B aligned) */
+	nop
+	nop
+	ld.w	r29, [r28]			/* (sport << 16) | dport */
+	nop
+	st.w	r29, [FP_TCAM_KEY + 16]
+	ori	r14, r14, 16			/* flags.bit4 = is_l4_valid */
+	jmp.0	tcam_store_flags
+
+tcam_parse_v6:
+	addi	r12, r26, 54			/* 14 + in_ext + 40B IPv6 hdr */
+	cmp	r22, r12
+	blo.0	tcam_store_flags
+	ld.h	r12, [r31]			/* ver:4 | tc:8 | fl_hi:4 */
+	addi	r21, r31, 6			/* nexthdr ptr */
+	nop
+	ext	r13, r12, 6, 6, 0		/* dscp = tc[7:2] */
+	ld.b	r21, [r21]			/* nexthdr */
+	ori	r14, r14, 4			/* flags.bit2 = is_ipv6 */
+	st.b	r21, [FP_TCAM_KEY + 1]
+	st.b	r13, [FP_TCAM_KEY + 2]
+	cmpi	r21, IPPROTO_TCP
+	beq.0	tcam_v6_l4
+	cmpi	r21, IPPROTO_UDP
+	bne.0	tcam_store_flags
+tcam_v6_l4:
+	addi	r12, r26, 58			/* 14 + in_ext + 40 + 4B ports */
+	cmp	r22, r12
+	blo.0	tcam_store_flags
+	addi	r28, r31, 40			/* l4_ptr */
+	nop
+	nop
+	ld.w	r29, [r28]			/* (sport << 16) | dport */
+	nop
+	st.w	r29, [FP_TCAM_KEY + 16]
+	ori	r14, r14, 16			/* flags.bit4 = is_l4_valid */
+
+tcam_store_flags:
+	st.b	r14, [FP_TCAM_KEY + 3]
+
+	/* Execute Real 1-Cycle Hardware 256-Bit TCAM Lookup (0x44, BB_ID_TCAM_0) */
+	movi	r21, FP_TCAM_KEY
+	movi	r13, FP_TCAM_RES
+	movi	r28, 32
+	tcam_lkp.sync r21, r13, r28
+	nop
+	nop
+
+	/* Inspect hardware result: [RES+16] bit31=HIT, bits[30:21]=slot(0..511) */
+	ld.w	r10, [FP_TCAM_RES + 16]
+	ld.w	r13, [FP_TCAM_RES + 0]		/* ctx[0]: action[31:24]|q[23:16]|rmk[15:8] */
+	movi	r12, 0				/* default return: 0 (continue) */
+	bclr.0	r10, 31, tcam_ret		/* hardware MISS -> return 0 */
+
+	/* Hardware HIT: increment global TCAM hit counter & per-slot hit counter */
+	ld.w	r14, [FP_STAT_TCAM_HITS]
+	ext	r29, r10, 9, 21, 0		/* r29 = matched slot (0..511) */
+	addi	r14, r14, 1
+	st.w	r14, [FP_STAT_TCAM_HITS]
+
+	movi	r21, FP_TCAM_RULE_HITS
+	shli	r14, r29, 2
+	add	r21, r21, r14
+	nop
+	nop
+	ld.w	r14, [r21]
+	nop
+	addi	r14, r14, 1
+	st.w	r14, [r21]
+
+	/* Dispatch TCAM verdict action = ctx[0][31:24] */
+	ext	r28, r13, 8, 24, 0		/* action: 1=DROP, 2=BYPASS, 3=DIRECT, 4=QOS */
+	cmpi	r28, 1
+	beq.0	tcam_act_drop
+	cmpi	r28, 2
+	beq.0	tcam_act_bypass
+	cmpi	r28, 3
+	beq.0	tcam_act_direct
+	cmpi	r28, 4
+	beq.0	tcam_act_qos
+	jmp.0	tcam_ret
+
+tcam_act_drop:
+	ld.w	r14, [FP_STAT_TCAM_DROP]
+	nop
+	addi	r14, r14, 1
+	st.w	r14, [FP_STAT_TCAM_DROP]
+	movi	r12, 1				/* return 1 -> HW_DROP */
+	jmp.0	tcam_ret
+
+tcam_act_bypass:
+	ld.w	r14, [FP_STAT_TCAM_BYPASS]
+	ext	r30, r13, 2, 16, 0		/* optional qos_q (0..3) */
+	addi	r14, r14, 1
+	st.w	r14, [FP_STAT_TCAM_BYPASS]
+	movi	r14, 2				/* action=2 */
+	ins	r14, r29, 9, 0, 9		/* slot[17:9] */
+	ins	r14, r30, 2, 0, 21		/* qos_q[22:21] */
+	ins	r14, r4,  1, 0, 23		/* tcam_hit bit23 */
+	st.w	r14, [FP_TCAM_VERDICT_W2]
+	movi	r12, 2				/* return 2 -> PROXY_BYPASS */
+	jmp.0	tcam_ret
+
+tcam_act_direct:
+	ld.w	r14, [FP_STAT_TCAM_DIRECT]
+	nop
+	addi	r14, r14, 1
+	st.w	r14, [FP_STAT_TCAM_DIRECT]
+	st.w	r4,  [FP_TCAM_DIRECT_FLAG]	/* exempt from Fake-IP/DNS/QUIC guard */
+	movi	r12, 0
+	jmp.0	tcam_ret
+
+tcam_act_qos:
+	ld.w	r14, [FP_STAT_TCAM_QOS]
+	ext	r30, r13, 2, 16, 0		/* qos_q (0..3) */
+	addi	r14, r14, 1
+	st.w	r14, [FP_STAT_TCAM_QOS]
+	movi	r14, 4				/* action=4 */
+	ins	r14, r29, 9, 0, 9		/* slot[17:9] */
+	ins	r14, r30, 2, 0, 21		/* qos_q[22:21] */
+	ins	r14, r4,  1, 0, 23		/* tcam_hit bit23 -> Core 1 4Q QoS */
+	st.w	r14, [FP_TCAM_VERDICT_W2]
+
+	/* Optional wire-speed IPv4 DSCP remarking (ctx[0] bit15=en, bits[13:8]=dscp) */
+	bclr.0	r13, 15, tcam_qos_done
+	ld.w	r10, [TAP_INNER_ET]
+	movi	r21, ETH_P_IP
+	cmp	r10, r21
+	bne.0	tcam_qos_done
+	ld.b	r10, [r31]
+	nop
+	cmpi	r10, IP_V4_IHL5
+	bne.0	tcam_qos_done
+	ld.h	r14, [r31]			/* old_h0 = (0x45 << 8) | old_tos */
+	ext	r10, r13, 6, 8, 0		/* new_dscp (0..63) */
+	mov	r23, r14
+	ins	r23, r10, 6, 0, 2		/* preserve ver_ihl[15:8] & ECN[1:0] */
+	cmp	r14, r23
+	beq.0	tcam_qos_done
+	st.h	r23, [r31]
+	addi	r21, r31, 10			/* IPv4 hdr csum ptr */
+	movi	r29, 0xffff
+	nop
+	ld.h	r28, [r21]			/* old_csum */
+	nop
+	xor	r28, r28, r29
+	xor	r14, r14, r29
+	add	r28, r28, r14
+	add	r28, r28, r23
+	ext	r10, r28, 16, 16, 0
+	ext	r28, r28, 16, 0,  0
+	add	r28, r28, r10
+	ext	r10, r28, 16, 16, 0
+	ext	r28, r28, 16, 0,  0
+	add	r28, r28, r10
+	xor	r28, r28, r29
+	st.h	r28, [r21]
+	st.w	r4,  [FP_TCAM_DSCP_DIRTY]
+
+tcam_qos_done:
+	movi	r12, 0
+
+tcam_ret:
+	ret
 	.nop	2

@@ -6,7 +6,7 @@
 'require ui';
 
 var SVG_NS = 'http://www.w3.org/2000/svg';
-var CSS_VER = '20261227b';
+var CSS_VER = '20261227e';
 var svgIdSeq = 0;
 
 /* Shared RPC declarations */
@@ -29,6 +29,18 @@ var callSetQosPolicer = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'set_q
 var callCnplSelftest = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'cnpl_selftest', params: [] });
 var callHashStatus = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'hash_status', params: [] });
 var callHashSelftest = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'hash_selftest', params: [] });
+var callTcamStatus = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'tcam_status', params: [] });
+var callTcamSetEnabled = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'tcam_set_enabled', params: ['enabled'] });
+var callTcamAddRule = rpc.declare({
+	object: 'luci.bcm6856-rnr',
+	method: 'tcam_add_rule',
+	params: ['slot', 'enabled', 'action', 'q', 'dscp_rmk', 'port', 'vlan', 'et', 'proto', 'dscp', 'src', 'dst', 'sport', 'dport', 'smac', 'dmac', 'name']
+});
+var callTcamDelRule = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'tcam_del_rule', params: ['slot'] });
+var callTcamToggleRule = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'tcam_toggle_rule', params: ['slot', 'enabled'] });
+var callTcamFlush = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'tcam_flush', params: [] });
+var callTcamClearHits = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'tcam_clear_hits', params: [] });
+var callTcamSelftest = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'tcam_selftest', params: [] });
 
 /* Monochrome 24x24 linear SVG icons (1.5px stroke, zero emojis) */
 var ICONS = {
@@ -552,5 +564,13 @@ return baseclass.extend({
 	callSetQosPolicer: callSetQosPolicer,
 	callCnplSelftest: callCnplSelftest,
 	callHashStatus: callHashStatus,
-	callHashSelftest: callHashSelftest
+	callHashSelftest: callHashSelftest,
+	callTcamStatus: callTcamStatus,
+	callTcamSetEnabled: callTcamSetEnabled,
+	callTcamAddRule: callTcamAddRule,
+	callTcamDelRule: callTcamDelRule,
+	callTcamToggleRule: callTcamToggleRule,
+	callTcamFlush: callTcamFlush,
+	callTcamClearHits: callTcamClearHits,
+	callTcamSelftest: callTcamSelftest
 });

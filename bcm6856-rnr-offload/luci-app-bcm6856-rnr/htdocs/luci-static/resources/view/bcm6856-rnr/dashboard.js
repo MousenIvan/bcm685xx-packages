@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Broadcom BCM68560_B1 XRDP 8-Core Runner GEN4 v41 Coprocessor Console:
-// 3s live polling, datapath pipeline & PSRAM/IMEM memory layout, offload switch
-// strip, 4x2 core telemetry grid with smooth SVG sparklines & modal confirmations,
-// XRDP accelerator engine, micro-app telemetry, flow inspector, and fold drawer.
+// Pure 8-core coprocessor topology, 128-thread allocation, BPCM cluster profiles,
+// on-demand Core 7 silicon bench, 2xQuad core cards, and hardware telemetry.
 
 'use strict';
 'require view';
@@ -12,9 +11,9 @@
 'require ui';
 
 var SVG_NS = 'http://www.w3.org/2000/svg';
-var CSS_VER = '20261227c';
+var CSS_VER = '20261227e';
 var POLL_SECONDS = 3;
-var CACHE_KEY = 'bcm6856_rnr_status_v11';
+var CACHE_KEY = 'bcm6856_rnr_status_v12';
 var svgIdSeq = 0;
 
 var SCH_NAME_MAP = {
@@ -54,30 +53,6 @@ var callStatus = rpc.declare({
 	params: []
 });
 
-var callSetEnabled = rpc.declare({
-	object: 'luci.bcm6856-rnr',
-	method: 'set_enabled',
-	params: ['enabled']
-});
-
-var callSetFeature = rpc.declare({
-	object: 'luci.bcm6856-rnr',
-	method: 'set_feature',
-	params: ['id', 'enabled']
-});
-
-var callFlush = rpc.declare({
-	object: 'luci.bcm6856-rnr',
-	method: 'flush',
-	params: []
-});
-
-var callSelftest = rpc.declare({
-	object: 'luci.bcm6856-rnr',
-	method: 'selftest',
-	params: []
-});
-
 var callSetCoreRole = rpc.declare({
 	object: 'luci.bcm6856-rnr',
 	method: 'set_core_role',
@@ -106,18 +81,6 @@ var callRunBench = rpc.declare({
 	object: 'luci.bcm6856-rnr',
 	method: 'run_bench',
 	params: ['core']
-});
-
-var callDpiRule = rpc.declare({
-	object: 'luci.bcm6856-rnr',
-	method: 'dpi_rule',
-	params: ['action', 'domain']
-});
-
-var callFdbCtrl = rpc.declare({
-	object: 'luci.bcm6856-rnr',
-	method: 'fdb_ctrl',
-	params: ['cmd']
 });
 
 /* ==========================================================================
@@ -180,16 +143,6 @@ function coreRoleOptions(id) {
 	if (bound) opts.push({ id: bound, label: ROLE_LABEL_MAP[bound] || bound });
 	return opts;
 }
-
-var FEATURE_I18N = {
-	natc_l3:       { name: _('NATC L3 IPv4'),      desc: _('Routed/NAT IPv4 5-tuple hardware cache & DDR Table 0 (16B)') },
-	natc_l2b:      { name: _('NATC L2 Bridge'),    desc: _('Hardware L2 bridging via NATC + XRDP TCAM lookup') },
-	ipv6_offload:  { name: _('IPv6 Offload (Tbl 1)'), desc: _('32-byte key native IPv6 forwarding offload in NATC Table 1') },
-	vlan_rewrite:  { name: _('Hardware VLAN'),     desc: _('802.1Q VLAN push/pop actions via TC_SETUP_FT') },
-	pppoe_offload: { name: _('PPPoE Encap'),       desc: _('Hardware PPPoE session framing for WAN acceleration') },
-	hw_counters:   { name: _('HW Flow Counters'),  desc: _('CACHE_FLUSH readback of 28b pkt / 36b byte counters') },
-	fakeip_guard:  { name: _('Fake-IP & DNS Lock'), desc: _('Blocks 198.18.0.0/15 & port 53 from polluting NATC flow tables') }
-};
 
 /* ==========================================================================
    Low-Level Helpers & De-AI UI Primitives
@@ -852,13 +805,8 @@ return view.extend({
 		var prevCoreHb = {};
 		var coreUnchanged = {};
 		var coreUtilHistory = {};
-		var natcTestBusy = false;
-		var natcTestOutcome = null;
 		var benchBusy = false;
 		var profileBusy = false;
-		var flowProto = 'all';
-		var flowQuery = '';
-		var lastFlows = [];
 		var refreshInFlight = null;
 		var pollFn = null;
 
@@ -868,7 +816,6 @@ return view.extend({
 		var topoSlot = E('div', {});
 		var kpiSlot = E('div', {});
 		var profileBenchSlot = E('div', {});
-		var featSlot = E('div', {});
 		var quad0MetaSlot = E('div', { 'class': 'rnr-row', style: 'gap:6px;flex-wrap:wrap' });
 		var quad1MetaSlot = E('div', { 'class': 'rnr-row', style: 'gap:6px;flex-wrap:wrap' });
 		var quad0Grid = E('div', { 'class': 'rnr-grid rnr-grid-4' });
@@ -901,20 +848,8 @@ return view.extend({
 				quad1Grid
 			])
 		]);
-		var packetPlaneSlot = E('div', { 'class': 'rnr-stack' });
-		var accelSlot = E('div', {});
 		var appStatsSlot = E('div', {});
-		var flowTableSlot = E('div', {});
-		var flowCountBadgeSlot = E('span', {});
-		var portStripSlot = E('div', {});
 		var diagSlot = E('div', {});
-
-		/* Persistent input for Core 2 L7 DPI suffix rules (no focus loss on 3s poll) */
-		var dpiRuleInput = E('input', {
-			type: 'text',
-			placeholder: _('Add suffix rule (e.g. netflix.com)…'),
-			style: 'width:220px;max-width:100%'
-		});
 
 		function showGlobalMsg(text, tone) {
 			dom.content(msgSlot, text ? notice(text, tone) : '');
@@ -1346,71 +1281,6 @@ return view.extend({
 			}));
 		}
 
-		/* 5. Offload Features & Role Control Card (7 sleek mini-cards) */
-		function renderFeatureStrip(res) {
-			var driverLoaded = !!(res && res.driver_loaded);
-			var masterOn = !!(res && res.enabled);
-			var features = (res && Array.isArray(res.features)) ? res.features : [];
-
-			var items = [{
-				isMaster: true,
-				id: 'master_fastpath',
-				label: _('NATC Hardware Fastpath'),
-				desc: _('Master Core 0 NATC fastpath & nftables TC_SETUP_FT switch'),
-				enabled: masterOn,
-				tag: 'FP_EN'
-			}];
-
-			features.forEach(function (f) {
-				var loc = FEATURE_I18N[f.id] || {};
-				items.push({
-					isMaster: false,
-					id: f.id,
-					label: loc.name || f.name,
-					desc: loc.desc || f.desc,
-					enabled: !!f.enabled,
-					tag: _('Bit %s').format(f.bit != null ? f.bit : 0)
-				});
-			});
-
-			var miniCards = items.map(function (it) {
-				var sw = toggleSwitch(it.enabled, function (nextOn) {
-					showGlobalMsg(_('Applying %s…').format(it.label), '');
-					var rpcCall = it.isMaster
-						? function () { return callSetEnabled(nextOn); }
-						: function () { return callSetFeature(it.id, nextOn); };
-					callSafe(rpcCall).then(function (r) {
-						if (r && r.ok) {
-							showGlobalMsg(it.label + ': ' + (nextOn ? _('Enabled') : _('Disabled')), 'ok');
-						} else {
-							showGlobalMsg((r && (r.error || r.__rpcError)) || _('Update failed'), 'err');
-						}
-						refresh();
-					});
-				}, { disabled: !driverLoaded });
-
-				return E('div', { 'class': 'rnr-feat-card' }, [
-					E('div', { 'class': 'rnr-between', style: 'gap:8px' }, [
-						E('span', { style: 'font-size:13px;font-weight:600;color:var(--rnr-text)' }, [it.label]),
-						sw
-					]),
-					E('div', { style: 'font-size:11px;color:var(--rnr-text-3);line-height:1.38' }, [it.desc]),
-					E('div', { 'class': 'rnr-between', style: 'margin-top:auto' }, [
-						pill(it.enabled ? _('Core 0') : _('Off'), it.enabled ? 'accent' : ''),
-						E('span', { 'class': 'rnr-mono', style: 'font-size:11px;color:var(--rnr-text-3)' }, [it.tag])
-					])
-				]);
-			});
-
-			dom.content(featSlot, card(_('Offload Features & Role Control'), [
-				E('div', { 'class': 'rnr-feat-grid' }, miniCards)
-			], {
-				compact: true,
-				icon: 'sliders',
-				subtitle: _('Toggle BCM68560_B1 NATC hardware offload capabilities and Core 0 fastpath master switch')
-			}));
-		}
-
 		/* 6. Quad-Grouped Runner Core Cards with Clean Thread Allocation Strip (built ONCE, updated in-place) */
 		function buildCoreCard(rec) {
 			var st = {
@@ -1748,505 +1618,27 @@ return view.extend({
 			]);
 		}
 
-		/* Shared NATC HW Self-Test runner */
-		function runNatcSelftest() {
-			if (natcTestBusy) return;
-			natcTestBusy = true;
-			if (lastRes) renderAppStats(lastRes, normalizeCores(lastRes));
-			callSafe(callSelftest).then(function (r) {
-				natcTestBusy = false;
-				if (!r || r.__rpcError) {
-					natcTestOutcome = { tone: 'err', label: _('FAIL'), detail: (r && r.__rpcError) || _('Self-test failed') };
-					showGlobalMsg(_('NATC hardware self-test failed'), 'err');
-				} else if (r.passed) {
-					natcTestOutcome = { tone: 'ok', label: _('PASS'), detail: r.output || _('NATC hardware self-test passed') };
-					showGlobalMsg(_('NATC hardware self-test passed'), 'ok');
-				} else if (r.skipped) {
-					natcTestOutcome = { tone: 'warn', label: _('SKIP'), detail: r.output || _('Self-test skipped') };
-					showGlobalMsg(_('NATC hardware self-test skipped'), 'warn');
-				} else {
-					natcTestOutcome = { tone: 'err', label: _('FAIL'), detail: r.output || r.error || _('Self-test failed') };
-					showGlobalMsg(_('NATC hardware self-test failed'), 'err');
-				}
-				refresh();
-			});
-		}
-
-		function doFlushFlows() {
-			confirmModal(
-				_('Flush NATC Flows'),
-				_('Clear all active hardware-offloaded entries from NATC DDR table 0? Active connections will smoothly re-learn via TC_SETUP_FT.'),
-				_('Flush Flows'),
-				'danger',
-				function () {
-					showGlobalMsg(_('Flushing NATC hardware flow table…'), '');
-					callSafe(callFlush).then(function (r) {
-						if (r && r.ok) showGlobalMsg(_('NATC hardware flow table flushed'), 'ok');
-						else showGlobalMsg((r && (r.error || r.__rpcError)) || _('Failed to flush flows'), 'err');
-						refresh();
-					});
-				}
-			);
-		}
-
-		/* 7. XRDP Hardware Accelerators & Buffer Pool Engine Card */
-		function renderAccelerators(res) {
-			var driverLoaded = !!(res && res.driver_loaded);
-			var natc = (res && res.natc) || {};
-			var fp = (res && res.fastpath) || {};
-			var ft = (res && res.ft) || { bindings: 0, interfaces: [] };
-			var ctrs0 = (res && res.natc_ctrs_tbl0) || {};
-			var tcam = (res && res.tcam && res.tcam.parsed) || {};
-			var cnpl = (res && res.cnpl && res.cnpl.parsed) || {};
-			var sbpm = (res && res.sbpm && res.sbpm.parsed) || {};
-			var qm = (res && res.qm && res.qm.parsed) || {};
-			var fpm = (res && res.fpm && res.fpm.parsed) || {};
-
-			var activeFlows = toNum(natc.active_flows) || 0;
-			var boundCnt = toNum(ft.bindings) || 0;
-			var glBat = toNum(sbpm.gl_bat) || 16384;
-			var glBac = toNum(sbpm.gl_bac);
-			var ug0Bac = toNum(sbpm.ug0_bac);
-			var wredDrops = toNum(qm.wred_drops) || 0;
-			var fpmDrops = toNum(qm.fpm_congest_drops) || 0;
-			var fpmTok = toNum(fpm.pool1_tokens_avail);
-			var bankMask = toNum(tcam.bank_en);
-			var tcamBanks = bankMask !== null ? popcount8(bankMask) : 0;
-			var cnplErr = toNum(cnpl.pl_up_err) || 0;
-
-			var natcSwitch = toggleSwitch(!!(res && res.enabled), function (nextOn) {
-				showGlobalMsg(nextOn ? _('Enabling NATC flow engine…') : _('Disabling NATC flow engine…'), '');
-				callSafe(function () { return callSetEnabled(nextOn); }).then(function (r) {
-					if (r && r.ok) showGlobalMsg(nextOn ? _('NATC flow engine enabled') : _('NATC flow engine disabled'), 'ok');
-					else showGlobalMsg((r && (r.error || r.__rpcError)) || _('Toggle failed'), 'err');
-					refresh();
-				});
-			}, { disabled: !driverLoaded });
-
-			var ctrlBar = E('div', {
-				'class': 'rnr-between',
-				style: 'flex-wrap:wrap;gap:10px;padding:10px 12px;border-radius:8px;background:var(--rnr-elevated)'
-			}, [
-				E('div', { 'class': 'rnr-row', style: 'gap:8px;flex-wrap:wrap' }, [
-					E('span', { style: 'font-size:12.5px;font-weight:600;color:var(--rnr-text)' }, [_('NATC Flow Engine')]),
-					natcSwitch,
-					pill(_('8K DDR Tables'), natc.tables_ready ? 'ok' : ''),
-					pill(_('%d Bound Ports').format(boundCnt), boundCnt > 0 ? 'ok' : ''),
-					pill(_('1K Cache Slots'), natc.hw_en ? 'accent' : '')
-				]),
-				E('div', { 'class': 'rnr-row', style: 'gap:8px;flex-wrap:wrap' }, [
-					E('a', { 'class': 'rnr-btn rnr-btn-sm', href: L.url('admin/onu/status') }, [
-						document.createTextNode(_('Open ONU Status')),
-						icon('arrow-up-right', 13)
-					]),
-					button(natcTestBusy ? _('Running…') : _('Run NATC HW Self-Test'), {
-						small: true,
-						icon: 'activity',
-						disabled: !driverLoaded || natcTestBusy,
-						onClick: runNatcSelftest
-					}),
-					button(_('Flush Flows'), {
-						small: true,
-						kind: 'danger',
-						icon: 'trash',
-						disabled: !driverLoaded,
-						onClick: doFlushFlows
-					})
-				])
-			]);
-
-			var accelKpis = E('div', { 'class': 'rnr-grid rnr-grid-4' }, [
-				kpiCard({
-					label: _('Active NATC Flows'),
-					value: fmtNum(activeFlows),
-					icon: 'layers',
-					sub: _('Added +%s · Deleted -%s · Err %s').format(fmtNum(natc.added || 0), fmtNum(natc.deleted || 0), fmtNum(natc.errors || 0))
-				}),
-				kpiCard({
-					label: _('Tbl0 Cache Hits'),
-					value: fmtNum(ctrs0.cache_hit),
-					icon: 'activity',
-					sub: _('Miss %s · DDR Req %s · Evict %s').format(fmtNum(ctrs0.cache_miss), fmtNum(ctrs0.ddr_req), fmtNum(ctrs0.ddr_evict))
-				}),
-				kpiCard({
-					label: _('SBPM On-Chip Buffers'),
-					value: glBac !== null ? fmtNum(glBac) : '—',
-					icon: 'server',
-					sub: _('Global Used %s / %s · UG0 %s').format(glBac !== null ? fmtNum(glBac) : '—', fmtNum(glBat), ug0Bac !== null ? fmtNum(ug0Bac) : '—')
-				}),
-				kpiCard({
-					label: _('FPM Tokens & QM'),
-					value: fpmTok !== null ? fmtNum(fpmTok) : '—',
-					icon: 'sliders',
-					sub: _('FPM Avail Tokens · WRED Drops %s').format(fmtNum(wredDrops))
-				})
-			]);
-
-			var blockRows = [
-				[
-					E('strong', {}, ['NATC']),
-					'0x82e50000',
-					pill(natc.tables_ready ? _('Active') : _('Standby'), natc.tables_ready ? 'ok' : ''),
-					fmtNum(ctrs0.cache_hit),
-					fmtNum(ctrs0.ddr_req),
-					fmtNum(natc.errors || 0),
-					E('span', { 'class': 'rnr-mono', style: 'font-size:11.5px;color:var(--rnr-text-2)' }, [
-						'hw_en=' + (natc.hw_en != null ? natc.hw_en : '—') +
-						' · ddr_en=' + (natc.ddr_en != null ? natc.ddr_en : '—') +
-						' · evict=' + fmtNum(ctrs0.ddr_evict) +
-						' · ctrl=' + fmtHex(natc.ctrl, 8)
-					])
-				],
-				[
-					E('strong', {}, ['TCAM']),
-					'0x82e00000',
-					pill(tcamBanks > 0 ? _('%d/8 Banks').format(tcamBanks) : _('Standby'), tcamBanks > 0 ? 'ok' : ''),
-					fmtNum(tcam.hit_256),
-					fmtNum(tcam.srch_256),
-					'0',
-					E('span', { 'class': 'rnr-mono', style: 'font-size:11.5px;color:var(--rnr-text-2)' }, [
-						'bank_en=' + fmtHex(tcam.bank_en, 2) + ' · 512b=' + fmtNum(tcam.hit_512) + '/' + fmtNum(tcam.srch_512)
-					])
-				],
-				[
-					E('strong', {}, ['CNPL']),
-					'0x82e48000',
-					pill(driverLoaded && cnplErr === 0 ? _('Active') : (cnplErr > 0 ? _('Fault') : _('Offline')),
-						driverLoaded && cnplErr === 0 ? 'ok' : (cnplErr > 0 ? 'err' : '')),
-					fmtNum(cnpl.pm_tot_cyc),
-					fmtNum(cnpl.pm_gnt_cyc),
-					fmtNum(cnplErr),
-					E('span', { 'class': 'rnr-mono', style: 'font-size:11.5px;color:var(--rnr-text-2)' }, [
-						'arb=' + fmtCompactHex(cnpl.arb_prm) + ' · sw_stat=' + fmtCompactHex(cnpl.sw_stat)
-					])
-				],
-				[
-					E('strong', {}, ['SBPM']),
-					'0x82d99000',
-					pill((toNum(fp.hits) || 0) === (toNum(fp.freed) || 0) ? _('Zero-Leak') : _('Delta'),
-						(toNum(fp.hits) || 0) === (toNum(fp.freed) || 0) ? 'ok' : 'warn'),
-					glBac !== null ? fmtNum(glBac) : '—',
-					ug0Bac !== null ? fmtNum(ug0Bac) : '—',
-					fmtCompactHex(sbpm.isr),
-					E('span', { 'class': 'rnr-mono', style: 'font-size:11.5px;color:var(--rnr-text-2)' }, [
-						'BAT=' + fmtNum(glBat) + ' · BAC=' + fmtCompactHex(glBac) + ' · UG1=' + fmtNum(sbpm.ug1_bac)
-					])
-				],
-				[
-					E('strong', {}, ['QM']),
-					'0x82100000',
-					pill(toNum(qm.enable_ctrl) ? _('288 Queues') : _('Standby'), toNum(qm.enable_ctrl) ? 'ok' : ''),
-					fmtNum(qm.good_lvl1_pkts),
-					fmtBytes(qm.good_lvl1_bytes),
-					fmtNum(wredDrops + fpmDrops),
-					E('span', { 'class': 'rnr-mono', style: 'font-size:11.5px;color:var(--rnr-text-2)' }, [
-						'ctrl=' + fmtCompactHex(qm.enable_ctrl) + ' · wred=' + fmtNum(wredDrops) + ' · fpm_drop=' + fmtNum(fpmDrops)
-					])
-				],
-				[
-					E('strong', {}, ['FPM']),
-					'0x82a00000',
-					pill(fpm.pool1_en ? _('Pool Active') : _('Standby'), fpm.pool1_en ? 'ok' : ''),
-					fmtNum(fpmTok),
-					fmtNum(fpm.low_wtmk),
-					fmtNum((toNum(fpm.ovrfl) || 0) + (toNum(fpm.undrfl) || 0)),
-					E('span', { 'class': 'rnr-mono', style: 'font-size:11.5px;color:var(--rnr-text-2)' }, [
-						'pool1_en=' + (fpm.pool1_en != null ? fpm.pool1_en : '—') +
-						' · ovrfl=' + fmtNum(fpm.ovrfl || 0) + ' · undrfl=' + fmtNum(fpm.undrfl || 0)
-					])
-				]
-			];
-
-			dom.content(accelSlot, card(_('XRDP Hardware Accelerators & Buffer Pool Engine'), [
-				ctrlBar,
-				accelKpis,
-				table([
-					{ label: _('Hardware Block') },
-					{ label: _('MMIO Base'), mono: true },
-					{ label: _('Status') },
-					{ label: _('Primary Counter'), numeric: true },
-					{ label: _('Secondary Counter'), numeric: true },
-					{ label: _('Errors / Drops'), numeric: true },
-					{ label: _('Live Detail') }
-				], blockRows, { emptyText: _('No XRDP hardware telemetry available.') })
-			], {
-				compact: true,
-				icon: 'layers',
-				subtitle: _('BBUS parallel hardware accelerators (NATC / TCAM / CNPL / QM) and zero-copy PSRAM/DDR pools')
-			}));
-		}
-
-		/* 6b. Live Packet-Plane Telemetry Panels (Core 2 DPI, Core 4 HASH FDB, Core 5 DoS, Core 6 M2U) */
-		var dpiTypeMap = {
-			tls_sni:   { label: 'TLS SNI',  tone: 'accent' },
-			http_host: { label: 'HTTP',     tone: 'ok' },
-			dns:       { label: 'DNS',      tone: 'warn' },
-			quic:      { label: 'QUIC',     tone: 'accent' },
-			ssh:       { label: 'SSH',      tone: 'ok' },
-			p2p_stun:  { label: 'P2P/STUN', tone: '' }
-		};
-
-		var dosAlertNames = {
-			1: _('Land Attack'),
-			2: _('Blat Attack'),
-			3: _('TCP Xmas'),
-			4: _('TCP Null'),
-			5: _('SYN+FIN/RST'),
-			6: _('Bad IPv4 IHL/Frag'),
-			7: _('ICMP Ping-of-Death'),
-			8: _('Bogon Source IP'),
-			9: _('SYN/Port Scan'),
-			10: _('Smurf / Fraggle'),
-			11: _('IPv6 Anomaly')
-		};
-
-		function renderPacketPlane(res) {
-			var dpi = (res && res.dpi) || { active: false, audits: [], rules: [] };
-			var fdb = (res && res.fdb) || { active: false, entries: [] };
-			var dos = (res && res.dos) || { active: false };
-			var m2u = (res && res.m2u) || { active: false };
-
-			/* Panel A: Core 2 Real-Time L7 DPI Live Domain / SNI Audit (lean 8 KiB ring) */
-			var dpiBody = [];
-			if (dpi.active) {
-				dpiBody.push(E('div', { 'class': 'rnr-row', style: 'gap:6px;flex-wrap:wrap' }, [
-					pill(_('TLS SNI %s').format(fmtNum(dpi.tls_sni || 0)), 'accent'),
-					pill(_('HTTP %s').format(fmtNum(dpi.http_host || 0)), 'ok'),
-					pill(_('DNS %s').format(fmtNum(dpi.dns || 0)), 'warn'),
-					pill(_('QUIC %s').format(fmtNum(dpi.quic || 0)), 'accent'),
-					pill(_('SSH %s').format(fmtNum(dpi.ssh || 0)), 'ok'),
-					pill(_('P2P/STUN %s').format(fmtNum(dpi.p2p || 0)), ''),
-					pill(_('Rule Hits %s').format(fmtNum(dpi.rule_hits || 0)), (dpi.rule_hits || 0) > 0 ? 'ok' : '')
-				]));
-
-				var ruleBar = E('div', { 'class': 'rnr-between', style: 'flex-wrap:wrap;gap:8px;padding:8px 10px;border-radius:8px;background:var(--rnr-elevated)' }, [
-					E('div', { 'class': 'rnr-row', style: 'gap:6px;flex-wrap:wrap' },
-						(dpi.rules || []).length
-							? dpi.rules.map(function (r) {
-								return pill(r.pat + (r.hits > 0 ? (' ×' + fmtNum(r.hits)) : ''), r.hits > 0 ? 'ok' : '', { dot: false });
-							})
-							: [E('span', { style: 'font-size:12px;color:var(--rnr-text-3)' }, [_('No suffix rules configured')])]
-					),
-					E('div', { 'class': 'rnr-row', style: 'gap:6px;flex-wrap:nowrap' }, [
-						dpiRuleInput,
-						button(_('Add Rule'), {
-							small: true,
-							onClick: function () {
-								var domStr = String(dpiRuleInput.value || '').trim();
-								if (!domStr) return;
-								callSafe(function () { return callDpiRule('add', domStr); }).then(function (r) {
-									if (r && r.ok) {
-										dpiRuleInput.value = '';
-										showGlobalMsg(_('DPI suffix rule added: %s').format(domStr), 'ok');
-									} else {
-										showGlobalMsg((r && (r.error || r.__rpcError)) || _('Failed to add DPI rule'), 'err');
-									}
-									refresh();
-								});
-							}
-						}),
-						button(_('Clear'), {
-							small: true,
-							kind: 'danger',
-							onClick: function () {
-								callSafe(function () { return callDpiRule('clear', ''); }).then(function (r) {
-									if (r && r.ok) showGlobalMsg(_('DPI suffix rules cleared'), 'ok');
-									refresh();
-								});
-							}
-						})
-					])
-				]);
-				dpiBody.push(ruleBar);
-
-				var auditRows = (dpi.audits || []).map(function (a) {
-					var tm = dpiTypeMap[a.type] || { label: String(a.type || 'L7'), tone: '' };
-					return [
-						'#' + fmtNum(a.seq),
-						pill(tm.label, tm.tone, { dot: false }),
-						E('span', { 'class': 'rnr-mono', style: 'font-weight:600;color:var(--rnr-text)' }, [String(a.host || '—')]),
-						E('span', { 'class': 'rnr-mono', style: 'font-size:11.5px;color:var(--rnr-text-2)' }, [
-							String(a.src || '-') + ' → ' + String(a.dst || '-') + ':' + String(a.dport || 0)
-						])
-					];
-				});
-				dpiBody.push(table([
-					{ label: _('Seq'), mono: true },
-					{ label: _('Protocol') },
-					{ label: _('Extracted Domain / SNI') },
-					{ label: _('Flow Endpoints') }
-				], auditRows, {
-					emptyText: _('Core 2 L7 DPI is active and waiting for first-packet TLS ClientHello / DNS / HTTP / SSH traffic.')
-				}));
-			} else {
-				dpiBody.push(E('div', { 'class': 'rnr-empty' }, [
-					_('Core 2 (L7 DPI) is currently sleeping. Enable Core 2 or switch to Balanced / Performance profile to inspect live TLS SNI, HTTP Host & DNS QNAME in silicon.')
-				]));
-			}
-
-			var dpiCard = card(_('Core 2 · Real-Time L7 DPI & Domain Audit'), dpiBody, {
-				compact: true,
-				icon: 'activity',
-				badge: pill(dpi.active ? _('%s Inspected').format(fmtNum(dpi.pkts || 0)) : _('Sleeping'), dpi.active ? 'ok' : ''),
-				subtitle: _('Pure Runner GEN4 first-packet 240B parser (TLS SNI / HTTP Host / DNS QNAME / QUIC / SSH / P2P) with 16-rule suffix matching')
-			});
-
-			/* Panel B: Core 4 Hardware HASH L2 FDB Learned MAC Table */
-			var fdbBody = [];
-			var fdbActions = [];
-			if (fdb.active) {
-				fdbActions.push(toggleSwitch(!!fdb.spoof_lock, function (nextOn) {
-					callSafe(function () { return callFdbCtrl(nextOn ? 'spoof_lock 1' : 'spoof_lock 0'); }).then(function (r) {
-						if (r && r.ok) showGlobalMsg(nextOn ? _('MAC Anti-Spoof Lock enabled') : _('MAC Anti-Spoof Lock disabled'), 'ok');
-						refresh();
-					});
-				}, { label: _('Anti-Spoof') }));
-				fdbActions.push(button(_('Flush'), {
-					small: true,
-					kind: 'danger',
-					onClick: function () {
-						callSafe(function () { return callFdbCtrl('flush'); }).then(function (r) {
-							if (r && r.ok) showGlobalMsg(_('Core 4 HASH L2 FDB flushed'), 'ok');
-							refresh();
-						});
-					}
-				}));
-
-				fdbBody.push(E('div', { 'class': 'rnr-row', style: 'gap:6px;flex-wrap:wrap' }, [
-					pill(_('HASH Hits %s').format(fmtNum(fdb.hits || 0)), 'ok'),
-					pill(_('Learned %s').format(fmtNum(fdb.learned || 0)), 'accent'),
-					pill(_('Port Moves %s').format(fmtNum(fdb.moves || 0)), (fdb.moves || 0) > 0 ? 'warn' : ''),
-					pill(_('Spoof Alerts %s').format(fmtNum(fdb.spoof_alerts || 0)), (fdb.spoof_alerts || 0) > 0 ? 'err' : 'ok'),
-					pill(_('CAM %s / 48').format(fmtNum(fdb.cam_used || 0)), '')
-				]));
-
-				var fdbRows = (fdb.entries || []).map(function (e) {
-					return [
-						String(e.slot),
-						E('span', { 'class': 'rnr-mono', style: 'font-weight:600' }, [String(e.mac)]),
-						String(e.vid || 0),
-						pill(String(e.ifname || ('p' + e.port)), 'accent', { dot: false }),
-						fmtNum(e.hits),
-						fmtNum(e.moves)
-					];
-				});
-				fdbBody.push(table([
-					{ label: _('CAM'), mono: true },
-					{ label: _('MAC Address'), mono: true },
-					{ label: _('VLAN'), numeric: true },
-					{ label: _('Port') },
-					{ label: _('HW Hits'), numeric: true },
-					{ label: _('Moves'), numeric: true }
-				], fdbRows, {
-					emptyText: _('Core 4 HASH L2 FDB is active and waiting for ingress Ethernet frames from Core 0.')
-				}));
-			} else {
-				fdbBody.push(E('div', { 'class': 'rnr-empty' }, [
-					_('Core 4 (HASH L2 FDB) is currently sleeping. Enable Core 4 to learn and verify L2 MACs directly in the 0x82e20800 hardware HASH CAM.')
-				]));
-			}
-
-			var fdbCard = card(_('Core 4 · Hardware HASH On-Chip L2 FDB'), fdbBody, {
-				compact: true,
-				icon: 'layers',
-				badge: pill(fdb.active ? _('%s MACs').format(fmtNum((fdb.entries || []).length)) : _('Sleeping'), fdb.active ? 'ok' : ''),
-				actions: fdbActions,
-				subtitle: _('Zero-CPU ingress MAC learning, hardware CAM lookup (0x82e20800), port-move tracking & anti-spoof')
-			});
-
-			/* Panel C: Core 5 DoS Shield & Core 6 IPTV M2U / Tunnel Telemetry */
-			var dosLastTxt = (dos.active && dos.last_code > 0)
-				? ((dosAlertNames[dos.last_code] || ('Code ' + dos.last_code)) + ' · ' + dos.last_src + ':' + dos.last_sport + ' → ' + dos.last_dst + ':' + dos.last_dport)
-				: _('Clean (no anomaly detected)');
-			var dosCard = card(_('Core 5 · 14-Check Hardware DoS Shield'), dos.active ? [
-				kvList([
-					[_('Inspected / Alerts'), fmtNum(dos.pkts) + ' / ' + fmtNum(dos.alerts), 'rnr-num'],
-					[_('SYN Seen / Scan Alerts'), fmtNum(dos.syn_seen) + ' / ' + fmtNum(dos.scan_alerts), 'rnr-num'],
-					[_('Land+Blat / Xmas+Null / SYN+FIN'), fmtNum(dos.land_blat) + ' / ' + fmtNum(dos.xmas_null) + ' / ' + fmtNum(dos.syn_fin_rst), 'rnr-num'],
-					[_('Bad Frag / PoD / Bogon / Smurf / v6'), fmtNum(dos.bad_frag_ihl) + ' / ' + fmtNum(dos.icmp_pod) + ' / ' + fmtNum(dos.bogon_src) + ' / ' + fmtNum(dos.smurf_fraggle) + ' / ' + fmtNum(dos.ipv6_anom), 'rnr-num'],
-					[_('Last Alert'), dosLastTxt, 'rnr-mono']
-				])
-			] : [
-				E('div', { 'class': 'rnr-empty' }, [_('Sleeping (enable Core 5 or switch to Full Performance profile for 14-check wire-speed anomaly inspection).')])
-			], {
-				compact: true,
-				icon: 'alert',
-				badge: pill(dos.active ? ((dos.alerts || 0) > 0 ? _('%s Alerts').format(fmtNum(dos.alerts)) : _('Clean')) : _('Sleeping'),
-					dos.active ? ((dos.alerts || 0) > 0 ? 'err' : 'ok') : '')
-			});
-
-			var m2uCard = card(_('Core 6 · IPTV M2U & VXLAN/GRE Tunnel Engine'), m2u.active ? [
-				kvList([
-					[_('Tunnel & Mcast Packets'), fmtNum(m2u.pkts) + ' (' + fmtBytes(m2u.bytes) + ')', 'rnr-num'],
-					[_('IPv4 Mcast / M2U Replicas / Subs'), fmtNum(m2u.mcast_v4) + ' / ' + fmtNum(m2u.m2u_replicas) + ' / ' + fmtNum(m2u.subs), 'rnr-num'],
-					[_('IGMP / IPv6 Multicast'), fmtNum(m2u.igmp) + ' / ' + fmtNum(m2u.mcast_v6), 'rnr-num'],
-					[_('VXLAN (UDP/4789) / GRE / 6in4'), fmtNum(m2u.vxlan) + ' / ' + fmtNum(m2u.gre) + ' / ' + fmtNum(m2u.mapt_6in4), 'rnr-num'],
-					[_('Last Group / VNI'), String(m2u.last_grp || '0.0.0.0') + ' · VNI ' + fmtNum(m2u.last_vni || 0), 'rnr-mono']
-				])
-			] : [
-				E('div', { 'class': 'rnr-empty' }, [_('Sleeping (enable Core 6 or switch to Full Performance profile for IPTV multicast & VXLAN/GRE/MAP-T classification).')])
-			], {
-				compact: true,
-				icon: 'network',
-				badge: pill(m2u.active ? _('%s Frames').format(fmtNum(m2u.pkts || 0)) : _('Sleeping'), m2u.active ? 'ok' : '')
-			});
-
-			dom.content(packetPlaneSlot, [
-				E('div', { 'class': 'rnr-grid rnr-grid-2' }, [dpiCard, fdbCard]),
-				E('div', { 'class': 'rnr-grid rnr-grid-2' }, [dosCard, m2uCard])
-			]);
-		}
-
-		/* 8. Runner 8-Core Micro-App Live Telemetry Card + NATC Self-Test Bar */
+		/* 7. Pure 8-Core Runner Hardware Telemetry Table (no cross-domain business panels) */
 		function renderAppStats(res, cores) {
 			var fp = (res && res.fastpath) || {};
-			var driverLoaded = !!(res && res.driver_loaded);
 
 			var rows = cores.map(function (c) {
-				var s = Array.isArray(c.stats) ? c.stats : [];
 				var detail;
 				if (c.id === 0) {
-					detail = _('v4 %s · v6 %s · VLAN %s · PPPoE %s · Fake-IP %s · Freed %s').format(
+					detail = _('PC %s · v4 %s · v6 %s · TCAM %s · Freed %s').format(
+						c.pc || '0x0000',
 						fmtNum(fp.hits || 0), fmtNum(fp.v6_hits || 0),
-						fmtNum(fp.vlan || 0), fmtNum(fp.pppoe || 0),
-						fmtNum(fp.fakeip || 0), fmtNum(fp.freed || 0));
+						fmtNum(fp.tcam_hits || 0), fmtNum(fp.freed || 0));
 				} else if (c.powered === false) {
 					detail = _('BPCM power-gated OFF (zero leakage)');
 				} else if (!c.online) {
 					detail = _('Halted · PC %s · Ready for pure-source worker').format(c.pc || '0x0001');
-				} else if (c.role_id === 'tx_qos_engine') {
-					var txBytes = (s[7] || 0) + (s[8] || 0) * 4294967296;
-					detail = _('Q0 %s · Q1 %s · Q2 %s · Q3 %s · CNPL G:%s Y:%s R:%s · %s').format(
-						fmtNum(s[0] || 0), fmtNum(s[1] || 0), fmtNum(s[2] || 0), fmtNum(s[3] || 0),
-						fmtNum(s[4] || 0), fmtNum(s[5] || 0), fmtNum(s[6] || 0), fmtBytes(txBytes));
-				} else if (c.role_id === 'l7_dpi' || c.role_id === 'geoip_dpi') {
-					detail = _('SNI %s · HTTP %s · DNS %s · QUIC %s · SSH %s · P2P %s · Rules %s').format(
-						fmtNum(s[0] || 0), fmtNum(s[1] || 0), fmtNum(s[2] || 0),
-						fmtNum(s[3] || 0), fmtNum(s[4] || 0), fmtNum(s[5] || 0), fmtNum(s[7] || 0));
-				} else if (c.role_id === 'rx_dma_engine') {
-					detail = _('RX Q0 %s · SBPM Blks %s · Freed %s · IRQs %s · MaxChain %s').format(
-						fmtNum(s[0] || 0), fmtNum(s[1] || 0), fmtNum(s[2] || 0),
-						fmtNum(s[6] || 0), fmtNum(s[7] || 0));
-				} else if (c.role_id === 'rx_dma_rss') {
-					detail = _('RX Q1 %s · SBPM Blks %s · Freed %s · IRQs %s · MaxChain %s').format(
-						fmtNum(s[0] || 0), fmtNum(s[1] || 0), fmtNum(s[2] || 0),
-						fmtNum(s[6] || 0), fmtNum(s[7] || 0));
-				} else if (c.role_id === 'hash_l2_fdb') {
-					detail = _('HASH Hits %s · Learned %s · Moves %s · Spoof %s · CAM %s/48').format(
-						fmtNum(s[0] || 0), fmtNum(s[1] || 0), fmtNum(s[2] || 0),
-						fmtNum(s[3] || 0), fmtNum(s[6] || 0));
-				} else if (c.role_id === 'dos_shield') {
-					detail = _('SYN %s · Land %s · Xmas/Null %s · BadFrag %s · Scan %s · Bogon %s').format(
-						fmtNum(s[0] || 0), fmtNum(s[1] || 0), fmtNum(s[2] || 0),
-						fmtNum(s[4] || 0), fmtNum(s[7] || 0), fmtNum(s[6] || 0));
-				} else if (c.role_id === 'm2u_tunnel') {
-					detail = _('Mcast %s · M2U %s · IGMP %s · VXLAN %s (VNI %s) · GRE %s').format(
-						fmtNum(s[0] || 0), fmtNum(s[1] || 0), fmtNum(s[2] || 0),
-						fmtNum(s[3] || 0), fmtNum(s[7] || 0), fmtNum(s[4] || 0));
-				} else if (c.role_id === 'silicon_bench') {
-					detail = _('On-Demand Silicon ALU & Dual-Stack NATC Verification');
 				} else {
-					detail = c.detail || ('PC=' + c.pc + ' · thr=' + c.thr);
+					detail = _('PC %s · LD %s · ACC %s · IO %s · ST %s · JMP %s').format(
+						c.pc || '0x0000',
+						fmtNum(c.ld_stall || 0), fmtNum(c.acc_stall || 0),
+						fmtNum(c.ldio_stall || 0), fmtNum(c.st_stall || 0),
+						fmtNum(c.jmp_miss || 0));
 				}
 				return [
 					'Q' + c.quad + ' · ' + _('Core %d').format(c.id),
@@ -2261,38 +1653,7 @@ return view.extend({
 				];
 			});
 
-			var stBadge, stDetail;
-			if (natcTestBusy) {
-				stBadge = pill(_('Running'), 'warn');
-				stDetail = _('Executing NATC hardware table add / lookup / delete verification…');
-			} else if (natcTestOutcome) {
-				stBadge = pill(natcTestOutcome.label, natcTestOutcome.tone);
-				stDetail = natcTestOutcome.detail;
-			} else {
-				stBadge = pill(_('Not Run'), '');
-				stDetail = _('Click Run NATC HW Self-Test to verify NATC DDR table lookup and CACHE_FLUSH counter readback.');
-			}
-
-			var selftestBar = E('div', {
-				'class': 'rnr-between',
-				style: 'flex-wrap:wrap;gap:10px;padding:10px 12px;border-radius:8px;background:var(--rnr-elevated)'
-			}, [
-				E('div', { style: 'min-width:0;flex:1 1 260px;display:flex;flex-direction:column;gap:4px' }, [
-					E('div', { 'class': 'rnr-row', style: 'gap:8px;flex-wrap:wrap' }, [
-						E('span', { style: 'font-size:12.5px;font-weight:600;color:var(--rnr-text)' }, [_('NATC Hardware Flow Self-Test')]),
-						stBadge
-					]),
-					E('span', { 'class': 'rnr-mono', style: 'font-size:11.5px;color:var(--rnr-text-2);overflow-wrap:anywhere' }, [stDetail])
-				]),
-				button(natcTestBusy ? _('Running…') : _('Run NATC HW Self-Test'), {
-					small: true,
-					icon: 'activity',
-					disabled: !driverLoaded || natcTestBusy,
-					onClick: runNatcSelftest
-				})
-			]);
-
-			dom.content(appStatsSlot, card(_('Runner 2×Quad · 128-Thread Packet-Plane Telemetry'), [
+			dom.content(appStatsSlot, card(_('Runner 2×Quad · 128-Thread Hardware Telemetry'), [
 				table([
 					{ label: _('Quad / Core'), mono: true },
 					{ label: _('Role') },
@@ -2300,189 +1661,14 @@ return view.extend({
 					{ label: _('Status') },
 					{ label: _('Packets'), numeric: true },
 					{ label: _('Stalls / Faults'), numeric: true },
-					{ label: _('Live Detail') }
-				], rows, { emptyText: _('No Runner core telemetry reported.') }),
-				selftestBar
+					{ label: _('Pipeline Counters') }
+				], rows, { emptyText: _('No Runner core telemetry reported.') })
 			], {
 				compact: true,
 				icon: 'activity',
-				subtitle: _('Real-time per-Quad, per-core CNTXT thread binding, scheduler & packet-plane execution counters')
+				subtitle: _('Per-core CNTXT thread binding, hardware scheduler state & RNR_STALL_CNT pipeline counters (business dashboards live in their own tabs)')
 			}));
 		}
-
-		/* 9. Active NATC Hardware Flows & Physical Ports Card (toolbar built ONCE for zero focus loss) */
-		var protoDefs = [
-			{ id: 'all', label: _('All') },
-			{ id: 'tcp', label: 'TCP' },
-			{ id: 'udp', label: 'UDP' },
-			{ id: 'gre', label: 'GRE' }
-		];
-		var protoTabBtns = {};
-		var protoTabs = E('div', { 'class': 'rnr-tabs', role: 'tablist' }, protoDefs.map(function (t) {
-			var b = E('button', {
-				type: 'button',
-				role: 'tab',
-				'aria-selected': t.id === flowProto ? 'true' : 'false',
-				'class': t.id === flowProto ? 'rnr-tab is-active' : 'rnr-tab',
-				click: function () {
-					flowProto = t.id;
-					Object.keys(protoTabBtns).forEach(function (k) {
-						var act = k === flowProto;
-						protoTabBtns[k].setAttribute('aria-selected', act ? 'true' : 'false');
-						if (protoTabBtns[k].classList) protoTabBtns[k].classList.toggle('is-active', act);
-					});
-					renderFlowTable();
-				}
-			}, [t.label]);
-			protoTabBtns[t.id] = b;
-			return b;
-		}));
-
-		var flowSearchInput = E('input', {
-			type: 'search',
-			placeholder: _('Filter IP / port / iface…'),
-			style: 'width:210px;max-width:100%',
-			input: function (ev) {
-				flowQuery = ev.target.value || '';
-				renderFlowTable();
-			}
-		});
-
-		function renderFlowTable() {
-			var q = String(flowQuery || '').trim().toLowerCase();
-			var filtered = lastFlows.filter(function (f) {
-				var ps = fmtProto(f.proto).toLowerCase();
-				if (flowProto !== 'all' && ps !== flowProto) return false;
-				if (q) {
-					var hay = (ps + ' ' + String(f.tuple || '') + ' ' + fmtNatRewrite(f) + ' ' +
-						String(f.egress_iface || '') + ' port ' + String(f.port != null ? f.port : '') +
-						' ' + String(f.idx != null ? f.idx : '')).toLowerCase();
-					if (hay.indexOf(q) === -1) return false;
-				}
-				return true;
-			});
-
-			dom.content(flowCountBadgeSlot, pill(_('%d / %d Flows').format(filtered.length, lastFlows.length), filtered.length > 0 ? 'accent' : ''));
-
-			var fRows = filtered.map(function (f) {
-				var eg = f.egress_iface ? (f.egress_iface + ' (p' + f.port + ')') : _('Port %s').format(f.port != null ? f.port : '—');
-				return [
-					pill(fmtProto(f.proto), 'accent', { dot: false }),
-					E('span', { 'class': 'rnr-mono', style: 'font-size:12px' }, [String(f.tuple || '—')]),
-					E('span', { 'class': 'rnr-mono', style: 'font-size:12px;color:var(--rnr-text-2)' }, [fmtNatRewrite(f)]),
-					eg,
-					String(f.idx != null ? f.idx : '—'),
-					fmtNum(f.pkts) + ' / ' + (f.bytes != null ? fmtBytes(f.bytes) : '—')
-				];
-			});
-
-			dom.content(flowTableSlot, table([
-				{ label: _('Proto') },
-				{ label: _('5-Tuple') },
-				{ label: _('NAT / Rewrite') },
-				{ label: _('Egress Port') },
-				{ label: _('DDR Idx'), mono: true },
-				{ label: _('HW Packets / Bytes'), numeric: true }
-			], fRows, {
-				emptyText: lastFlows.length
-					? _('No active NATC hardware flows match the current filter.')
-					: _('No active hardware-offloaded flows in NATC table 0. Flows appear automatically via nftables TC_SETUP_FT.')
-			}));
-		}
-
-		function renderPortsAndCompanion(res) {
-			var ft = (res && res.ft) || { interfaces: [] };
-			var ftSet = {};
-			(ft.interfaces || []).forEach(function (n) { ftSet[n] = true; });
-
-			var ifaceMap = {};
-			((res && res.unimac && res.unimac.interfaces) || []).forEach(function (it) {
-				if (it && it.name) ifaceMap[it.name] = it;
-			});
-
-			var roles = {
-				eth0: '2.5G YT8821C',
-				eth1: '1G EGPHY',
-				eth2: '1G EGPHY',
-				eth3: '1G EGPHY'
-			};
-
-			var portTiles = ['eth0', 'eth1', 'eth2', 'eth3'].map(function (name) {
-				var it = ifaceMap[name] || {};
-				var up = !!it.carrier;
-				var bound = !!ftSet[name];
-				var spd = it.speed_mbps ? (it.speed_mbps >= 1000 ? (it.speed_mbps / 1000) + 'G' : it.speed_mbps + 'M') : 'UP';
-				return E('div', { 'class': 'rnr-port-tile' + (up ? ' is-up' : '') }, [
-					E('div', { 'class': 'rnr-between' }, [
-						E('span', { 'class': 'rnr-mono', style: 'font-weight:600;font-size:13px' }, [name]),
-						pill(up ? spd : _('Down'), up ? 'ok' : '')
-					]),
-					E('div', { 'class': 'rnr-between', style: 'font-size:11.5px;color:var(--rnr-text-3)' }, [
-						E('span', {}, [roles[name] || 'UNIMAC']),
-						E('span', { style: bound ? 'color:var(--rnr-accent);font-weight:500' : '' }, [bound ? _('FT Bound') : _('Unbound')])
-					]),
-					E('div', { 'class': 'rnr-num rnr-mono', style: 'font-size:11px;color:var(--rnr-text-2)' }, [
-						'RX ' + fmtBytes(it.rx_bytes) + ' · TX ' + fmtBytes(it.tx_bytes)
-					])
-				]);
-			});
-
-			var opt = (res && res.optical) || {};
-			var laserOff = opt.tx_disabled !== false;
-			var optTemp = isSet(opt.temperature_c) ? (Number(opt.temperature_c).toFixed(1) + ' °C') : '—';
-			var optVcc = isSet(opt.vcc_v) ? (Number(opt.vcc_v).toFixed(2) + ' V') : '—';
-			var optTx = isSet(opt.tx_power_dbm) ? (Number(opt.tx_power_dbm).toFixed(2) + ' dBm') : _('OFF');
-			var optRx = isSet(opt.rx_power_dbm) ? (Number(opt.rx_power_dbm).toFixed(2) + ' dBm') : _('No RX');
-
-			var voice = (res && res.voice) || {};
-			var pcmList = Array.isArray(voice.pcm_isi_gpios) ? voice.pcm_isi_gpios.join('/') : '45/46/47/75';
-
-			var companion = E('div', { 'class': 'rnr-grid rnr-grid-2', style: 'gap:12px' }, [
-				E('div', { 'class': 'rnr-port-tile' }, [
-					E('div', { 'class': 'rnr-between', style: 'flex-wrap:wrap;gap:6px' }, [
-						E('span', { style: 'font-size:12.5px;font-weight:600;color:var(--rnr-text)' }, [_('GN28L97B BoB Optical DDM')]),
-						pill(laserOff ? _('Laser OFF (Safe)') : _('Laser ON'), laserOff ? 'ok' : 'warn')
-					]),
-					E('div', { 'class': 'rnr-mono', style: 'font-size:11.5px;color:var(--rnr-text-2)' }, [
-						(opt.present ? (optTemp + ' · ' + optVcc) : _('No DDM')) +
-						' · TX ' + optTx + ' · RX ' + optRx +
-						' · LOS=' + (opt.los == null ? '—' : (opt.los ? '1' : '0'))
-					])
-				]),
-				E('div', { 'class': 'rnr-port-tile' }, [
-					E('div', { 'class': 'rnr-between', style: 'flex-wrap:wrap;gap:6px' }, [
-						E('span', { style: 'font-size:12.5px;font-weight:600;color:var(--rnr-text)' }, [_('Si32192-FM1 FXS Voice')]),
-						pill(voice.driver_bound ? _('Bound') : (voice.dt_present ? _('DT Ready') : _('Absent')),
-							voice.driver_bound || voice.dt_present ? 'ok' : '')
-					]),
-					E('div', { 'class': 'rnr-mono', style: 'font-size:11.5px;color:var(--rnr-text-2)' }, [
-						_('HSSPI CS1 · GPIO %s · PCM/ISI %s · IRQ %s · ROM DSP').format(
-							String(voice.reset_gpio != null ? voice.reset_gpio : 24),
-							pcmList,
-							String(voice.irq_spi != null ? voice.irq_spi : 84)
-						)
-					])
-				])
-			]);
-
-			dom.content(portStripSlot, E('div', { 'class': 'rnr-stack', style: 'gap:12px' }, [
-				E('div', { 'class': 'rnr-port-strip' }, portTiles),
-				companion
-			]));
-		}
-
-		var flowsCard = card(_('Active NATC Hardware Flows & Physical Ports'), [
-			E('div', { 'class': 'rnr-between', style: 'flex-wrap:wrap;gap:10px' }, [
-				E('div', { 'class': 'rnr-row', style: 'gap:8px;flex-wrap:wrap' }, [protoTabs, flowSearchInput]),
-				flowCountBadgeSlot
-			]),
-			flowTableSlot,
-			portStripSlot
-		], {
-			compact: true,
-			icon: 'network',
-			subtitle: _('Live NATC DDR table 0 flow entries, UNIMAC physical links, and board companion hardware')
-		});
 
 		/* 10. Collapsible XRDP Registers & Diagnostic Telemetry Fold Drawer */
 		function renderDiagnostics(res, cores) {
@@ -2568,19 +1754,12 @@ return view.extend({
 				coreMeta[c.id] = { wdogState: wd.state, pps: wd.pps, utilPct: c.util_pct };
 			});
 
-			lastFlows = Array.isArray(res.flows_parsed) ? res.flows_parsed : [];
-
 			renderHeader(res, cluster);
 			renderTopology(res, cluster, cores);
 			renderKpis(res, cluster, wdogOkCount, activeCount);
 			renderProfileBench(res, cores);
 			ensureCards(cores, coreMeta, cluster);
-			renderPacketPlane(res);
-			renderFeatureStrip(res);
-			renderAccelerators(res);
 			renderAppStats(res, cores);
-			renderFlowTable();
-			renderPortsAndCompanion(res);
 			renderDiagnostics(res, cores);
 		}
 
@@ -2605,11 +1784,7 @@ return view.extend({
 			kpiSlot,
 			profileBenchSlot,
 			quadsSlot,
-			packetPlaneSlot,
-			featSlot,
-			accelSlot,
 			appStatsSlot,
-			flowsCard,
 			diagSlot
 		]);
 

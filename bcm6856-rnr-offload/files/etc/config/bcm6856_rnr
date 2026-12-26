@@ -12,6 +12,9 @@ config proxy 'proxy'
 	option drop_quic '0'
 	option ipv6_fastpath '1'
 
+config tcam 'tcam'
+	option enabled '1'
+
 config feature 'natc_l3'
 	option enabled '1'
 

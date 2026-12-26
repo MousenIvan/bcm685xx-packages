@@ -24,6 +24,7 @@
 #include <linux/if_ether.h>
 #include <linux/if_vlan.h>
 #include <linux/in.h>
+#include <linux/inet.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/ip.h>
@@ -3650,6 +3651,764 @@ static ssize_t hash_status_sysfs_show(struct kobject *kobj,
 			  readl(rnr->hash + HASH_PWR_SAV_EN) & 1U);
 }
 
+/* -------------------------------------------------------------------------
+ * Hardware TCAM (0x82e00000) — 512 x 256-bit Ternary Ingress Classifier
+ * Silicon-proven BCM68560_B1 protocol:
+ *   - Bank enable: +0x4000 = 0xff (8 banks), global_mask[0..7] = 0xffffffff
+ *   - Ternary planes: key1 = mask & ~key (addr=(idx<<1)|1, written FIRST),
+ *                     key0 = mask & key  (addr=(idx<<1)|0, VLID_IN=1, SECOND)
+ *   - Key byte order: KEY_IN[7 - i] = be32(key[4*i .. 4*i+3])
+ *   - 16B Context RAM: +0x0000 + (idx*4 + i)*4 = ctx[3 - i] (Runner reads ctx[0..3] BE)
+ *   - Runner 0x44 (tcam_lkp.sync) returns 16B ctx + status word (bit31=HIT, [30:21]=slot)
+ * ------------------------------------------------------------------------- */
+
+static bool bcm6856_tcam_wait_done_locked(struct bcm6856_rnr_dev *rnr)
+{
+	int i;
+
+	for (i = 0; i < 1000; i++) {
+		if (readl(rnr->tcam + TCAM_INDIRECT_OP_DONE) & 1U)
+			return true;
+		udelay(1);
+	}
+	return false;
+}
+
+static void bcm6856_tcam_write_key_in_locked(struct bcm6856_rnr_dev *rnr,
+					     const u8 k[32])
+{
+	int i;
+
+	for (i = 0; i < 8; i++) {
+		u32 w = ((u32)k[i * 4 + 0] << 24) |
+			((u32)k[i * 4 + 1] << 16) |
+			((u32)k[i * 4 + 2] << 8)  |
+			((u32)k[i * 4 + 3]);
+		writel(w, rnr->tcam + TCAM_INDIRECT_KEY_IN(7 - i));
+	}
+}
+
+static void bcm6856_tcam_hw_invalidate_locked(struct bcm6856_rnr_dev *rnr,
+					      u16 slot)
+{
+	int i;
+
+	writel(((u32)slot << 1) | 0U, rnr->tcam + TCAM_INDIRECT_ADDR);
+	writel(0U, rnr->tcam + TCAM_INDIRECT_VLID_IN);
+	writel(TCAM_OP_WRITE, rnr->tcam + TCAM_INDIRECT_OP);
+	bcm6856_tcam_wait_done_locked(rnr);
+
+	writel(0U, rnr->tcam + TCAM_DEBUG_BUS_SEL);
+	for (i = 0; i < 4; i++)
+		writel(0U, rnr->tcam + TCAM_CONTEXT_RAM((u32)slot * 4U + i));
+}
+
+static void bcm6856_tcam_hw_write_locked(struct bcm6856_rnr_dev *rnr,
+					 u16 slot, const u8 key[32],
+					 const u8 mask[32], const u32 ctx[4])
+{
+	u8 k0[32], k1[32];
+	int i;
+
+	/* Atomic update: invalidate first -> write 16B ctx -> key1 -> key0+valid */
+	writel(((u32)slot << 1) | 0U, rnr->tcam + TCAM_INDIRECT_ADDR);
+	writel(0U, rnr->tcam + TCAM_INDIRECT_VLID_IN);
+	writel(TCAM_OP_WRITE, rnr->tcam + TCAM_INDIRECT_OP);
+	bcm6856_tcam_wait_done_locked(rnr);
+
+	writel(0U, rnr->tcam + TCAM_DEBUG_BUS_SEL);
+	for (i = 0; i < 4; i++)
+		writel(ctx[3 - i], rnr->tcam + TCAM_CONTEXT_RAM((u32)slot * 4U + i));
+
+	for (i = 0; i < 32; i++) {
+		k0[i] = mask[i] & key[i];
+		k1[i] = mask[i] & (u8)(~key[i]);
+	}
+
+	bcm6856_tcam_write_key_in_locked(rnr, k1);
+	writel(((u32)slot << 1) | 1U, rnr->tcam + TCAM_INDIRECT_ADDR);
+	writel(TCAM_OP_WRITE, rnr->tcam + TCAM_INDIRECT_OP);
+	bcm6856_tcam_wait_done_locked(rnr);
+
+	bcm6856_tcam_write_key_in_locked(rnr, k0);
+	writel(((u32)slot << 1) | 0U, rnr->tcam + TCAM_INDIRECT_ADDR);
+	writel(1U, rnr->tcam + TCAM_INDIRECT_VLID_IN);
+	writel(TCAM_OP_WRITE, rnr->tcam + TCAM_INDIRECT_OP);
+	bcm6856_tcam_wait_done_locked(rnr);
+}
+
+static void bcm6856_tcam_hw_read_ctx_locked(struct bcm6856_rnr_dev *rnr,
+					    u16 slot, u32 ctx_out[4])
+{
+	int i;
+
+	writel(0U, rnr->tcam + TCAM_DEBUG_BUS_SEL);
+	for (i = 0; i < 4; i++)
+		ctx_out[3 - i] = readl(rnr->tcam + TCAM_CONTEXT_RAM((u32)slot * 4U + i));
+}
+
+static bool bcm6856_tcam_hw_compare_locked(struct bcm6856_rnr_dev *rnr,
+					   const u8 key[32], u16 *idx_out)
+{
+	u32 rslt;
+
+	bcm6856_tcam_write_key_in_locked(rnr, key);
+	writel(TCAM_OP_COMPARE, rnr->tcam + TCAM_INDIRECT_OP);
+	bcm6856_tcam_wait_done_locked(rnr);
+	rslt = readl(rnr->tcam + TCAM_INDIRECT_RSLT);
+	if (idx_out)
+		*idx_out = (u16)((rslt & TCAM_RSLT_IDX_MASK) >> TCAM_RSLT_IDX_SHIFT);
+	return !!(rslt & TCAM_RSLT_MATCH);
+}
+
+static void bcm6856_tcam_init(struct bcm6856_rnr_dev *rnr)
+{
+	unsigned long flags;
+	u32 i;
+
+	if (!rnr->tcam)
+		return;
+
+	spin_lock_irqsave(&rnr->tcam_lock, flags);
+	writel(0xffU, rnr->tcam + TCAM_BANK_EN);
+	for (i = 0; i < 8U; i++)
+		writel(0xffffffffU, rnr->tcam + TCAM_GLOBAL_MASK(i));
+	writel(TCAM_OP_INVALIDATE_ALL, rnr->tcam + TCAM_INDIRECT_OP);
+	bcm6856_tcam_wait_done_locked(rnr);
+	writel(0U, rnr->tcam + TCAM_DEBUG_BUS_SEL);
+	for (i = 0; i < TCAM_HW_CAPACITY * 4U; i++)
+		writel_relaxed(0U, rnr->tcam + TCAM_CONTEXT_RAM(i));
+	wmb();
+	/* Hardware TCAM_SRCH_* / TCAM_HIT_* registers are clear-on-read (COR): drain on init */
+	(void)readl(rnr->tcam + TCAM_SRCH_256_CNT);
+	(void)readl(rnr->tcam + TCAM_HIT_256_CNT);
+	(void)readl(rnr->tcam + TCAM_SRCH_512_CNT);
+	(void)readl(rnr->tcam + TCAM_HIT_512_CNT);
+	rnr->tcam_srch256_acc = 0ULL;
+	rnr->tcam_hit256_acc = 0ULL;
+	rnr->tcam_srch512_acc = 0ULL;
+	rnr->tcam_hit512_acc = 0ULL;
+	memset(rnr->tcam_rules, 0, sizeof(rnr->tcam_rules));
+	rnr->tcam_active_rules = 0U;
+	rnr->tcam_master_en = true;
+	rnr->tcam_ready = true;
+	spin_unlock_irqrestore(&rnr->tcam_lock, flags);
+
+	bcm6856_xrdp_set_tcam_enabled(false);
+	bcm6856_xrdp_clear_tcam_rule_hits(0, true);
+}
+
+/*
+ * BCM68560_B1 TCAM hardware performance counters (+0x4220..+0x422c) are
+ * clear-on-read (COR). Accumulate every hardware read into 64-bit software
+ * totals under tcam_lock so concurrent sysfs/debugfs/UI polls never steal
+ * counts from each other or reset totals back to zero.
+ */
+static void bcm6856_tcam_sample_counters(struct bcm6856_rnr_dev *rnr,
+					 u64 *s256, u64 *h256,
+					 u64 *s512, u64 *h512)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&rnr->tcam_lock, flags);
+	rnr->tcam_srch256_acc += readl(rnr->tcam + TCAM_SRCH_256_CNT);
+	rnr->tcam_hit256_acc  += readl(rnr->tcam + TCAM_HIT_256_CNT);
+	rnr->tcam_srch512_acc += readl(rnr->tcam + TCAM_SRCH_512_CNT);
+	rnr->tcam_hit512_acc  += readl(rnr->tcam + TCAM_HIT_512_CNT);
+	if (s256)
+		*s256 = rnr->tcam_srch256_acc;
+	if (h256)
+		*h256 = rnr->tcam_hit256_acc;
+	if (s512)
+		*s512 = rnr->tcam_srch512_acc;
+	if (h512)
+		*h512 = rnr->tcam_hit512_acc;
+	spin_unlock_irqrestore(&rnr->tcam_lock, flags);
+}
+
+static void bcm6856_tcam_reset_counters(struct bcm6856_rnr_dev *rnr)
+{
+	unsigned long flags;
+
+	spin_lock_irqsave(&rnr->tcam_lock, flags);
+	(void)readl(rnr->tcam + TCAM_SRCH_256_CNT);
+	(void)readl(rnr->tcam + TCAM_HIT_256_CNT);
+	(void)readl(rnr->tcam + TCAM_SRCH_512_CNT);
+	(void)readl(rnr->tcam + TCAM_HIT_512_CNT);
+	rnr->tcam_srch256_acc = 0ULL;
+	rnr->tcam_hit256_acc = 0ULL;
+	rnr->tcam_srch512_acc = 0ULL;
+	rnr->tcam_hit512_acc = 0ULL;
+	spin_unlock_irqrestore(&rnr->tcam_lock, flags);
+}
+
+static void bcm6856_tcam_sync_core0_locked(struct bcm6856_rnr_dev *rnr)
+{
+	u32 i, active = 0;
+
+	for (i = 0; i < TCAM_USER_SLOTS; i++) {
+		if (rnr->tcam_rules[i].valid && rnr->tcam_rules[i].enabled)
+			active++;
+	}
+	rnr->tcam_active_rules = active;
+	bcm6856_xrdp_set_tcam_enabled(rnr->tcam_ready && rnr->tcam_master_en && active > 0U);
+}
+
+static void bcm6856_tcam_encode_rule(struct bcm6856_tcam_rule *r)
+{
+	memset(r->key, 0, sizeof(r->key));
+	memset(r->mask, 0, sizeof(r->mask));
+	memset(r->ctx, 0, sizeof(r->ctx));
+
+	if (r->has_port) {
+		r->key[0] = r->src_port;
+		r->mask[0] = 0xffU;
+	}
+	if (r->has_proto) {
+		r->key[1] = r->ip_proto;
+		r->mask[1] = 0xffU;
+	}
+	if (r->has_dscp) {
+		r->key[2] = r->dscp & 0x3fU;
+		r->mask[2] = 0x3fU;
+	}
+	if (r->has_vlan) {
+		r->key[3] |= BIT(0);
+		r->mask[3] |= BIT(0);
+		put_unaligned_be16(r->vlan_id & 0x0fffU, &r->key[4]);
+		put_unaligned_be16(0x0fffU, &r->mask[4]);
+	}
+	if (r->has_ethertype) {
+		put_unaligned_be16(r->ethertype, &r->key[6]);
+		put_unaligned_be16(0xffffU, &r->mask[6]);
+	}
+	if (r->has_src_ip) {
+		u32 m4 = r->src_prefix ? (~0U << (32U - r->src_prefix)) : 0U;
+
+		/* Ensure IPv4 match only (flags.bit3 = is_ipv4) */
+		r->key[3] |= BIT(3);
+		r->mask[3] |= BIT(3);
+		put_unaligned_be32(r->saddr4 & m4, &r->key[8]);
+		put_unaligned_be32(m4, &r->mask[8]);
+	}
+	if (r->has_dst_ip) {
+		u32 m4 = r->dst_prefix ? (~0U << (32U - r->dst_prefix)) : 0U;
+
+		r->key[3] |= BIT(3);
+		r->mask[3] |= BIT(3);
+		put_unaligned_be32(r->daddr4 & m4, &r->key[12]);
+		put_unaligned_be32(m4, &r->mask[12]);
+	}
+	if (r->has_sport) {
+		r->key[3] |= BIT(4);
+		r->mask[3] |= BIT(4);
+		put_unaligned_be16(r->sport & r->sport_mask, &r->key[16]);
+		put_unaligned_be16(r->sport_mask, &r->mask[16]);
+	}
+	if (r->has_dport) {
+		r->key[3] |= BIT(4);
+		r->mask[3] |= BIT(4);
+		put_unaligned_be16(r->dport & r->dport_mask, &r->key[18]);
+		put_unaligned_be16(r->dport_mask, &r->mask[18]);
+	}
+	if (r->has_smac) {
+		int i;
+
+		for (i = 0; i < ETH_ALEN; i++) {
+			r->key[20 + i] = r->smac[i] & r->smac_mask[i];
+			r->mask[20 + i] = r->smac_mask[i];
+		}
+	}
+	if (r->has_dmac) {
+		int i;
+
+		for (i = 0; i < ETH_ALEN; i++) {
+			r->key[26 + i] = r->dmac[i] & r->dmac_mask[i];
+			r->mask[26 + i] = r->dmac_mask[i];
+		}
+	}
+
+	r->ctx[0] = ((u32)r->action << 24) |
+		    ((u32)(r->qos_q & 3U) << 16) |
+		    (r->dscp_remark_en ? (BIT(15) | ((u32)(r->dscp_remark_val & 0x3fU) << 8)) : 0U);
+}
+
+static const char *bcm6856_tcam_action_str(u8 act)
+{
+	switch (act) {
+	case BCM6856_TCAM_ACT_HW_DROP:		return "hw_drop";
+	case BCM6856_TCAM_ACT_PROXY_BYPASS:	return "proxy_bypass";
+	case BCM6856_TCAM_ACT_DIRECT_FASTPATH:	return "direct_fastpath";
+	case BCM6856_TCAM_ACT_QOS_CLASSIFY:	return "qos_classify";
+	default:				return "none";
+	}
+}
+
+static int bcm6856_tcam_parse_action(const char *s, u8 *out)
+{
+	if (!strcmp(s, "hw_drop") || !strcmp(s, "drop") || !strcmp(s, "1"))
+		*out = BCM6856_TCAM_ACT_HW_DROP;
+	else if (!strcmp(s, "proxy_bypass") || !strcmp(s, "bypass") || !strcmp(s, "2"))
+		*out = BCM6856_TCAM_ACT_PROXY_BYPASS;
+	else if (!strcmp(s, "direct_fastpath") || !strcmp(s, "direct") || !strcmp(s, "3"))
+		*out = BCM6856_TCAM_ACT_DIRECT_FASTPATH;
+	else if (!strcmp(s, "qos_classify") || !strcmp(s, "qos") || !strcmp(s, "4"))
+		*out = BCM6856_TCAM_ACT_QOS_CLASSIFY;
+	else
+		return -EINVAL;
+	return 0;
+}
+
+static int bcm6856_tcam_parse_cidr(const char *s, u32 *ip_out, u8 *pfx_out)
+{
+	char tmp[32];
+	char *slash;
+	u8 ipb[4];
+	u32 pfx = 32U;
+
+	strscpy(tmp, s, sizeof(tmp));
+	slash = strchr(tmp, '/');
+	if (slash) {
+		*slash++ = '\0';
+		if (kstrtou32(slash, 10, &pfx) || pfx > 32U)
+			return -EINVAL;
+	}
+	if (!in4_pton(tmp, -1, ipb, -1, NULL))
+		return -EINVAL;
+	*ip_out = ((u32)ipb[0] << 24) | ((u32)ipb[1] << 16) |
+		  ((u32)ipb[2] << 8)  | (u32)ipb[3];
+	*pfx_out = (u8)pfx;
+	return 0;
+}
+
+static int bcm6856_tcam_parse_port_mask(const char *s, u16 *port_out, u16 *mask_out)
+{
+	char tmp[32];
+	char *slash;
+	u32 p = 0, m = 0xffffU;
+
+	strscpy(tmp, s, sizeof(tmp));
+	slash = strchr(tmp, '/');
+	if (slash) {
+		*slash++ = '\0';
+		if (kstrtou32(slash, 0, &m) || m > 0xffffU)
+			return -EINVAL;
+	}
+	if (kstrtou32(tmp, 0, &p) || p > 0xffffU)
+		return -EINVAL;
+	*port_out = (u16)p;
+	*mask_out = (u16)m;
+	return 0;
+}
+
+static int bcm6856_tcam_parse_mac_mask(const char *s, u8 mac[ETH_ALEN], u8 mask[ETH_ALEN])
+{
+	char tmp[48];
+	char *slash;
+
+	strscpy(tmp, s, sizeof(tmp));
+	slash = strchr(tmp, '/');
+	if (slash) {
+		*slash++ = '\0';
+		if (!mac_pton(slash, mask))
+			return -EINVAL;
+	} else {
+		memset(mask, 0xff, ETH_ALEN);
+	}
+	if (!mac_pton(tmp, mac))
+		return -EINVAL;
+	return 0;
+}
+
+static void bcm6856_tcam_format_rule_line(char *dst, size_t sz,
+					  const struct bcm6856_tcam_rule *r,
+					  u32 hits)
+{
+	char s_port[12] = "any", s_vlan[12] = "any", s_et[12] = "any";
+	char s_proto[12] = "any", s_dscp[12] = "any";
+	char s_src[24] = "any", s_dst[24] = "any";
+	char s_sp[20] = "any", s_dp[20] = "any";
+	char s_smac[40] = "any", s_dmac[40] = "any";
+
+	if (r->has_port)
+		snprintf(s_port, sizeof(s_port), "%u", r->src_port);
+	if (r->has_vlan)
+		snprintf(s_vlan, sizeof(s_vlan), "%u", r->vlan_id);
+	if (r->has_ethertype)
+		snprintf(s_et, sizeof(s_et), "0x%04x", r->ethertype);
+	if (r->has_proto)
+		snprintf(s_proto, sizeof(s_proto), "%u", r->ip_proto);
+	if (r->has_dscp)
+		snprintf(s_dscp, sizeof(s_dscp), "%u", r->dscp);
+	if (r->has_src_ip)
+		snprintf(s_src, sizeof(s_src), "%u.%u.%u.%u/%u",
+			 (r->saddr4 >> 24) & 0xff, (r->saddr4 >> 16) & 0xff,
+			 (r->saddr4 >> 8) & 0xff, r->saddr4 & 0xff, r->src_prefix);
+	if (r->has_dst_ip)
+		snprintf(s_dst, sizeof(s_dst), "%u.%u.%u.%u/%u",
+			 (r->daddr4 >> 24) & 0xff, (r->daddr4 >> 16) & 0xff,
+			 (r->daddr4 >> 8) & 0xff, r->daddr4 & 0xff, r->dst_prefix);
+	if (r->has_sport) {
+		if (r->sport_mask == 0xffffU)
+			snprintf(s_sp, sizeof(s_sp), "%u", r->sport);
+		else
+			snprintf(s_sp, sizeof(s_sp), "%u/0x%04x", r->sport, r->sport_mask);
+	}
+	if (r->has_dport) {
+		if (r->dport_mask == 0xffffU)
+			snprintf(s_dp, sizeof(s_dp), "%u", r->dport);
+		else
+			snprintf(s_dp, sizeof(s_dp), "%u/0x%04x", r->dport, r->dport_mask);
+	}
+	if (r->has_smac)
+		snprintf(s_smac, sizeof(s_smac), "%pM", r->smac);
+	if (r->has_dmac)
+		snprintf(s_dmac, sizeof(s_dmac), "%pM", r->dmac);
+
+	snprintf(dst, sz,
+		 "rule slot=%u en=%u action=%s q=%u dscp_rmk=%d hits=%u "
+		 "port=%s vlan=%s et=%s proto=%s dscp=%s src=%s dst=%s "
+		 "sport=%s dport=%s smac=%s dmac=%s name=%s\n",
+		 r->slot, r->enabled ? 1U : 0U,
+		 bcm6856_tcam_action_str(r->action), r->qos_q,
+		 r->dscp_remark_en ? (int)r->dscp_remark_val : -1,
+		 hits, s_port, s_vlan, s_et, s_proto, s_dscp, s_src, s_dst,
+		 s_sp, s_dp, s_smac, s_dmac,
+		 r->name[0] ? r->name : "-");
+}
+
+static ssize_t tcam_rules_show(struct kobject *kobj,
+			       struct kobj_attribute *attr, char *buf)
+{
+	struct bcm6856_rnr_dev *rnr = g_bcm6856_rnr;
+	u64 s256 = 0, h256 = 0, s512 = 0, h512 = 0;
+	u32 fp_hits = 0, fp_drop = 0, fp_bypass = 0, fp_direct = 0, fp_qos = 0;
+	ssize_t len = 0;
+	u32 i;
+
+	if (!rnr || !rnr->tcam || !rnr->tcam_ready)
+		return sysfs_emit(buf, "ready=0\n");
+
+	bcm6856_tcam_sample_counters(rnr, &s256, &h256, &s512, &h512);
+	bcm6856_xrdp_get_tcam_stats(&fp_hits, &fp_drop, &fp_bypass,
+				    &fp_direct, &fp_qos);
+	len += sysfs_emit_at(buf, len,
+			     "ready=1 enabled=%u active=%u capacity=%u user_slots=%u "
+			     "bank_en=0x%02x srch256=%llu hit256=%llu srch512=%llu hit512=%llu "
+			     "fp_hits=%u fp_drop=%u fp_bypass=%u fp_direct=%u fp_qos=%u\n",
+			     rnr->tcam_master_en ? 1U : 0U,
+			     rnr->tcam_active_rules,
+			     TCAM_HW_CAPACITY, TCAM_USER_SLOTS,
+			     readl(rnr->tcam + TCAM_BANK_EN) & 0xffU,
+			     s256, h256, s512, h512,
+			     fp_hits, fp_drop, fp_bypass, fp_direct, fp_qos);
+
+	mutex_lock(&rnr->lock);
+	for (i = 0; i < TCAM_USER_SLOTS && len < PAGE_SIZE - 280; i++) {
+		char line[256];
+
+		if (!rnr->tcam_rules[i].valid)
+			continue;
+		bcm6856_tcam_format_rule_line(line, sizeof(line),
+					      &rnr->tcam_rules[i],
+					      bcm6856_xrdp_get_tcam_rule_hits((u16)i));
+		len += sysfs_emit_at(buf, len, "%s", line);
+	}
+	mutex_unlock(&rnr->lock);
+	return len;
+}
+
+static ssize_t tcam_rules_store(struct kobject *kobj,
+				struct kobj_attribute *attr,
+				const char *buf, size_t count)
+{
+	struct bcm6856_rnr_dev *rnr = g_bcm6856_rnr;
+	char kbuf[384];
+	char *p, *tok;
+	unsigned long flags;
+	int ret = 0;
+
+	if (!rnr || !rnr->tcam || !rnr->tcam_ready)
+		return -ENODEV;
+
+	strscpy(kbuf, buf, sizeof(kbuf));
+	p = strim(kbuf);
+	if (!*p)
+		return count;
+
+	tok = strsep(&p, " \t");
+	mutex_lock(&rnr->lock);
+
+	if (!strcmp(tok, "enable")) {
+		u32 en = 1;
+
+		if (!p || kstrtou32(strim(p), 0, &en)) {
+			ret = -EINVAL;
+		} else {
+			rnr->tcam_master_en = !!en;
+			bcm6856_tcam_sync_core0_locked(rnr);
+		}
+	} else if (!strcmp(tok, "flush") || !strcmp(tok, "clear")) {
+		u32 i;
+
+		spin_lock_irqsave(&rnr->tcam_lock, flags);
+		writel(TCAM_OP_INVALIDATE_ALL, rnr->tcam + TCAM_INDIRECT_OP);
+		bcm6856_tcam_wait_done_locked(rnr);
+		writel(0U, rnr->tcam + TCAM_DEBUG_BUS_SEL);
+		for (i = 0; i < TCAM_USER_SLOTS * 4U; i++)
+			writel_relaxed(0U, rnr->tcam + TCAM_CONTEXT_RAM(i));
+		wmb();
+		memset(rnr->tcam_rules, 0, sizeof(rnr->tcam_rules));
+		spin_unlock_irqrestore(&rnr->tcam_lock, flags);
+		bcm6856_tcam_reset_counters(rnr);
+		bcm6856_xrdp_clear_tcam_rule_hits(0, true);
+		bcm6856_tcam_sync_core0_locked(rnr);
+	} else if (!strcmp(tok, "clear_hits")) {
+		bcm6856_tcam_reset_counters(rnr);
+		bcm6856_xrdp_clear_tcam_rule_hits(0, true);
+	} else if (!strcmp(tok, "del")) {
+		u32 slot = 0;
+
+		if (!p || kstrtou32(strim(p), 0, &slot) || slot >= TCAM_USER_SLOTS) {
+			ret = -EINVAL;
+		} else {
+			spin_lock_irqsave(&rnr->tcam_lock, flags);
+			bcm6856_tcam_hw_invalidate_locked(rnr, (u16)slot);
+			memset(&rnr->tcam_rules[slot], 0, sizeof(rnr->tcam_rules[slot]));
+			spin_unlock_irqrestore(&rnr->tcam_lock, flags);
+			bcm6856_xrdp_clear_tcam_rule_hits((u16)slot, false);
+			bcm6856_tcam_sync_core0_locked(rnr);
+		}
+	} else if (!strcmp(tok, "toggle")) {
+		u32 slot = 0, en = 0;
+
+		if (!p || sscanf(p, "%u %u", &slot, &en) != 2 ||
+		    slot >= TCAM_USER_SLOTS || !rnr->tcam_rules[slot].valid) {
+			ret = -EINVAL;
+		} else {
+			struct bcm6856_tcam_rule *r = &rnr->tcam_rules[slot];
+
+			r->enabled = !!en;
+			spin_lock_irqsave(&rnr->tcam_lock, flags);
+			if (r->enabled)
+				bcm6856_tcam_hw_write_locked(rnr, r->slot, r->key,
+							     r->mask, r->ctx);
+			else
+				bcm6856_tcam_hw_invalidate_locked(rnr, r->slot);
+			spin_unlock_irqrestore(&rnr->tcam_lock, flags);
+			bcm6856_tcam_sync_core0_locked(rnr);
+		}
+	} else if (!strcmp(tok, "add")) {
+		struct bcm6856_tcam_rule nr = {};
+		int slot_req = -1;
+		bool has_any_match = false;
+
+		nr.valid = true;
+		nr.enabled = true;
+		nr.action = BCM6856_TCAM_ACT_QOS_CLASSIFY;
+		nr.qos_q = 0U;
+
+		while (p && *p) {
+			char *kv = strsep(&p, " \t");
+			char *eq;
+			const char *k, *v;
+
+			if (!kv || !*kv)
+				continue;
+			eq = strchr(kv, '=');
+			if (!eq)
+				continue;
+			*eq = '\0';
+			k = kv;
+			v = eq + 1;
+			if (!*v || !strcmp(v, "any") || !strcmp(v, "-"))
+				continue;
+
+			if (!strcmp(k, "slot")) {
+				u32 s;
+
+				if (kstrtou32(v, 0, &s) || s >= TCAM_USER_SLOTS) {
+					ret = -EINVAL;
+					break;
+				}
+				slot_req = (int)s;
+			} else if (!strcmp(k, "en")) {
+				u32 ev;
+
+				if (kstrtou32(v, 0, &ev)) {
+					ret = -EINVAL;
+					break;
+				}
+				nr.enabled = !!ev;
+			} else if (!strcmp(k, "action")) {
+				if (bcm6856_tcam_parse_action(v, &nr.action)) {
+					ret = -EINVAL;
+					break;
+				}
+			} else if (!strcmp(k, "q")) {
+				u32 qv;
+
+				if (kstrtou32(v, 0, &qv) || qv > 3U) {
+					ret = -EINVAL;
+					break;
+				}
+				nr.qos_q = (u8)qv;
+			} else if (!strcmp(k, "dscp_rmk")) {
+				int dv;
+
+				if (kstrtoint(v, 0, &dv) || dv < -1 || dv > 63) {
+					ret = -EINVAL;
+					break;
+				}
+				if (dv >= 0) {
+					nr.dscp_remark_en = true;
+					nr.dscp_remark_val = (u8)dv;
+				}
+			} else if (!strcmp(k, "port")) {
+				u32 pv;
+
+				if (kstrtou32(v, 0, &pv) || pv >= 6U) {
+					ret = -EINVAL;
+					break;
+				}
+				nr.has_port = true;
+				nr.src_port = (u8)pv;
+				has_any_match = true;
+			} else if (!strcmp(k, "vlan")) {
+				u32 vv;
+
+				if (kstrtou32(v, 0, &vv) || vv > 4095U) {
+					ret = -EINVAL;
+					break;
+				}
+				nr.has_vlan = true;
+				nr.vlan_id = (u16)vv;
+				has_any_match = true;
+			} else if (!strcmp(k, "et")) {
+				u32 ev;
+
+				if (kstrtou32(v, 0, &ev) || ev > 0xffffU) {
+					ret = -EINVAL;
+					break;
+				}
+				nr.has_ethertype = true;
+				nr.ethertype = (u16)ev;
+				has_any_match = true;
+			} else if (!strcmp(k, "proto")) {
+				u32 pr;
+
+				if (!strcmp(v, "tcp"))
+					pr = IPPROTO_TCP;
+				else if (!strcmp(v, "udp"))
+					pr = IPPROTO_UDP;
+				else if (!strcmp(v, "icmp"))
+					pr = IPPROTO_ICMP;
+				else if (!strcmp(v, "icmpv6"))
+					pr = IPPROTO_ICMPV6;
+				else if (kstrtou32(v, 0, &pr) || pr > 255U) {
+					ret = -EINVAL;
+					break;
+				}
+				nr.has_proto = true;
+				nr.ip_proto = (u8)pr;
+				has_any_match = true;
+			} else if (!strcmp(k, "dscp")) {
+				u32 dv;
+
+				if (kstrtou32(v, 0, &dv) || dv > 63U) {
+					ret = -EINVAL;
+					break;
+				}
+				nr.has_dscp = true;
+				nr.dscp = (u8)dv;
+				has_any_match = true;
+			} else if (!strcmp(k, "src")) {
+				if (bcm6856_tcam_parse_cidr(v, &nr.saddr4, &nr.src_prefix)) {
+					ret = -EINVAL;
+					break;
+				}
+				nr.has_src_ip = true;
+				has_any_match = true;
+			} else if (!strcmp(k, "dst")) {
+				if (bcm6856_tcam_parse_cidr(v, &nr.daddr4, &nr.dst_prefix)) {
+					ret = -EINVAL;
+					break;
+				}
+				nr.has_dst_ip = true;
+				has_any_match = true;
+			} else if (!strcmp(k, "sport")) {
+				if (bcm6856_tcam_parse_port_mask(v, &nr.sport, &nr.sport_mask)) {
+					ret = -EINVAL;
+					break;
+				}
+				nr.has_sport = true;
+				has_any_match = true;
+			} else if (!strcmp(k, "dport")) {
+				if (bcm6856_tcam_parse_port_mask(v, &nr.dport, &nr.dport_mask)) {
+					ret = -EINVAL;
+					break;
+				}
+				nr.has_dport = true;
+				has_any_match = true;
+			} else if (!strcmp(k, "smac")) {
+				if (bcm6856_tcam_parse_mac_mask(v, nr.smac, nr.smac_mask)) {
+					ret = -EINVAL;
+					break;
+				}
+				nr.has_smac = true;
+				has_any_match = true;
+			} else if (!strcmp(k, "dmac")) {
+				if (bcm6856_tcam_parse_mac_mask(v, nr.dmac, nr.dmac_mask)) {
+					ret = -EINVAL;
+					break;
+				}
+				nr.has_dmac = true;
+				has_any_match = true;
+			} else if (!strcmp(k, "name")) {
+				strscpy(nr.name, v, sizeof(nr.name));
+			}
+		}
+
+		if (!ret && !has_any_match)
+			ret = -EINVAL;
+
+		if (!ret) {
+			if (slot_req < 0) {
+				int i;
+
+				for (i = 0; i < (int)TCAM_USER_SLOTS; i++) {
+					if (!rnr->tcam_rules[i].valid) {
+						slot_req = i;
+						break;
+					}
+				}
+				if (slot_req < 0)
+					ret = -ENOSPC;
+			}
+		}
+
+		if (!ret) {
+			nr.slot = (u16)slot_req;
+			bcm6856_tcam_encode_rule(&nr);
+			spin_lock_irqsave(&rnr->tcam_lock, flags);
+			rnr->tcam_rules[slot_req] = nr;
+			if (nr.enabled)
+				bcm6856_tcam_hw_write_locked(rnr, nr.slot, nr.key,
+							     nr.mask, nr.ctx);
+			else
+				bcm6856_tcam_hw_invalidate_locked(rnr, nr.slot);
+			spin_unlock_irqrestore(&rnr->tcam_lock, flags);
+			bcm6856_xrdp_clear_tcam_rule_hits(nr.slot, false);
+			bcm6856_tcam_sync_core0_locked(rnr);
+		}
+	} else {
+		ret = -EINVAL;
+	}
+
+	mutex_unlock(&rnr->lock);
+	return ret ? ret : count;
+}
+
 static struct kobj_attribute attr_enable = __ATTR_RW(enable);
 static struct kobj_attribute attr_features = __ATTR_RW(features);
 static struct kobj_attribute attr_flush = __ATTR_WO(flush);
@@ -3665,6 +4424,7 @@ static struct kobj_attribute attr_dos_status = __ATTR_RO(dos_status);
 static struct kobj_attribute attr_m2u_status = __ATTR_RW(m2u_status);
 static struct kobj_attribute attr_qos_policer = __ATTR_RW(qos_policer);
 static struct kobj_attribute attr_hash_status = __ATTR(hash_status, 0444, hash_status_sysfs_show, NULL);
+static struct kobj_attribute attr_tcam_rules = __ATTR_RW(tcam_rules);
 
 static struct attribute *bcm6856_rnr_attrs[] = {
 	&attr_enable.attr,
@@ -3682,6 +4442,7 @@ static struct attribute *bcm6856_rnr_attrs[] = {
 	&attr_m2u_status.attr,
 	&attr_qos_policer.attr,
 	&attr_hash_status.attr,
+	&attr_tcam_rules.attr,
 	NULL,
 };
 
@@ -4060,22 +4821,134 @@ DEFINE_SHOW_ATTRIBUTE(sbpm_status);
 static int tcam_status_show(struct seq_file *m, void *private)
 {
 	struct bcm6856_rnr_dev *rnr = m->private;
+	u64 s256 = 0, h256 = 0, s512 = 0, h512 = 0;
+	u32 fp_hits = 0, fp_drop = 0, fp_bypass = 0, fp_direct = 0, fp_qos = 0;
 
 	if (!rnr->tcam) {
 		seq_puts(m, "TCAM not mapped\n");
 		return 0;
 	}
 
+	bcm6856_tcam_sample_counters(rnr, &s256, &h256, &s512, &h512);
+	bcm6856_xrdp_get_tcam_stats(&fp_hits, &fp_drop, &fp_bypass,
+				    &fp_direct, &fp_qos);
 	seq_printf(m,
-		   "bank_en=0x%02x srch_256=%u hit_256=%u srch_512=%u hit_512=%u\n",
+		   "ready=%u enabled=%u active=%u capacity=%u bank_en=0x%02x "
+		   "srch_256=%llu hit_256=%llu srch_512=%llu hit_512=%llu "
+		   "fp_hits=%u fp_drop=%u fp_bypass=%u fp_direct=%u fp_qos=%u\n",
+		   rnr->tcam_ready ? 1U : 0U,
+		   rnr->tcam_master_en ? 1U : 0U,
+		   rnr->tcam_active_rules,
+		   TCAM_HW_CAPACITY,
 		   readl(rnr->tcam + TCAM_BANK_EN) & 0xffU,
-		   readl(rnr->tcam + TCAM_SRCH_256_CNT),
-		   readl(rnr->tcam + TCAM_HIT_256_CNT),
-		   readl(rnr->tcam + TCAM_SRCH_512_CNT),
-		   readl(rnr->tcam + TCAM_HIT_512_CNT));
+		   s256, h256, s512, h512,
+		   fp_hits, fp_drop, fp_bypass, fp_direct, fp_qos);
 	return 0;
 }
 DEFINE_SHOW_ATTRIBUTE(tcam_status);
+
+static int tcam_rules_dbg_show(struct seq_file *m, void *private)
+{
+	struct bcm6856_rnr_dev *rnr = m->private;
+	u64 s256 = 0, h256 = 0, s512 = 0, h512 = 0;
+	u32 fp_hits = 0, fp_drop = 0, fp_bypass = 0, fp_direct = 0, fp_qos = 0;
+	u32 i;
+
+	if (!rnr->tcam || !rnr->tcam_ready) {
+		seq_puts(m, "ready=0\n");
+		return 0;
+	}
+
+	bcm6856_tcam_sample_counters(rnr, &s256, &h256, &s512, &h512);
+	bcm6856_xrdp_get_tcam_stats(&fp_hits, &fp_drop, &fp_bypass,
+				    &fp_direct, &fp_qos);
+	seq_printf(m,
+		   "ready=1 enabled=%u active=%u capacity=%u user_slots=%u "
+		   "bank_en=0x%02x srch256=%llu hit256=%llu srch512=%llu hit512=%llu "
+		   "fp_hits=%u fp_drop=%u fp_bypass=%u fp_direct=%u fp_qos=%u\n",
+		   rnr->tcam_master_en ? 1U : 0U,
+		   rnr->tcam_active_rules,
+		   TCAM_HW_CAPACITY, TCAM_USER_SLOTS,
+		   readl(rnr->tcam + TCAM_BANK_EN) & 0xffU,
+		   s256, h256, s512, h512,
+		   fp_hits, fp_drop, fp_bypass, fp_direct, fp_qos);
+
+	mutex_lock(&rnr->lock);
+	for (i = 0; i < TCAM_USER_SLOTS; i++) {
+		char line[256];
+
+		if (!rnr->tcam_rules[i].valid)
+			continue;
+		bcm6856_tcam_format_rule_line(line, sizeof(line),
+					      &rnr->tcam_rules[i],
+					      bcm6856_xrdp_get_tcam_rule_hits((u16)i));
+		seq_puts(m, line);
+	}
+	mutex_unlock(&rnr->lock);
+	return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(tcam_rules_dbg);
+
+static int tcam_selftest_show(struct seq_file *m, void *private)
+{
+	struct bcm6856_rnr_dev *rnr = m->private;
+	u8 key[32] = {}, mask[32] = {}, q_hit[32] = {}, q_miss[32] = {};
+	u32 ctx_in[4] = { 0x04018000U, 0x68560509U, 0xa5a55a5aU, 0x12345678U };
+	u32 ctx_out[4] = {};
+	u16 idx_hit = 0, idx_miss = 0, idx_post = 0;
+	bool hit_ok, miss_ok, post_ok, ctx_ok;
+	unsigned long flags;
+	ktime_t t0;
+	s64 us;
+
+	if (!rnr->tcam || !rnr->tcam_ready) {
+		seq_puts(m, "FAIL reason=tcam_not_ready\n");
+		return 0;
+	}
+
+	/* Unique non-routable signature (240.68.56.0/24 + proto 253 + dport 65432) in reserved slot 509 */
+	key[1] = 253U;  mask[1] = 0xffU;
+	key[3] = BIT(3) | BIT(4); mask[3] = BIT(3) | BIT(4);
+	key[8] = 240U;  key[9] = 68U;  key[10] = 56U;  key[11] = 0U;
+	mask[8] = 0xffU; mask[9] = 0xffU; mask[10] = 0xffU; mask[11] = 0x00U;
+	key[18] = 0xffU; key[19] = 0x98U;
+	mask[18] = 0xffU; mask[19] = 0xffU;
+
+	memcpy(q_hit, key, 32);
+	q_hit[0] = 5U;
+	q_hit[11] = 200U; /* wildcard octet inside /24 */
+	memcpy(q_miss, q_hit, 32);
+	q_miss[19] = 0x99U;
+
+	mutex_lock(&rnr->lock);
+	t0 = ktime_get();
+	spin_lock_irqsave(&rnr->tcam_lock, flags);
+	bcm6856_tcam_hw_write_locked(rnr, TCAM_SELFTEST_SLOT, key, mask, ctx_in);
+	hit_ok = bcm6856_tcam_hw_compare_locked(rnr, q_hit, &idx_hit);
+	miss_ok = !bcm6856_tcam_hw_compare_locked(rnr, q_miss, &idx_miss);
+	bcm6856_tcam_hw_read_ctx_locked(rnr, TCAM_SELFTEST_SLOT, ctx_out);
+	bcm6856_tcam_hw_invalidate_locked(rnr, TCAM_SELFTEST_SLOT);
+	post_ok = !bcm6856_tcam_hw_compare_locked(rnr, q_hit, &idx_post);
+	spin_unlock_irqrestore(&rnr->tcam_lock, flags);
+	us = ktime_us_delta(ktime_get(), t0);
+	mutex_unlock(&rnr->lock);
+
+	ctx_ok = !memcmp(ctx_in, ctx_out, sizeof(ctx_in));
+	if (hit_ok && idx_hit == TCAM_SELFTEST_SLOT && miss_ok && post_ok && ctx_ok) {
+		seq_printf(m,
+			   "PASS slot=%u hit=1 idx=%u miss_ok=1 inv_ok=1 ctx_ok=1 "
+			   "bank_en=0x%02x us=%lld\n",
+			   TCAM_SELFTEST_SLOT, idx_hit,
+			   readl(rnr->tcam + TCAM_BANK_EN) & 0xffU, us);
+	} else {
+		seq_printf(m,
+			   "FAIL slot=%u hit=%u idx=%u miss_ok=%u inv_ok=%u ctx_ok=%u us=%lld\n",
+			   TCAM_SELFTEST_SLOT, hit_ok ? 1U : 0U, idx_hit,
+			   miss_ok ? 1U : 0U, post_ok ? 1U : 0U, ctx_ok ? 1U : 0U, us);
+	}
+	return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(tcam_selftest);
 
 static int flows_show(struct seq_file *m, void *private)
 {
@@ -4339,6 +5212,7 @@ static int bcm6856_rnr_probe(struct platform_device *pdev)
 	spin_lock_init(&rnr->eng_lock);
 	spin_lock_init(&rnr->cnpl_lock);
 	spin_lock_init(&rnr->hash_lock);
+	spin_lock_init(&rnr->tcam_lock);
 	INIT_DELAYED_WORK(&rnr->prof_work, bcm6856_prof_tick_fn);
 	INIT_LIST_HEAD(&rnr->block_cb_list);
 	rnr->dos_syn_thresh = 128U;
@@ -4408,6 +5282,7 @@ static int bcm6856_rnr_probe(struct platform_device *pdev)
 	}
 	bcm6856_cnpl_init(rnr);
 	bcm6856_hash_init(rnr);
+	bcm6856_tcam_init(rnr);
 
 	/* Allocate DDR rings: Core 2 (8 KiB L7 DPI), Core 3 (256 KiB RX Q0) & Core 7 (256 KiB RX RSS Q1) */
 	rnr->dpi_ring_va = dma_alloc_coherent(rnr->dev, BCM6856_DPI_RING_BYTES,
@@ -4470,6 +5345,8 @@ static int bcm6856_rnr_probe(struct platform_device *pdev)
 		debugfs_create_file("hash_selftest", 0444, rnr->debugfs_dir, rnr, &hash_selftest_fops);
 		debugfs_create_file("sbpm_status", 0444, rnr->debugfs_dir, rnr, &sbpm_status_fops);
 		debugfs_create_file("tcam_status", 0444, rnr->debugfs_dir, rnr, &tcam_status_fops);
+		debugfs_create_file("tcam_rules", 0444, rnr->debugfs_dir, rnr, &tcam_rules_dbg_fops);
+		debugfs_create_file("tcam_selftest", 0444, rnr->debugfs_dir, rnr, &tcam_selftest_fops);
 		debugfs_create_file("flows", 0444, rnr->debugfs_dir, rnr, &flows_fops);
 		debugfs_create_file("selftest", 0444, rnr->debugfs_dir, rnr, &selftest_fops);
 	}
@@ -4519,6 +5396,15 @@ static void bcm6856_rnr_remove(struct platform_device *pdev)
 		free_pages_exact(rnr->rxd7_buf_va, BCM6856_RXD_BUF_BYTES);
 	}
 
+	bcm6856_xrdp_set_tcam_enabled(false);
+	if (rnr->tcam) {
+		unsigned long tflags;
+
+		spin_lock_irqsave(&rnr->tcam_lock, tflags);
+		writel(TCAM_OP_INVALIDATE_ALL, rnr->tcam + TCAM_INDIRECT_OP);
+		bcm6856_tcam_wait_done_locked(rnr);
+		spin_unlock_irqrestore(&rnr->tcam_lock, tflags);
+	}
 	bcm6856_xrdp_set_policer_mask(0U);
 	if (rnr->cnpl)
 		writel(0U, rnr->cnpl + CNPL_PER_UP);

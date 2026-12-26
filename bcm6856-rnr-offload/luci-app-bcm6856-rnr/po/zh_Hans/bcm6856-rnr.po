@@ -2298,3 +2298,378 @@ msgstr "RX Q1 %s · SBPM 块 %s · 已释放 %s · 中断 %s · 最大链长 %s"
 
 msgid "Q0 %s · Q1 %s · IER %s"
 msgstr "Q0 %s · Q1 %s · IER %s"
+
+msgid "%d Rules"
+msgstr "%d 条规则"
+
+msgid "%d/8 HW Banks"
+msgstr "%d/8 硬件存储体"
+
+msgid "256-Bit Match Criteria"
+msgstr "256 位硬件匹配条件"
+
+msgid "802.1Q VLAN ID"
+msgstr "802.1Q VLAN ID"
+
+msgid "ACL Drop / Proxy Steer"
+msgstr "ACL 丢弃 / 代理分流"
+
+msgid "Active (%d Rules)"
+msgstr "运行中（%d 条规则）"
+
+msgid "Active Hardware TCAM Rules"
+msgstr "已生效 TCAM 硬件规则"
+
+msgid "Active TCAM Rules"
+msgstr "活跃 TCAM 规则"
+
+msgid "Add Hardware TCAM Rule"
+msgstr "写入硬件 TCAM 规则"
+
+msgid "Add Hardware TCAM Rule (256-Bit Single-Cycle Key)"
+msgstr "新增硬件 TCAM 规则（256 位单周期查表键）"
+
+msgid "All TCAM hardware rules flushed"
+msgstr "已清空全部 TCAM 硬件规则"
+
+msgid "All fields are combined with AND; blank fields are hardware ternary wildcards (Don't Care). Lower slot index wins first."
+msgstr "所有填写条件按逻辑与（AND）组合，留空字段为硬件三态通配符（任意匹配）。槽位编号越小优先级越高。"
+
+msgid "Any (0–63)"
+msgstr "任意（0–63）"
+
+msgid "Any (1–4094)"
+msgstr "任意（1–4094）"
+
+msgid "Any EtherType"
+msgstr "任意以太类型"
+
+msgid "Any Ingress Port"
+msgstr "任意入站网口"
+
+msgid "Any Protocol"
+msgstr "任意协议"
+
+msgid "Auto (0–63)"
+msgstr "自动分配（0–63）"
+
+msgid "BCM68560_B1 512 × 256-bit On-Chip Ternary Classifier (0x82e00000) · Shared BBUS Accelerator (0 Extra Runner Cores)"
+msgstr "BCM68560_B1 512 × 256 位片上三态硬件分类器（0x82e00000）· 共享 BBUS 加速器（零额外核心占用）"
+
+msgid "Bypass (0 ns)"
+msgstr "零开销旁路（0 ns）"
+
+msgid "Clear Hits"
+msgstr "清零命中计数"
+
+msgid "Click Use to pre-fill common home-gateway 2.5G rules into the editor below"
+msgstr "点击「载入」将常见 2.5G 家庭网关规则填入下方编辑器，可按需修改后写入硬件"
+
+msgid "Control"
+msgstr "操作"
+
+msgid "Core 1 Hardware QoS Queue"
+msgstr "核心 1 硬件 QoS 队列"
+
+msgid "DSCP→%d"
+msgstr "DSCP→%d"
+
+msgid "Delete"
+msgstr "删除"
+
+msgid "Delete TCAM Rule #%d"
+msgstr "删除 TCAM 规则 #%d"
+
+msgid "Delete failed"
+msgstr "删除失败"
+
+msgid "Destination IPv4 / CIDR"
+msgstr "目的 IPv4 / CIDR"
+
+msgid "Destination MAC (or MAC/mask)"
+msgstr "目的 MAC（或 MAC/掩码）"
+
+msgid "Destination Port (or port/mask)"
+msgstr "目的端口（或 端口/掩码）"
+
+msgid "Direct %s · QoS Classify %s"
+msgstr "直通 %s · QoS 分类 %s"
+
+msgid "Direct / QoS Classified"
+msgstr "强制直通 / QoS 分类"
+
+msgid "Direct NATC Fastpath"
+msgstr "强制 NATC 硬件直通"
+
+msgid "Drop UDP/443 QUIC"
+msgstr "线速丢弃 UDP/443 QUIC"
+
+msgid "Dst "
+msgstr "目的 "
+
+msgid "EtherType"
+msgstr "以太类型"
+
+msgid "Exempt Host to Direct"
+msgstr "指定设备免代理直通"
+
+msgid "Exempt a NAS / gaming host from proxy guard and allow direct NATC offload"
+msgstr "豁免 NAS / 游戏主机绕过代理防护锁，允许直接走 NATC 硬件快路径"
+
+msgid "Failed to program TCAM rule"
+msgstr "写入 TCAM 硬件规则失败"
+
+msgid "Failed to toggle TCAM"
+msgstr "切换 TCAM 引擎状态失败"
+
+msgid "Failed to update TCAM rule"
+msgstr "更新 TCAM 规则状态失败"
+
+msgid "Flush All"
+msgstr "清空全部"
+
+msgid "Flush All TCAM Rules"
+msgstr "清空全部 TCAM 规则"
+
+msgid "Force Direct NATC Fastpath"
+msgstr "强制直通 NATC 硬件快路径"
+
+msgid "Force Proxy Bypass (mihomo TPROXY)"
+msgstr "强制走透明代理（mihomo TPROXY）"
+
+msgid "Force a specific LAN host CIDR to bypass NATC and enter ARM64 mihomo TPROXY"
+msgstr "强制指定局域网设备 CIDR 跳过 NATC 快路径，直接送入 ARM64 mihomo TPROXY"
+
+msgid "Gaming / VoIP RT Q0"
+msgstr "游戏 / 语音低延迟 Q0"
+
+msgid "HW 256b TCAM Hits"
+msgstr "硬件 256b TCAM 命中"
+
+msgid "HW Drop %s · Proxy Bypass %s"
+msgstr "硬件丢弃 %s · 代理旁路 %s"
+
+msgid "HW Drop (0% CPU)"
+msgstr "硬件线速丢弃（0% CPU）"
+
+msgid "HW Searches %s · Hit Rate %s"
+msgstr "硬件查表 %s · 命中率 %s"
+
+msgid "Hardware Action"
+msgstr "硬件执行动作"
+
+msgid "Hardware Classifier (TCAM)"
+msgstr "硬件分类 (TCAM)"
+
+msgid "Hardware TCAM 256-bit ternary & 16B Context RAM self-test passed"
+msgstr "TCAM 硬件 256 位三态掩码与 16B 上下文 RAM 自检通过"
+
+msgid "Hardware TCAM Silicon Verification"
+msgstr "TCAM 硬件硅片自检"
+
+msgid "Hardware TCAM driver is not initialized (bcm6856_natc module missing or TCAM MMIO unavailable)."
+msgstr "硬件 TCAM 驱动未就绪（bcm6856_natc 模块未加载或 TCAM MMIO 不可用）。"
+
+msgid "Hardware TCAM ingress classifier enabled"
+msgstr "TCAM 硬件入站分类器已启用"
+
+msgid "Hardware TCAM ingress classifier paused (0-cycle bypass)"
+msgstr "TCAM 硬件入站分类器已暂停（零周期旁路）"
+
+msgid "Hardware TCAM self-test failed"
+msgstr "硬件 TCAM 自检失败"
+
+msgid "IPv4 DSCP Remark"
+msgstr "IPv4 DSCP 硬件重标"
+
+msgid "Ingress Port"
+msgstr "入站网口"
+
+msgid "Invalidate all hardware TCAM entries and clear saved TCAM rules? Core 0 will automatically enter 3-cycle bypass mode."
+msgstr "确认失效全部硬件 TCAM 表项并清空已保存的规则？核心 0 将自动切回 3 周期旁路模式。"
+
+msgid "Keep Original DSCP"
+msgstr "保持原始 DSCP"
+
+msgid "L4 Protocol"
+msgstr "传输层协议"
+
+msgid "Match DSCP (0–63)"
+msgstr "匹配 DSCP（0–63）"
+
+msgid "Match DSCP EF (46) UDP traffic into hardware Q0 RT queue with EF remark"
+msgstr "将 DSCP EF (46) 的 UDP 游戏/语音流量直接送入硬件 Q0 实时队列并重标 EF"
+
+msgid "Name"
+msgstr "规则名称"
+
+msgid "No TCAM rules configured — Core 0 is running in 3-cycle bypass mode (0 ns lookup overhead). Add a rule above or pick a preset."
+msgstr "当前未配置 TCAM 规则 — 核心 0 处于 3 周期零开销旁路状态。可在上方选择预设或新建硬件规则。"
+
+msgid "Non-destructive silicon self-test on reserved slot #509 (does not disturb active user rules #0–#63)."
+msgstr "在保留槽位 #509 上执行无损硅片自检（完全不影响已生效的 #0–#63 用户规则）。"
+
+msgid "PC %s · LD %s · ACC %s · IO %s · ST %s · JMP %s"
+msgstr "PC %s · 访存 %s · 加速 %s · IO %s · 存储 %s · 分支失误 %s"
+
+msgid "PC %s · v4 %s · v6 %s · TCAM %s · Freed %s"
+msgstr "PC %s · v4 %s · v6 %s · TCAM %s · 释放 %s"
+
+msgid "Packs Port + VLAN + EtherType + IPv4 CIDR + Proto + DSCP + L4 Ports + SMAC/DMAC into one 32-byte TCAM lookup"
+msgstr "单次 32 字节硬件查表同时匹配网口、VLAN、以太类型、IPv4 CIDR、协议、DSCP、四层端口与源/目的 MAC"
+
+msgid "Per-core CNTXT thread binding, hardware scheduler state & RNR_STALL_CNT pipeline counters (business dashboards live in their own tabs)"
+msgstr "每核心 CNTXT 硬件线程绑定、调度器策略与 RNR_STALL_CNT 流水线计数（各具体业务看板请前往对应专属页面）"
+
+msgid "Per-rule Core 0 TCAM hit counters reset"
+msgstr "已清零核心 0 各规则 TCAM 命中计数"
+
+msgid "Pipeline Counters"
+msgstr "流水线硬件计数"
+
+msgid "Please specify at least one match condition (Port, VLAN, CIDR, Protocol, Port, DSCP, or MAC)."
+msgstr "请至少填写一项匹配条件（网口、VLAN、CIDR、协议、端口、DSCP 或 MAC）。"
+
+msgid "Port "
+msgstr "网口 "
+
+msgid "Preset loaded into rule editor: %s — adjust IP/port if needed and click Add Hardware TCAM Rule."
+msgstr "已载入预设「%s」至下方编辑器 — 按需修改 IP/端口后点击「写入硬件 TCAM 规则」。"
+
+msgid "Priority Slot (0 = Highest)"
+msgstr "优先级槽位（0 最高）"
+
+msgid "Priority-ordered hardware ternary rules (slot #0 highest priority); rules persist in /etc/config/bcm6856_rnr"
+msgstr "按优先级顺序匹配的硬件三态规则（#0 优先级最高），规则自动持久化至 /etc/config/bcm6856_rnr"
+
+msgid "Programming 256-bit ternary entry into BCM68560_B1 TCAM hardware…"
+msgstr "正在将 256 位三态表项写入 BCM68560_B1 硬件 TCAM…"
+
+msgid "Proxy Bypass (mihomo)"
+msgstr "强制走代理（mihomo）"
+
+msgid "Q0 · Real-Time (Game / VoIP)"
+msgstr "Q0 · 实时优先（游戏 / 语音）"
+
+msgid "Q1 · Interactive / Proxy"
+msgstr "Q1 · 交互优先（代理 / SSH）"
+
+msgid "Q2 · Default"
+msgstr "Q2 · 默认队列"
+
+msgid "Q3 · Bulk / Background"
+msgstr "Q3 · 后台大流量"
+
+msgid "QoS Classify & DSCP Remark"
+msgstr "QoS 队列分类与 DSCP 硬件重标"
+
+msgid "QoS Classify & Remark"
+msgstr "QoS 分类与重标"
+
+msgid "Quick Classification Presets"
+msgstr "常用场景快速预设"
+
+msgid "Remark AF31 (26) · Low-Latency"
+msgstr "重标 AF31 (26) · 低延迟交互"
+
+msgid "Remark AF41 (34) · Video"
+msgstr "重标 AF41 (34) · 视频流媒体"
+
+msgid "Remark BE (0) · Best Effort"
+msgstr "重标 BE (0) · 普通尽力而为"
+
+msgid "Remark CS1 (8) · Bulk"
+msgstr "重标 CS1 (8) · 低优后台流量"
+
+msgid "Remark EF (46) · Real-Time"
+msgstr "重标 EF (46) · 最高实时优先"
+
+msgid "Remove hardware TCAM rule #%d%s from BCM68560_B1 TCAM banks and UCI config?"
+msgstr "确认从 BCM68560_B1 硬件 TCAM 存储体与 UCI 配置中删除规则 #%d%s？"
+
+msgid "Reset Form"
+msgstr "重置表单"
+
+msgid "Rule #%d"
+msgstr "规则 #%d"
+
+msgid "Rule Name"
+msgstr "规则名称"
+
+msgid "Run TCAM HW Self-Test"
+msgstr "运行 TCAM 硬件自检"
+
+msgid "Runner 2×Quad · 128-Thread Hardware Telemetry"
+msgstr "Runner 双 Quad · 128 线程硬件遥测"
+
+msgid "Silicon Capacity %s × 256-bit · bank_en=%s"
+msgstr "硅片容量 %s × 256-bit · bank_en=%s"
+
+msgid "Slot"
+msgstr "槽位"
+
+msgid "Source IPv4 / CIDR"
+msgstr "源 IPv4 / CIDR"
+
+msgid "Source MAC (or MAC/mask)"
+msgstr "源 MAC（或 MAC/掩码）"
+
+msgid "Source Port (or port/mask)"
+msgstr "源端口（或 端口/掩码）"
+
+msgid "Src "
+msgstr "源 "
+
+msgid "Steer Client to Proxy"
+msgstr "指定设备强制走代理"
+
+msgid "TCAM 256-Bit Ternary & Context RAM Self-Test"
+msgstr "TCAM 256 位三态匹配与上下文 RAM 自检"
+
+msgid "TCAM Engine"
+msgstr "TCAM 分类引擎"
+
+msgid "TCAM hardware rule programmed at priority slot #%d"
+msgstr "已将硬件 TCAM 规则写入优先级槽位 #%d"
+
+msgid "TCAM rule #%d deleted"
+msgstr "已删除 TCAM 规则 #%d"
+
+msgid "Unable to query luci.bcm6856-rnr TCAM backend"
+msgstr "无法访问 luci.bcm6856-rnr TCAM 后端接口"
+
+msgid "Use"
+msgstr "载入"
+
+msgid "Verifies real 0x82e00000 ternary bit-masking, priority index encoding, and 128-bit Context RAM"
+msgstr "校验 0x82e00000 硬件三态掩码匹配、优先级索引编码与 128 位上下文 RAM 读写"
+
+msgid "Verifying reserved slot #509 ternary CIDR write, CPU indirect COMPARE, 16B Context RAM readback & invalidate…"
+msgstr "正在校验保留槽位 #509 三态 CIDR 写入、CPU 间接查表、16B 上下文回读与表项失效…"
+
+msgid "Wire-Speed HW Drop (0% CPU ACL)"
+msgstr "线速硬件丢弃（0% CPU ACL）"
+
+msgid "Wire-speed 0% CPU drop for UDP/443 to force TCP/HTTP2 + GRO fallback"
+msgstr "核心 0 零 CPU 线速拦截 UDP/443 QUIC，强制回退至 TCP/HTTP2 + GRO 满速转发"
+
+msgid "e.g. 01:00:5e:00:00:00/ff:ff:ff:00:00:00"
+msgstr "例：01:00:5e:00:00:00/ff:ff:ff:00:00:00"
+
+msgid "e.g. 192.168.1.0/24"
+msgstr "例：192.168.1.0/24"
+
+msgid "e.g. 198.18.0.0/15"
+msgstr "例：198.18.0.0/15"
+
+msgid "e.g. 443 or 3478"
+msgstr "例：443 或 3478"
+
+msgid "e.g. 53 or 8000/0xfff8"
+msgstr "例：53 或 8000/0xfff8"
+
+msgid "e.g. aa:bb:cc:dd:ee:ff"
+msgstr "例：aa:bb:cc:dd:ee:ff"
+
+msgid "e.g. game_q0 / block_iot"
+msgstr "例：game_q0 / block_iot"

@@ -239,7 +239,7 @@ def insn_delay_slots(w: int) -> int:
         return (w >> 22) & 0x3
     if op in (0x20, 0x22, 0x24):
         return 2
-    if op == 0x48 and ((w >> 13) & 0x3) == 0x3:
+    if op in (0x44, 0x48) and ((w >> 13) & 0x3) == 0x3:
         return 2
     if (op & 0xF8) == 0xD0 and (w & 0x07) == 0x07:
         return 2
@@ -470,6 +470,23 @@ def disasm_word(w: int) -> Tuple[str, str]:
     if op == 0xC6:
         imm24 = w & 0x00FFFFFF
         return f"rd_sr    0x{imm24:06x}", "PROVEN"
+
+    # 0x44: TCAM_LKP (Hardware 512x256b/256x512b TCAM lookup, silicon-proven BCM68560_B1)
+    # rB = 64B-aligned key DMEM ptr, rC = res DMEM ptr (16B ctx + 4B status), rD = key_size reg (32/64)
+    if op == 0x44 and (w & 0x00F00000) == 0:
+        s1 = (w >> 14) & 1
+        s0 = (w >> 13) & 1
+        rc8 = (w >> 5) & 0xFF
+        rd = w & 0x1F
+        if rc8 < 32:
+            if s1 == 1 and s0 == 1:
+                return f"tcam_lkp.sync r{rb}, r{rc8}, r{rd}  # (2 ds)", "PROVEN"
+            if s1 == 0 and s0 == 0:
+                return f"tcam_lkp r{rb}, r{rc8}, r{rd}", "PROVEN"
+            return (
+                f"tcam_lkp r{rb}, r{rc8}, r{rd}, s1={s1}, s0={s0}",
+                "PROVEN",
+            )
 
     # 0x48: NATC_LKP (Hardware NATC accelerator lookup, silicon-proven Core 1 & Core 7)
     # lo5=0x04: 16B key (24B DMA = 4B hdr + 16B key); lo5=0x14: 32B key (40B DMA = 4B hdr + 32B key)
@@ -877,6 +894,19 @@ def encode_insn(mnem: str, ops: List[str], syms: Dict[str, int], pc: int) -> int
             raise ValueError(f"rd_sr imm24 0x{imm24:x} out of 24-bit range")
         return 0xC6000000 | imm24
 
+    # 0x44 TCAM_LKP (Hardware TCAM accelerator lookup: rB=key, rC=res, rD=key_size_reg)
+    if m in ("tcam_lkp", "tcam_lkp.sync"):
+        pos, kw = parse_kw_or_pos(ops)
+        if len(pos) != 3:
+            raise ValueError(f"{m} expects rB, rC, rD[, s1=X, s0=Y]")
+        rb = parse_reg(pos[0])
+        rc = parse_reg(pos[1])
+        rd = parse_reg(pos[2])
+        sync_def = 1 if m.endswith(".sync") else 0
+        s1 = parse_int(kw["s1"], syms) if "s1" in kw else sync_def
+        s0 = parse_int(kw["s0"], syms) if "s0" in kw else sync_def
+        return 0x44000000 | pack_rb(rb) | ((s1 & 1) << 14) | ((s0 & 1) << 13) | (rc << 5) | (rd & 0x1F)
+
     # 0x48 NATC_LKP / NATC_LKP32 (Hardware NATC accelerator lookup: lo5=0x04 16B, lo5=0x14 32B)
     if m in ("natc_lkp", "natc_lkp.sync", "natc_lkp32", "natc_lkp32.sync"):
         pos, kw = parse_kw_or_pos(ops)
@@ -1270,6 +1300,7 @@ def run_selftest(fw_path: Optional[str] = None) -> int:
         ("natc_lkp.sync r14, r13", 0x480761A4),
         ("natc_lkp r14, r11", 0x48070164),
         ("natc_lkp.sync r13, r12", 0x4806E184),
+        ("tcam_lkp.sync r21, r13, r28", 0x440AE1BC),
     ]
     for asm_line, expected in vectors:
         words, _, _ = assemble(asm_line, check_delay_slots=False)

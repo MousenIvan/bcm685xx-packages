@@ -148,6 +148,54 @@ return {
 			call: function(req) {
 				return rnr.set_m2u_ctrl(req.args.cmd);
 			}
+		},
+		tcam_status: {
+			call: function() {
+				return rnr.tcam_status();
+			}
+		},
+		tcam_set_enabled: {
+			args: { enabled: true },
+			call: function(req) {
+				return rnr.tcam_set_enabled(req.args.enabled);
+			}
+		},
+		tcam_add_rule: {
+			args: {
+				slot: -1, enabled: true, action: 'qos_classify', q: 0, dscp_rmk: -1,
+				port: '', vlan: '', et: '', proto: '', dscp: '',
+				src: '', dst: '', sport: '', dport: '', smac: '', dmac: '', name: ''
+			},
+			call: function(req) {
+				return rnr.tcam_add_rule(req.args);
+			}
+		},
+		tcam_del_rule: {
+			args: { slot: 0 },
+			call: function(req) {
+				return rnr.tcam_del_rule(req.args.slot);
+			}
+		},
+		tcam_toggle_rule: {
+			args: { slot: 0, enabled: true },
+			call: function(req) {
+				return rnr.tcam_toggle_rule(req.args.slot, req.args.enabled);
+			}
+		},
+		tcam_flush: {
+			call: function() {
+				return rnr.tcam_flush();
+			}
+		},
+		tcam_clear_hits: {
+			call: function() {
+				return rnr.tcam_clear_hits();
+			}
+		},
+		tcam_selftest: {
+			call: function() {
+				return rnr.tcam_selftest();
+			}
 		}
 	}
 };

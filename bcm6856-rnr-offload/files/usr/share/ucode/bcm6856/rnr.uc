@@ -275,7 +275,12 @@ export function fastpath_status() {
 		quic_drop: stats_kv.quic_drop ?? 0,
 		vlan: stats_kv.vlan ?? 0,
 		pppoe: stats_kv.pppoe ?? 0,
-		txfull: stats_kv.txfull ?? 0
+		txfull: stats_kv.txfull ?? 0,
+		tcam_hits: stats_kv.tcam_hits ?? 0,
+		tcam_drop: stats_kv.tcam_drop ?? 0,
+		tcam_bypass: stats_kv.tcam_bypass ?? 0,
+		tcam_direct: stats_kv.tcam_direct ?? 0,
+		tcam_qos: stats_kv.tcam_qos ?? 0
 	};
 };
 
@@ -1578,6 +1583,223 @@ export function set_m2u_ctrl(cmd) {
 	return { ok, m2u: m2u_status() };
 };
 
+function sanitize_tcam_token(s) {
+	let v = trim('' + (s ?? ''));
+	v = replace(v, /[^A-Za-z0-9_.:\/-]/g, '');
+	return v;
+}
+
+function build_tcam_add_cmd(r) {
+	let parts = [ 'add' ];
+	if (r.slot != null && r.slot !== '' && int(r.slot) >= 0 && int(r.slot) < 64)
+		push(parts, 'slot=' + int(r.slot));
+	let act = sanitize_tcam_token(r.action || 'qos_classify');
+	push(parts, 'action=' + act);
+	if (r.enabled != null)
+		push(parts, 'en=' + ((r.enabled === true || r.enabled == '1' || r.enabled == 'true') ? '1' : '0'));
+	if (r.q != null && r.q !== '')
+		push(parts, 'q=' + int(r.q));
+	if (r.dscp_rmk != null && r.dscp_rmk !== '' && int(r.dscp_rmk) >= 0)
+		push(parts, 'dscp_rmk=' + int(r.dscp_rmk));
+	for (let k in [ 'port', 'vlan', 'et', 'proto', 'dscp', 'src', 'dst', 'sport', 'dport', 'smac', 'dmac', 'name' ]) {
+		let val = sanitize_tcam_token(r[k]);
+		if (val && val != 'any' && val != '-')
+			push(parts, k + '=' + val);
+	}
+	return join(' ', parts);
+}
+
+export function tcam_status() {
+	let raw = read_debug('tcam_rules') || read_str(SYS_ROOT + '/tcam_rules');
+	if (!raw)
+		return { ok: true, ready: false, enabled: false, active: 0, capacity: 512, user_slots: 64, rules: [] };
+	let lines = split(raw, /\n/);
+	let hdr = length(lines) ? parse_kv(lines[0]) : {};
+	let ready = int(hdr.ready || 0) == 1;
+	let rules = [];
+	for (let i = 1; i < length(lines); i++) {
+		let line = trim(lines[i]);
+		if (substr(line, 0, 5) != 'rule ')
+			continue;
+		let kv = parse_kv(substr(line, 5));
+		push(rules, {
+			slot: int(kv.slot || 0),
+			enabled: int(kv.en || 0) == 1,
+			action: kv.action || 'qos_classify',
+			q: int(kv.q || 0),
+			dscp_rmk: kv.dscp_rmk != null ? int(kv.dscp_rmk) : -1,
+			hits: int(kv.hits || 0),
+			port: kv.port != null ? ('' + kv.port) : 'any',
+			vlan: kv.vlan != null ? ('' + kv.vlan) : 'any',
+			et: kv.et != null ? ('' + kv.et) : 'any',
+			proto: kv.proto != null ? ('' + kv.proto) : 'any',
+			dscp: kv.dscp != null ? ('' + kv.dscp) : 'any',
+			src: kv.src || 'any',
+			dst: kv.dst || 'any',
+			sport: kv.sport != null ? ('' + kv.sport) : 'any',
+			dport: kv.dport != null ? ('' + kv.dport) : 'any',
+			smac: kv.smac || 'any',
+			dmac: kv.dmac || 'any',
+			name: (kv.name && kv.name != '-') ? ('' + kv.name) : ''
+		});
+	}
+	return {
+		ok: true,
+		ready,
+		enabled: int(hdr.enabled || 0) == 1,
+		active: int(hdr.active || 0),
+		capacity: int(hdr.capacity || 512),
+		user_slots: int(hdr.user_slots || 64),
+		bank_en: hdr.bank_en || '0xff',
+		srch256: int(hdr.srch256 || 0),
+		hit256: int(hdr.hit256 || 0),
+		srch512: int(hdr.srch512 || 0),
+		hit512: int(hdr.hit512 || 0),
+		fp_hits: int(hdr.fp_hits || 0),
+		fp_drop: int(hdr.fp_drop || 0),
+		fp_bypass: int(hdr.fp_bypass || 0),
+		fp_direct: int(hdr.fp_direct || 0),
+		fp_qos: int(hdr.fp_qos || 0),
+		rules
+	};
+};
+
+export function tcam_set_enabled(enabled) {
+	if (!fs.stat(SYS_ROOT + '/tcam_rules'))
+		return { ok: false, error: 'tcam_rules sysfs unavailable' };
+	let on = (enabled === true || enabled == '1' || enabled == 'true');
+	let cur = uci.cursor();
+	if (!cur.get('bcm6856_rnr', 'tcam'))
+		cur.set('bcm6856_rnr', 'tcam', 'tcam');
+	cur.set('bcm6856_rnr', 'tcam', 'enabled', on ? '1' : '0');
+	cur.commit('bcm6856_rnr');
+	let ok = write_str(SYS_ROOT + '/tcam_rules', 'enable ' + (on ? '1' : '0'));
+	return { ok, enabled: on, tcam: tcam_status() };
+};
+
+export function tcam_add_rule(rule) {
+	if (!fs.stat(SYS_ROOT + '/tcam_rules'))
+		return { ok: false, error: 'tcam_rules sysfs unavailable' };
+	if (!rule || type(rule) != 'object')
+		return { ok: false, error: 'missing rule payload' };
+	let before = tcam_status();
+	let used = {};
+	for (let r in before.rules)
+		used['' + r.slot] = true;
+	let slot = (rule.slot != null && rule.slot !== '' && int(rule.slot) >= 0 && int(rule.slot) < 64)
+		? int(rule.slot) : -1;
+	if (slot < 0) {
+		for (let i = 0; i < 64; i++) {
+			if (!used['' + i]) {
+				slot = i;
+				break;
+			}
+		}
+		if (slot < 0)
+			return { ok: false, error: 'all 64 user TCAM slots are full' };
+	}
+	let rcopy = {
+		slot,
+		enabled: rule.enabled == null ? true : (rule.enabled === true || rule.enabled == '1' || rule.enabled == 'true'),
+		action: rule.action || 'qos_classify',
+		q: rule.q != null ? int(rule.q) : 0,
+		dscp_rmk: (rule.dscp_rmk != null && rule.dscp_rmk !== '') ? int(rule.dscp_rmk) : -1,
+		port: rule.port ?? '',
+		vlan: rule.vlan ?? '',
+		et: rule.et ?? '',
+		proto: rule.proto ?? '',
+		dscp: rule.dscp ?? '',
+		src: rule.src ?? '',
+		dst: rule.dst ?? '',
+		sport: rule.sport ?? '',
+		dport: rule.dport ?? '',
+		smac: rule.smac ?? '',
+		dmac: rule.dmac ?? '',
+		name: rule.name ?? ''
+	};
+	let cmd = build_tcam_add_cmd(rcopy);
+	let ok = write_str(SYS_ROOT + '/tcam_rules', cmd);
+	if (!ok)
+		return { ok: false, error: 'kernel rejected TCAM rule (require at least one valid match field)', cmd };
+
+	let cur = uci.cursor();
+	let sec = 'tcam_s' + slot;
+	cur.delete('bcm6856_rnr', sec);
+	cur.set('bcm6856_rnr', sec, 'tcam_rule');
+	cur.set('bcm6856_rnr', sec, 'slot', '' + slot);
+	cur.set('bcm6856_rnr', sec, 'enabled', rcopy.enabled ? '1' : '0');
+	cur.set('bcm6856_rnr', sec, 'action', sanitize_tcam_token(rcopy.action));
+	cur.set('bcm6856_rnr', sec, 'q', '' + rcopy.q);
+	if (rcopy.dscp_rmk >= 0)
+		cur.set('bcm6856_rnr', sec, 'dscp_rmk', '' + rcopy.dscp_rmk);
+	for (let k in [ 'port', 'vlan', 'et', 'proto', 'dscp', 'src', 'dst', 'sport', 'dport', 'smac', 'dmac', 'name' ]) {
+		let val = sanitize_tcam_token(rcopy[k]);
+		if (val && val != 'any' && val != '-')
+			cur.set('bcm6856_rnr', sec, k, val);
+	}
+	cur.commit('bcm6856_rnr');
+	return { ok: true, slot, cmd, tcam: tcam_status() };
+};
+
+export function tcam_del_rule(slot) {
+	if (!fs.stat(SYS_ROOT + '/tcam_rules'))
+		return { ok: false, error: 'tcam_rules sysfs unavailable' };
+	let s = int(slot);
+	if (s < 0 || s >= 64)
+		return { ok: false, error: 'slot out of range (0..63)' };
+	let ok = write_str(SYS_ROOT + '/tcam_rules', 'del ' + s);
+	let cur = uci.cursor();
+	cur.delete('bcm6856_rnr', 'tcam_s' + s);
+	cur.commit('bcm6856_rnr');
+	return { ok, slot: s, tcam: tcam_status() };
+};
+
+export function tcam_toggle_rule(slot, enabled) {
+	if (!fs.stat(SYS_ROOT + '/tcam_rules'))
+		return { ok: false, error: 'tcam_rules sysfs unavailable' };
+	let s = int(slot);
+	if (s < 0 || s >= 64)
+		return { ok: false, error: 'slot out of range (0..63)' };
+	let on = (enabled === true || enabled == '1' || enabled == 'true');
+	let ok = write_str(SYS_ROOT + '/tcam_rules', sprintf('toggle %d %d', s, on ? 1 : 0));
+	let cur = uci.cursor();
+	if (cur.get('bcm6856_rnr', 'tcam_s' + s)) {
+		cur.set('bcm6856_rnr', 'tcam_s' + s, 'enabled', on ? '1' : '0');
+		cur.commit('bcm6856_rnr');
+	}
+	return { ok, slot: s, enabled: on, tcam: tcam_status() };
+};
+
+export function tcam_flush() {
+	if (!fs.stat(SYS_ROOT + '/tcam_rules'))
+		return { ok: false, error: 'tcam_rules sysfs unavailable' };
+	let ok = write_str(SYS_ROOT + '/tcam_rules', 'flush');
+	let cur = uci.cursor();
+	let secs = [];
+	cur.foreach('bcm6856_rnr', 'tcam_rule', function(s) {
+		push(secs, s['.name']);
+	});
+	for (let name in secs)
+		cur.delete('bcm6856_rnr', name);
+	cur.commit('bcm6856_rnr');
+	return { ok, tcam: tcam_status() };
+};
+
+export function tcam_clear_hits() {
+	if (!fs.stat(SYS_ROOT + '/tcam_rules'))
+		return { ok: false, error: 'tcam_rules sysfs unavailable' };
+	let ok = write_str(SYS_ROOT + '/tcam_rules', 'clear_hits');
+	return { ok, tcam: tcam_status() };
+};
+
+export function tcam_selftest() {
+	let raw = read_debug('tcam_selftest');
+	if (!raw)
+		return { ok: false, passed: false, output: 'tcam_selftest debugfs unavailable' };
+	let passed = substr(raw, 0, 4) == 'PASS';
+	return { ok: passed, passed, output: raw, parsed: parse_kv(raw) };
+};
+
 const CLUSTER_PROFILES = {
 	balanced: {
 		cores: [ 'tx_qos_engine', 'l7_dpi', 'rx_dma_engine', 'hash_l2_fdb', 'idle', 'idle', 'idle' ],
@@ -1838,6 +2060,17 @@ export function apply() {
 			if (cir > 0)
 				write_str(SYS_ROOT + '/qos_policer', sprintf('%d %d %d %d', p, cir, pir, burst));
 		}
+	}
+
+	/* Restore persisted 512x256b hardware TCAM classifier rules */
+	if (fs.stat(SYS_ROOT + '/tcam_rules')) {
+		let tcam_en = cur.get('bcm6856_rnr', 'tcam', 'enabled');
+		write_str(SYS_ROOT + '/tcam_rules', 'flush');
+		write_str(SYS_ROOT + '/tcam_rules', 'enable ' + ((tcam_en == null || tcam_en == '1') ? '1' : '0'));
+		cur.foreach('bcm6856_rnr', 'tcam_rule', function(s) {
+			let cmd = build_tcam_add_cmd(s);
+			write_str(SYS_ROOT + '/tcam_rules', cmd);
+		});
 	}
 
 	return { ok: true, enabled: en, fastpath_enabled: fp_want && fp_ok, feature_mask: sprintf('0x%08x', mask) };

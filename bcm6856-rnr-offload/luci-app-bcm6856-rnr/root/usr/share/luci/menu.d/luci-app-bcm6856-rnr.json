@@ -25,6 +25,14 @@
 			"path": "bcm6856-rnr/dashboard"
 		}
 	},
+	"admin/network/bcm6856_accel/tcam": {
+		"title": "Hardware Classifier (TCAM)",
+		"order": 25,
+		"action": {
+			"type": "view",
+			"path": "bcm6856-rnr/tcam"
+		}
+	},
 	"admin/network/bcm6856_accel/sys": {
 		"title": "Thermal & Power Gating",
 		"order": 30,
