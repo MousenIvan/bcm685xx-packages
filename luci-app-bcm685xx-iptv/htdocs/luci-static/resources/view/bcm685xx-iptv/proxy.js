@@ -192,6 +192,9 @@ return view.extend({
 		var lastConverted = null;
 		var kbpsHistory = [0, 0];
 		var pending = null;
+		var disposed = false;
+		var mounted = false;
+		var root = null;
 		var lastUpdated = lastData ? new Date() : null;
 
 		var flags = {
@@ -529,9 +532,13 @@ return view.extend({
 		}
 
 		function refreshLive() {
+			if (disposed || (mounted && root && !root.isConnected))
+				return Promise.resolve();
 			if (pending) return pending;
 			refreshBtn.disabled = true;
 			pending = callSafe(callOverview).then(function(res) {
+				if (disposed || (mounted && root && !root.isConnected))
+					return;
 				if (res && !res.__rpcError) {
 					lastData = res;
 					lastEngines = res.engines || {};
@@ -584,6 +591,7 @@ return view.extend({
 		});
 
 		saveBtn.addEventListener('click', function() {
+			if (!L.hasViewPermission()) return;
 			saveBtn.disabled = true;
 			dom.content(formMsg, [ui.pill(_('Applying'), '')]);
 			callSafe(function() {
@@ -609,7 +617,7 @@ return view.extend({
 					inToken.value.trim()
 				);
 			}).then(function(res) {
-				saveBtn.disabled = false;
+				saveBtn.disabled = !L.hasViewPermission();
 				if (res && res.ok) {
 					dom.content(formMsg, [ui.pill(_('Saved and reloaded'), 'ok')]);
 					luciUi.addNotification(null, E('p', _('HTTP unicast proxy settings saved and reloaded.')), 'info');
@@ -655,13 +663,14 @@ return view.extend({
 			downloadText('bcm685xx-iptv.txt', res.txt, 'text/plain');
 		});
 		btnPublish.addEventListener('click', function() {
+			if (!L.hasViewPermission()) return;
 			var res = lastConverted || runConvert();
 			btnPublish.disabled = true;
 			dom.content(plMsg, [ui.pill(_('Publishing'), '')]);
 			callSafe(function() {
 				return callSavePlaylist(res.m3u, res.txt, res.mcast_m3u);
 			}).then(function(r) {
-				btnPublish.disabled = false;
+				btnPublish.disabled = !L.hasViewPermission();
 				if (r && r.ok) {
 					dom.content(plMsg, [ui.pill(_('Published playlist files'), 'ok')]);
 					refreshLive();
@@ -679,14 +688,8 @@ return view.extend({
 		renderToggles();
 		renderLive();
 		renderGen();
-		poll.add(function() {
-			if (typeof document !== 'undefined' && document.hidden)
-				return;
-			return refreshLive();
-		}, 5);
-		ui.onVisible(function() { refreshLive(); });
 
-		return ui.page([
+		root = ui.page([
 			headerHost,
 			kpiHost,
 			liveHost,
@@ -727,6 +730,55 @@ return view.extend({
 				previewHost
 			], { icon: 'upload' })
 		]);
+
+		var stopVisible = null;
+		var onPageHide = null;
+		var pollFn = null;
+
+		function cleanup() {
+			if (disposed)
+				return;
+			disposed = true;
+			if (pollFn)
+				poll.remove(pollFn);
+			if (stopVisible)
+				stopVisible();
+			if (onPageHide && typeof window !== 'undefined')
+				window.removeEventListener('pagehide', onPageHide);
+		}
+
+		pollFn = function() {
+			if (disposed) {
+				poll.remove(pollFn);
+				return;
+			}
+			if (root.isConnected) {
+				mounted = true;
+			}
+			else if (mounted) {
+				cleanup();
+				return;
+			}
+			if (typeof document !== 'undefined' && document.hidden)
+				return;
+			return refreshLive();
+		};
+
+		onPageHide = function() { cleanup(); };
+		if (typeof window !== 'undefined') {
+			window.addEventListener('pagehide', onPageHide);
+			window.setTimeout(function() { mounted = true; }, 0);
+		}
+		poll.add(pollFn, 5);
+		stopVisible = ui.onVisible(root, function() {
+			if (disposed || !root.isConnected) {
+				cleanup();
+				return;
+			}
+			refreshLive();
+		});
+
+		return root;
 	},
 
 	handleSaveApply: null,

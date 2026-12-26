@@ -5,7 +5,6 @@
 'require uci';
 'require ui as luciUi';
 'require view';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-qos.common as qos';
 'require bcm685xx-qos.rnr_hook as rnrHook';
 
@@ -964,6 +963,7 @@ function openRuleDrilldownModal(spec, hints, dpiAvail) {
 		data: null,
 		error: null,
 		loading: true,
+		inFlight: false,
 		tab: null,
 		query: '',
 		showAllApps: false,
@@ -1565,17 +1565,21 @@ function openRuleDrilldownModal(spec, hints, dpiAvail) {
 	}
 
 	function loadDetail(manual) {
-		if (state.closed)
+		if (state.closed || state.inFlight)
 			return;
 		if (!document.body.contains(modalRoot)) {
 			state.closed = true;
 			stopTimer();
 			return;
 		}
+		if (!manual && typeof document !== 'undefined' && document.hidden)
+			return;
+		state.inFlight = true;
 		if (manual)
 			state.loading = true;
 		qos.callRuleHitsDetail(spec.kind, String(spec.id != null ? spec.id : ''), spec.cos != null ? Number(spec.cos) : -1)
 			.then(function(res) {
+				state.inFlight = false;
 				state.loading = false;
 				if (state.closed || !document.body.contains(modalRoot)) {
 					stopTimer();
@@ -1590,6 +1594,7 @@ function openRuleDrilldownModal(spec, hints, dpiAvail) {
 				renderModal();
 			})
 			.catch(function(err) {
+				state.inFlight = false;
 				state.loading = false;
 				if (state.closed) return;
 				state.error = _('Failed to load hit details: %s').format(err && err.message ? err.message : String(err));

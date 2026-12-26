@@ -48,7 +48,10 @@ static void bcm6856_iudma_rearm_bd(struct bcm6856_fxs *fxs,
 	u32 ch_stat;
 
 	bd->addr = cpu_to_le32((u32)(buf_dma + (u64)idx * BCM6856_PCM_DMA_BUF_BYTES));
-	dma_wmb();
+	if (ch == BCM6856_IUDMA_CH_RX)
+		dma_mb();
+	else
+		dma_wmb();
 	WRITE_ONCE(bd->len_stat, cpu_to_le32(bcm6856_bd_arm_val(idx)));
 	dma_wmb();
 
@@ -627,6 +630,9 @@ void bcm6856_pcm_stop_dma(struct bcm6856_fxs *fxs)
 	writel(0, fxs->pcm_base + BCM6856_PCM_SLOT_ALLOC_0);
 	/* Keep PCM_NCO & PCM_ISI_CFG running so Si32192 ISI stays alive for HV discharge */
 	wmb();
+
+	if (fxs->irq > 0)
+		synchronize_irq(fxs->irq);
 }
 
 void bcm6856_pcm_set_tone(struct bcm6856_fxs *fxs, u32 tone_mode)

@@ -10,6 +10,7 @@ export const SPOOL_DIR = getenv('BCM685XX_AUDIT_SPOOL_DIR') || '/tmp/bcm685xx-au
 export const RNR_DPI_SYSFS = getenv('BCM685XX_RNR_DPI_SYSFS') || '/sys/kernel/bcm6856_rnr/dpi_audit';
 export const STATE = RUN_DIR + '/nas.json';
 export const FLUSH_RESULT = RUN_DIR + '/nas_flush.json';
+export const TEST_RESULT = RUN_DIR + '/nas_test.json';
 export const DEFAULT_RING_CAP = 4096;
 export const CHUNK_ENTRIES = 4096;
 export const MIN_RAM_ENTRIES = 4096;
@@ -309,6 +310,8 @@ export function format_record(cfg, e, names) {
 
 function csv_cell(v) {
 	let s = '' + (v ?? '');
+	if (match(s, /^[=+\-@\t\r]/))
+		s = "'" + s;
 	if (match(s, /[",\r\n]/))
 		return '"' + replace(s, /"/g, '""') + '"';
 	return s;

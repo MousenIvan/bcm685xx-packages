@@ -18,7 +18,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -196,27 +198,89 @@ static int tcn_state_load(MwanTcnState *st, const char *path) {
 	return 1;
 }
 
-static int tcn_state_save(const MwanTcnState *st, const char *path) {
+static void tcn_ensure_parent_dir(const char *path) {
+	char dir[512];
+	int n = snprintf(dir, sizeof(dir), "%s", path);
+	if (n <= 0 || (size_t)n >= sizeof(dir))
+		return;
+	char *slash = strrchr(dir, '/');
+	if (!slash || slash == dir)
+		return;
+	*slash = '\0';
+	for (char *p = dir + 1; *p; p++) {
+		if (*p == '/') {
+			*p = '\0';
+			(void)mkdir(dir, 0755);
+			*p = '/';
+		}
+	}
+	(void)mkdir(dir, 0755);
+}
+
+static int tcn_state_lock(const char *path) {
+	if (!path || !path[0])
+		return -1;
+	tcn_ensure_parent_dir(path);
+	char lpath[512];
+	int wn = snprintf(lpath, sizeof(lpath), "%s.lock", path);
+	if (wn <= 0 || (size_t)wn >= sizeof(lpath))
+		return -1;
+	int fd = open(lpath, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+	if (fd < 0)
+		return -1;
+	while (flock(fd, LOCK_EX) != 0) {
+		if (errno != EINTR) {
+			close(fd);
+			return -1;
+		}
+	}
+	return fd;
+}
+
+static void tcn_state_unlock(int lock_fd) {
+	if (lock_fd >= 0) {
+		(void)flock(lock_fd, LOCK_UN);
+		close(lock_fd);
+	}
+}
+
+static int tcn_state_save_unlocked(const MwanTcnState *st, const char *path) {
 	if (!path || !path[0])
 		return 0;
+	tcn_ensure_parent_dir(path);
 	char tmp[512];
-	int wn = snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+	int wn = snprintf(tmp, sizeof(tmp), "%s.tmp.%ld", path, (long)getpid());
 	if (wn <= 0 || (size_t)wn >= sizeof(tmp))
 		return -1;
-	FILE *fp = fopen(tmp, "wb");
-	if (!fp)
+	int fd = open(tmp, O_CREAT | O_WRONLY | O_TRUNC | O_CLOEXEC, 0644);
+	if (fd < 0)
 		return -1;
+	FILE *fp = fdopen(fd, "wb");
+	if (!fp) {
+		close(fd);
+		unlink(tmp);
+		return -1;
+	}
 	size_t n = fwrite(st, 1, sizeof(*st), fp);
 	int rc = fclose(fp);
 	if (n != sizeof(*st) || rc != 0) {
-		remove(tmp);
+		unlink(tmp);
 		return -1;
 	}
 	if (rename(tmp, path) != 0) {
-		remove(tmp);
+		unlink(tmp);
 		return -1;
 	}
 	return 0;
+}
+
+static int tcn_state_save(const MwanTcnState *st, const char *path) {
+	if (!path || !path[0])
+		return 0;
+	int lfd = tcn_state_lock(path);
+	int rc = tcn_state_save_unlocked(st, path);
+	tcn_state_unlock(lfd);
+	return rc;
 }
 
 static void tcn_forward(const MwanTcnWeights *w, const float x[TCN_SEQ_LEN][TCN_IN_CH], MwanTcnCache *c) {
@@ -760,17 +824,30 @@ int main(int argc, char **argv) {
 		return ok ? 0 : 1;
 	}
 
-	tcn_state_load(st, state_path);
-
-	/* Parse stdin TSV protocol:
+	/* Parse stdin TSV protocol before acquiring the state file lock:
 	 *   WAN <id> <base_w> <has_lbl> <lbl_cong> <lbl_stab> <seq_len>
 	 *   <rx> <tx> <drtt> <jit> <loss>   (seq_len lines)
 	 */
 	typedef struct {
 		char id[32];
+		int base_w;
+		int has_lbl;
+		float lbl_c;
+		float lbl_s;
+		float seq[TCN_SEQ_LEN][TCN_IN_CH];
+	} WanIn;
+	typedef struct {
+		char id[32];
 		MwanTcnPred pred;
 	} WanOut;
+	WanIn *ins = calloc(32, sizeof(*ins));
+	if (!ins) {
+		fprintf(stderr, "OOM\n");
+		free(st);
+		return 1;
+	}
 	WanOut outs[32];
+	int n_ins = 0;
 	int n_outs = 0;
 
 	char line[256];
@@ -800,32 +877,42 @@ int main(int argc, char **argv) {
 				got++;
 			}
 		}
-		if (got <= 0)
+		if (got <= 0 || n_ins >= 32)
 			continue;
 
-		float seq[TCN_SEQ_LEN][TCN_IN_CH];
+		WanIn *wi = &ins[n_ins++];
+		snprintf(wi->id, sizeof(wi->id), "%s", wid);
+		wi->base_w = base_w;
+		wi->has_lbl = has_lbl;
+		wi->lbl_c = clampf(lbl_c, 0.0f, 1.0f);
+		wi->lbl_s = clampf(lbl_s, 0.0f, 1.0f);
 		int pad = TCN_SEQ_LEN - got;
 		for (int t = 0; t < pad; t++)
-			memcpy(seq[t], raw[0], sizeof(raw[0]));
+			memcpy(wi->seq[t], raw[0], sizeof(raw[0]));
 		for (int t = 0; t < got; t++)
-			memcpy(seq[pad + t], raw[t], sizeof(raw[0]));
-
-		if (has_lbl)
-			tcn_observe_sample(st, seq, clampf(lbl_c, 0.0f, 1.0f), clampf(lbl_s, 0.0f, 1.0f));
-
-		if (n_outs < 32) {
-			snprintf(outs[n_outs].id, sizeof(outs[n_outs].id), "%s", wid);
-			outs[n_outs].pred = tcn_predict_wan(st, seq, base_w);
-			n_outs++;
-		}
+			memcpy(wi->seq[pad + t], raw[t], sizeof(raw[0]));
 	}
 
 	float load1 = read_loadavg_1m();
 	int trained_now = 0;
+
+	int lock_fd = tcn_state_lock(state_path);
+	tcn_state_load(st, state_path);
+
+	for (int i = 0; i < n_ins; i++) {
+		if (ins[i].has_lbl)
+			tcn_observe_sample(st, ins[i].seq, ins[i].lbl_c, ins[i].lbl_s);
+		snprintf(outs[n_outs].id, sizeof(outs[n_outs].id), "%s", ins[i].id);
+		outs[n_outs].pred = tcn_predict_wan(st, ins[i].seq, ins[i].base_w);
+		n_outs++;
+	}
+
 	if (do_train && load1 <= max_load && st->ring_count >= 32U)
 		trained_now = tcn_idle_finetune(st, 12, 0.004f, 0.02f);
 
-	tcn_state_save(st, state_path);
+	tcn_state_save_unlocked(st, state_path);
+	tcn_state_unlock(lock_fd);
+	free(ins);
 
 	printf("{\"ok\":true,\"params\":%d,\"weights_bytes\":%zu,\"state_kb\":%zu,"
 	       "\"inferences\":%llu,\"train_steps\":%llu,\"samples\":%u,"

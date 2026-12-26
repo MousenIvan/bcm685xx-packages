@@ -2,7 +2,6 @@
 'use strict';
 'require view';
 'require ui as luciUi';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-multiwan.common as mw';
 
 return view.extend({
@@ -185,7 +184,7 @@ return view.extend({
 								luciUi.hideModal();
 								if (onSaved)
 									onSaved(true);
-							});
+							}).catch(mw.showRpcError);
 						}
 					}, _('Save Rule'))
 				])
@@ -376,7 +375,7 @@ return view.extend({
 								luciUi.hideModal();
 								if (onSaved)
 									onSaved();
-							});
+							}).catch(mw.showRpcError);
 						}
 					}, _('Save Pool'))
 				])
@@ -694,7 +693,7 @@ return view.extend({
 								luciUi.hideModal();
 								if (onSaved)
 									onSaved();
-							});
+							}).catch(mw.showRpcError);
 						}
 					}, _('Save Rule'))
 				])
@@ -727,7 +726,7 @@ return view.extend({
 								luciUi.addNotification(null, E('p', _('Imported') + ' ' + res.count + ' ' + _('prefixes for') + ' ' + mw.ispLabel(ispItem.id)), 'info');
 								if (onSaved)
 									onSaved();
-							});
+							}).catch(mw.showRpcError);
 						}
 					}, _('Save Custom CIDRs'))
 				])
@@ -782,7 +781,7 @@ return view.extend({
 								luciUi.hideModal();
 								if (onSaved)
 									onSaved();
-							});
+							}).catch(mw.showRpcError);
 						}
 					}, _('Save IP-Set'))
 				])
@@ -846,6 +845,7 @@ return view.extend({
 
 		var rootSlot = E('div', { 'class': 'bcmmw' });
 		var proTab = 'rules';
+		var proTier = 't1';
 		var ruleQuery = '';
 
 		function renderAll(mode) {
@@ -1148,7 +1148,19 @@ return view.extend({
 						]),
 						E('div', { 'class': 'mw-actions' }, [
 							E('button', { 'class': 'btn cbi-button', 'click': function() { withAppCatalog(function(cat) { self.openSimpleRuleModal(r, routeSvcs, pools, cat, reload); }); } }, _('Edit')),
-							E('button', { 'class': 'btn cbi-button cbi-button-negative', 'click': function() { mw.callDeleteRule(r.id).then(function() { reload(true); }); } }, _('Delete'))
+							E('button', {
+								'class': 'btn cbi-button cbi-button-negative',
+								'click': function() {
+									mw.confirmAction(
+										_('Confirm Delete Rule'),
+										_('Are you sure you want to delete rule "%s"?').format(r.name || r.id),
+										_('Delete'),
+										function() {
+											mw.callDeleteRule(r.id).then(function() { reload(true); }).catch(mw.showRpcError);
+										}
+									);
+								}
+							}, _('Delete'))
 						])
 					]);
 				});
@@ -1227,7 +1239,19 @@ return view.extend({
 					E('td', {}, p.fallback === 'unreachable' ? mw.badge(_('Reject'), 'danger') : mw.badge(_('Main Table'), '')),
 					E('td', {}, E('div', { 'class': 'mw-actions' }, [
 						E('button', { 'class': 'btn cbi-button', 'click': function() { self.openPoolModal(p, routeSvcs, function() { reload(true); }); } }, _('Edit')),
-						E('button', { 'class': 'btn cbi-button cbi-button-negative', 'click': function() { mw.callDeletePool(p.id).then(function() { reload(true); }); } }, _('Delete'))
+						E('button', {
+							'class': 'btn cbi-button cbi-button-negative',
+							'click': function() {
+								mw.confirmAction(
+									_('Confirm Delete Pool'),
+									_('Are you sure you want to delete pool "%s"?').format(p.name || p.id),
+									_('Delete'),
+									function() {
+										mw.callDeletePool(p.id).then(function() { reload(true); }).catch(mw.showRpcError);
+									}
+								);
+							}
+						}, _('Delete'))
 					]))
 				]);
 			});
@@ -1243,7 +1267,7 @@ return view.extend({
 								mw.callSaveGlobal({ default_pool: selDefPool.value, scene_preset: 'custom' }).then(function() {
 									luciUi.addNotification(null, E('p', _('Default pool updated.')), 'info');
 									reload(true);
-								});
+								}).catch(mw.showRpcError);
 							}
 						}, _('Set Default Pool')),
 						E('button', {
@@ -1285,7 +1309,7 @@ return view.extend({
 							}).then(function() {
 								luciUi.addNotification(null, E('p', _('P2P acceleration settings saved. Click Apply Now to activate.')), 'info');
 								reload(true);
-							});
+							}).catch(mw.showRpcError);
 						}
 					}, _('Save P2P Synergy'))
 				]),
@@ -1307,7 +1331,7 @@ return view.extend({
 				var tmp = ids[idx];
 				ids[idx] = ids[targetIdx];
 				ids[targetIdx] = tmp;
-				mw.callReorderRules(ids).then(function() { reload(true); });
+				mw.callReorderRules(ids).then(function() { reload(true); }).catch(mw.showRpcError);
 			}
 
 			var ruleTableSlot = E('div');
@@ -1371,7 +1395,19 @@ return view.extend({
 						E('td', {}, r.on_offline === 'reject' ? mw.badge(_('Strict Reject'), 'danger') : mw.badge(_('Fallback'), '')),
 						E('td', {}, E('div', { 'class': 'mw-actions' }, [
 							E('button', { 'class': 'btn cbi-button', 'click': function() { withAppCatalog(function(cat) { self.openRuleModal(r, routeSvcs, pools, ipsets, presentPorts, wanUplinkPorts, cat, ispDb, function() { reload(true); }); }); } }, _('Edit')),
-							E('button', { 'class': 'btn cbi-button cbi-button-negative', 'click': function() { mw.callDeleteRule(r.id).then(function() { reload(true); }); } }, _('Delete'))
+							E('button', {
+								'class': 'btn cbi-button cbi-button-negative',
+								'click': function() {
+									mw.confirmAction(
+										_('Confirm Delete Rule'),
+										_('Are you sure you want to delete rule "%s"?').format(r.name || r.id),
+										_('Delete'),
+										function() {
+											mw.callDeleteRule(r.id).then(function() { reload(true); }).catch(mw.showRpcError);
+										}
+									);
+								}
+							}, _('Delete'))
 						]))
 					]);
 				});
@@ -1421,20 +1457,94 @@ return view.extend({
 			var proApCard = mw.buildAutopilotCard(apData, st, { mode: 'pro', onRefresh: reload });
 
 			function triggerIspUpdate(ispId) {
+				var cancelled = false;
+				var pollTimer = null;
+				var statusLine = E('p', { 'class': 'spinning' }, _('Downloading and validating latest BGP/APNIC CIDR prefixes...'));
+				function stopPolling() {
+					cancelled = true;
+					if (pollTimer) {
+						window.clearTimeout(pollTimer);
+						pollTimer = null;
+					}
+				}
 				luciUi.showModal(_('Updating ISP CIDR Database'), [
-					E('p', { 'class': 'spinning' }, _('Downloading and validating latest BGP/APNIC CIDR prefixes...'))
+					E('div', { 'class': 'bcmmw' }, [
+						statusLine,
+						E('div', { 'class': 'right', 'style': 'margin-top:12px;display:flex;justify-content:flex-end' }, [
+							E('button', {
+								'class': 'btn cbi-button',
+								'click': function() {
+									stopPolling();
+									luciUi.hideModal();
+									luciUi.addNotification(null, E('p', _('ISP CIDR update continues in the background.')), 'info');
+								}
+							}, _('Run in Background'))
+						])
+					])
 				]);
-				mw.callUpdateIspDb(ispId).then(function(res) {
+
+				function finishUpdate(ust) {
+					stopPolling();
 					luciUi.hideModal();
-					if (res && (res.ok || res.partial_ok)) {
+					if (ust && (ust.ok || ust.partial_ok)) {
 						luciUi.addNotification(null, E('p', _('ISP CIDR database updated successfully.')), 'info');
 						reload(false);
 					} else {
-						luciUi.addNotification(null, E('p', (res && res.error) || _('ISP CIDR update failed (offline built-in pack remains active).')), 'error');
+						luciUi.addNotification(null, E('p', (ust && ust.error) || _('ISP CIDR update failed (offline built-in pack remains active).')), 'error');
 					}
+				}
+
+				function pollProgress(attempt) {
+					if (cancelled)
+						return;
+					if (attempt >= 90) {
+						stopPolling();
+						luciUi.hideModal();
+						luciUi.addNotification(null, E('p', _('ISP CIDR update is still running in the background; refresh later to view updated counts.')), 'info');
+						return;
+					}
+					pollTimer = window.setTimeout(function() {
+						if (cancelled)
+							return;
+						mw.callIspStatus().then(function(stRes) {
+							if (cancelled)
+								return;
+							var ust = stRes && stRes.update_status;
+							if (!ust || !ust.running) {
+								finishUpdate(ust || { ok: true });
+								return;
+							}
+							var done = Number(ust.done) || 0;
+							var total = Number(ust.total) || 1;
+							statusLine.textContent = _('Downloading and validating latest BGP/APNIC CIDR prefixes...') + ' (' + done + '/' + total + ')';
+							pollProgress(attempt + 1);
+						}, function() {
+							if (!cancelled)
+								pollProgress(attempt + 1);
+						});
+					}, 2000);
+				}
+
+				mw.callUpdateIspDb(ispId).then(function(res) {
+					if (cancelled)
+						return;
+					if (!res) {
+						finishUpdate(null);
+						return;
+					}
+					if (res.started || res.running) {
+						var ust0 = res.update_status || {};
+						var done0 = Number(ust0.done) || 0;
+						var total0 = Number(ust0.total) || 1;
+						statusLine.textContent = _('Downloading and validating latest BGP/APNIC CIDR prefixes...') + ' (' + done0 + '/' + total0 + ')';
+						pollProgress(0);
+						return;
+					}
+					finishUpdate(res);
 				}, function(err) {
+					stopPolling();
 					luciUi.hideModal();
-					luciUi.addNotification(null, E('p', String(err && err.message ? err.message : err)), 'error');
+					mw.showRpcError(err);
 				});
 			}
 
@@ -1453,7 +1563,7 @@ return view.extend({
 						E('button', { 'class': 'btn cbi-button', 'click': function() { self.openIspImportModal(it, reload); } }, _('Manual Import')),
 						it.has_custom ? E('button', {
 							'class': 'btn cbi-button cbi-button-negative',
-							'click': function() { mw.callResetIspDb(it.id).then(reload); }
+							'click': function() { mw.callResetIspDb(it.id).then(function() { reload(false); }).catch(mw.showRpcError); }
 						}, _('Reset')) : ''
 					]))
 				]);
@@ -1490,7 +1600,19 @@ return view.extend({
 					E('td', { 'class': 'mw-mono' }, (is.entries || []).length + ' ' + _('entries')),
 					E('td', {}, E('div', { 'class': 'mw-actions' }, [
 						E('button', { 'class': 'btn cbi-button', 'click': function() { self.openIpsetModal(is, function() { reload(true); }); } }, _('Edit')),
-						E('button', { 'class': 'btn cbi-button cbi-button-negative', 'click': function() { mw.callDeleteIpset(is.id).then(function() { reload(true); }); } }, _('Delete'))
+						E('button', {
+							'class': 'btn cbi-button cbi-button-negative',
+							'click': function() {
+								mw.confirmAction(
+									_('Confirm Delete IP-Set'),
+									_('Are you sure you want to delete IP-Set "%s"?').format(is.name || is.id),
+									_('Delete'),
+									function() {
+										mw.callDeleteIpset(is.id).then(function() { reload(true); }).catch(mw.showRpcError);
+									}
+								);
+							}
+						}, _('Delete'))
 					]))
 				]);
 			});
@@ -1559,8 +1681,8 @@ return view.extend({
 			var tierBar = E('div', { 'class': 'mw-tier-bar' }, [
 				E('button', {
 					'type': 'button',
-					'class': 'mw-tier-step' + (proTab === 'rules' ? ' is-active' : ''),
-					'click': function() { proTab = 'rules'; renderAll('pro'); }
+					'class': 'mw-tier-step' + (proTier === 't1' ? ' is-active' : ''),
+					'click': function() { proTab = 'rules'; proTier = 't1'; renderAll('pro'); }
 				}, [
 					E('span', { 'class': 'mw-tier-tag' }, 'TIER 1 →'),
 					E('span', { 'class': 'mw-tier-name' }, _('Explicit Steering Rules')),
@@ -1568,8 +1690,8 @@ return view.extend({
 				]),
 				E('button', {
 					'type': 'button',
-					'class': 'mw-tier-step' + (proTab === 'pools' ? ' is-active' : ''),
-					'click': function() { proTab = 'pools'; renderAll('pro'); }
+					'class': 'mw-tier-step' + (proTier === 't2' ? ' is-active' : ''),
+					'click': function() { proTab = 'pools'; proTier = 't2'; renderAll('pro'); }
 				}, [
 					E('span', { 'class': 'mw-tier-tag' }, 'TIER 2 →'),
 					E('span', { 'class': 'mw-tier-name' }, _('P2P / BT Aggregation')),
@@ -1577,8 +1699,8 @@ return view.extend({
 				]),
 				E('button', {
 					'type': 'button',
-					'class': 'mw-tier-step' + (proTab === 'autopilot' ? ' is-active' : ''),
-					'click': function() { proTab = 'autopilot'; renderAll('pro'); }
+					'class': 'mw-tier-step' + (proTier === 't3' ? ' is-active' : ''),
+					'click': function() { proTab = 'autopilot'; proTier = 't3'; renderAll('pro'); }
 				}, [
 					E('span', { 'class': 'mw-tier-tag' }, 'TIER 3a/3b →'),
 					E('span', { 'class': 'mw-tier-name' }, _('Auto-Pilot & /24 Affinity')),
@@ -1586,8 +1708,8 @@ return view.extend({
 				]),
 				E('button', {
 					'type': 'button',
-					'class': 'mw-tier-step' + (proTab === 'pools' ? ' is-active' : ''),
-					'click': function() { proTab = 'pools'; renderAll('pro'); }
+					'class': 'mw-tier-step' + (proTier === 't4' ? ' is-active' : ''),
+					'click': function() { proTab = 'pools'; proTier = 't4'; renderAll('pro'); }
 				}, [
 					E('span', { 'class': 'mw-tier-tag' }, 'TIER 4'),
 					E('span', { 'class': 'mw-tier-name' }, _('Pools & Persistence')),
@@ -1608,6 +1730,7 @@ return view.extend({
 					'class': 'mw-pro-ws-tab' + (proTab === ws.id ? ' is-active' : ''),
 					'click': function() {
 						proTab = ws.id;
+						proTier = ws.id === 'rules' ? 't1' : (ws.id === 'autopilot' ? 't3' : (ws.id === 'pools' ? 't4' : ''));
 						renderAll('pro');
 					}
 				}, [
@@ -1642,8 +1765,13 @@ return view.extend({
 			rootSlot.appendChild(tierBar);
 			rootSlot.appendChild(proWsBar);
 			if (proTab === 'pools') {
-				rootSlot.appendChild(poolCard);
-				rootSlot.appendChild(p2pCard);
+				if (proTier === 't2') {
+					rootSlot.appendChild(p2pCard);
+					rootSlot.appendChild(poolCard);
+				} else {
+					rootSlot.appendChild(poolCard);
+					rootSlot.appendChild(p2pCard);
+				}
 			} else if (proTab === 'autopilot') {
 				rootSlot.appendChild(proApCard);
 			} else if (proTab === 'sets') {

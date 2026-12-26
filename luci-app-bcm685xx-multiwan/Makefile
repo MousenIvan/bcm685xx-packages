@@ -22,7 +22,6 @@ CONFIG_LUCI_CSSTIDY:=
 
 define Package/luci-app-bcm685xx-multiwan/conffiles
 /etc/config/bcm685xx_multiwan
-/etc/bcm685xx-multiwan/
 endef
 
 define Package/luci-app-bcm685xx-multiwan/postinst
@@ -37,7 +36,7 @@ endef
 define Package/luci-app-bcm685xx-multiwan/prerm
 #!/bin/sh
 [ -n "$${IPKG_INSTROOT}" ] && exit 0
-[ "$$1" = "upgrade" ] && exit 0
+[ "$${PKG_UPGRADE}" = "1" ] || [ "$$1" = "upgrade" ] && exit 0
 /etc/init.d/bcm685xx-multiwan stop >/dev/null 2>&1 || true
 [ -x /usr/libexec/bcm685xx-multiwan-apply ] && /usr/libexec/bcm685xx-multiwan-apply cleanup >/dev/null 2>&1 || true
 exit 0

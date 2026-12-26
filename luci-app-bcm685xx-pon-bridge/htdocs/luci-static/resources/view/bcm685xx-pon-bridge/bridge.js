@@ -39,13 +39,6 @@ var callRollback = rpc.declare({
 	expect: {}
 });
 
-var callSetNatcL2b = rpc.declare({
-	object: 'luci.bcm685xx-pon-bridge',
-	method: 'set_natc_l2b',
-	params: ['enabled'],
-	expect: {}
-});
-
 var callSetFdbCore = rpc.declare({
 	object: 'luci.bcm685xx-pon-bridge',
 	method: 'set_fdb_core',
@@ -53,8 +46,21 @@ var callSetFdbCore = rpc.declare({
 	expect: {}
 });
 
-var PB_CSS_VER = '20261226a';
+var PB_CSS_VER = '20261226b';
 var PB_CACHE_KEY = 'bcm_pon_bridge_v1';
+
+function hasMenuRoute(tree, path) {
+	if (!tree || !path)
+		return false;
+	var node = tree;
+	var parts = String(path).split('/');
+	for (var i = 0; i < parts.length; i++) {
+		if (!node || !node.children || !node.children[parts[i]])
+			return false;
+		node = node.children[parts[i]];
+	}
+	return !!node;
+}
 
 var SERVICE_TYPES = [
 	{ id: 'internet', label: _('Internet'), tone: 'good' },
@@ -166,6 +172,8 @@ function translateIssue(item) {
 		return _('Bridge %s has an invalid 802.1p PCP priority (expected 0-7 or blank).').format(item.bridge || '');
 	case 'BAD_PORT':
 		return _('Bridge %s references unavailable LAN port %s.').format(item.bridge || '', item.port || '');
+	case 'UPLINK_PORT_CONFLICT':
+		return _('Bridge %s cannot use uplink %s as a downstream LAN port.').format(item.bridge || '', item.port || '');
 	case 'BAD_TAGGED_PORT':
 		return _('Bridge %s has an invalid tagged port entry "%s" (expected port:vid).').format(item.bridge || '', item.token || '');
 	case 'TAGGED_NEEDS_VID':
@@ -176,8 +184,6 @@ function translateIssue(item) {
 		return _('Firewall wan-zone auto-binding is off. Ensure every pb_* bridge interface belongs to a firewall zone with Hardware Flow Offloading enabled, otherwise L2 bridging falls back to CPU.');
 	case 'HW_OFFLOAD_DISABLED':
 		return _('Firewall Software/Hardware Flow Offloading is currently disabled. Enable it for hardware-accelerated L2 bridging.');
-	case 'NATC_L2B_DISABLED':
-		return _('BCM6856 Runner NATC L2 Bridge Fastpath (natc_l2b) is disabled. Enable it for XRDP hardware L2 bridging.');
 	case 'NO_ACTIVE_BRIDGES':
 		return _('PON L2 Bridge is enabled, but no bridge rules are enabled yet.');
 	case 'UPLINK_TRANSPARENT_MIX':
@@ -193,16 +199,14 @@ function hwReasonText(hw) {
 	switch (hw.reason) {
 	case 'flowtable_bound':
 		return hw.hash_fdb_active
-			? _('NATC L2B + Core 4 HASH FDB active')
-			: _('NATC L2B & HW flowtable bound');
+			? _('NATC + Core 4 HASH L2 FDB active')
+			: _('HW flowtable bound (Core 4 FDB standby)');
 	case 'ports_not_in_flowtable':
 		return _('Missing in flowtable: %s').format((hw.missing_ports || []).join(', '));
 	case 'hw_flowtable_inactive':
 		return _('HW flowtable inactive');
 	case 'rnr_disabled':
 		return _('Runner NATC disabled');
-	case 'natc_l2b_disabled':
-		return _('Runner natc_l2b disabled');
 	case 'pon_link_down':
 		return _('PON optical link down');
 	default:
@@ -210,15 +214,27 @@ function hwReasonText(hw) {
 	}
 }
 
-function bridgesEqual(a, b) {
+function detectDefaultUplink(data) {
+	if (data && data.default_uplink)
+		return data.default_uplink;
+	var pon = (data && data.pon) || {};
+	if (pon.uplink_dev)
+		return pon.uplink_dev;
+	if (pon.exists)
+		return 'pon0';
+	return 'eth0';
+}
+
+function bridgesEqual(a, b, defaultUplink) {
 	if (!a || !b)
 		return false;
+	var defUp = defaultUplink || 'eth0';
 	return JSON.stringify({
 		id: a.id,
 		enabled: !!a.enabled,
 		name: a.name || '',
 		service_type: a.service_type || 'custom',
-		uplink_dev: a.uplink_dev || 'pon0',
+		uplink_dev: a.uplink_dev || defUp,
 		vid: String(a.vid == null ? '' : a.vid),
 		pcp: String(a.pcp == null ? '' : a.pcp),
 		untagged_ports: a.untagged_ports || [],
@@ -230,7 +246,7 @@ function bridgesEqual(a, b) {
 		enabled: !!b.enabled,
 		name: b.name || '',
 		service_type: b.service_type || 'custom',
-		uplink_dev: b.uplink_dev || 'pon0',
+		uplink_dev: b.uplink_dev || defUp,
 		vid: String(b.vid == null ? '' : b.vid),
 		pcp: String(b.pcp == null ? '' : b.pcp),
 		untagged_ports: b.untagged_ports || [],
@@ -297,9 +313,17 @@ return view.extend({
 		return _('Local UCI');
 	},
 
+	getDefaultUplink: function() {
+		return detectDefaultUplink(this.data);
+	},
+
 	detectPresetDefaults: function() {
-		var ports = (this.data && this.data.ports) || [];
-		var primary = 'eth0';
+		var uplink = this.getDefaultUplink();
+		var allPorts = (this.data && this.data.ports) || [];
+		var ports = allPorts.filter(function(p) { return p.name !== uplink; });
+		if (!ports.length)
+			ports = allPorts;
+		var primary = ports.length > 0 ? ports[0].name : (uplink === 'eth0' ? 'eth1' : 'eth0');
 		var bestSpeed = -1;
 		for (var i = 0; i < ports.length; i++) {
 			var sp = ports[i].speed || (ports[i].name === 'eth0' ? 2500 : 0);
@@ -327,6 +351,7 @@ return view.extend({
 		var vid3 = items.length > 2 ? String(items[2].vid) : '';
 		var vid4 = items.length > 3 ? String(items[3].vid) : '';
 		return {
+			uplink: uplink,
 			primary: primary,
 			secondary: secondary,
 			vid1: vid1,
@@ -337,6 +362,7 @@ return view.extend({
 	},
 
 	applyPresetConfig: function(kind, opts) {
+		var uplink = (opts && opts.uplink) || this.getDefaultUplink();
 		var primary = opts.primary;
 		var secondary = opts.secondary;
 		var vid1 = String(opts.vid1 || '').trim();
@@ -348,7 +374,6 @@ return view.extend({
 		this.draft.global.enabled = true;
 		this.draft.global.manage_firewall = true;
 		this.draft.global.ensure_hw_offload = true;
-		this.draft.global.ensure_natc_l2b = true;
 		this.draft.global.disable_native_wan = true;
 
 		if (kind === 'broadband') {
@@ -357,7 +382,7 @@ return view.extend({
 				enabled: true,
 				name: _('Broadband Bridge'),
 				service_type: 'internet',
-				uplink_dev: 'pon0',
+				uplink_dev: uplink,
 				vid: vid1,
 				pcp: '',
 				untagged_ports: [primary],
@@ -371,7 +396,7 @@ return view.extend({
 				enabled: true,
 				name: _('Full Transparent Bridge'),
 				service_type: 'transparent',
-				uplink_dev: 'pon0',
+				uplink_dev: uplink,
 				vid: '',
 				pcp: '',
 				untagged_ports: [primary],
@@ -386,7 +411,7 @@ return view.extend({
 					enabled: true,
 					name: _('Broadband Bridge'),
 					service_type: 'internet',
-					uplink_dev: 'pon0',
+					uplink_dev: uplink,
 					vid: vid1,
 					pcp: '',
 					untagged_ports: [primary],
@@ -399,7 +424,7 @@ return view.extend({
 					enabled: true,
 					name: _('IPTV Tagged Mux'),
 					service_type: 'iptv',
-					uplink_dev: 'pon0',
+					uplink_dev: uplink,
 					vid: vid2,
 					pcp: '4',
 					untagged_ports: [],
@@ -415,7 +440,7 @@ return view.extend({
 					enabled: true,
 					name: _('Broadband Bridge'),
 					service_type: 'internet',
-					uplink_dev: 'pon0',
+					uplink_dev: uplink,
 					vid: vid1,
 					pcp: '',
 					untagged_ports: [primary],
@@ -428,7 +453,7 @@ return view.extend({
 					enabled: true,
 					name: _('IPTV Dedicated Port'),
 					service_type: 'iptv',
-					uplink_dev: 'pon0',
+					uplink_dev: uplink,
 					vid: vid2,
 					pcp: '4',
 					untagged_ports: [secondary],
@@ -443,7 +468,7 @@ return view.extend({
 				enabled: true,
 				name: _('Internet Service'),
 				service_type: 'internet',
-				uplink_dev: 'pon0',
+				uplink_dev: uplink,
 				vid: vid1,
 				pcp: '0',
 				untagged_ports: [primary],
@@ -457,7 +482,7 @@ return view.extend({
 					enabled: true,
 					name: _('IPTV Service'),
 					service_type: 'iptv',
-					uplink_dev: 'pon0',
+					uplink_dev: uplink,
 					vid: vid2,
 					pcp: '4',
 					untagged_ports: secondary && opts.iptvDedicated ? [secondary] : [],
@@ -472,7 +497,7 @@ return view.extend({
 					enabled: true,
 					name: _('VoIP Service'),
 					service_type: 'voip',
-					uplink_dev: 'pon0',
+					uplink_dev: uplink,
 					vid: vid3,
 					pcp: '5',
 					untagged_ports: [],
@@ -487,7 +512,7 @@ return view.extend({
 					enabled: true,
 					name: _('TR069 Management'),
 					service_type: 'tr069',
-					uplink_dev: 'pon0',
+					uplink_dev: uplink,
 					vid: vid4,
 					pcp: '0',
 					untagged_ports: [],
@@ -512,10 +537,13 @@ return view.extend({
 			this.applyPresetConfig('transparent', def);
 			return;
 		}
-		var ports = (this.data && this.data.ports) || [
+		var rawPorts = (this.data && this.data.ports) || [
 			{ name: 'eth0', speed: 2500, carrier: false },
 			{ name: 'eth1', speed: 1000, carrier: false }
 		];
+		var ports = rawPorts.filter(function(p) { return p.name !== def.uplink; });
+		if (!ports.length)
+			ports = rawPorts;
 		var vlanItems = this.getDiscoveredVlanItems();
 		var isMulti = (kind === 'multiservice');
 		var needIptv = (kind === 'singleline' || kind === 'dualport');
@@ -694,6 +722,7 @@ return view.extend({
 								self.modalOpen = false;
 								luciUi.hideModal();
 								self.applyPresetConfig(kind, {
+									uplink: def.uplink,
 									primary: fPort1.value,
 									secondary: needSecondPort ? fPort2.value : def.secondary,
 									iptvDedicated: isMulti && !!cbIptvDedicated.checked,
@@ -712,9 +741,13 @@ return view.extend({
 
 	refreshStatus: function(resetDraft) {
 		var self = this;
+		if (self._disposed || (self._mounted && (!self.rootEl || !self.rootEl.isConnected)))
+			return Promise.resolve();
 		if (self._refreshInFlight)
 			return self._refreshInFlight;
 		self._refreshInFlight = callStatus().then(function(res) {
+			if (self._disposed || (self._mounted && (!self.rootEl || !self.rootEl.isConnected)))
+				return;
 			if (res && res.ok) {
 				ui.cacheSet(PB_CACHE_KEY, res);
 				self.data = res;
@@ -733,8 +766,15 @@ return view.extend({
 
 	schedulePostApplyRefreshes: function() {
 		var self = this;
-		window.setTimeout(function() { self.refreshStatus(false); }, 3500);
-		window.setTimeout(function() { self.refreshStatus(false); }, 7000);
+		[3500, 7000].forEach(function(ms) {
+			var tid = window.setTimeout(function() {
+				if (self._disposed || !self.rootEl || !self.rootEl.isConnected)
+					return;
+				self.refreshStatus(false);
+			}, ms);
+			if (self._timers)
+				self._timers.push(tid);
+		});
 	},
 
 	doSaveAndApply: function() {
@@ -772,7 +812,7 @@ return view.extend({
 				self.selectedPreset = null;
 				luciUi.addNotification(null, E('p', {},
 					ares.enabled
-						? _('PON L2 Bridge configuration applied. Network and firewall are reloading; Runner NATC L2B and flowtable status will refresh automatically.')
+						? _('PON L2 Bridge configuration applied. Network and firewall are reloading; Runner Core 4 HASH L2 FDB and flowtable status will refresh automatically.')
 						: _('PON L2 Bridge disabled and managed network/firewall changes have been cleaned up.')), 'info');
 				self.refreshStatus(true);
 				self.schedulePostApplyRefreshes();
@@ -792,7 +832,7 @@ return view.extend({
 		luciUi.showModal(_('Confirm Rollback'), [
 			E('div', { 'class': 'bcm-pb' }, [
 				E('p', { 'class': 'pb-subtitle', 'style': 'color:var(--pb-text);' },
-					_('This will disable PON L2 Bridge, remove all pb_* managed bridges/interfaces, and restore br-lan ports, firewall settings, Runner NATC L2B state, and disabled WAN interfaces from the saved snapshot.')),
+					_('This will disable PON L2 Bridge, remove all pb_* managed bridges/interfaces, and restore br-lan ports, firewall settings, and disabled WAN interfaces from the saved snapshot.')),
 				E('div', { 'class': 'pb-modal-footer' }, [
 					E('button', {
 						'type': 'button',
@@ -891,10 +931,13 @@ return view.extend({
 				lines.push('  option auto ' + it.auto);
 				lines.push('');
 			});
+			var rnrState = (self.data && self.data.runner && self.data.runner.state) || {};
+			var fdbState = (self.data && self.data.runner && self.data.runner.fdb) || {};
+			var fdbOn = !!(fdbState.active || rnrState.core4_active);
 			lines.push('# Management br-lan physical ports kept: ' + ((plan.lan_ports || []).join(', ') || '(none)'));
 			lines.push('# Firewall wan zone additions: ' + ((plan.wan_zone_ifaces || []).join(', ') || '(none)'));
 			lines.push('# Firewall HW flow offloading: ' + (plan.ensure_hw_offload ? 'force flow_offloading=1 & flow_offloading_hw=1' : 'unchanged'));
-			lines.push('# BCM6856 Runner NATC L2B fastpath: ' + (plan.ensure_natc_l2b ? 'enable natc_l2b (bit 1)' : 'unchanged'));
+			lines.push('# BCM6856 Runner Core 4 HASH L2 FDB: ' + (fdbOn ? 'active (/sys/kernel/bcm6856_rnr/fdb_table)' : 'standby (start Core 4 hash_l2_fdb for hardware MAC learning)'));
 			lines.push('# Native WAN interfaces to disable: ' + ((plan.disable_ifaces || []).join(', ') || '(none)'));
 			lines.push('# Isolated downstream bridge ports: ' + ((plan.isolated_ports || []).join(', ') || '(none)'));
 
@@ -934,6 +977,7 @@ return view.extend({
 	openBridgeModal: function(editIdx, prefill) {
 		var self = this;
 		var isEdit = (editIdx != null && editIdx >= 0);
+		var defUplink = self.getDefaultUplink();
 		var existingIds = (self.draft.bridges || []).map(function(b, idx) {
 			return idx === editIdx ? '' : b.id;
 		});
@@ -942,7 +986,7 @@ return view.extend({
 			enabled: true,
 			name: (prefill && prefill.name) || '',
 			service_type: (prefill && prefill.service_type) || 'internet',
-			uplink_dev: 'pon0',
+			uplink_dev: defUplink,
 			vid: (prefill && prefill.vid != null) ? String(prefill.vid) : '',
 			pcp: '',
 			untagged_ports: [],
@@ -965,7 +1009,7 @@ return view.extend({
 		var svcSel = E('select', {}, SERVICE_TYPES.map(function(s) {
 			return E('option', { 'value': s.id, 'selected': (src.service_type || 'custom') === s.id ? 'selected' : null }, s.label);
 		}));
-		var uplinkInput = E('input', { 'type': 'text', 'value': src.uplink_dev || 'pon0', 'placeholder': 'pon0' });
+		var uplinkInput = E('input', { 'type': 'text', 'value': src.uplink_dev || defUplink, 'placeholder': defUplink });
 		var vidInput = E('input', { 'type': 'text', 'value': src.vid || '', 'placeholder': _('1-4094 (blank = transparent)') });
 		var pcpInput = E('input', { 'type': 'text', 'value': src.pcp || '', 'placeholder': _('0-7 (optional)') });
 		var enCheck = E('input', { 'type': 'checkbox', 'checked': src.enabled ? 'checked' : null });
@@ -1070,7 +1114,7 @@ return view.extend({
 						E('div', { 'class': 'pb-field' }, [
 							E('label', {}, _('Uplink Device')),
 							uplinkInput,
-							E('small', {}, _('Usually pon0 for Broadcom BCM685xx optical PON uplink.'))
+							E('small', {}, _('Detected default uplink: %s (pon0 when PON netdev is present, otherwise eth0 2.5G).').format(defUplink))
 						]),
 						E('div', { 'class': 'pb-field' }, vidFieldChildren),
 						E('div', { 'class': 'pb-field' }, [
@@ -1188,7 +1232,7 @@ return view.extend({
 									enabled: !!enCheck.checked,
 									name: nameInput.value.trim() || bid,
 									service_type: svcSel.value || (vidStr === '' ? 'transparent' : 'custom'),
-									uplink_dev: uplinkInput.value.trim() || 'pon0',
+									uplink_dev: uplinkInput.value.trim() || defUplink,
 									vid: vidStr,
 									pcp: pcpStr,
 									untagged_ports: selUntagged,
@@ -1213,17 +1257,33 @@ return view.extend({
 		]);
 	},
 
+	canOpenRunnerUi: function() {
+		if (this._menuRoutes)
+			return !!this._menuRoutes.rnr;
+		var apps = this.data && this.data.apps;
+		return !!(apps && apps.rnr_luci);
+	},
+
+	canOpenMultiwanUi: function() {
+		if (this._menuRoutes)
+			return !!this._menuRoutes.multiwan;
+		var apps = this.data && this.data.apps;
+		return !!(apps && apps.multiwan_luci);
+	},
+
 	renderAlerts: function() {
 		var nodes = [];
 		var d = this.data || {};
 		if (d.multiwan && d.multiwan.enabled) {
+			var mwMsg = [
+				_('luci-app-bcm685xx-multiwan is currently enabled and manages br-lan / pon0. Use Multi-WAN for bridging or disable it before activating this plugin. ')
+			];
+			if (this.canOpenMultiwanUi())
+				mwMsg.push(E('a', { 'href': L.url('admin/network/bcm685xx_multiwan/services') }, _('Open Multi-WAN')));
 			nodes.push(E('div', { 'class': 'pb-banner is-danger' }, [
 				E('div', { 'class': 'pb-banner-body' }, [
 					E('div', { 'class': 'pb-banner-title' }, _('Multi-WAN Conflict Detected')),
-					E('div', {}, [
-						_('luci-app-bcm685xx-multiwan is currently enabled and manages br-lan / pon0. Use Multi-WAN for bridging or disable it before activating this plugin. '),
-						E('a', { 'href': L.url('admin/network/bcm685xx_multiwan/services') }, _('Open Multi-WAN'))
-					])
+					E('div', {}, mwMsg)
 				])
 			]));
 		}
@@ -1281,24 +1341,31 @@ return view.extend({
 		var ft = d.flowtables || {};
 		var ports = d.ports || [];
 
+		var defUplink = this.getDefaultUplink();
+		var isPon = (defUplink === 'pon0');
 		var upPorts = ports.filter(function(p) { return p.carrier; });
-		var ponUp = !!(ps.link_up || pon.carrier);
-		var hwReady = !!(rnr.available ? (rnr.enabled && rnr.natc_l2b && (ft.hw_offload || rnr.ft_bindings > 0)) : ft.hw_offload);
+		var uplinkUp = isPon ? !!(ps.link_up || pon.carrier) : !!pon.carrier;
+		var uplinkPresent = isPon ? !!pon.exists : !!(pon.uplink_exists || pon.exists);
+		var hwReady = !!(rnr.available ? (rnr.enabled && (ft.hw_offload || rnr.ft_bindings > 0)) : ft.hw_offload);
 		var fdbActive = !!(fdb.active || rnr.core4_active);
 
-		var ponStateBadge = ps.driver_loaded
+		var uplinkStateBadge = (isPon && ps.driver_loaded)
 			? ((ps.onu_state || 'O1') + (ps.active_mode && ps.active_mode !== 'none' ? (' · ' + ps.active_mode) : ''))
-			: (pon.exists ? (ponUp ? _('Link UP') : _('Link DOWN')) : _('Absent'));
+			: (uplinkPresent ? (uplinkUp ? _('Link UP') : _('Link DOWN')) : _('Absent'));
 
-		var ponSub = (pon.in_flowtable ? _('In Flowtable') : _('Not in FT')) +
-			(ps.rx_power_dbm != null ? (' · RX ' + Number(ps.rx_power_dbm).toFixed(2) + ' dBm') : '') +
-			(dp.available && (dp.tcont_count > 0 || dp.gem_count > 0)
+		var uplinkSub = (pon.in_flowtable ? _('In Flowtable') : _('Not in FT')) +
+			(isPon && ps.rx_power_dbm != null ? (' · RX ' + Number(ps.rx_power_dbm).toFixed(2) + ' dBm') : '') +
+			(isPon && dp.available && (dp.tcont_count > 0 || dp.gem_count > 0)
 				? (' · ' + _('T-CONT %d / GEM %d').format(dp.tcont_count || 0, dp.gem_count || 0))
-				: (' · ' + formatBytes(pon.rx_bytes) + ' / ' + formatBytes(pon.tx_bytes)));
+				: ((!isPon && pon.speed > 0 ? (' · ' + formatSpeed(pon)) : '') + ' · ' + formatBytes(pon.rx_bytes) + ' / ' + formatBytes(pon.tx_bytes)));
 
-		var rnrSub = (rnr.natc_l2b ? _('natc_l2b ON') : _('natc_l2b OFF')) +
+		var rnrSub = (ft.hw_offload || (rnr.ft_bindings || 0) > 0 ? _('HW Offload ON') : _('HW Offload OFF')) +
 			' · ' + _('Bindings %d').format(rnr.ft_bindings || 0) +
 			' · ' + _('Flows %d').format(rnr.active_flows || 0);
+
+		var fdbBadge = fdbActive
+			? _('Active')
+			: (rnr.available ? (rnr.core4_powered ? _('Halted') : _('BPCM Off')) : _('Unavailable'));
 
 		var fdbSub = fdbActive
 			? (_('Hits %d · Learned %d · CAM %d/48').format(fdb.hits || 0, fdb.learned || 0, fdb.cam_used || 0))
@@ -1309,39 +1376,46 @@ return view.extend({
 			: _('No LAN link detected');
 
 		return E('div', { 'class': 'pb-kpi-grid' }, [
-			E('div', { 'class': 'pb-kpi ' + (ponUp ? 'is-good' : 'is-warn') }, [
+			E('div', { 'class': 'pb-kpi ' + (uplinkUp ? 'is-good' : 'is-warn') }, [
 				E('div', { 'class': 'pb-kpi-head' }, [
-					E('span', { 'class': 'pb-kpi-label' }, _('PON Optical Uplink')),
-					pill(ponStateBadge, ponUp ? 'good' : 'warn')
+					E('span', { 'class': 'pb-kpi-label' }, isPon ? _('PON Optical Uplink') : _('WAN Uplink')),
+					pill(uplinkStateBadge, uplinkUp ? 'good' : 'warn')
 				]),
-				E('div', { 'class': 'pb-kpi-value' }, 'pon0'),
-				E('div', { 'class': 'pb-kpi-sub' }, ponSub)
+				E('div', { 'class': 'pb-kpi-value' }, defUplink),
+				E('div', { 'class': 'pb-kpi-sub' }, uplinkSub)
 			]),
 			E('div', { 'class': 'pb-kpi ' + (hwReady ? 'is-good' : 'is-warn') }, [
 				E('div', { 'class': 'pb-kpi-head' }, [
-					E('span', { 'class': 'pb-kpi-label' }, _('Runner NATC L2B')),
+					E('span', { 'class': 'pb-kpi-label' }, _('Runner NATC & Flowtable')),
 					pill(hwReady ? _('HW Ready') : _('Not Ready'), hwReady ? 'good' : 'warn')
 				]),
-				E('div', { 'class': 'pb-kpi-value' }, rnr.natc_l2b ? _('L2B Fastpath') : _('L2B Off')),
+				E('div', { 'class': 'pb-kpi-value' }, rnr.available ? (rnr.enabled ? _('NATC Active') : _('NATC Disabled')) : (ft.hw_offload ? _('HW Flowtable') : _('SW Bridge'))),
+				E('div', { 'class': 'pb-kpi-sub' }, rnrSub)
+			]),
+			E('div', { 'class': 'pb-kpi ' + (fdbActive ? 'is-good' : (rnr.available ? 'is-warn' : '')) }, [
+				E('div', { 'class': 'pb-kpi-head' }, [
+					E('span', { 'class': 'pb-kpi-label' }, _('Core 4 HASH L2 FDB')),
+					pill(fdbBadge, fdbActive ? 'good' : (rnr.available ? 'warn' : ''))
+				]),
+				E('div', { 'class': 'pb-kpi-value' }, fdbActive ? _('%d MACs').format((fdb.entries && fdb.entries.length) || 0) : _('Standby')),
 				E('div', { 'class': 'pb-kpi-sub' }, [
-					E('span', {}, rnrSub),
-					(rnr.available && !rnr.natc_l2b) ? E('button', {
+					E('span', {}, fdbSub),
+					(rnr.available && !fdbActive) ? E('button', {
 						'type': 'button',
 						'class': 'pb-btn pb-btn-ghost pb-btn-sm',
 						'style': 'margin-left:8px;',
 						'click': function() {
-							callSetNatcL2b(true).then(function() { self.refreshStatus(false); });
+							callSetFdbCore(true).then(function(r) {
+								if (r && r.ok === false)
+									luciUi.addNotification(_('Error'), E('p', {}, r.error || _('Failed to start Core 4 HASH L2 FDB')), 'error');
+								self.refreshStatus(false);
+							}).catch(function(err) {
+								luciUi.addNotification(_('Error'), E('p', {}, String((err && err.message) || err || _('Failed to start Core 4 HASH L2 FDB'))), 'error');
+								self.refreshStatus(false);
+							});
 						}
-					}, _('Enable')) : null
+					}, _('Start Core 4')) : null
 				])
-			]),
-			E('div', { 'class': 'pb-kpi ' + (fdbActive ? 'is-info' : '') }, [
-				E('div', { 'class': 'pb-kpi-head' }, [
-					E('span', { 'class': 'pb-kpi-label' }, _('Core 4 HASH L2 FDB')),
-					pill(fdbActive ? _('Active') : _('Idle'), fdbActive ? 'info' : '')
-				]),
-				E('div', { 'class': 'pb-kpi-value' }, fdbActive ? _('%d MACs').format((fdb.entries && fdb.entries.length) || 0) : _('Standby')),
-				E('div', { 'class': 'pb-kpi-sub' }, fdbSub)
 			]),
 			E('div', { 'class': 'pb-kpi ' + (upPorts.length > 0 ? 'is-accent' : '') }, [
 				E('div', { 'class': 'pb-kpi-head' }, [
@@ -1365,7 +1439,7 @@ return view.extend({
 			{
 				id: 'broadband',
 				title: _('Broadband Pure Bridge'),
-				badge: 'NATC L2B',
+				badge: _('HW FDB'),
 				tone: 'good',
 				desc: _('Bridge your ISP broadband VLAN untagged to a LAN port (e.g. %s) for main router PPPoE/DHCP dialing while keeping remaining ports in br-lan.').format(def.primary)
 			},
@@ -1374,7 +1448,7 @@ return view.extend({
 				title: _('Full Transparent Bridge'),
 				badge: _('Transparent'),
 				tone: 'accent',
-				desc: _('Pass raw pon0 (all VLANs intact) straight to %s so your main router handles all local ISP VLAN tags without configuring VLAN IDs here.').format(def.primary)
+				desc: _('Pass raw %s (all VLANs intact) straight to %s so your main router handles all local ISP VLAN tags without configuring VLAN IDs here.').format(def.uplink, def.primary)
 			},
 			{
 				id: 'singleline',
@@ -1395,7 +1469,7 @@ return view.extend({
 			presets.push({
 				id: 'dualport',
 				title: _('Internet + Dedicated IPTV'),
-				badge: 'NATC L2B',
+				badge: _('HW FDB'),
 				tone: 'good',
 				desc: _('Bridge broadband VLAN to %s and IPTV VLAN to %s separately with IGMP snooping while keeping management ports safe.').format(def.primary, def.secondary)
 			});
@@ -1471,6 +1545,7 @@ return view.extend({
 
 	renderBridgeTable: function() {
 		var self = this;
+		var defUplink = this.getDefaultUplink();
 		var liveById = {};
 		((this.data && this.data.bridges) || []).forEach(function(b) { liveById[b.id] = b; });
 		var savedById = {};
@@ -1478,7 +1553,7 @@ return view.extend({
 
 		var rows = (this.draft.bridges || []).map(function(b, idx) {
 			var live = liveById[b.id];
-			var sameAsSaved = !self.dirty && savedById[b.id] && bridgesEqual(b, savedById[b.id]);
+			var sameAsSaved = !self.dirty && savedById[b.id] && bridgesEqual(b, savedById[b.id], defUplink);
 			var accelBadge;
 			if (!b.enabled) {
 				accelBadge = pill(_('Disabled'), '');
@@ -1496,7 +1571,7 @@ return view.extend({
 			}
 
 			var sm = serviceMeta(b.service_type || (b.vid ? 'custom' : 'transparent'));
-			var uplinkLabel = b.vid ? ((b.uplink_dev || 'pon0') + '.' + b.vid) : ((b.uplink_dev || 'pon0') + ' (' + _('Transparent') + ')');
+			var uplinkLabel = b.vid ? ((b.uplink_dev || defUplink) + '.' + b.vid) : ((b.uplink_dev || defUplink) + ' (' + _('Transparent') + ')');
 			var portBadges = [];
 			(b.untagged_ports || []).forEach(function(p) {
 				portBadges.push(pill(p + ' · ' + _('Untag'), 'accent', true));
@@ -1608,19 +1683,16 @@ return view.extend({
 			E('div', { 'class': 'pb-card-head' }, [
 				E('div', {}, [
 					E('h3', { 'class': 'pb-card-title' }, _('Hardware Offload & Safety Options')),
-					E('p', { 'class': 'pb-card-desc' }, _('Controls automatic firewall4 flowtable enrollment, BCM6856 Runner NATC L2B activation, native WAN conflict handling, and LAN lockout protection.'))
+					E('p', { 'class': 'pb-card-desc' }, _('Controls automatic firewall4 flowtable enrollment, native WAN conflict handling, and LAN lockout protection. Hardware L2 MAC learning is driven by Runner Core 4 HASH L2 FDB below.'))
 				])
 			]),
 			E('div', { 'class': 'pb-opt-grid' }, [
 				makeOpt('manage_firewall',
 					_('Auto-bind bridges to firewall wan zone'),
-					_('Required on Broadcom BCM685xx so firewall4 puts pon0 and bridged LAN ports into the hardware flowtable.')),
+					_('Required on Broadcom BCM685xx so firewall4 puts the uplink and bridged LAN ports into the hardware flowtable.')),
 				makeOpt('ensure_hw_offload',
 					_('Auto-enable Firewall HW Flow Offloading'),
 					_('Automatically ensures flow_offloading=1 and flow_offloading_hw=1 in /etc/config/firewall.')),
-				makeOpt('ensure_natc_l2b',
-					_('Auto-enable Runner NATC L2B Fastpath'),
-					_('Ensures natc_l2b (bit 1 of /sys/kernel/bcm6856_rnr/features) is enabled when bridges are applied.')),
 				makeOpt('disable_native_wan',
 					_('Auto-disable conflicting native WAN interfaces'),
 					_('Safely disables default wan/wan6 sharing the bridged PON uplink (backed up for one-click Rollback).')),
@@ -1653,7 +1725,14 @@ return view.extend({
 						'type': 'button',
 						'class': 'pb-btn pb-btn-ghost pb-btn-sm',
 						'click': function() {
-							callSetFdbCore(!fdbActive).then(function() { self.refreshStatus(false); });
+							callSetFdbCore(!fdbActive).then(function(r) {
+								if (r && r.ok === false)
+									luciUi.addNotification(_('Error'), E('p', {}, r.error || _('Failed to toggle Core 4 HASH L2 FDB')), 'error');
+								self.refreshStatus(false);
+							}).catch(function(err) {
+								luciUi.addNotification(_('Error'), E('p', {}, String((err && err.message) || err || _('Failed to toggle Core 4 HASH L2 FDB'))), 'error');
+								self.refreshStatus(false);
+							});
 						}
 					}, fdbActive ? _('Halt Core 4') : _('Start Core 4')) : null
 				])
@@ -1749,12 +1828,14 @@ return view.extend({
 				'class': 'pb-btn pb-btn-ghost',
 				'disabled': this.busy ? 'disabled' : null,
 				'click': function() { self.openPreviewModal(); }
-			}, _('Preview Plan')),
-			E('a', {
+			}, _('Preview Plan'))
+		];
+		if (this.canOpenRunnerUi()) {
+			leftActions.push(E('a', {
 				'class': 'pb-btn pb-btn-ghost',
 				'href': L.url('admin/network/bcm6856_accel/runner')
-			}, _('Runner Offload ↗'))
-		];
+			}, _('Runner Offload ↗')));
+		}
 
 		var rightActions = [
 			E('button', {
@@ -1795,10 +1876,10 @@ return view.extend({
 		var header = E('div', { 'class': 'pb-header' }, [
 			E('div', { 'class': 'pb-header-top' }, [
 				E('div', { 'class': 'pb-header-title' }, [
-					E('div', { 'class': 'pb-eyebrow' }, 'BROADCOM BCM685XX · PON L2 HARDWARE BRIDGE'),
+					E('div', { 'class': 'pb-eyebrow' }, _('Broadcom BCM685xx · PON L2 Hardware Bridge')),
 					E('h2', {}, _('PON L2 Hardware Bridge')),
 					E('p', { 'class': 'pb-subtitle' },
-						_('Hardware-accelerated PON to LAN L2 bridge configurator for Broadcom BCM685xx ONUs with Runner NATC L2B and Core 4 HASH FDB awareness.'))
+						_('Hardware-accelerated PON to LAN L2 bridge configurator for Broadcom BCM685xx ONUs with Runner Core 4 HASH L2 FDB and NATC flowtable awareness.'))
 				]),
 				E('div', { 'class': 'pb-header-pin' }, [
 					E('label', { 'class': 'pb-switch-pill' + (g.enabled ? ' is-on' : '') }, [
@@ -1835,7 +1916,6 @@ return view.extend({
 				enabled: false,
 				manage_firewall: true,
 				ensure_hw_offload: true,
-				ensure_natc_l2b: true,
 				disable_native_wan: true,
 				allow_lan_lockout: false
 			},
@@ -1845,18 +1925,78 @@ return view.extend({
 		this.busy = false;
 		this.modalOpen = false;
 		this.selectedPreset = null;
+		this._disposed = false;
+		this._mounted = false;
+		this._timers = [];
+		this._menuRoutes = null;
 		this.rootEl = E('div', {});
 		this.renderAll();
+
+		if (luciUi.menu && typeof luciUi.menu.load === 'function') {
+			luciUi.menu.load().then(function(tree) {
+				if (self._disposed || (self._mounted && (!self.rootEl || !self.rootEl.isConnected)))
+					return;
+				self._menuRoutes = {
+					rnr: hasMenuRoute(tree, 'admin/network/bcm6856_accel/runner'),
+					multiwan: hasMenuRoute(tree, 'admin/network/bcm685xx_multiwan/services')
+				};
+				self.renderAll();
+			}).catch(function() {});
+		}
 
 		if (fromCache)
 			this.refreshStatus(false);
 
-		poll.add(function() {
+		var stopVisible = null;
+		var onPageHide = null;
+		var pollFn = null;
+
+		function cleanup() {
+			if (self._disposed)
+				return;
+			self._disposed = true;
+			if (pollFn)
+				poll.remove(pollFn);
+			if (stopVisible)
+				stopVisible();
+			if (onPageHide && typeof window !== 'undefined')
+				window.removeEventListener('pagehide', onPageHide);
+			if (self._timers) {
+				for (var i = 0; i < self._timers.length; i++)
+					window.clearTimeout(self._timers[i]);
+				self._timers = [];
+			}
+		}
+
+		pollFn = function() {
+			if (self._disposed) {
+				poll.remove(pollFn);
+				return;
+			}
+			if (self.rootEl && self.rootEl.isConnected) {
+				self._mounted = true;
+			}
+			else if (self._mounted) {
+				cleanup();
+				return;
+			}
 			if ((typeof document !== 'undefined' && document.hidden) || self.modalOpen || self.busy)
 				return;
 			return self.refreshStatus(false);
-		}, 5);
-		ui.onVisible(function() {
+		};
+
+		onPageHide = function() { cleanup(); };
+		if (typeof window !== 'undefined') {
+			window.addEventListener('pagehide', onPageHide);
+			self._timers.push(window.setTimeout(function() { self._mounted = true; }, 0));
+		}
+
+		poll.add(pollFn, 5);
+		stopVisible = ui.onVisible(this.rootEl, function() {
+			if (self._disposed || !self.rootEl || !self.rootEl.isConnected) {
+				cleanup();
+				return;
+			}
 			if (!self.modalOpen && !self.busy)
 				self.refreshStatus(false);
 		});

@@ -37,7 +37,7 @@ _has_writable_usb_mount() {
 }
 
 _has_audit_source() {
-	[ -r /sys/kernel/bcm6856_rnr/dpi_audit ] || [ -r /proc/bcm685xx_dpi/audit_log ]
+	[ -r /sys/kernel/bcm6856_rnr/dpi_audit ]
 }
 
 start_service() {

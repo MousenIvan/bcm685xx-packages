@@ -29,15 +29,21 @@ export const MWAN_MAIN_ROUTE_PROTO = 96;
 export const IPTV_V2_RESERVED_TBL  = 108;
 export const IPTV_DEFAULT_REQOPTS  = '1 3 6 15 28 33 121 249';
 
-/* BCM6856 XRDP / Runner / NATC hardware limits. */
-export const HW_SOURCE_MACS_MAX    = 16;
-export const HW_EIF_MAX            = 32;
-export const HW_EIF_TUNNEL_RESERVE = 8;
+/* BCM68560_B1 Core 0 SRAM / XRDP / Runner / NATC hardware limits:
+ *   - PORT_SMAC_TBL @ 0x0240: 8 router source MAC slots (0..7)
+ *   - ENCAP_TBL @ 0x0080: 16 VLAN/PPPoE encapsulation slots (0..15)
+ *   - Core 0 NATC supports single 802.1Q VLAN tag (rejects QinQ CVLAN)
+ */
+export const HW_SOURCE_MACS_MAX    = 8;
+export const HW_ENCAP_MAX          = 16;
+export const HW_EIF_MAX            = HW_ENCAP_MAX;
+export const HW_EIF_TUNNEL_RESERVE = 0;
 export const HW_EIF_USABLE_MAX     = HW_EIF_MAX - HW_EIF_TUNNEL_RESERVE;
-export const HW_MAX_VLAN_TAGS      = 2;
+export const HW_MAX_VLAN_TAGS      = 1;
 export const NATC_V4_MAX           = 8192;
 export const NATC_V6_MAX           = 8192;
 export const NATC_FLOW_MAX         = 16384;
+/* Legacy exported aliases pointing to authentic BCM68560_B1 hardware limits */
 export const FE_SOURCE_MACS_MAX    = HW_SOURCE_MACS_MAX;
 export const FE_EIF_MAX            = HW_EIF_MAX;
 export const FE_EIF_TUNNEL_RESERVE = HW_EIF_TUNNEL_RESERVE;
@@ -45,16 +51,37 @@ export const FE_EIF_USABLE_MAX     = HW_EIF_USABLE_MAX;
 export const FE_MAX_VLAN_TAGS      = HW_MAX_VLAN_TAGS;
 
 export const BCM6856_PORT_SPECS = {
-	pon0: { name: 'pon0', speed: '10G PON', role: 'optical_uplink' },
-	eth0: { name: 'eth0', speed: '2.5G',    role: 'hsgmii_port' },
-	eth1: { name: 'eth1', speed: '1G',      role: 'ge_port' },
-	eth2: { name: 'eth2', speed: '1G',      role: 'ge_port' },
-	eth3: { name: 'eth3', speed: '1G',      role: 'ge_port' }
+	pon0: { name: 'pon0', speed: '2.5G GPON / EPON', role: 'optical_uplink' },
+	eth0: { name: 'eth0', speed: '2.5G',             role: 'hsgmii_port', unimac_port: 5 },
+	eth1: { name: 'eth1', speed: '1G',               role: 'ge_port',     unimac_port: 2 },
+	eth2: { name: 'eth2', speed: '1G',               role: 'ge_port',     unimac_port: 1 },
+	eth3: { name: 'eth3', speed: '1G',               role: 'ge_port',     unimac_port: 0 }
 };
 
 export function is_physical_lan_port(name) {
 	let s = trim('' + (name ?? ''));
-	return !!match(s, /^(eth[0-7]|lan[1-8])$/);
+	return !!match(s, /^eth[0-3]$/);
+}
+
+/**
+ * Auto-detect authentic default uplink device on BCM68560_B1:
+ *   1. Use `pon0` ONLY if `/sys/class/net/pon0` exists;
+ *   2. Otherwise inspect existing UCI `network.wan` physical device;
+ *   3. Otherwise default to `eth0` (2.5G HSGMII UNIMAC port 5).
+ */
+export function detect_default_uplink(u) {
+	if (access('/sys/class/net/pon0', 'r'))
+		return 'pon0';
+	if (u && type(u.get) == 'function') {
+		let wdev = trim('' + (u.get('network', 'wan', 'device') || u.get('network', 'wan', 'ifname') || ''));
+		if (wdev != '' && substr(wdev, 0, 1) != '@') {
+			let phys = replace(wdev, /(\.[0-9]+)+$/, '');
+			let v = valid_iface_name(phys);
+			if (v && v != 'lo' && v != 'br-lan')
+				return v;
+		}
+	}
+	return 'eth0';
 }
 
 export const MANAGED_TAG           = '_bcm685xx_mwan';
@@ -63,9 +90,12 @@ export const STATE_DIR             = '/var/run/bcm685xx-multiwan';
 export const BACKUP_DIR            = '/etc/bcm685xx-multiwan';
 export const SNAPSHOT_PATH         = '/etc/bcm685xx-multiwan/snapshot.json';
 export const TRACKD_STATE_PATH     = '/var/run/bcm685xx-multiwan/state.json';
+export const TRACKD_PID_PATH       = '/var/run/bcm685xx-multiwan/trackd.pid';
 export const TELEMETRY_PATH        = '/var/run/bcm685xx-multiwan/telemetry.json';
 export const UI_ACTIVE_STAMP_PATH  = '/var/run/bcm685xx-multiwan/ui_active.stamp';
 export const APPLY_LOCK_PATH       = '/var/run/bcm685xx-multiwan/apply.lock';
+export const ISP_UPDATE_STATE_PATH = '/var/run/bcm685xx-multiwan/isp_update.json';
+export const AUTOPILOT_LOCK_PATH   = '/var/run/bcm685xx-multiwan/autopilot.lock';
 export const AUTOPILOT_PERSIST_PATH = '/etc/bcm685xx-multiwan/autopilot.json';
 export const AUTOPILOT_RUNTIME_PATH = '/var/run/bcm685xx-multiwan/autopilot_runtime.json';
 export const VALID_UI_MODES        = ['scene', 'pro'];
@@ -506,18 +536,12 @@ export function present_lan_ports() {
 		} catch (e) {}
 	}
 	if (length(ports) == 0) {
-		/* BCM6856 native UNIMAC ports: eth0 (2.5G YT8821C) + eth1..eth3 (1G EGPHY) */
+		/* BCM68560_B1 native UNIMAC ports: eth0 (2.5G HSGMII port 5) + eth1..eth3 (1G ports 2,1,0) */
 		for (let p in ['eth0', 'eth1', 'eth2', 'eth3']) {
 			if (access('/sys/class/net/' + p, 'r')) {
 				seen[p] = true;
 				push(ports, p);
 			}
-		}
-	}
-	if (length(ports) == 0) {
-		for (let p in ['lan1', 'lan2', 'lan3', 'lan4', 'lan5', 'lan6', 'lan7', 'lan8']) {
-			if (access('/sys/class/net/' + p, 'r'))
-				push(ports, p);
 		}
 	}
 	return length(ports) > 0 ? ports : ['eth0', 'eth1', 'eth2', 'eth3'];
@@ -613,7 +637,7 @@ export function inspect_unmanaged_network(u) {
 				let pn = trim('' + p);
 				if (pn == '')
 					continue;
-				/* br-lan's physical eth0..eth3 / lan1..lan8 ports are auto-detached by multiwan; any other port in br-lan or any port in another unmanaged bridge is a real conflict. */
+				/* br-lan's physical eth0..eth3 ports are auto-detached by multiwan; any other port in br-lan or any port in another unmanaged bridge is a real conflict. */
 				if (dname == 'br-lan' && is_physical_lan_port(pn))
 					continue;
 				res.bridged_ports[pn] = dname;
@@ -747,6 +771,8 @@ export function discover_existing_wans(u, netifd, cfg) {
 					phys_uplink = dm[1];
 					vid = pv;
 				}
+			} else {
+				phys_uplink = replace(r.device, /(\.[0-9]+)+$/, '');
 			}
 		}
 
@@ -805,10 +831,11 @@ export function discover_existing_wans(u, netifd, cfg) {
 }
 
 export function load_config(u) {
+	let def_uplink = detect_default_uplink(u);
 	let cfg = {
 		global: {
 			enabled: false,
-			uplink_dev: 'pon0',
+			uplink_dev: def_uplink,
 			manage_firewall: true,
 			probe_interval: 5,
 			probe_timeout: 2,
@@ -854,7 +881,10 @@ export function load_config(u) {
 	u.load('bcm685xx_multiwan');
 	let g = u.get_all('bcm685xx_multiwan', 'global') || {};
 	cfg.global.enabled = is_truthy(g.enabled ?? '0');
-	cfg.global.uplink_dev = valid_iface_name(g.uplink_dev) || 'pon0';
+	let cfg_up = valid_iface_name(g.uplink_dev);
+	if (cfg_up == 'pon0' && !access('/sys/class/net/pon0', 'r'))
+		cfg_up = null;
+	cfg.global.uplink_dev = cfg_up || def_uplink;
 	cfg.global.manage_firewall = is_truthy(g.manage_firewall ?? '1');
 	cfg.global.probe_interval = clamp_int(g.probe_interval ?? g.track_interval, 2, 300, 5);
 	cfg.global.probe_timeout = clamp_int(g.probe_timeout, 1, 30, 2);
@@ -1008,6 +1038,65 @@ export function is_route_mode(mode) {
 	return mode == 'pppoe' || mode == 'dhcp' || mode == 'static' || mode == 'existing';
 }
 
+function find_ipset_family(ipsets, set_id) {
+	if (!ipsets || !set_id || set_id == '')
+		return '';
+	if (type(ipsets) == 'object')
+		return ipsets[set_id] ? (ipsets[set_id].family || '') : '';
+	if (type(ipsets) == 'array') {
+		for (let is in ipsets) {
+			if (is && is.id == set_id)
+				return is.family || '';
+		}
+	}
+	return '';
+}
+
+export function rule_has_v4_only_filter(rule, ipsets) {
+	if (!rule)
+		return false;
+	let fam = rule.family || 'ipv4';
+	if (fam == 'ipv4')
+		return true;
+	if (lc(trim('' + (rule.match_isp ?? ''))) != '')
+		return true;
+	if (rule.src_ip && trim('' + rule.src_ip) != '' && index('' + rule.src_ip, ':') < 0)
+		return true;
+	if (rule.dst_ip && trim('' + rule.dst_ip) != '' && index('' + rule.dst_ip, ':') < 0)
+		return true;
+	if (find_ipset_family(ipsets, rule.dst_ipset) == 'ipv4')
+		return true;
+	return false;
+}
+
+export function rule_has_v6_only_filter(rule, ipsets) {
+	if (!rule)
+		return false;
+	let fam = rule.family || 'ipv4';
+	if (fam == 'ipv6')
+		return true;
+	if (rule.src_ip && trim('' + rule.src_ip) != '' && index('' + rule.src_ip, ':') >= 0)
+		return true;
+	if (rule.dst_ip && trim('' + rule.dst_ip) != '' && index('' + rule.dst_ip, ':') >= 0)
+		return true;
+	if (find_ipset_family(ipsets, rule.dst_ipset) == 'ipv6')
+		return true;
+	return false;
+}
+
+export function redact_plan_secrets(plan) {
+	if (!plan || type(plan) != 'object')
+		return plan;
+	let ifaces = [];
+	for (let it in (plan.interfaces || [])) {
+		let copy = { ...it };
+		if (exists(copy, 'password') && copy.password != null && copy.password != '')
+			copy.password = '[REDACTED]';
+		push(ifaces, copy);
+	}
+	return { ...plan, interfaces: ifaces };
+}
+
 /**
  * Compile normalized multi-WAN & service config into an idempotent, pitfall-free
  * UCI/network/firewall plan with full conflict and BCM6856 FE budget checks.
@@ -1029,7 +1118,7 @@ export function compile_topology(raw_cfg, raw_env) {
 	let warnings = [];
 
 	let g = (raw_cfg && raw_cfg.global) ? raw_cfg.global : {};
-	let uplink_dev = valid_iface_name(g.uplink_dev) || 'pon0';
+	let uplink_dev = valid_iface_name(g.uplink_dev) || detect_default_uplink(null);
 	let allow_lan_lockout = is_truthy(g.allow_lan_lockout ?? '0');
 
 	if (is_truthy(g.enabled ?? '0') && pon_bridge.enabled) {
@@ -2011,7 +2100,7 @@ export function compile_topology(raw_cfg, raw_env) {
 			};
 		} else if (need_macvlan) {
 			/* >=2 routed services sharing one (uplink_dev, VID): stack macvlan (mode=vepa) on top of
-			 * shared_br_name (if mixed with bridge) or base_dev (pon0.<vid> / lan4.<vid> / lan4).
+			 * shared_br_name (if mixed with bridge) or base_dev (eth0.<vid> / eth0 / pon0.<vid>).
 			 * Never place macvlan as a bridge port; mode=vepa avoids bridge-mode sibling hairpin blackhole.
 			 */
 			if (!has_kmod_macvlan) {
@@ -2065,7 +2154,7 @@ export function compile_topology(raw_cfg, raw_env) {
 							code: 'MACVLAN_OUI_MISMATCH',
 							service: rs.id,
 							uplink_dev: phys_up,
-							message: sprintf('Service %s custom MAC %s has a different 3-byte OUI than parent %s (%s); Sharing the parent OUI (%s:xx:xx:xx) is recommended for clean BCM6856 FDB/NATC tracking (%s:xx:xx:xx)',
+							message: sprintf('Service %s custom MAC %s has a different 3-byte OUI than parent %s (%s); sharing the parent OUI (%s:xx:xx:xx) is recommended for clean BCM6856 FDB/NATC tracking',
 								rs.id, rs.macaddr, phys_up, parent_mac, substr(parent_mac, 0, 8))
 						});
 					}
@@ -2366,7 +2455,7 @@ export function compile_topology(raw_cfg, raw_env) {
 		}
 	}
 
-	/* 6. BCM6856 NATC / XRDP hardware resource budget estimate. */
+	/* 6. BCM68560_B1 Core 0 SRAM (PORT_SMAC_TBL=8, ENCAP_TBL=16) hardware resource budget estimate. */
 	let distinct_smacs = 1; /* br-lan */
 	let counted_uplink_smacs = {};
 	let eif_needed = 1; /* br-lan */
@@ -2384,25 +2473,28 @@ export function compile_topology(raw_cfg, raw_env) {
 		}
 	}
 
-	if (distinct_smacs > FE_SOURCE_MACS_MAX) {
+	if (distinct_smacs > HW_SOURCE_MACS_MAX) {
 		push(warnings, {
 			code: 'FE_SMAC_OVER_BUDGET',
-			message: sprintf('Estimated router SMACs (%d) exceed BCM6856 router SMAC budget (%d); extra WANs will gracefully fall back to software offload', distinct_smacs, FE_SOURCE_MACS_MAX)
+			message: sprintf('Estimated router SMACs (%d) exceed BCM6856 Core 0 PORT_SMAC_TBL limit (%d slots); extra WANs will gracefully fall back to software offload', distinct_smacs, HW_SOURCE_MACS_MAX)
 		});
 	}
-	if (eif_needed > FE_EIF_USABLE_MAX) {
+	if (eif_needed > HW_EIF_USABLE_MAX) {
 		push(warnings, {
 			code: 'FE_EIF_OVER_BUDGET',
-			message: sprintf('Estimated L3 hardware interfaces (%d) exceed %d (32 minus 8 tunnel-reserved); extra flows will fall back to software offload', eif_needed, FE_EIF_USABLE_MAX)
+			message: sprintf('Estimated L3 encapsulation entries (%d) exceed BCM6856 Core 0 ENCAP_TBL limit (%d slots); extra flows will fall back to software offload', eif_needed, HW_EIF_USABLE_MAX)
 		});
 	}
 
 	let fe_budget = {
 		smac_est: distinct_smacs,
-		smac_max: FE_SOURCE_MACS_MAX,
+		smac_max: HW_SOURCE_MACS_MAX,
+		encap_est: eif_needed,
+		encap_max: HW_ENCAP_MAX,
 		eif_est: eif_needed,
-		eif_max: FE_EIF_USABLE_MAX,
+		eif_max: HW_EIF_USABLE_MAX,
 		eif_total: HW_EIF_MAX,
+		max_vlan_tags: HW_MAX_VLAN_TAGS,
 		natc_max: NATC_FLOW_MAX,
 		qos_v2_mark_compatible: true,
 		qos_v2_installed: qos_v2.installed,

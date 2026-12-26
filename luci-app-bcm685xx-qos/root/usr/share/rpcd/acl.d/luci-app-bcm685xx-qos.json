@@ -64,8 +64,7 @@
 					"audit_set_group_rate",
 					"mirror_cmd",
 					"set_cnpl_policer",
-					"run_cnpl_selftest",
-					"set_rnr_tuning"
+					"run_cnpl_selftest"
 				],
 				"luci.bcm6856-rnr": [
 					"tcam_set_enabled",

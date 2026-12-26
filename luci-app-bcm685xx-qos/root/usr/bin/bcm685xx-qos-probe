@@ -103,7 +103,7 @@ function collect_router_addrs() {
 	for (let line in split(addr_raw, '\n')) {
 		let m = match(line, /[ \t]inet6?[ \t]+([0-9a-fA-F:.]+)\//);
 		if (m != null)
-			ips[lc(m[1])] = true;
+			ips[qos.canon_ip(m[1])] = true;
 	}
 
 	let link_raw = read_cmd([ip, '-o', 'link', 'show']);
@@ -149,7 +149,6 @@ function read_sample(nft, uci_cfg, audit_plan) {
 	return {
 		hostpol_raw: hl_raw,
 		hostpol: qos.parse_host_limit_nft_status(hl_raw, uci_cfg.hosts, localtime()),
-		te_flow: { te_pm: null },
 		audit_raw: al_raw,
 		audit_mib: qos.parse_applimit_nft_counters(al_raw, audit_plan)
 	};

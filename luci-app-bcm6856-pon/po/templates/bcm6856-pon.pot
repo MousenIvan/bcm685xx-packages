@@ -1,5 +1,5 @@
 msgid ""
-msgstr "Content-Type: text/plain; charset=UTF-8\n"
+msgstr "Content-Type: text/plain; charset=UTF-8"
 
 msgid "%d / %d checks passed (laser verified OFF)."
 msgstr ""
@@ -256,10 +256,10 @@ msgstr ""
 msgid "BBH_RX_LAN (VIQ 0–5) · BBH_RX_WAN (VIQ 6/13) → Runner Thread Wakeup · BBH_TX Egress"
 msgstr ""
 
-msgid "BCM68560 MAC supports 1G EPON; TEWA-1108V BOSA optics are filtered for 1577/1270 nm 10G PON."
+msgid "BCM68560 MAC supports 1G EPON; GN28L97B BOSA optics are filtered for 1577/1270 nm 10G PON."
 msgstr ""
 
-msgid "BCM68560 MAC supports GPON; TEWA-1108V BOSA optics are filtered for 1577/1270 nm 10G PON."
+msgid "BCM68560 MAC supports GPON; GN28L97B BOSA optics are filtered for 1577/1270 nm 10G PON."
 msgstr ""
 
 msgid "BLOCKED @ %s"
@@ -361,9 +361,6 @@ msgstr ""
 msgid "Cancel (Keep Eye-Safe OFF)"
 msgstr ""
 
-msgid "Carrier Authentication Reference"
-msgstr ""
-
 msgid "Carrier Profile"
 msgstr ""
 
@@ -383,9 +380,6 @@ msgid "China Telecom / Unicom / Mobile Logical ONU Identifier (up to 24 bytes)."
 msgstr ""
 
 msgid "China Telecom 10G-EPON"
-msgstr ""
-
-msgid "China Unicom (CU)"
 msgstr ""
 
 msgid "China Unicom (CUC)"
@@ -412,16 +406,10 @@ msgstr ""
 msgid "Clears custom UCI overrides for OLT profile, SN, EPON MAC, Vendor ID, OAM Model, Equipment ID, HW/SW versions, and OMCC version so the device falls back to read-only ubi_factory NVMEM values. Authentication credentials (LOID/passwords) are preserved."
 msgstr ""
 
-msgid "Clears custom UCI overrides for SN, EPON MAC, Vendor ID, OAM Model, Equipment ID, and HW/SW versions so the device falls back to read-only ubi_factory NVMEM values. Authentication credentials (LOID/passwords) are preserved."
-msgstr ""
-
 msgid "Click \"Run Hardware & OMCI Self-Test\" to execute the full diagnostic check suite."
 msgstr ""
 
 msgid "Click a preset to apply field-proven OLT compatibility options and immediately reload the driver & daemon. Your LOID, SN, MAC, and passwords are NEVER overwritten."
-msgstr ""
-
-msgid "Commonly uses LOID (empty password) or GPON SN + PLOAM/Registration ID depending on province. For 10G-EPON OLTs, verify EPON MAC matches the original gateway."
 msgstr ""
 
 msgid "Completed"
@@ -763,9 +751,6 @@ msgstr ""
 msgid "Fraglist GRO Protection"
 msgstr ""
 
-msgid "Frequently authenticates via GPON/XG-PON SN + PLOAM Password / Registration ID. Match Vendor ID and Equipment ID if OLT enforces strict ONU-G checks."
-msgstr ""
-
 msgid "From A2h 0x60/0x61"
 msgstr ""
 
@@ -776,9 +761,6 @@ msgid "Front-Panel LEDs"
 msgstr ""
 
 msgid "GEM / Alloc / ExtVLAN Rules"
-msgstr ""
-
-msgid "GEM / Alloc Count"
 msgstr ""
 
 msgid "GEM Port ID"
@@ -794,9 +776,6 @@ msgid "GPON SN (ITU-T)"
 msgstr ""
 
 msgid "GPON legacy PLOAM password (G.984, up to 10 ASCII bytes or 20 hex chars)."
-msgstr ""
-
-msgid "GPON legacy PLOAM password (G.984, up to 10 bytes or 20 hex chars)."
 msgstr ""
 
 msgid "General & Mode"
@@ -895,9 +874,6 @@ msgstr ""
 msgid "ITU-T G.987 XG-PON1 Registration ID (up to 36 ASCII bytes or 72 even-length hex chars)."
 msgstr ""
 
-msgid "ITU-T G.987 XG-PON1 Registration ID (up to 36 bytes)."
-msgstr ""
-
 msgid "ITU-T SN"
 msgstr ""
 
@@ -914,9 +890,6 @@ msgid "Info"
 msgstr ""
 
 msgid "Inspect 5-layer L0–L4 registration verdicts, BCM68560 WAN_TOP RESCAL / PMI registers, OMCI / EPON OAM stack telemetry, non-intrusive hardware self-tests, and event logs."
-msgstr ""
-
-msgid "Inspect BCM68560 WAN_TOP RESCAL / PMI registers, XRDP WAN counters, OMCI MIB telemetry, non-intrusive hardware self-tests, and event logs."
 msgstr ""
 
 msgid "Inspect Hardware Flow Table (%d active entries)"
@@ -1084,9 +1057,6 @@ msgstr ""
 msgid "ME 332 Enhanced Security"
 msgstr ""
 
-msgid "MIB Data Sync"
-msgstr ""
-
 msgid "MIB Dump Failed"
 msgstr ""
 
@@ -1094,9 +1064,6 @@ msgid "Manage Interfaces"
 msgstr ""
 
 msgid "Manage Runner Offload"
-msgstr ""
-
-msgid "Managed Entities (me_count)"
 msgstr ""
 
 msgid "Managed Entities / GEM / T-CONT"
@@ -1297,12 +1264,6 @@ msgstr ""
 msgid "OMCI RX / TX (Ext 0x0B RX / TX)"
 msgstr ""
 
-msgid "OMCI RX / TX Frames"
-msgstr ""
-
-msgid "OMCI Stack & MIB Counters"
-msgstr ""
-
 msgid "OMCI Stack Self-Test"
 msgstr ""
 
@@ -1346,9 +1307,6 @@ msgid "Optical Calibration"
 msgstr ""
 
 msgid "Optical Calibration / Telemetry"
-msgstr ""
-
-msgid "Optical PON"
 msgstr ""
 
 msgid "Optical PON disabled"
@@ -1798,9 +1756,6 @@ msgstr ""
 msgid "The NATC hardware flow table is currently empty (0 active flows). Flows appear automatically once routed/NAT traffic is offloaded via TC_SETUP_FT."
 msgstr ""
 
-msgid "The snapshot only contains runtime state read by this page and automatically redacts LOID password, PLOAM password, Registration ID, and OMCI PSK before download."
-msgstr ""
-
 msgid "Trailing Null Pad"
 msgstr ""
 
@@ -1811,9 +1766,6 @@ msgid "Tx Bias"
 msgstr ""
 
 msgid "Tx Optical Power"
-msgstr ""
-
-msgid "Typically authenticates via LOID (and optional LOID Password) in XG-PON1 or 10G-EPON Asym. GPON SN prefix is 4-char vendor + 8 hex digits (e.g. TYGCxxxxxxxx). OMCC 0xa0 or 0xb0."
 msgstr ""
 
 msgid "UG0 %s · FPM %s tok"
@@ -1991,9 +1943,6 @@ msgid "[Factory]"
 msgstr ""
 
 msgid "[Overridden]"
-msgstr ""
-
-msgid "[Runtime]"
 msgstr ""
 
 msgid "bc:61:4e (Huawei Private OAM)"

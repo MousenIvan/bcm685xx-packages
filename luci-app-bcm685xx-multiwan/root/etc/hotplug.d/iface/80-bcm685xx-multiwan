@@ -2,6 +2,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 [ "$ACTION" = "ifup" ] || [ "$ACTION" = "ifupdate" ] || [ "$ACTION" = "ifdown" ] || exit 0
+[ -n "$INTERFACE" ] || exit 0
+case "$INTERFACE" in
+	loopback|lan|lan6|lan_*|br-lan) exit 0 ;;
+esac
 [ -x /usr/libexec/bcm685xx-multiwan-apply ] || exit 0
 
 enabled="$(uci -q get bcm685xx_multiwan.global.enabled || echo 0)"

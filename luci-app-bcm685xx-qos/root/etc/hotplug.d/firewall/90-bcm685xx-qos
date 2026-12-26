@@ -5,5 +5,14 @@
 [ "$ACTION" = "reload" ] || [ "$ACTION" = "ifup" ] || exit 0
 [ -x /usr/libexec/bcm685xx-qos-apply ] || exit 0
 
+# Deduplicate against fw4 script include: fw4 already invokes bcm685xx-qos-fw4-include on reload.
+if [ "$ACTION" = "reload" ] && [ -x /usr/libexec/bcm685xx-qos-fw4-include ]; then
+	if [ "$(uci -q get firewall.bcm685xx_qos.enabled 2>/dev/null)" = "1" ] && \
+	   [ "$(uci -q get firewall.bcm685xx_qos.fw4_compatible 2>/dev/null)" = "1" ] && \
+	   [ "$(uci -q get firewall.bcm685xx_qos.path 2>/dev/null)" = "/usr/libexec/bcm685xx-qos-fw4-include" ]; then
+		exit 0
+	fi
+fi
+
 /usr/libexec/bcm685xx-qos-apply nft-only >/dev/null 2>&1 &
 exit 0

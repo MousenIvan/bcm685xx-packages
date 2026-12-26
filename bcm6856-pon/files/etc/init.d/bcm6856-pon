@@ -8,9 +8,23 @@ STOP=85
 OMCID_BIN="/usr/sbin/bcm6856-omcid"
 PON_CTL="/usr/sbin/bcm6856-pon-ctl"
 PON_LEDS="/usr/share/ucode/bcm6856/pon-leds.uc"
+RUN_DIR="/var/run/bcm6856-pon"
+STOP_SENTINEL="$RUN_DIR/stopped"
+LASER_LOCK="/var/lock/bcm6856-pon-laser.lock"
+
+ensure_pon_dirs() {
+	mkdir -p "$RUN_DIR" /var/lock 2>/dev/null || true
+	chmod 0700 "$RUN_DIR" 2>/dev/null || true
+}
 
 start_service() {
 	local enabled laser_tx_enable
+
+	ensure_pon_dirs
+	(
+		flock -x 9 2>/dev/null || true
+		rm -f "$STOP_SENTINEL"
+	) 9>"$LASER_LOCK"
 
 	config_load pon
 	config_get_bool enabled pon enabled 1
@@ -49,16 +63,26 @@ start_service() {
 	procd_close_instance
 
 	# Step 3: Laser remains strictly OFF unless UCI laser_tx_enable=1; if armed,
-	# defer full apply briefly so omcid is running before laser TX is permitted.
+	# run a procd-managed one-shot instance guarded by STOP_SENTINEL under flock()
+	# so stop_service() kills it and can never be raced by a stale apply.
 	if [ "$laser_tx_enable" = "1" ] && [ -x "$PON_CTL" ]; then
-		( sleep 2; "$PON_CTL" apply >/dev/null 2>&1 ) </dev/null >/dev/null 2>&1 &
+		procd_open_instance laser_arm
+		procd_set_param command /bin/sh -c \
+			'sleep 2; exec 9>"$1"; flock -x 9 2>/dev/null || exit 0; [ ! -f "$2" ] && "$3" apply >/dev/null 2>&1 || true' \
+			_ "$LASER_LOCK" "$STOP_SENTINEL" "$PON_CTL"
+		procd_close_instance
 	fi
 }
 
 stop_service() {
-	if [ -w /sys/kernel/bcm6856_pon/laser_tx_allow ]; then
-		printf '0\n' > /sys/kernel/bcm6856_pon/laser_tx_allow 2>/dev/null || true
-	fi
+	ensure_pon_dirs
+	(
+		flock -x 9 2>/dev/null || true
+		: > "$STOP_SENTINEL"
+		if [ -w /sys/kernel/bcm6856_pon/laser_tx_allow ]; then
+			printf '0\n' > /sys/kernel/bcm6856_pon/laser_tx_allow 2>/dev/null || true
+		fi
+	) 9>"$LASER_LOCK"
 	for led in green:pon red:los; do
 		if [ -d "/sys/class/leds/$led" ]; then
 			printf 'none\n' > "/sys/class/leds/$led/trigger" 2>/dev/null || true
@@ -83,9 +107,13 @@ reload_service() {
 		return 0
 	fi
 
-	# Ordered apply: laser_tx_allow=0 -> sysfs -> SIGHUP omcid -> laser_tx_allow (if armed) -> GRO -> LEDs.
+	# Ordered apply under laser lock: laser_tx_allow=0 -> sysfs -> SIGHUP omcid -> laser_tx_allow (if armed) -> GRO -> LEDs.
+	ensure_pon_dirs
 	if [ -x "$PON_CTL" ]; then
-		"$PON_CTL" apply >/dev/null 2>&1 || true
+		(
+			flock -x 9 2>/dev/null || true
+			[ ! -f "$STOP_SENTINEL" ] && "$PON_CTL" apply >/dev/null 2>&1 || true
+		) 9>"$LASER_LOCK"
 	else
 		procd_send_signal bcm6856-pon omcid HUP 2>/dev/null || restart
 	fi

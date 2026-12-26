@@ -50,6 +50,19 @@ function check(cond, msg) {
 	check(iptv.valid_ifname('pon0.43') === true, 'valid_ifname pon0.43');
 	check(iptv.valid_ifname('eth0') === true, 'valid_ifname eth0');
 	check(iptv.valid_ifname('bad if;name') === false, 'valid_ifname rejects spaces/semicolon');
+	check(iptv.valid_ifname('..') === false, 'valid_ifname rejects ..');
+	check(iptv.valid_ifname('a..b') === false, 'valid_ifname rejects embedded ..');
+	check(iptv.valid_ifname('-eth0') === false, 'valid_ifname rejects leading dash');
+	check(iptv.valid_ifname('eth0:1') === false, 'valid_ifname rejects colon');
+	check(iptv.valid_ifname('1234567890123456') === false, 'valid_ifname rejects >15 chars');
+
+	check(iptv.valid_vendorid('CTCIPTV') === true, 'valid_vendorid CTCIPTV');
+	check(iptv.valid_vendorid('MSFT 5.0') === true, 'valid_vendorid MSFT 5.0');
+	check(iptv.valid_vendorid('bad`id`') === false, 'valid_vendorid rejects backticks');
+	check(iptv.valid_vendorid('bad"id') === false, 'valid_vendorid rejects quotes');
+	check(iptv.valid_clientid_hex('01aabbccddeeff') === true, 'valid_clientid_hex even hex');
+	check(iptv.valid_clientid_hex('01a') === false, 'valid_clientid_hex rejects odd length');
+	check(iptv.valid_clientid_hex('01:aa:bb') === false, 'valid_clientid_hex rejects colons');
 
 	check(iptv.has_ctrl_char('CTCIPTV') === false, 'has_ctrl_char clean');
 	check(iptv.has_ctrl_char('CTC\nIPTV') === true, 'has_ctrl_char detects newline');
@@ -71,9 +84,13 @@ function check(cond, msg) {
 		}
 	);
 	check(length(cls.pon) === 1 && cls.pon[0].name === 'pon0', 'classifies pon0');
+	check(cls.default_uplink === 'pon0', 'default_uplink prefers pon0 when present');
 	check(length(cls.wan_candidates) === 2, 'identifies pon0 and eth0 2.5G as WAN/uplink candidates');
 	check(length(cls.lan_ports) === 4 && cls.lan_ports[0].name === 'eth0' && cls.lan_ports[0].role === 'eth_2g5', 'classifies eth0..eth3 with eth0=eth_2g5');
 	check(length(cls.bridges) === 2, 'classifies br-lan and br-iptv');
+
+	let cls_eth = iptv.classify_bcm_ifaces(['lo', 'eth0', 'eth1', 'eth2', 'eth3', 'br-lan'], {});
+	check(cls_eth.default_uplink === 'eth0', 'default_uplink falls back to eth0 when pon0 absent');
 
 	let cls_dsa = iptv.classify_bcm_ifaces(['pon0', 'lan1', 'lan2', 'lan3', 'lan4', 'br-lan'], {});
 	check(length(cls_dsa.lan_ports) === 4 && cls_dsa.lan_ports[0].role === 'dsa_lan', 'supports lan1..lan4 DSA names too');

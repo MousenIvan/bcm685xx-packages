@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 config global 'global'
 	option enabled '0'
-	option uplink_dev 'pon0'
+	option uplink_dev ''
 	option manage_firewall '1'
 	option probe_interval '5'
 	option probe_timeout '2'

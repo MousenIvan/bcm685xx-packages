@@ -3,7 +3,7 @@
 // Config Export & Import Engine for BCM6856 Multi-WAN v2.3.
 'use strict';
 
-import { access, mkdir, readfile, readlink, rename, writefile } from 'fs';
+import { access, chmod, mkdir, open, readfile, readlink, rename, unlink, writefile } from 'fs';
 import * as topo from 'bcm685xx.multiwan_topo';
 import * as catalog_mod from 'bcm685xx.multiwan_catalog';
 import * as learn from 'bcm685xx.multiwan_learn';
@@ -72,24 +72,64 @@ export function load_autopilot_state(path) {
 	return null;
 }
 
+let _ap_lock_depth = 0;
+
+export function with_autopilot_lock(fn) {
+	if (_ap_lock_depth > 0)
+		return fn();
+	ensure_parent(topo.AUTOPILOT_LOCK_PATH);
+	let fd = open(topo.AUTOPILOT_LOCK_PATH, 'w', 0600);
+	if (!fd)
+		return fn();
+	chmod(topo.AUTOPILOT_LOCK_PATH, 0600);
+	if (!fd.lock('x')) {
+		fd.close();
+		return fn();
+	}
+	_ap_lock_depth++;
+	let res = null;
+	let err = null;
+	try {
+		res = fn();
+	} catch (e) {
+		err = e;
+	}
+	_ap_lock_depth--;
+	fd.lock('u');
+	fd.close();
+	if (err != null)
+		die(err);
+	return res;
+}
+
 export function save_autopilot_state(st, path) {
 	if (!st || type(st) != 'object')
 		return false;
-	let p = path || topo.AUTOPILOT_PERSIST_PATH;
-	ensure_parent(p);
-	let pid = readlink('/proc/self') || ('' + time());
-	let tmp = sprintf('%s.%s.tmp', p, pid);
-	let payload = {
-		version: AUTOPILOT_VERSION,
-		started_at: st.started_at || time(),
-		updated_at: st.updated_at || time(),
-		trial_hours: st.trial_hours != null ? st.trial_hours : 72,
-		probe_rounds: st.probe_rounds || 0,
-		candidates: st.candidates || {}
-	};
-	writefile(tmp, sprintf('%J\n', payload));
-	rename(tmp, p);
-	return true;
+	return with_autopilot_lock(function() {
+		let p = path || topo.AUTOPILOT_PERSIST_PATH;
+		ensure_parent(p);
+		let pid = readlink('/proc/self') || ('' + time());
+		let tmp = sprintf('%s.tmp.%s', p, pid);
+		let payload = {
+			version: AUTOPILOT_VERSION,
+			started_at: st.started_at || time(),
+			updated_at: st.updated_at || time(),
+			trial_hours: st.trial_hours != null ? st.trial_hours : 72,
+			probe_rounds: st.probe_rounds || 0,
+			candidates: st.candidates || {}
+		};
+		let content = sprintf('%J\n', payload);
+		let w = writefile(tmp, content);
+		if (w == null || w != length(content)) {
+			unlink(tmp);
+			return false;
+		}
+		if (!rename(tmp, p)) {
+			unlink(tmp);
+			return false;
+		}
+		return true;
+	});
 }
 
 function build_explicit_coverage(raw_cfg) {
@@ -981,7 +1021,7 @@ export function validate_import_json(raw_text, mode, existing_cfg) {
 	if (mode == 'replace_policy' && type(doc.pools) == 'array') {
 		for (let p in doc.pools) {
 			let pid = topo.valid_id(p && p.id);
-			if (!pid) {
+			if (!pid || pid == 'global') {
 				push(errors, sprintf('Invalid pool id: %s', '' + (p ? p.id : '')));
 				continue;
 			}
@@ -1016,7 +1056,7 @@ export function validate_import_json(raw_text, mode, existing_cfg) {
 	if (mode == 'replace_policy' && type(doc.ipsets) == 'array') {
 		for (let is in doc.ipsets) {
 			let isid = topo.valid_id(is && is.id);
-			if (!isid) {
+			if (!isid || isid == 'global') {
 				push(errors, sprintf('Invalid ipset id: %s', '' + (is ? is.id : '')));
 				continue;
 			}
@@ -1044,7 +1084,7 @@ export function validate_import_json(raw_text, mode, existing_cfg) {
 		if (type(r) != 'object')
 			continue;
 		let rid = topo.valid_id(r.id);
-		if (!rid) {
+		if (!rid || rid == 'global') {
 			push(errors, sprintf('Invalid rule id: %s', '' + (r.id ?? '')));
 			continue;
 		}

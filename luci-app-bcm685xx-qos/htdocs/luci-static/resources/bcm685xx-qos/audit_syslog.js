@@ -4,7 +4,6 @@
 'require dom';
 'require rpc';
 'require ui as luciUi';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-qos.common as qos';
 
 var params = ['enabled', 'server', 'port', 'hostname', 'format', 'facility', 'severity',

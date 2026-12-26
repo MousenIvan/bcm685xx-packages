@@ -3,7 +3,6 @@
 'require view';
 'require dom';
 'require ui as luciUi';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-qos.common as q';
 'require bcm685xx-qos.rnr_hook as rnrHook';
 
@@ -335,6 +334,11 @@ return view.extend({
 											: _('CNPL update failed: %s').format((res && res.error) || '')
 									]), (res && res.ok) ? 'info' : 'warning');
 									if (lastRefresh) lastRefresh();
+								}).catch(function(err) {
+									luciUi.hideModal();
+									luciUi.addNotification(null, E('p', {}, [
+										_('CNPL update failed: %s').format(err && err.message ? err.message : String(err))
+									]), 'error');
 								});
 							}
 						}, [_('Apply to Hardware')])

@@ -314,7 +314,7 @@ function ensureMenuFresh() {
 	}).catch(function() {});
 }
 
-var MW_CSS_VER = '20261226a';
+var MW_CSS_VER = '20261226b';
 
 function ensureCss() {
 	if (ui && typeof ui.loadCss === 'function')
@@ -473,9 +473,34 @@ function healthBadge(health) {
 	}
 }
 
+function showRpcError(err) {
+	luciUi.addNotification(null, E('p', String(err && err.message ? err.message : err)), 'error');
+}
+
+function confirmAction(title, message, confirmLabel, onConfirm) {
+	luciUi.showModal(title || _('Confirm Action'), [
+		E('div', { 'class': 'bcmmw' }, [
+			E('p', { 'class': 'mw-subtitle', 'style': 'margin-bottom:14px' }, message || ''),
+			E('div', { 'class': 'right', 'style': 'display:flex;gap:8px;justify-content:flex-end' }, [
+				E('button', { 'class': 'btn cbi-button', 'click': luciUi.hideModal }, _('Cancel')),
+				E('button', {
+					'class': 'btn cbi-button cbi-button-negative',
+					'click': function() {
+						luciUi.hideModal();
+						if (onConfirm)
+							onConfirm();
+					}
+				}, confirmLabel || _('Delete'))
+			])
+		])
+	]);
+}
+
 function showPreviewModal() {
 	luciUi.showModal(_('Topology & Ruleset Preview'), [
-		E('p', { 'class': 'spinning' }, _('Compiling topology and nftables preview...'))
+		E('div', { 'class': 'bcmmw' }, [
+			E('p', { 'class': 'spinning' }, _('Compiling topology and nftables preview...'))
+		])
 	]);
 	return callPreview().then(function(res) {
 		var body = [];
@@ -513,12 +538,16 @@ function showPreviewModal() {
 				'click': luciUi.hideModal
 			}, _('Close'))
 		]));
-		luciUi.showModal(_('Topology & Ruleset Preview'), body);
+		luciUi.showModal(_('Topology & Ruleset Preview'), [
+			E('div', { 'class': 'bcmmw' }, body)
+		]);
 	}, function(err) {
 		luciUi.showModal(_('Topology & Ruleset Preview'), [
-			E('div', { 'class': 'mw-alert is-danger' }, String(err && err.message ? err.message : err)),
-			E('div', { 'class': 'right' }, [
-				E('button', { 'class': 'btn cbi-button', 'click': luciUi.hideModal }, _('Close'))
+			E('div', { 'class': 'bcmmw' }, [
+				E('div', { 'class': 'mw-alert is-danger' }, String(err && err.message ? err.message : err)),
+				E('div', { 'class': 'right' }, [
+					E('button', { 'class': 'btn cbi-button', 'click': luciUi.hideModal }, _('Close'))
+				])
 			])
 		]);
 	});
@@ -634,14 +663,7 @@ function openExportModal(defaultScope, defaultFmt) {
 				E('button', {
 					'class': 'btn cbi-button',
 					'click': function() {
-						fOut.select();
-						try {
-							if (navigator.clipboard && navigator.clipboard.writeText)
-								navigator.clipboard.writeText(fOut.value);
-							else
-								document.execCommand('copy');
-							luciUi.addNotification(null, E('p', _('Copied to clipboard.')), 'info');
-						} catch (e) {}
+						copyTextToClipboard(fOut.value);
 					}
 				}, _('Copy')),
 				E('button', {
@@ -745,14 +767,15 @@ function buildAutopilotCard(apData, st, opts) {
 	var isOn = !!(ap.enabled !== undefined ? ap.enabled : g.autopilot_enabled);
 	var trialH = (ap.trial_hours !== undefined && ap.trial_hours !== null) ? ap.trial_hours : (g.autopilot_trial_hours || 72);
 
-	var toggleEl = buildToggleSwitch(isOn, function(next) {
+	var toggleEl = buildToggleSwitch(isOn, function(next, inp) {
 		callSaveGlobal({ autopilot_enabled: next ? '1' : '0' }).then(function() {
 			luciUi.addNotification(null, E('p', next
 				? _('Auto-Pilot smart trial & auto-classification enabled.')
 				: _('Auto-Pilot turned off. Saved trial results remain available for export and manual fine-tuning.')), 'info');
 			onRefresh();
 		}, function(err) {
-			luciUi.addNotification(null, E('p', String(err && err.message ? err.message : err)), 'error');
+			if (inp) inp.checked = !next;
+			showRpcError(err);
 		});
 	}, _('Toggle Auto-Pilot'));
 
@@ -766,7 +789,7 @@ function buildAutopilotCard(apData, st, opts) {
 		callSaveGlobal({ autopilot_trial_hours: selHours.value }).then(function() {
 			luciUi.addNotification(null, E('p', _('Auto-Pilot trial window updated.')), 'info');
 			onRefresh();
-		});
+		}).catch(showRpcError);
 	});
 
 	var apStatusBadge = isOn
@@ -831,7 +854,7 @@ function buildAutopilotCard(apData, st, opts) {
 						}
 						luciUi.addNotification(null, E('p', _('Promoted') + ' ' + (r.count || 0) + ' ' + _('entries into editable explicit rules.')), 'info');
 						onRefresh();
-					});
+					}).catch(showRpcError);
 				}
 			}, _('Promote All to Rules')) : '',
 			(mode === 'pro') ? E('button', {
@@ -840,7 +863,7 @@ function buildAutopilotCard(apData, st, opts) {
 					callResetAutopilot().then(function() {
 						luciUi.addNotification(null, E('p', _('Reset Auto-Pilot trial history.')), 'info');
 						onRefresh();
-					});
+					}).catch(showRpcError);
 				}
 			}, _('Reset Trial')) : ''
 		])
@@ -894,8 +917,10 @@ function buildAutopilotCard(apData, st, opts) {
 							if (r && r.ok) {
 								luciUi.addNotification(null, E('p', _('Promoted to permanent rule:') + ' ' + it.label), 'info');
 								onRefresh();
+							} else {
+								luciUi.addNotification(null, E('p', (r && r.error) || _('Promote failed')), 'error');
 							}
-						});
+						}).catch(showRpcError);
 					}
 				}, _('Pin Rule')));
 			}
@@ -907,7 +932,7 @@ function buildAutopilotCard(apData, st, opts) {
 						callIgnoreLearned(igTok).then(function() {
 							luciUi.addNotification(null, E('p', _('Excluded from Auto-Pilot:') + ' ' + igTok), 'info');
 							onRefresh();
-						});
+						}).catch(showRpcError);
 					}
 				}, _('Ignore')));
 			}
@@ -961,7 +986,7 @@ function buildAutopilotCard(apData, st, opts) {
 							callAutopilotProbeNow(it.key).then(function(r) {
 								if (r && r.ok) onRefresh();
 								else luciUi.addNotification(null, E('p', (r && r.error) || _('Probe failed')), 'warn');
-							});
+							}).catch(showRpcError);
 						}
 					}, _('Probe')),
 					it.recommended_wan ? E('button', {
@@ -971,8 +996,10 @@ function buildAutopilotCard(apData, st, opts) {
 								if (r && r.ok) {
 									luciUi.addNotification(null, E('p', _('Promoted rule:') + ' ' + it.label), 'info');
 									onRefresh();
+								} else {
+									luciUi.addNotification(null, E('p', (r && r.error) || _('Promote failed')), 'error');
 								}
-							});
+							}).catch(showRpcError);
 						}
 					}, _('Promote')) : ''
 				]))
@@ -1036,6 +1063,33 @@ function runApply(onDone) {
 	});
 }
 
+function copyViaExecCommand(txt) {
+	var ta = document.createElement('textarea');
+	ta.value = txt;
+	ta.setAttribute('readonly', 'readonly');
+	ta.style.position = 'fixed';
+	ta.style.left = '-9999px';
+	document.body.appendChild(ta);
+	ta.select();
+	var ok = false;
+	try { ok = !!document.execCommand('copy'); } catch (e) { ok = false; }
+	document.body.removeChild(ta);
+	luciUi.addNotification(null, E('p', ok ? _('Copied to clipboard.') : _('Copy failed — select and copy manually.')), ok ? 'info' : 'warn');
+}
+
+function copyTextToClipboard(txt) {
+	var s = String(txt || '');
+	if (navigator.clipboard && navigator.clipboard.writeText) {
+		navigator.clipboard.writeText(s).then(function() {
+			luciUi.addNotification(null, E('p', _('Copied to clipboard.')), 'info');
+		}).catch(function() {
+			copyViaExecCommand(s);
+		});
+	} else {
+		copyViaExecCommand(s);
+	}
+}
+
 function buildCopyButton(getText, label) {
 	return E('button', {
 		'type': 'button',
@@ -1043,19 +1097,7 @@ function buildCopyButton(getText, label) {
 		'style': 'padding:2px 9px;font-size:11px;min-height:0;height:auto',
 		'click': function() {
 			var txt = typeof getText === 'function' ? String(getText() || '') : String(getText || '');
-			if (navigator.clipboard && navigator.clipboard.writeText) {
-				navigator.clipboard.writeText(txt).then(function() {
-					luciUi.addNotification(null, E('p', _('Copied to clipboard.')), 'info');
-				});
-			} else {
-				var ta = document.createElement('textarea');
-				ta.value = txt;
-				document.body.appendChild(ta);
-				ta.select();
-				try { document.execCommand('copy'); } catch (e) {}
-				document.body.removeChild(ta);
-				luciUi.addNotification(null, E('p', _('Copied to clipboard.')), 'info');
-			}
+			copyTextToClipboard(txt);
 		}
 	}, label || _('Copy'));
 }
@@ -1065,7 +1107,9 @@ function buildBitmaskBar(st) {
 	var g = cfg.global || {};
 	var qos = (st && st.qos_synergy) || {};
 	var proxy = (st && st.proxy_compat) || {};
-	var proxyNames = (proxy.detected || []).map(function(p) { return p.name; }).join(', ');
+	var proxyNames = (proxy.detected || []).map(function(p) {
+		return typeof p === 'string' ? p : (p && p.name ? p.name : '');
+	}).filter(Boolean).join(', ');
 	return E('div', { 'class': 'mw-bitbar-wrap' }, [
 		E('div', { 'class': 'mw-bitbar-head' }, [
 			E('span', {}, _('32-bit Conntrack / Fwmark Isolation Register')),
@@ -1174,6 +1218,8 @@ return baseclass.extend({
 	policyBadge: policyBadge,
 	accelBadge: accelBadge,
 	healthBadge: healthBadge,
+	showRpcError: showRpcError,
+	confirmAction: confirmAction,
 	showPreviewModal: showPreviewModal,
 	runApply: runApply
 });

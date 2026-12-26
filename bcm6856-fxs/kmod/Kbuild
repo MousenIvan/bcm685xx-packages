@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 obj-m += bcm6856-fxs.o
 bcm6856-fxs-y := bcm6856_fxs_main.o bcm6856_isi.o bcm6856_pcm.o bcm6856_si3219x.o
-ccflags-y += -I$(src)/../include -I$(src)/../include/uapi -Wall -Wextra -Wno-unused-parameter
+ccflags-y += -I$(src)/../include -I$(src)/../include/uapi -Wall -Wextra -Wno-unused-parameter -Werror

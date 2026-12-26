@@ -4,7 +4,6 @@
 'require dom';
 'require rpc';
 'require ui as luciUi';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-qos.common as qos';
 
 var saveParams = [
@@ -102,6 +101,46 @@ function create() {
 		syncButtons();
 	}
 
+	function notifyTestResult(res) {
+		if (!res || !res.ok) {
+			var msg = (res && res.error) ? _(res.error) : _('NAS archive operation failed.');
+			luciUi.addNotification(null, E('p', {}, [msg]), 'error');
+			return;
+		}
+		luciUi.addNotification(null, E('p', {}, [
+			_('WebDAV NAS connection & write test succeeded (HTTP %d).').format(res.http_code || 201)
+		]), 'info');
+	}
+
+	function pollTestCompletion(reqTs, attempt) {
+		if (!node.isConnected) {
+			busy = false;
+			return Promise.resolve();
+		}
+		if (attempt >= 35) {
+			luciUi.addNotification(null, E('p', {}, [_('Timed out waiting for WebDAV NAS test.')]), 'error');
+			return Promise.resolve();
+		}
+		return new Promise(function(resolve) {
+			window.setTimeout(resolve, 700);
+		}).then(function() {
+			if (!node.isConnected)
+				return null;
+			return callStatus();
+		}).then(function(st) {
+			if (!st || !node.isConnected)
+				return;
+			if (st.ok !== false)
+				update(st);
+			var tr = st.last_test_result;
+			if (tr && Number(tr.ts || 0) >= Number(reqTs || 0)) {
+				notifyTestResult(tr);
+				return;
+			}
+			return pollTestCompletion(reqTs, attempt + 1);
+		});
+	}
+
 	function notifyFlushResult(res) {
 		if (!res || !res.ok) {
 			var msg = (res && res.error) ? _(res.error) : _('NAS archive operation failed.');
@@ -190,7 +229,11 @@ function create() {
 				renderForm(res.config);
 				luciUi.addNotification(null, E('p', {}, [res.warning ? _(res.warning) : _('RAM buffer & NAS archival settings saved and applied.')]), res.warning ? 'warning' : 'info');
 			} else if (kind === 'test') {
-				luciUi.addNotification(null, E('p', {}, [_('WebDAV NAS connection & write test succeeded (HTTP %d).').format(res.http_code || 201)]), 'info');
+				if (res.queued) {
+					dom.content(badge, [qos.badge(_('Testing NAS…'), 'info')]);
+					return pollTestCompletion(res.req_ts || 0, 0);
+				}
+				notifyTestResult(res);
 			} else if (kind === 'flush') {
 				if (res.queued) {
 					dom.content(badge, [qos.badge(_('Uploading to NAS…'), 'info')]);

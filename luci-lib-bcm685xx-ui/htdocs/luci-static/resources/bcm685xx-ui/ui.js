@@ -5,7 +5,7 @@
 'require baseclass';
 
 var SVG_NS = 'http://www.w3.org/2000/svg';
-var CSS_VER = '20261226a';
+var CSS_VER = '20261227a';
 var cssLoaded = false;
 var svgIdSeq = 0;
 
@@ -674,9 +674,11 @@ function fold(title, key, body, opts) {
 	var storeKey = key ? ('bcm_fold_' + key) : null;
 	var open = opts.defaultOpen === true;
 	if (storeKey && typeof sessionStorage !== 'undefined') {
-		var saved = sessionStorage.getItem(storeKey);
-		if (saved === '1') open = true;
-		else if (saved === '0') open = false;
+		try {
+			var saved = sessionStorage.getItem(storeKey);
+			if (saved === '1') open = true;
+			else if (saved === '0') open = false;
+		} catch (e) {}
 	}
 	var headLeft = E('span', { 'class': 'bcm-row', style: 'gap:8px' }, [
 		opts.icon ? E('span', { 'class': 'bcm-card-icon' }, [icon(opts.icon, 15)]) : '',
@@ -687,8 +689,9 @@ function fold(title, key, body, opts) {
 		'class': 'bcm-fold',
 		open: open ? 'open' : null,
 		toggle: function () {
-			if (storeKey && typeof sessionStorage !== 'undefined')
-				sessionStorage.setItem(storeKey, det.open ? '1' : '0');
+			if (storeKey && typeof sessionStorage !== 'undefined') {
+				try { sessionStorage.setItem(storeKey, det.open ? '1' : '0'); } catch (e) {}
+			}
 		}
 	}, [
 		E('summary', { 'class': 'bcm-fold-head' }, [
@@ -751,7 +754,7 @@ function portStrip(ports) {
 		return E('div', { 'class': 'bcm-port-tile' + (up ? ' is-up' : '') }, [
 			E('div', { 'class': 'bcm-between' }, [
 				E('span', { 'class': 'bcm-mono', style: 'font-weight:600;font-size:13px' }, [String(p.name || '')]),
-				pill(up ? (p.speed || 'UP') : (p.downLabel || 'Down'), up ? 'ok' : 'neutral')
+				pill(up ? (p.speed || _('UP')) : (p.downLabel || _('Down')), up ? 'ok' : 'neutral')
 			]),
 			p.sub ? E('div', { 'class': 'bcm-num', style: 'font-size:12px;color:var(--bcm-text-3)' }, [String(p.sub)]) : ''
 		]);

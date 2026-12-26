@@ -10,8 +10,8 @@ M2U offload.
 
 ## Menu Structure
 
-Mounted under `admin/network/bcm685xx_iptv` (`order: 56`) with an ONU menu alias
-at `admin/onu/iptv`:
+Mounted under `admin/network/bcm685xx_iptv` (`order: 56`) with a hidden
+backward-compatible alias at `admin/onu/iptv`:
 
 - `Overview` (`bcm685xx-iptv/overview`)
 - `Unicast Proxy` (`bcm685xx-iptv/proxy`)
@@ -19,13 +19,14 @@ at `admin/onu/iptv`:
 
 ## BCM6856 Hardware Integration
 
-- **Runner Core 6 (`m2u_tunnel`)**: Direct status, role toggle (`m2u_tunnel` /
-  `idle` with BPCM power gating), and hardware subscriber table control via
+- **Runner Core 6 (`m2u_tunnel`)**: Direct status, one-click wake/sleep toggle
+  (`m2u_tunnel` / `idle` with BPCM power gating, since the default `balanced`
+  profile boots with Core 6 BPCM OFF), and hardware subscriber table control via
   `bcm6856.rnr` / `bcm6856-rnr-ctl m2u` (`/sys/kernel/bcm6856_rnr/m2u_status`,
   `/sys/kernel/bcm6856_rnr/cores_detail`, `/sys/kernel/bcm6856_rnr/core_ctrl`).
-- **Physical Interface Detection**: Automatically detects `pon0` (optical PON,
-  including OMCI multicast VLAN hints via `bcm6856.pon`), `eth0` (2.5G HSGMII),
-  `eth1..eth3` / `lan1..lan4`, and `br-lan`.
+- **Physical Interface Detection**: Dynamically selects `pon0` when present or
+  defaults to `eth0` (2.5G HSGMII) on BCM68560_B1, plus OMCI multicast VLAN
+  hints via `bcm6856.pon`, `eth1..eth3` / `lan1..lan4`, and `br-lan`.
 - **XRDP / NATC Telemetry**: Live NATC Table 0/1 flow counters, Core 0 fastpath
   hits, and Runner Core 4 (`hash_l2_fdb`) bridge FDB telemetry.
 

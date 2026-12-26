@@ -165,6 +165,14 @@ export function resolve_pool_active(pool, svc_by_id, health_map, pool_runtime, t
 	return candidates;
 }
 
+export function rule_has_v4_only_filter(rule, ipsets) {
+	return topo.rule_has_v4_only_filter(rule, ipsets);
+}
+
+export function rule_has_v6_only_filter(rule, ipsets) {
+	return topo.rule_has_v6_only_filter(rule, ipsets);
+}
+
 function build_rule_expr(rule, ipsets, opts) {
 	let o = opts || {};
 	let exprs = [];
@@ -191,11 +199,12 @@ function build_rule_expr(rule, ipsets, opts) {
 
 	let raw_sip = trim('' + (rule.src_ip ?? ''));
 	if (raw_sip != '') {
-		let vsip = (fam == 'ipv6') ? topo.valid_ipv6_cidr(raw_sip) : topo.valid_ipv4_cidr(raw_sip);
+		let sip_v6 = (fam == 'ipv6') || (fam == 'both' && index(raw_sip, ':') >= 0);
+		let vsip = sip_v6 ? topo.valid_ipv6_cidr(raw_sip) : topo.valid_ipv4_cidr(raw_sip);
 		if (!vsip)
 			return null;
 		has_family_expr = true;
-		if (fam == 'ipv6')
+		if (sip_v6)
 			push(exprs, sprintf('ip6 saddr %s', vsip));
 		else
 			push(exprs, sprintf('ip saddr %s', vsip));
@@ -203,11 +212,12 @@ function build_rule_expr(rule, ipsets, opts) {
 
 	let raw_dip = trim('' + (rule.dst_ip ?? ''));
 	if (raw_dip != '') {
-		let vdip = (fam == 'ipv6') ? topo.valid_ipv6_cidr(raw_dip) : topo.valid_ipv4_cidr(raw_dip);
+		let dip_v6 = (fam == 'ipv6') || (fam == 'both' && index(raw_dip, ':') >= 0);
+		let vdip = dip_v6 ? topo.valid_ipv6_cidr(raw_dip) : topo.valid_ipv4_cidr(raw_dip);
 		if (!vdip)
 			return null;
 		has_family_expr = true;
-		if (fam == 'ipv6')
+		if (dip_v6)
 			push(exprs, sprintf('ip6 daddr %s', vdip));
 		else
 			push(exprs, sprintf('ip daddr %s', vdip));
@@ -233,6 +243,9 @@ function build_rule_expr(rule, ipsets, opts) {
 		has_family_expr = true;
 		push(exprs, sprintf('ip daddr @mwan_isp_%s_v4', risp));
 	}
+
+	if (rule_has_v4_only_filter(rule, ipsets) && rule_has_v6_only_filter(rule, ipsets))
+		return null;
 
 	if (!o.skip_l4) {
 		let proto = rule.proto || 'any';
@@ -295,21 +308,6 @@ function append_elements_block(lines, entries) {
 		push(lines, sprintf('\t\t\t%s%s', join(', ', sl), comma));
 	}
 	push(lines, '\t\t}');
-}
-
-function rule_has_v4_only_filter(rule, ipsets) {
-	let fam = rule.family || 'ipv4';
-	if (fam == 'ipv4')
-		return true;
-	if (lc(trim('' + (rule.match_isp ?? ''))) != '')
-		return true;
-	if (rule.src_ip && rule.src_ip != '' && index(rule.src_ip, ':') < 0)
-		return true;
-	if (rule.dst_ip && rule.dst_ip != '' && index(rule.dst_ip, ':') < 0)
-		return true;
-	if (rule.dst_ipset && rule.dst_ipset != '' && ipsets && ipsets[rule.dst_ipset] && ipsets[rule.dst_ipset].family == 'ipv4')
-		return true;
-	return false;
 }
 
 function build_weight_buckets(active, target_prefix) {
@@ -414,12 +412,18 @@ export function render_nft_ruleset(compiled, raw_cfg, health_map, opts) {
 			rule_app_map[rid] = rm;
 			if (rm.has_domains) {
 				let fam = r.family || 'ipv4';
-				push(dom_defs, {
-					rule_id: rid,
-					v4: fam != 'ipv6',
-					v6: fam != 'ipv4' && !rule_has_v4_only_filter(r, ipsets),
-					timeout: topo.clamp_int(r.dom_timeout, 60, 86400, 1800)
-				});
+				let v4_only = rule_has_v4_only_filter(r, ipsets);
+				let v6_only = rule_has_v6_only_filter(r, ipsets);
+				let want_v4 = (fam != 'ipv6' && !v6_only);
+				let want_v6 = (fam != 'ipv4' && !v4_only);
+				if (want_v4 || want_v6) {
+					push(dom_defs, {
+						rule_id: rid,
+						v4: want_v4,
+						v6: want_v6,
+						timeout: topo.clamp_int(r.dom_timeout, 60, 86400, 1800)
+					});
+				}
 			}
 		}
 		let risp = lc(trim('' + (r.match_isp ?? '')));
@@ -842,34 +846,46 @@ export function render_nft_ruleset(compiled, raw_cfg, health_map, opts) {
 			length(topo.as_list(r.match_domains)) > 0;
 		let is_p2p = topo.is_truthy(r.match_p2p ?? '0');
 
-		function emit_rule_line(prefix_str) {
+		let fam = r.family || 'ipv4';
+		let v4_only = rule_has_v4_only_filter(r, ipsets);
+		let v6_only = rule_has_v6_only_filter(r, ipsets);
+		let base_allow_v4 = (fam != 'ipv6' && !v6_only);
+		let base_allow_v6 = (fam != 'ipv4' && !v4_only);
+		let rproto = r.proto || 'any';
+
+		function emit_rule_line(prefix_str, allow_v4, allow_v6) {
 			let pfx = (prefix_str && prefix_str != '') ? (prefix_str + ' ') : '';
 			if (is_p2p) {
 				push(lines, sprintf('\t\t%sct mark & 0x40000000 != 0 %s comment "%s"', pfx, action, cmt));
-				push(lines, sprintf('\t\t%smeta l4proto { tcp, udp } ip saddr . th sport @mwan_p2p_ep_v4 %s comment "%s"', pfx, action, cmt));
-				push(lines, sprintf('\t\t%smeta l4proto { tcp, udp } ip6 saddr . th sport @mwan_p2p_ep_v6 %s comment "%s"', pfx, action, cmt));
+				if (rproto != 'icmp') {
+					let has_l4 = (index(pfx, 'tcp dport ') >= 0 || index(pfx, 'udp dport ') >= 0 ||
+						index(pfx, 'meta l4proto tcp') >= 0 || index(pfx, 'meta l4proto udp') >= 0 ||
+						index(pfx, 'meta l4proto { tcp, udp }') >= 0);
+					let l4_pfx = has_l4 ? '' : 'meta l4proto { tcp, udp } ';
+					if (allow_v4)
+						push(lines, sprintf('\t\t%s%sip saddr . th sport @mwan_p2p_ep_v4 %s comment "%s"', pfx, l4_pfx, action, cmt));
+					if (allow_v6)
+						push(lines, sprintf('\t\t%s%sip6 saddr . th sport @mwan_p2p_ep_v6 %s comment "%s"', pfx, l4_pfx, action, cmt));
+				}
 			} else {
 				push(lines, sprintf('\t\t%s%s comment "%s"', pfx, action, cmt));
 			}
 		}
 
 		if (rm && rm.active) {
-			let fam = r.family || 'ipv4';
-			let v4_only = rule_has_v4_only_filter(r, ipsets);
 			if (rm.has_domains) {
 				let base_dom = build_rule_expr(r, ipsets, { omit_nfproto: true });
 				if (base_dom == null)
 					continue;
 				let pfx_dom = base_dom != '' ? (base_dom + ' ') : '';
-				if (fam != 'ipv6') {
-					emit_rule_line(sprintf('%sip daddr @mwan_dom_%s_v4', pfx_dom, rid));
+				if (fam != 'ipv6' && !v6_only) {
+					emit_rule_line(sprintf('%sip daddr @mwan_dom_%s_v4', pfx_dom, rid), true, false);
 					if ((r.on_offline || 'fallback') != 'reject')
-						emit_rule_line(sprintf('%sip daddr @mwan_dom24_%s_v4', pfx_dom, rid));
+						emit_rule_line(sprintf('%sip daddr @mwan_dom24_%s_v4', pfx_dom, rid), true, false);
 				}
 				if (fam != 'ipv4' && !v4_only)
-					emit_rule_line(sprintf('%sip6 daddr @mwan_dom_%s_v6', pfx_dom, rid));
+					emit_rule_line(sprintf('%sip6 daddr @mwan_dom_%s_v6', pfx_dom, rid), false, true);
 			}
-			let rproto = r.proto || 'any';
 			let has_custom_dport = trim('' + (r.dst_port ?? '')) != '';
 			if (!has_custom_dport && (length(rm.tcp_ports) > 0 || length(rm.udp_ports) > 0)) {
 				let base_nol4 = build_rule_expr(r, ipsets, { skip_l4: true });
@@ -877,15 +893,15 @@ export function render_nft_ruleset(compiled, raw_cfg, health_map, opts) {
 					continue;
 				let pfx_nol4 = base_nol4 != '' ? (base_nol4 + ' ') : '';
 				if (length(rm.tcp_ports) > 0 && (rproto == 'any' || rproto == 'tcp' || rproto == 'tcpudp'))
-					emit_rule_line(sprintf('%stcp dport { %s }', pfx_nol4, join(', ', rm.tcp_ports)));
+					emit_rule_line(sprintf('%stcp dport { %s }', pfx_nol4, join(', ', rm.tcp_ports)), base_allow_v4, base_allow_v6);
 				if (length(rm.udp_ports) > 0 && (rproto == 'any' || rproto == 'udp' || rproto == 'tcpudp'))
-					emit_rule_line(sprintf('%sudp dport { %s }', pfx_nol4, join(', ', rm.udp_ports)));
+					emit_rule_line(sprintf('%sudp dport { %s }', pfx_nol4, join(', ', rm.udp_ports)), base_allow_v4, base_allow_v6);
 			}
 		} else if (!has_app_cfg) {
 			let expr = build_rule_expr(r, ipsets);
 			if (expr == null)
 				continue;
-			emit_rule_line(expr);
+			emit_rule_line(expr, base_allow_v4, base_allow_v6);
 		}
 	}
 

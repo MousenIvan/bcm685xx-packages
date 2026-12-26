@@ -149,10 +149,19 @@ function load_autorate_cfg() {
 		target_mode = 'auto';
 
 	let up_min = qos.parse_uint(a.up_min_kbps ?? '30000', 128, 10000000) ?? 30000;
-	let up_max = qos.parse_uint(a.up_max_kbps ?? '150000', up_min, 10000000) ?? 150000;
-	let up_base = qos.parse_uint(a.up_base_kbps ?? '100000', up_min, up_max) ?? up_min;
+	let up_max = qos.parse_uint(a.up_max_kbps ?? '150000', 128, 10000000) ?? 150000;
+	if (up_max < up_min) up_max = up_min;
+	let up_base = qos.parse_uint(a.up_base_kbps ?? '100000', 128, 10000000) ?? up_min;
+	if (up_base < up_min) up_base = up_min;
+	if (up_base > up_max) up_base = up_max;
+
+	let dl_min = qos.parse_uint(a.dl_min_kbps ?? '50000', 128, 10000000) ?? 50000;
+	let dl_max = qos.parse_uint(a.dl_max_kbps ?? '500000', 128, 10000000) ?? 500000;
+	if (dl_max < dl_min) dl_max = dl_min;
+
 	let rtt_low = qos.parse_uint(a.rtt_low_ms ?? '10', 1, 2000) ?? 10;
-	let rtt_high = qos.parse_uint(a.rtt_high_ms ?? '25', rtt_low + 1, 5000) ?? 25;
+	let rtt_high = qos.parse_uint(a.rtt_high_ms ?? '25', 2, 5000) ?? 25;
+	if (rtt_high <= rtt_low) rtt_high = rtt_low + 1;
 	let interval_ms = qos.parse_uint(a.interval_ms ?? '500', 250, 60000) ?? 500;
 	let cnpl_port = qos.parse_uint(a.cnpl_port ?? g.cnpl_wan_port ?? '5', 0, 5) ?? 5;
 
@@ -165,6 +174,8 @@ function load_autorate_cfg() {
 		up_min_kbps: up_min,
 		up_base_kbps: up_base,
 		up_max_kbps: up_max,
+		dl_min_kbps: dl_min,
+		dl_max_kbps: dl_max,
 		rtt_low_ms: rtt_low,
 		rtt_high_ms: rtt_high
 	};

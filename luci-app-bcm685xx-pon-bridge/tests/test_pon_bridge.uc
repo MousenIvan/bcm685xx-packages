@@ -87,15 +87,15 @@ function mock_uci(store) {
 	check(dp_txt.available && dp_txt.tcont_count === 1 && length(dp_txt.vlans) === 2, 'parse_pon_datapath kernel text format');
 }
 
-/* 2. BCM6856 Runner NATC L2B, Core 4 HASH L2 FDB & NATC Flows parsers */
+/* 2. BCM6856 Runner Core 4 HASH L2 FDB & NATC Flows parsers */
 {
 	let rnr_st = pb.parse_rnr_state(
 		'1\n',
-		'0x0000001b\n',
+		'0x00000019\n',
 		'mapped=1 enabled=1 hw_en=1 ddr_en=1 tables_ready=1 ft_bindings=3 ft_bound_mask=0x27 active_flows=28 active_v4=24 active_v6=4\n',
 		'core0 present=1 powered=1 en=1 role=core0\ncore4 present=1 powered=1 en=1 role=hash_l2_fdb role_id=4\n'
 	);
-	check(rnr_st.available && rnr_st.enabled && rnr_st.natc_l3 && rnr_st.natc_l2b, 'parse_rnr_state decodes natc_l2b bit 1');
+	check(rnr_st.available && rnr_st.enabled && rnr_st.natc_l3, 'parse_rnr_state decodes enabled & natc_l3');
 	check(rnr_st.vlan_rewrite && rnr_st.pppoe_offload && rnr_st.core4_active, 'parse_rnr_state decodes vlan_rewrite, pppoe_offload & Core 4 hash_l2_fdb');
 	check(rnr_st.ft_bindings === 3 && length(rnr_st.ft_interfaces) === 4 && rnr_st.ft_interfaces[0] === 'eth0', 'parse_rnr_state decodes ft_bound_mask 0x27 -> eth0..eth3');
 
@@ -115,7 +115,7 @@ function mock_uci(store) {
 
 /* 3. parse_flowtables & detect_bridge_hw_offload */
 {
-	let rnr_ok = { available: true, enabled: true, natc_l2b: true, ft_bindings: 2, ft_interfaces: ['eth0', 'eth1'], core4_active: true };
+	let rnr_ok = { available: true, enabled: true, ft_bindings: 2, ft_interfaces: ['eth0', 'eth1'], core4_active: true };
 	let pon_ok = { driver_loaded: true, link_up: true };
 	let ft_ok = pb.parse_flowtables(
 		'{"nftables":[{"flowtable":{"table":"fw4","name":"ft","flags":["offload"],"dev":["eth0","pon0"]}}]}',
@@ -124,19 +124,19 @@ function mock_uci(store) {
 	let meta = { uplink_dev: 'pon0.41', physical_ports: ['eth0'] };
 
 	let d1 = pb.detect_bridge_hw_offload(rnr_ok, ft_ok, meta, pon_ok);
-	check(d1.supported === true && d1.reason === 'flowtable_bound' && d1.hash_fdb_active === true, 'hw offload ready with natc_l2b + flowtable + Core 4 FDB');
+	check(d1.supported === true && d1.reason === 'flowtable_bound' && d1.hash_fdb_active === true, 'hw offload ready with flowtable + Core 4 HASH L2 FDB');
 
-	let d_l2b_off = pb.detect_bridge_hw_offload({ available: true, enabled: true, natc_l2b: false, ft_bindings: 2, ft_interfaces: ['eth0'] }, ft_ok, meta, pon_ok);
-	check(!d_l2b_off.supported && d_l2b_off.reason === 'natc_l2b_disabled', 'detects natc_l2b_disabled');
+	let d_fdb_idle = pb.detect_bridge_hw_offload({ available: true, enabled: true, ft_bindings: 2, ft_interfaces: ['eth0'], core4_active: false }, ft_ok, meta, pon_ok);
+	check(d_fdb_idle.supported === true && d_fdb_idle.reason === 'flowtable_bound' && d_fdb_idle.hash_fdb_active === false, 'reports flowtable_bound with Core 4 FDB standby without false natc_l2b failure');
 
-	let d_rnr_off = pb.detect_bridge_hw_offload({ available: true, enabled: false, natc_l2b: true, ft_bindings: 0, ft_interfaces: [] }, ft_ok, meta, pon_ok);
+	let d_rnr_off = pb.detect_bridge_hw_offload({ available: true, enabled: false, ft_bindings: 0, ft_interfaces: [] }, ft_ok, meta, pon_ok);
 	check(!d_rnr_off.supported && d_rnr_off.reason === 'rnr_disabled', 'detects rnr_disabled');
 
 	let d_pon_down = pb.detect_bridge_hw_offload(rnr_ok, ft_ok, meta, { driver_loaded: true, link_up: false });
 	check(!d_pon_down.supported && d_pon_down.reason === 'pon_link_down', 'detects pon_link_down');
 
 	let d_miss = pb.detect_bridge_hw_offload(
-		{ available: true, enabled: true, natc_l2b: true, ft_bindings: 1, ft_interfaces: [] },
+		{ available: true, enabled: true, ft_bindings: 1, ft_interfaces: [] },
 		{ hw_offload: true, devices: ['pon0'] },
 		meta,
 		pon_ok
@@ -160,7 +160,7 @@ function mock_uci(store) {
 {
 	let u = mock_uci({
 		bcm685xx_pon_bridge: [
-			{ '.name': 'global', '.type': 'global', enabled: '1', manage_firewall: '1', ensure_hw_offload: '1', ensure_natc_l2b: '1', disable_native_wan: '1', allow_lan_lockout: '0' },
+			{ '.name': 'global', '.type': 'global', enabled: '1', manage_firewall: '1', ensure_hw_offload: '1', disable_native_wan: '1', allow_lan_lockout: '0' },
 			{ '.name': 'internet', '.type': 'bridge', enabled: '1', name: 'Broadband', service_type: 'internet', uplink_dev: 'pon0', vid: '41', pcp: '0', untagged_ports: ['eth0'], isolate: '1', igmp_snooping: '0' }
 		],
 		bcm685xx_multiwan: [
@@ -182,11 +182,20 @@ function mock_uci(store) {
 	});
 
 	let cfg = pb.load_config(u);
-	check(cfg.global.enabled && cfg.global.ensure_natc_l2b && length(cfg.bridges) === 1 && cfg.bridges[0].service_type === 'internet', 'load_config parses global & bridges');
+	check(cfg.global.enabled && cfg.global.ensure_hw_offload && length(cfg.bridges) === 1 && cfg.bridges[0].service_type === 'internet', 'load_config parses global & bridges');
 	let mw = pb.inspect_multiwan(u);
 	check(mw.installed === true && mw.enabled === false, 'inspect_multiwan');
 	let iptv = pb.inspect_iptv(u);
 	check(iptv.active === true && iptv.upstream_vid === 43 && iptv.mcast_vid === 51 && iptv.downstream_ports[0] === 'eth2', 'inspect_iptv');
+	let u_empty_vid = mock_uci({
+		bcm685xx_iptv: [
+			{ '.name': 'global', '.type': 'global', enabled: '1', mode: 'routed', service_vlan: '', mcast_vlan: '' },
+			{ '.name': 'uplink', '.type': 'uplink', upstream_vid: '45', mcast_vid: '51' }
+		]
+	});
+	let iptv_fb = pb.inspect_iptv(u_empty_vid);
+	check(iptv_fb.upstream_vid === 45 && iptv_fb.mcast_vid === 51, 'inspect_iptv falls back when service_vlan/mcast_vlan are empty strings');
+
 	let net = pb.inspect_network(u);
 	check(net.br_lan_section === 'cfg01' && length(net.br_lan_ports) === 4 && net.pon_vlans[0] === 3961 && net.pon_vlans[1] === 3964, 'inspect_network');
 	let fw = pb.inspect_firewall(u);
@@ -196,7 +205,7 @@ function mock_uci(store) {
 /* 6. compile_plan: BCM6856 2.5G eth0 Broadband Pure Bridge */
 {
 	let cfg = {
-		global: { enabled: true, manage_firewall: true, ensure_hw_offload: true, ensure_natc_l2b: true, disable_native_wan: true, allow_lan_lockout: false },
+		global: { enabled: true, manage_firewall: true, ensure_hw_offload: true, disable_native_wan: true, allow_lan_lockout: false },
 		bridges: [{
 			id: 'internet', enabled: true, name: 'Broadband', service_type: 'internet', uplink_dev: 'pon0', vid: '41', pcp: '0',
 			untagged_ports: ['eth0'], tagged_ports: [], isolate: true, igmp_snooping: false
@@ -209,13 +218,13 @@ function mock_uci(store) {
 	let bdev = find_by_id(r.plan.devices, 'pb_br_internet');
 	check(bdev != null && bdev.name === 'br-pb_internet' && bdev.vlan_filtering === '0' && bdev.ports[1] === 'eth0', 'bridge device br-pb_internet with eth0');
 	check(length(r.plan.lan_ports) === 3 && index(r.plan.lan_ports, 'eth0') < 0, 'eth0 detached from br-lan, eth1..eth3 retained');
-	check(r.plan.ensure_natc_l2b === true && r.plan.wan_zone_ifaces[0] === 'pb_internet', 'plan enables natc_l2b and binds wan zone');
+	check(r.plan.ensure_hw_offload === true && r.plan.wan_zone_ifaces[0] === 'pb_internet', 'plan enables hw_offload and binds wan zone');
 }
 
 /* 7. compile_plan: Full Transparent Passthrough disables native wan/wan6 */
 {
 	let cfg = {
-		global: { enabled: true, manage_firewall: true, ensure_hw_offload: true, ensure_natc_l2b: true, disable_native_wan: true, allow_lan_lockout: false },
+		global: { enabled: true, manage_firewall: true, ensure_hw_offload: true, disable_native_wan: true, allow_lan_lockout: false },
 		bridges: [{
 			id: 'allpass', enabled: true, name: 'Transparent', service_type: 'transparent', uplink_dev: 'pon0', vid: '',
 			untagged_ports: ['eth0'], tagged_ports: [], isolate: true, igmp_snooping: false
@@ -240,7 +249,7 @@ function mock_uci(store) {
 /* 8. compile_plan: Multi-Service Quad-Play (Internet + IPTV + VoIP + TR069) */
 {
 	let cfg = {
-		global: { enabled: true, manage_firewall: true, ensure_hw_offload: true, ensure_natc_l2b: true, disable_native_wan: true, allow_lan_lockout: false },
+		global: { enabled: true, manage_firewall: true, ensure_hw_offload: true, disable_native_wan: true, allow_lan_lockout: false },
 		bridges: [
 			{ id: 'internet', enabled: true, name: 'Internet', service_type: 'internet', uplink_dev: 'pon0', vid: '41', pcp: '0', untagged_ports: ['eth0'], tagged_ports: [], isolate: true, igmp_snooping: false },
 			{ id: 'iptv', enabled: true, name: 'IPTV', service_type: 'iptv', uplink_dev: 'pon0', vid: '43', pcp: '4', untagged_ports: [], tagged_ports: ['eth0:43'], isolate: true, igmp_snooping: true },
@@ -255,7 +264,7 @@ function mock_uci(store) {
 	check(length(r.plan.lan_ports) === 3 && index(r.plan.lan_ports, 'eth1') >= 0, 'management ports eth1..eth3 remain in br-lan');
 }
 
-/* 9. Validation guards & warnings */
+/* 9. Validation guards & dynamic eth0 uplink */
 {
 	/* LAN_LOCKOUT */
 	let rl = pb.compile_plan(
@@ -278,12 +287,40 @@ function mock_uci(store) {
 	);
 	check(!riptv.ok && has_code(riptv.errors, 'IPTV_CONFLICT'), 'blocks BCM685xx IPTV conflict');
 
-	/* NATC_L2B_DISABLED warning when ensure_natc_l2b=false */
-	let rw = pb.compile_plan(
-		{ global: { enabled: true, ensure_natc_l2b: false }, bridges: [{ id: 'b1', enabled: true, uplink_dev: 'pon0', vid: '41', untagged_ports: ['eth0'] }] },
-		{ present_ports: ['eth0', 'eth1'], rnr_state: { available: true, enabled: true, natc_l2b: false } }
+	/* Dynamic eth0 default uplink when pon0 absent + UPLINK_PORT_CONFLICT guard */
+	let reth = pb.compile_plan(
+		{ global: { enabled: true }, bridges: [{ id: 'b1', enabled: true, uplink_dev: '', vid: '41', untagged_ports: ['eth1'] }] },
+		{ default_uplink: 'eth0', present_ports: ['eth0', 'eth1', 'eth2', 'eth3'] }
 	);
-	check(rw.ok && has_code(rw.warnings, 'NATC_L2B_DISABLED'), 'warns NATC_L2B_DISABLED when Runner natc_l2b off and auto-enable unchecked');
+	check(reth.ok && find_by_id(reth.plan.devices, 'pb_v_eth0_41') != null && index(reth.plan.lan_ports, 'eth0') < 0, 'uses default_uplink eth0 and excludes eth0 from br-lan');
+
+	let rconf = pb.compile_plan(
+		{ global: { enabled: true }, bridges: [{ id: 'b1', enabled: true, uplink_dev: 'eth0', vid: '41', untagged_ports: ['eth0'] }] },
+		{ default_uplink: 'eth0', present_ports: ['eth0', 'eth1', 'eth2', 'eth3'] }
+	);
+	check(!rconf.ok && has_code(rconf.errors, 'UPLINK_PORT_CONFLICT'), 'blocks using uplink port as downstream LAN port');
+
+	/* Transparent bridge on eth0 must reject tagged port eth0:43 */
+	let rtrans_conf = pb.compile_plan(
+		{ global: { enabled: true }, bridges: [{ id: 'b1', enabled: true, uplink_dev: 'eth0', vid: '', untagged_ports: [], tagged_ports: ['eth0:43'] }] },
+		{ default_uplink: 'eth0', present_ports: ['eth0', 'eth1', 'eth2', 'eth3'] }
+	);
+	check(!rtrans_conf.ok && has_code(rtrans_conf.errors, 'UPLINK_PORT_CONFLICT'), 'blocks transparent bridge on eth0 enslaving eth0:43');
+
+	/* Unmanaged Ethernet WAN eth0 must never be stolen into br-lan */
+	let runm = pb.compile_plan(
+		{ global: { enabled: true }, bridges: [{ id: 'b1', enabled: true, uplink_dev: 'pon0', vid: '41', untagged_ports: ['eth1'] }] },
+		{
+			default_uplink: 'pon0',
+			present_ports: ['eth0', 'eth1', 'eth2', 'eth3'],
+			network: {
+				br_lan_ports: ['eth1', 'eth2', 'eth3'],
+				bridged_ports: {}, vlan_by_key: {}, managed_bridges: {},
+				native_wans: [{ iface: 'wan', proto: 'dhcp', device: 'eth0', disabled: false }]
+			}
+		}
+	);
+	check(runm.ok && index(runm.plan.lan_ports, 'eth0') < 0 && index(runm.plan.lan_ports, 'eth2') >= 0, 'does not steal unmanaged Ethernet WAN eth0 into br-lan');
 }
 
 printf('bcm685xx pon_bridge tests: %d/%d passed\n', passed, total);

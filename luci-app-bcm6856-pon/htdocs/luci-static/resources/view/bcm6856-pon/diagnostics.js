@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 'use strict';
 'require view';
 'require dom';
@@ -509,7 +510,8 @@ return view.extend({
 
 	render: function(initial) {
 		var self = this;
-		var boardModel = (initial && initial.board && initial.board.model) || 'Tianyi TEWA-1108V (2.5G)';
+		pon.ensureCss();
+		var boardModel = (initial && initial.board && initial.board.model) || 'Broadcom BCM685xx';
 		var liveHost = E('div', { class: 'tyf-live' });
 		var updatedEl = E('span', { class: 'tyf-updated' }, [
 			_('Updated %s').format(new Date().toLocaleTimeString())
@@ -532,7 +534,6 @@ return view.extend({
 		liveHost.appendChild(self.buildBody(initial, refresh));
 
 		return E('div', { class: 'tyf-pon cbi-map' }, [
-			pon.style(),
 			pon.pageHeader(
 				boardModel,
 				_('Diagnostics'),

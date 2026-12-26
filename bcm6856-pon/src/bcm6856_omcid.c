@@ -30,6 +30,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -39,12 +40,14 @@
 #define DEFAULT_STATUS_JSON	"/var/run/bcm6856-pon-omci.json"
 #define DEFAULT_MIB_DUMP_JSON	"/var/run/bcm6856-pon-mib-dump.json"
 #define DEFAULT_EVENT_LOG	"/var/run/bcm6856-pon-events.log"
+#define EVENT_LOG_LOCK_PATH	"/var/lock/bcm6856-pon-events.lock"
 #define UCI_PON_CONFIG_PATH	"/etc/config/pon"
 #define SYSFS_FACTORY_ID_PATH	"/sys/kernel/bcm6856_pon/factory_identity"
 #define SYSFS_OMCI_LOOPBACK	"/sys/kernel/bcm6856_pon/omci_loopback"
 #define SYSFS_OAM_LOOPBACK	"/sys/kernel/bcm6856_pon/oam_loopback"
 #define SYSFS_SERVICE_READY	"/sys/kernel/bcm6856_pon/service_ready"
 #define MAX_EVENT_LOG_BYTES	32768
+#define STATUS_DEBOUNCE_MS	250ULL
 
 struct daemon_ctx {
 	struct omci_state omci;
@@ -96,30 +99,69 @@ static void copy_str_safe(char *dst, size_t cap, const char *src)
 	snprintf(dst, cap, "%s", src);
 }
 
+static void json_write_escaped(FILE *fp, const char *s)
+{
+	const unsigned char *p = (const unsigned char *)(s ? s : "");
+
+	fputc('"', fp);
+	for (; *p; p++) {
+		switch (*p) {
+		case '"':  fputs("\\\"", fp); break;
+		case '\\': fputs("\\\\", fp); break;
+		case '\b': fputs("\\b", fp);  break;
+		case '\f': fputs("\\f", fp);  break;
+		case '\n': fputs("\\n", fp);  break;
+		case '\r': fputs("\\r", fp);  break;
+		case '\t': fputs("\\t", fp);  break;
+		default:
+			if (*p < 0x20u)
+				fprintf(fp, "\\u%04x", (unsigned int)*p);
+			else
+				fputc((int)*p, fp);
+			break;
+		}
+	}
+	fputc('"', fp);
+}
+
 static void log_event_cb(void *ctx, const char *level,
 			 const char *event, const char *detail)
 {
 	const struct daemon_ctx *d = (const struct daemon_ctx *)ctx;
 	struct stat sb;
 	FILE *fp;
+	int lock_fd;
 
 	if (!d || !d->event_log_path || !d->event_log_path[0])
 		return;
+
+	(void)mkdir("/var/lock", 0755);
+	lock_fd = open(EVENT_LOG_LOCK_PATH, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+	if (lock_fd >= 0)
+		(void)flock(lock_fd, LOCK_EX);
+
 	if (stat(d->event_log_path, &sb) == 0 && sb.st_size > MAX_EVENT_LOG_BYTES) {
 		if (truncate(d->event_log_path, 0) < 0)
-			return;
+			goto out_unlock;
 	}
 	fp = fopen(d->event_log_path, "a");
 	if (!fp)
-		return;
-	fprintf(fp,
-		"{\"ts_ms\":%llu,\"level\":\"%s\",\"source\":\"omcid\","
-		"\"event\":\"%s\",\"detail\":\"%s\"}\n",
-		(unsigned long long)wall_time_ms(),
-		level ? level : "info",
-		event ? event : "event",
-		detail ? detail : "");
+		goto out_unlock;
+	fprintf(fp, "{\"ts_ms\":%llu,\"level\":",
+		(unsigned long long)wall_time_ms());
+	json_write_escaped(fp, level ? level : "info");
+	fputs(",\"source\":\"omcid\",\"event\":", fp);
+	json_write_escaped(fp, event ? event : "event");
+	fputs(",\"detail\":", fp);
+	json_write_escaped(fp, detail ? detail : "");
+	fputs("}\n", fp);
 	fclose(fp);
+
+out_unlock:
+	if (lock_fd >= 0) {
+		(void)flock(lock_fd, LOCK_UN);
+		close(lock_fd);
+	}
 }
 
 static bool parse_mac_str(const char *s, uint8_t out[6])
@@ -253,7 +295,17 @@ static void load_uci_config(struct pon_daemon_config *cfg, const char *uci_path)
 		while (*p == ' ' || *p == '\t')
 			p++;
 		if (strncmp(p, "config ", 7) == 0) {
-			in_pon = (strstr(p, "pon") != NULL);
+			char stype[64] = { 0 }, sname[64] = { 0 };
+			int ntok = sscanf(p + 7, "%63s %63s", stype, sname);
+			if (ntok >= 1) {
+				trim_quotes(stype);
+				if (ntok >= 2)
+					trim_quotes(sname);
+				in_pon = (strcmp(stype, "pon") == 0) &&
+					 (ntok < 2 || strcmp(sname, "pon") == 0);
+			} else {
+				in_pon = false;
+			}
 			continue;
 		}
 		if (!in_pon || strncmp(p, "option ", 7) != 0)
@@ -406,7 +458,12 @@ static void write_status_json(const struct daemon_ctx *d, bool running)
 		"{\n"
 		"  \"running\": %s,\n"
 		"  \"ready\": %s,\n"
-		"  \"device\": \"%s\",\n"
+		"  \"device\": ",
+		running ? "true" : "false",
+		(running && (d->omci_ready || d->oam_ready)) ? "true" : "false");
+	json_write_escaped(fp, d->omci_dev_path ? d->omci_dev_path : DEFAULT_OMCI_DEV);
+	fprintf(fp,
+		",\n"
 		"  \"mib_data_sync\": %u,\n"
 		"  \"rx_frames\": %llu,\n"
 		"  \"tx_frames\": %llu,\n"
@@ -416,22 +473,7 @@ static void write_status_json(const struct daemon_ctx *d, bool running)
 		"  \"retransmit_hits\": %llu,\n"
 		"  \"crc_errors\": %llu,\n"
 		"  \"me_count\": %u,\n"
-		"  \"loid_auth_state\": \"%s\",\n"
-		"  \"last_auth_failure\": \"%s\",\n"
-		"  \"gem_count\": %u,\n"
-		"  \"alloc_count\": %u,\n"
-		"  \"last_msg_type\": \"%s\",\n"
-		"  \"framing\": \"%s\",\n"
-		"  \"omci_framing\": \"%s\",\n"
-		"  \"extended_supported\": true,\n"
-		"  \"omcc_version\": \"0x%02x\",\n"
-		"  \"olt_vendor\": \"%s\",\n"
-		"  \"veip_entity_id\": \"0x%04x\",\n"
-		"  \"service_ready\": %s,\n"
-		"  \"pid\": %ld,\n",
-		running ? "true" : "false",
-		(running && (d->omci_ready || d->oam_ready)) ? "true" : "false",
-		d->omci_dev_path ? d->omci_dev_path : DEFAULT_OMCI_DEV,
+		"  \"loid_auth_state\": ",
 		(unsigned int)st->mib_data_sync,
 		(unsigned long long)st->rx_frames,
 		(unsigned long long)st->tx_frames,
@@ -440,16 +482,34 @@ static void write_status_json(const struct daemon_ctx *d, bool running)
 		(unsigned long long)st->async_tx_frames,
 		(unsigned long long)st->retx_hits,
 		(unsigned long long)st->crc_errors,
-		(unsigned int)st->me_count,
-		omci_loid_state_name(st->loid_auth_code),
-		last_fail,
+		(unsigned int)st->me_count);
+	json_write_escaped(fp, omci_loid_state_name(st->loid_auth_code));
+	fputs(",\n  \"last_auth_failure\": ", fp);
+	json_write_escaped(fp, last_fail);
+	fprintf(fp,
+		",\n"
+		"  \"gem_count\": %u,\n"
+		"  \"alloc_count\": %u,\n"
+		"  \"last_msg_type\": ",
 		(unsigned int)st->gem_count,
-		(unsigned int)st->alloc_count,
-		omci_mt_name(st->last_mt),
-		(st->active_framing == OMCI_DEV_EXTENDED) ? "extended" : "baseline",
-		(st->active_framing == OMCI_DEV_EXTENDED) ? "extended_0x0b" : "baseline_0x0a",
-		(unsigned int)st->cfg.omcc_version,
-		st->olt_vendor,
+		(unsigned int)st->alloc_count);
+	json_write_escaped(fp, omci_mt_name(st->last_mt));
+	fputs(",\n  \"framing\": ", fp);
+	json_write_escaped(fp, (st->active_framing == OMCI_DEV_EXTENDED) ? "extended" : "baseline");
+	fputs(",\n  \"omci_framing\": ", fp);
+	json_write_escaped(fp, (st->active_framing == OMCI_DEV_EXTENDED) ? "extended_0x0b" : "baseline_0x0a");
+	fprintf(fp,
+		",\n"
+		"  \"extended_supported\": true,\n"
+		"  \"omcc_version\": \"0x%02x\",\n"
+		"  \"olt_vendor\": ",
+		(unsigned int)st->cfg.omcc_version);
+	json_write_escaped(fp, st->olt_vendor);
+	fprintf(fp,
+		",\n"
+		"  \"veip_entity_id\": \"0x%04x\",\n"
+		"  \"service_ready\": %s,\n"
+		"  \"pid\": %ld,\n",
 		(unsigned int)st->cfg.veip_entity_id,
 		svc_ready ? "true" : "false",
 		(long)getpid());
@@ -457,26 +517,29 @@ static void write_status_json(const struct daemon_ctx *d, bool running)
 	fprintf(fp,
 		"  \"enhanced_security\": {\n"
 		"    \"enabled\": %s,\n"
-		"    \"state\": \"%s\",\n"
-		"    \"auth_status\": %u,\n"
-		"    \"algo\": \"%s\",\n"
-		"    \"algorithm\": \"%s\",\n"
-		"    \"psk_source\": \"%s\",\n"
+		"    \"state\": ",
+		st->cfg.disable_enhanced_security ? "false" : "true");
+	json_write_escaped(fp,
+		st->cfg.disable_enhanced_security ? "disabled" :
+			(st->me332.authenticated ? "authenticated" :
+			 (st->me332.auth_status == 4u ? "failed" :
+			  (st->me332.step1_done ? "step1" : "idle"))));
+	fprintf(fp, ",\n    \"auth_status\": %u,\n    \"algo\": ",
+		(unsigned int)st->me332.auth_status);
+	json_write_escaped(fp, omci_me332_algo_name(st->me332.selected_algo));
+	fputs(",\n    \"algorithm\": ", fp);
+	json_write_escaped(fp, omci_me332_algo_name(st->me332.selected_algo));
+	fputs(",\n    \"psk_source\": ", fp);
+	json_write_escaped(fp,
+		st->cfg.has_omci_psk ? "uci" :
+			(st->cfg.zero_psk_mode == PON_ZPSK_SN_REPEAT ? "sn_repeat" :
+			 (st->cfg.zero_psk_mode == PON_ZPSK_CMAC_ZERO ? "cmac_zero" : "zero16")));
+	fprintf(fp,
+		",\n"
 		"    \"authenticated\": %s,\n"
 		"    \"msk_ready\": %s,\n"
 		"    \"broadcast_keys\": %u\n"
 		"  },\n",
-		st->cfg.disable_enhanced_security ? "false" : "true",
-		st->cfg.disable_enhanced_security ? "disabled" :
-			(st->me332.authenticated ? "authenticated" :
-			 (st->me332.auth_status == 4u ? "failed" :
-			  (st->me332.step1_done ? "step1" : "idle"))),
-		(unsigned int)st->me332.auth_status,
-		omci_me332_algo_name(st->me332.selected_algo),
-		omci_me332_algo_name(st->me332.selected_algo),
-		st->cfg.has_omci_psk ? "uci" :
-			(st->cfg.zero_psk_mode == PON_ZPSK_SN_REPEAT ? "sn_repeat" :
-			 (st->cfg.zero_psk_mode == PON_ZPSK_CMAC_ZERO ? "cmac_zero" : "zero16")),
 		st->me332.authenticated ? "true" : "false",
 		st->me332.msk_ready ? "true" : "false",
 		(unsigned int)omci_me332_bcast_key_count(st));
@@ -508,13 +571,22 @@ static void write_status_json(const struct daemon_ctx *d, bool running)
 	fprintf(fp,
 		"  \"oam\": {\n"
 		"    \"ready\": %s,\n"
-		"    \"device\": \"%s\",\n"
-		"    \"discovery_state\": \"%s\",\n"
-		"    \"ctc_version\": \"0x%02x\",\n"
-		"    \"auth_state\": \"%s\",\n"
-		"    \"auth_mode\": \"%s\",\n"
-		"    \"auth_method\": \"%s\",\n"
-		"    \"last_auth_failure\": \"%s\",\n"
+		"    \"device\": ",
+		(running && d->oam_ready) ? "true" : "false");
+	json_write_escaped(fp, d->oam_dev_path ? d->oam_dev_path : DEFAULT_OAM_DEV);
+	fputs(",\n    \"discovery_state\": ", fp);
+	json_write_escaped(fp, oam_disc_state_name(oam->disc_state));
+	fprintf(fp, ",\n    \"ctc_version\": \"0x%02x\",\n    \"auth_state\": ",
+		(unsigned int)oam->ctc_version);
+	json_write_escaped(fp, oam_auth_state_name(oam->auth_state));
+	fputs(",\n    \"auth_mode\": ", fp);
+	json_write_escaped(fp, oam_auth_method_name(oam->auth_state));
+	fputs(",\n    \"auth_method\": ", fp);
+	json_write_escaped(fp, oam_auth_method_name(oam->auth_state));
+	fputs(",\n    \"last_auth_failure\": ", fp);
+	json_write_escaped(fp, oam->last_auth_failure);
+	fprintf(fp,
+		",\n"
 		"    \"eligible_sets\": %u,\n"
 		"    \"vlan_count\": %u,\n"
 		"    \"vlan_ports\": %u,\n"
@@ -522,29 +594,23 @@ static void write_status_json(const struct daemon_ctx *d, bool running)
 		"    \"churning_keys\": %u,\n"
 		"    \"dba_sets\": %u,\n"
 		"    \"dba_updates\": %u,\n"
-		"    \"huawei_e7_state\": \"%s\",\n"
-		"    \"e7_authed\": %s,\n"
-		"    \"rx_frames\": %llu,\n"
-		"    \"tx_frames\": %llu,\n"
-		"    \"service_ready\": %s\n"
-		"  }\n"
-		"}\n",
-		(running && d->oam_ready) ? "true" : "false",
-		d->oam_dev_path ? d->oam_dev_path : DEFAULT_OAM_DEV,
-		oam_disc_state_name(oam->disc_state),
-		(unsigned int)oam->ctc_version,
-		oam_auth_state_name(oam->auth_state),
-		oam_auth_method_name(oam->auth_state),
-		oam_auth_method_name(oam->auth_state),
-		oam->last_auth_failure,
+		"    \"huawei_e7_state\": ",
 		(unsigned int)oam->eligible_set_count,
 		(unsigned int)oam_active_vlan_count(oam),
 		(unsigned int)oam_active_vlan_count(oam),
 		oam->churning_count > 0u ? "true" : "false",
 		(unsigned int)oam->churning_count,
 		(unsigned int)oam->dba_updates,
-		(unsigned int)oam->dba_updates,
-		oam->e7_authed ? "authenticated" : "idle",
+		(unsigned int)oam->dba_updates);
+	json_write_escaped(fp, oam->e7_authed ? "authenticated" : "idle");
+	fprintf(fp,
+		",\n"
+		"    \"e7_authed\": %s,\n"
+		"    \"rx_frames\": %llu,\n"
+		"    \"tx_frames\": %llu,\n"
+		"    \"service_ready\": %s\n"
+		"  }\n"
+		"}\n",
 		oam->e7_authed ? "true" : "false",
 		(unsigned long long)oam->rx_frames,
 		(unsigned long long)oam->tx_frames,
@@ -583,23 +649,21 @@ static void write_mib_dump_json(const struct daemon_ctx *d)
 		"  \"generated_ms\": %llu,\n"
 		"  \"redacted\": true,\n"
 		"  \"identity\": {\n"
-		"    \"vendor_id\": \"%s\",\n"
-		"    \"serial_number\": \"%s\",\n"
-		"    \"equipment_id\": \"%s\",\n"
-		"    \"veip_entity_id\": \"0x%04x\",\n"
-		"    \"loid\": \"%s\",\n"
-		"    \"loid_password\": \"%s\",\n"
-		"    \"omci_psk\": \"%s\"\n"
-		"  },\n"
-		"  \"omci_mib\": ",
-		(unsigned long long)wall_time_ms(),
-		eff_vendor,
-		d->omci.cfg.serial_number,
-		d->omci.cfg.equipment_id,
-		(unsigned int)d->omci.cfg.veip_entity_id,
-		d->omci.cfg.loid,
-		d->omci.cfg.loid_pass[0] ? "[REDACTED]" : "",
-		d->omci.cfg.omci_psk_str[0] ? "[REDACTED]" : "");
+		"    \"vendor_id\": ",
+		(unsigned long long)wall_time_ms());
+	json_write_escaped(fp, eff_vendor);
+	fputs(",\n    \"serial_number\": ", fp);
+	json_write_escaped(fp, d->omci.cfg.serial_number);
+	fputs(",\n    \"equipment_id\": ", fp);
+	json_write_escaped(fp, d->omci.cfg.equipment_id);
+	fprintf(fp, ",\n    \"veip_entity_id\": \"0x%04x\",\n    \"loid\": ",
+		(unsigned int)d->omci.cfg.veip_entity_id);
+	json_write_escaped(fp, d->omci.cfg.loid);
+	fputs(",\n    \"loid_password\": ", fp);
+	json_write_escaped(fp, d->omci.cfg.loid_pass[0] ? "[REDACTED]" : "");
+	fputs(",\n    \"omci_psk\": ", fp);
+	json_write_escaped(fp, d->omci.cfg.omci_psk_str[0] ? "[REDACTED]" : "");
+	fputs("\n  },\n  \"omci_mib\": ", fp);
 	omci_dump_mib_json(&d->omci, fp);
 	fprintf(fp, ",\n  \"oam\": ");
 	oam_dump_json(&d->oam, fp);
@@ -2056,12 +2120,70 @@ static void sync_service_ready_sysfs(const struct daemon_ctx *d, bool *last_read
 	}
 }
 
+struct status_sig {
+	bool omci_ready;
+	bool oam_ready;
+	bool svc_ready;
+	bool me332_auth;
+	bool e7_authed;
+	uint8_t loid_auth_code;
+	uint8_t me332_status;
+	uint8_t active_framing;
+	int oam_disc_state;
+	int oam_auth_state;
+};
+
+static struct status_sig capture_status_sig(const struct daemon_ctx *d)
+{
+	struct status_sig s;
+
+	s.omci_ready = d->omci_ready;
+	s.oam_ready = d->oam_ready;
+	s.svc_ready = d->omci.dp.service_ready || d->oam.service_ready ||
+		      d->omci.cfg.force_service_ready;
+	s.me332_auth = d->omci.me332.authenticated;
+	s.e7_authed = d->oam.e7_authed;
+	s.loid_auth_code = d->omci.loid_auth_code;
+	s.me332_status = d->omci.me332.auth_status;
+	s.active_framing = d->omci.active_framing;
+	s.oam_disc_state = (int)d->oam.disc_state;
+	s.oam_auth_state = (int)d->oam.auth_state;
+	return s;
+}
+
+static bool status_sig_changed(const struct daemon_ctx *d, struct status_sig *prev)
+{
+	struct status_sig cur = capture_status_sig(d);
+
+	if (memcmp(&cur, prev, sizeof(cur)) != 0) {
+		*prev = cur;
+		return true;
+	}
+	return false;
+}
+
+static void maybe_flush_status(const struct daemon_ctx *d, uint64_t now,
+			       uint64_t *last_write, bool *dirty,
+			       struct status_sig *sig, bool force)
+{
+	bool changed = status_sig_changed(d, sig);
+
+	if (force || changed || (now - *last_write >= STATUS_DEBOUNCE_MS)) {
+		write_status_json(d, true);
+		*last_write = now;
+		*dirty = false;
+	} else {
+		*dirty = true;
+	}
+}
+
 static int run_daemon(struct daemon_ctx *d)
 {
 	struct sigaction sa;
 	int omci_fd = -1, oam_fd = -1;
-	uint64_t omci_next_open = 0, oam_next_open = 0, last_flush = 0;
-	bool last_svc_ready = false;
+	uint64_t omci_next_open = 0, oam_next_open = 0, last_flush = 0, last_status_write = 0;
+	bool last_svc_ready = false, status_dirty = false;
+	struct status_sig last_sig;
 	uint8_t rx[2048], tx[2048];
 	size_t tx_len;
 
@@ -2074,8 +2196,10 @@ static int run_daemon(struct daemon_ctx *d)
 
 	log_event_cb(d, "info", "omcid_started",
 		     "BCM6856 G.988 (0x0A+0x0B) OMCI + CTC/Huawei EPON OAM daemon started");
+	last_sig = capture_status_sig(d);
 	write_status_json(d, true);
 	last_flush = mono_time_ms();
+	last_status_write = last_flush;
 
 	while (!g_stop) {
 		uint64_t now = mono_time_ms();
@@ -2092,7 +2216,7 @@ static int run_daemon(struct daemon_ctx *d)
 			omci_refresh_optical(&d->omci);
 			omci_refresh_eth_carriers(&d->omci);
 			sync_service_ready_sysfs(d, &last_svc_ready);
-			write_status_json(d, true);
+			maybe_flush_status(d, now, &last_status_write, &status_dirty, &last_sig, true);
 			last_flush = now;
 			log_event_cb(d, "info", "omcid_reloaded", "Reloaded PON config from factory + UCI");
 		}
@@ -2110,7 +2234,7 @@ static int run_daemon(struct daemon_ctx *d)
 			omci_fd = open(d->omci_dev_path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
 			if (omci_fd >= 0) {
 				d->omci_ready = true;
-				write_status_json(d, true);
+				maybe_flush_status(d, now, &last_status_write, &status_dirty, &last_sig, true);
 				log_event_cb(d, "info", "omci_dev_open", d->omci_dev_path);
 			} else {
 				d->omci_ready = false;
@@ -2123,7 +2247,7 @@ static int run_daemon(struct daemon_ctx *d)
 			oam_fd = open(d->oam_dev_path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
 			if (oam_fd >= 0) {
 				d->oam_ready = true;
-				write_status_json(d, true);
+				maybe_flush_status(d, now, &last_status_write, &status_dirty, &last_sig, true);
 				log_event_cb(d, "info", "oam_dev_open", d->oam_dev_path);
 			} else {
 				d->oam_ready = false;
@@ -2155,6 +2279,7 @@ static int run_daemon(struct daemon_ctx *d)
 					omci_fd = -1;
 					d->omci_ready = false;
 					omci_next_open = now + 1000ULL;
+					maybe_flush_status(d, now, &last_status_write, &status_dirty, &last_sig, true);
 				} else if (pfds[omci_idx].revents & POLLIN) {
 					ssize_t n = read(omci_fd, rx, sizeof(rx));
 					if (n >= (ssize_t)OMCI_EXT_MIN_LEN) {
@@ -2183,14 +2308,14 @@ static int run_daemon(struct daemon_ctx *d)
 							}
 						}
 						sync_service_ready_sysfs(d, &last_svc_ready);
-						write_status_json(d, true);
-						last_flush = now;
+						maybe_flush_status(d, now, &last_status_write, &status_dirty, &last_sig, false);
 					} else if (n < 0 && errno != EAGAIN &&
 						   errno != EINTR && errno != ENETDOWN) {
 						close(omci_fd);
 						omci_fd = -1;
 						d->omci_ready = false;
 						omci_next_open = now + 1000ULL;
+						maybe_flush_status(d, now, &last_status_write, &status_dirty, &last_sig, true);
 					}
 				}
 			}
@@ -2201,6 +2326,7 @@ static int run_daemon(struct daemon_ctx *d)
 					oam_fd = -1;
 					d->oam_ready = false;
 					oam_next_open = now + 1000ULL;
+					maybe_flush_status(d, now, &last_status_write, &status_dirty, &last_sig, true);
 				} else if (pfds[oam_idx].revents & POLLIN) {
 					ssize_t n = read(oam_fd, rx, sizeof(rx));
 					if (n >= 4) {
@@ -2217,14 +2343,14 @@ static int run_daemon(struct daemon_ctx *d)
 							}
 						}
 						sync_service_ready_sysfs(d, &last_svc_ready);
-						write_status_json(d, true);
-						last_flush = now;
+						maybe_flush_status(d, now, &last_status_write, &status_dirty, &last_sig, false);
 					} else if (n < 0 && errno != EAGAIN &&
 						   errno != EINTR && errno != ENETDOWN) {
 						close(oam_fd);
 						oam_fd = -1;
 						d->oam_ready = false;
 						oam_next_open = now + 1000ULL;
+						maybe_flush_status(d, now, &last_status_write, &status_dirty, &last_sig, true);
 					}
 				}
 			}
@@ -2246,10 +2372,14 @@ static int run_daemon(struct daemon_ctx *d)
 		}
 		sync_service_ready_sysfs(d, &last_svc_ready);
 
+		if (status_dirty && (now - last_status_write >= STATUS_DEBOUNCE_MS)) {
+			maybe_flush_status(d, now, &last_status_write, &status_dirty, &last_sig, true);
+		}
+
 		if (now - last_flush >= 2000ULL) {
 			omci_refresh_optical(&d->omci);
 			omci_refresh_eth_carriers(&d->omci);
-			write_status_json(d, true);
+			maybe_flush_status(d, now, &last_status_write, &status_dirty, &last_sig, true);
 			last_flush = now;
 		}
 	}
@@ -2304,9 +2434,30 @@ int main(int argc, char **argv)
 	d.event_log_path = DEFAULT_EVENT_LOG;
 	d.uci_path = UCI_PON_CONFIG_PATH;
 
+	/* Pass 1: resolve --uci path and --help before loading defaults + UCI so
+	 * CLI flags ALWAYS override UCI regardless of argument order. */
+	for (i = 1; i < argc; i++) {
+		if (strcmp(argv[i], "--uci") == 0 && i + 1 < argc) {
+			d.uci_path = argv[++i];
+		} else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
+			usage(argv[0]);
+			return 0;
+		} else if ((strcmp(argv[i], "-d") == 0 || strcmp(argv[i], "-o") == 0 ||
+			    strcmp(argv[i], "--oam-dev") == 0 || strcmp(argv[i], "-s") == 0 ||
+			    strcmp(argv[i], "--mib-dump") == 0 || strcmp(argv[i], "-e") == 0 ||
+			    strcmp(argv[i], "--vendor") == 0 || strcmp(argv[i], "--serial") == 0 ||
+			    strcmp(argv[i], "--equipment") == 0 || strcmp(argv[i], "--hwver") == 0 ||
+			    strcmp(argv[i], "--swver") == 0 || strcmp(argv[i], "--omcc") == 0 ||
+			    strcmp(argv[i], "--loid") == 0 || strcmp(argv[i], "--loid-pass") == 0 ||
+			    strcmp(argv[i], "--operator") == 0) && i + 1 < argc) {
+			i++;
+		}
+	}
+
 	/* Load factory NVMEM defaults BEFORE UCI config */
 	reload_full_config(&cfg, d.uci_path);
 
+	/* Pass 2: apply all CLI flags on top of UCI */
 	for (i = 1; i < argc; i++) {
 		if (strcmp(argv[i], "-d") == 0 && i + 1 < argc) {
 			d.omci_dev_path = argv[++i];
@@ -2319,8 +2470,7 @@ int main(int argc, char **argv)
 		} else if (strcmp(argv[i], "-e") == 0 && i + 1 < argc) {
 			d.event_log_path = argv[++i];
 		} else if (strcmp(argv[i], "--uci") == 0 && i + 1 < argc) {
-			d.uci_path = argv[++i];
-			reload_full_config(&cfg, d.uci_path);
+			i++;
 		} else if (strcmp(argv[i], "--vendor") == 0 && i + 1 < argc) {
 			copy_str_safe(cfg.vendor_id, sizeof(cfg.vendor_id), argv[++i]);
 			cfg.vendor_id_explicit = true;

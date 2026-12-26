@@ -17,7 +17,7 @@ define Package/bcm6856-fxs-sip
   CATEGORY:=Network
   SUBMENU:=Telephony
   TITLE:=Lightweight SIP/UDP phone for BCM6856 FXS
-  DEPENDS:=@TARGET_bcmbca||@TARGET_bcm6856||@arm64 +kmod-bcm6856-fxs
+  DEPENDS:=@TARGET_bcmbca +kmod-bcm6856-fxs
 endef
 
 define Package/bcm6856-fxs-sip/description
@@ -62,7 +62,7 @@ define Package/bcm6856-fxs-sip/install
 	$(INSTALL_BIN) ./files/etc/init.d/bcm6856-fxs-sip $(1)/etc/init.d/bcm6856-fxs-sip
 
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/iface
-	$(INSTALL_DATA) ./files/etc/hotplug.d/iface/90-bcm6856-fxs-sip $(1)/etc/hotplug.d/iface/90-bcm6856-fxs-sip
+	$(INSTALL_BIN) ./files/etc/hotplug.d/iface/90-bcm6856-fxs-sip $(1)/etc/hotplug.d/iface/90-bcm6856-fxs-sip
 
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 	$(INSTALL_DATA) ./files/lib/upgrade/keep.d/bcm6856-fxs-sip $(1)/lib/upgrade/keep.d/bcm6856-fxs-sip

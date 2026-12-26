@@ -2,16 +2,17 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // In-process rpcd ucode backend for luci-app-bcm685xx-pon-bridge.
 // Wires PON link/ONU status & OMCI/OAM VLANs directly to bcm6856.pon / bcm6856-pon-ctl /
-// /sys/kernel/bcm6856_pon, and Runner L2 bridge fastpath awareness to bcm6856.rnr /
-// bcm6856-rnr-ctl (natc_l2b feature & Runner Core 4 hash_l2_fdb).
+// /sys/kernel/bcm6856_pon, and Runner L2 hardware learning awareness to bcm6856.rnr /
+// bcm6856-rnr-ctl (Runner Core 4 hash_l2_fdb /sys/kernel/bcm6856_rnr/fdb_table & NATC flowtable).
 'use strict';
 
-import { access, mkdir, popen, readfile, readlink, unlink, writefile } from 'fs';
+import { access, mkdir, open, popen, readfile, readlink, rename, unlink, writefile } from 'fs';
 import { cursor } from 'uci';
 import * as pb from 'bcm685xx.pon_bridge';
 
 const PON_CLI_PATHS = ['/usr/sbin/bcm6856-pon-ctl', '/usr/bin/bcm6856-pon-ctl'];
 const RNR_CLI_PATHS = ['/usr/sbin/bcm6856-rnr-ctl', '/usr/bin/bcm6856-rnr-ctl'];
+const MY_PID = readlink('/proc/self') || ('' + time());
 
 let _pon_mod_loaded = false;
 let _pon_mod = null;
@@ -64,12 +65,65 @@ function read_trim(path) {
 function run_capture(argv) {
 	if (type(argv) != 'array' || length(argv) == 0)
 		return '';
-	let p = popen(argv, 'r');
-	if (!p)
-		return '';
-	let out = p.read('all') || '';
-	p.close();
+	let p = null;
+	let out = '';
+	try {
+		p = popen(argv, 'r');
+		if (!p)
+			return '';
+		out = p.read('all') || '';
+	} catch (e) {
+		out = '';
+	}
+	if (p) {
+		try { p.close(); } catch (e) {}
+	}
 	return out;
+}
+
+function write_sysfs_checked(path, payload) {
+	if (!access(path, 'w'))
+		return false;
+	let f = open(path, 'w');
+	if (!f)
+		return false;
+	let ok = false;
+	try {
+		let n = f.write(payload);
+		if (n != null && n == length(payload) && f.flush() != null)
+			ok = true;
+	} catch (e) {
+		ok = false;
+	}
+	let closed = null;
+	try { closed = f.close(); } catch (e) { closed = null; }
+	return ok && closed != null;
+}
+
+function write_atomic(path, content) {
+	let tmp = path + '.tmp.' + MY_PID;
+	let f = open(tmp, 'w', 0644);
+	if (!f)
+		return false;
+	let ok = false;
+	try {
+		let n = f.write(content);
+		if (n != null && n == length(content) && f.flush() != null)
+			ok = true;
+	} catch (e) {
+		ok = false;
+	}
+	let closed = null;
+	try { closed = f.close(); } catch (e) { closed = null; }
+	if (!ok || closed == null) {
+		unlink(tmp);
+		return false;
+	}
+	if (!rename(tmp, path)) {
+		unlink(tmp);
+		return false;
+	}
+	return true;
 }
 
 function run_json_cli(paths, args) {
@@ -110,26 +164,115 @@ function invalidate_caches() {
 	_ft_cache = { ts: 0, data: null };
 }
 
+function detect_default_uplink() {
+	return access('/sys/class/net/pon0', 'r') ? 'pon0' : 'eth0';
+}
+
+function read_board_lan_ports() {
+	let raw = readfile('/etc/board.json');
+	if (!raw)
+		return [];
+	try {
+		let b = json(raw);
+		let lan = b && b.network && b.network.lan;
+		if (type(lan) != 'object' || lan == null)
+			return [];
+		let out = [];
+		for (let p in pb.as_list(lan.ports)) {
+			let pn = trim('' + p);
+			if (pb.is_lan_port(pn) && index(out, pn) < 0)
+				push(out, pn);
+		}
+		if (length(out) == 0 && lan.device) {
+			let dn = trim('' + lan.device);
+			if (pb.is_lan_port(dn))
+				push(out, dn);
+		}
+		return out;
+	} catch (e) {
+		return [];
+	}
+}
+
+function load_snapshot() {
+	let raw = readfile(pb.SNAPSHOT_PATH);
+	if (!raw)
+		return null;
+	try {
+		return json(raw);
+	} catch (e) {
+		return null;
+	}
+}
+
 /**
  * Discover Broadcom BCM6856 physical Ethernet LAN ports:
- * Supports both native eth0..eth3 (eth0=2.5G HSGMII, eth1..eth3=1G EGPHY)
- * and board-renamed lan1..lan8 DSA ports.
+ * Seeds from /etc/board.json (network.lan.ports) or existing br-lan + managed
+ * pb_* bridge ports, excluding physical ports owned by unmanaged native_wans
+ * (unless originally in br-lan).
  */
-function present_lan_ports() {
-	let ports = [];
-	let seen = {};
-	for (let p in ['lan1', 'lan2', 'lan3', 'lan4', 'lan5', 'lan6', 'lan7', 'lan8']) {
-		if (pb.is_lan_port(p) && access('/sys/class/net/' + p, 'r')) {
-			seen[p] = true;
-			push(ports, p);
+function present_lan_ports(net_info) {
+	let ni = net_info || {};
+	let snap = load_snapshot();
+	let orig_br_lan = {};
+	for (let p in (ni.br_lan_ports || [])) {
+		let pn = trim('' + p);
+		if (pb.is_lan_port(pn))
+			orig_br_lan[pn] = true;
+	}
+	if (snap && type(snap.br_lan_ports) == 'array') {
+		for (let p in snap.br_lan_ports) {
+			let pn = trim('' + p);
+			if (pb.is_lan_port(pn))
+				orig_br_lan[pn] = true;
 		}
 	}
+
+	let unmanaged_wan_phys = {};
+	for (let nw in (ni.native_wans || [])) {
+		let phys = replace(trim('' + (nw.device || '')), /(\.[0-9]+)+$/, '');
+		if (pb.is_lan_port(phys) && !exists(orig_br_lan, phys))
+			unmanaged_wan_phys[phys] = true;
+	}
+
+	let ports = [];
+	let seen = {};
+	function add_if_present(p) {
+		let pn = trim('' + p);
+		if (!pb.is_lan_port(pn) || exists(seen, pn) || exists(unmanaged_wan_phys, pn))
+			return;
+		if (access('/sys/class/net/' + pn, 'r')) {
+			seen[pn] = true;
+			push(ports, pn);
+		}
+	}
+
+	let board_ports = read_board_lan_ports();
+	for (let p in board_ports)
+		add_if_present(p);
+
 	if (length(ports) == 0) {
-		for (let p in ['eth0', 'eth1', 'eth2', 'eth3', 'eth4', 'eth5', 'eth6', 'eth7']) {
-			if (pb.is_lan_port(p) && !exists(seen, p) && access('/sys/class/net/' + p, 'r')) {
-				seen[p] = true;
-				push(ports, p);
-			}
+		for (let p in (ni.br_lan_ports || []))
+			add_if_present(p);
+		if (snap && type(snap.br_lan_ports) == 'array') {
+			for (let p in snap.br_lan_ports)
+				add_if_present(p);
+		}
+		for (let p in (ni.managed_bridge_ports || []))
+			add_if_present(p);
+	} else {
+		for (let p in (ni.br_lan_ports || []))
+			add_if_present(p);
+		for (let p in (ni.managed_bridge_ports || []))
+			add_if_present(p);
+	}
+
+	if (length(ports) == 0) {
+		for (let p in ['lan1', 'lan2', 'lan3', 'lan4', 'lan5', 'lan6', 'lan7', 'lan8'])
+			add_if_present(p);
+		if (length(ports) == 0) {
+			for (let p in ['eth0', 'eth1', 'eth2', 'eth3', 'eth4', 'eth5', 'eth6', 'eth7'])
+				add_if_present(p);
 		}
 	}
 	return ports;
@@ -288,30 +431,16 @@ function read_telemetry() {
 	};
 }
 
-function load_snapshot() {
-	let raw = readfile(pb.SNAPSHOT_PATH);
-	if (!raw)
-		return null;
-	try {
-		return json(raw);
-	} catch (e) {
-		return null;
-	}
-}
-
 function save_snapshot(snap) {
 	ensure_dir(pb.BACKUP_DIR);
-	writefile(pb.SNAPSHOT_PATH, sprintf('%J\n', snap));
+	return write_atomic(pb.SNAPSHOT_PATH, sprintf('%J\n', snap));
 }
 
 function save_snapshot_if_missing(u) {
 	if (access(pb.SNAPSHOT_PATH, 'r'))
 		return load_snapshot();
-	let net_info = pb.inspect_network(u);
+	let net_info = pb.inspect_network(u, detect_default_uplink());
 	let fw_info = pb.inspect_firewall(u);
-	let prev_natc_l2b = null;
-	if (u.load('bcm6856_rnr'))
-		prev_natc_l2b = u.get('bcm6856_rnr', 'natc_l2b', 'enabled');
 	let snap = {
 		created: time(),
 		br_lan_section: net_info.br_lan_section,
@@ -321,7 +450,6 @@ function save_snapshot_if_missing(u) {
 		fw_defaults_section: fw_info.defaults_section,
 		prev_flow_offloading: fw_info.flow_offloading ? '1' : '0',
 		prev_flow_offloading_hw: fw_info.flow_offloading_hw ? '1' : '0',
-		prev_natc_l2b: prev_natc_l2b,
 		disabled_ifaces: {}
 	};
 	save_snapshot(snap);
@@ -355,23 +483,6 @@ function find_fw_defaults_section(u) {
 	return found;
 }
 
-function set_natc_l2b_hw(enable) {
-	let flag = pb.is_truthy(enable);
-	let rnr = get_rnr_mod();
-	if (rnr != null) {
-		try {
-			return rnr.set_feature('natc_l2b', flag);
-		} catch (e) {}
-	}
-	let cli = find_cli(RNR_CLI_PATHS);
-	if (cli) {
-		let res = run_json_cli(RNR_CLI_PATHS, ['set_feature', 'natc_l2b', flag ? '1' : '0']);
-		if (res)
-			return res;
-	}
-	return { ok: false, error: 'bcm6856-rnr-offload unavailable' };
-}
-
 function apply_sysfs_plan(compiled) {
 	let iso_set = {};
 	for (let p in (compiled.plan.isolated_ports || []))
@@ -391,15 +502,11 @@ function apply_sysfs_plan(compiled) {
 	}
 
 	let pppoe_ok = pb.apply_bridge_sysctl(compiled.plan.bridge_nf_filter_pppoe_tagged == '1');
-	let natc_l2b_res = null;
-	if (compiled.plan.ensure_natc_l2b)
-		natc_l2b_res = set_natc_l2b_hw(true);
 
 	return {
 		ok: true,
 		isolated_updated: iso_applied,
-		bridge_pppoe_sysctl: pppoe_ok,
-		natc_l2b_applied: !!(natc_l2b_res && natc_l2b_res.ok)
+		bridge_pppoe_sysctl: pppoe_ok
 	};
 }
 
@@ -509,9 +616,6 @@ function cleanup_uci(u, restore_snap) {
 	}
 	if (fw_changed)
 		u.commit('firewall');
-
-	if (snap && snap.prev_natc_l2b != null)
-		set_natc_l2b_hw(snap.prev_natc_l2b == '1');
 
 	if (restore_snap && access(pb.SNAPSHOT_PATH, 'r'))
 		unlink(pb.SNAPSHOT_PATH);
@@ -665,9 +769,12 @@ function reconcile_uci(u, cfg, compiled) {
 }
 
 function build_env(u, tel) {
+	let def_up = detect_default_uplink();
+	let net_info = pb.inspect_network(u, def_up);
 	return {
-		present_ports: present_lan_ports(),
-		network: pb.inspect_network(u),
+		default_uplink: def_up,
+		present_ports: present_lan_ports(net_info),
+		network: net_info,
 		firewall: pb.inspect_firewall(u),
 		multiwan: pb.inspect_multiwan(u),
 		iptv: pb.inspect_iptv(u),
@@ -677,7 +784,8 @@ function build_env(u, tel) {
 
 function rpc_status() {
 	let u = cursor();
-	let cfg = pb.load_config(u);
+	let def_up = detect_default_uplink();
+	let cfg = pb.load_config(u, def_up);
 	let tel = read_telemetry();
 	let env = build_env(u, tel);
 	let compiled = pb.compile_plan(cfg, env);
@@ -689,16 +797,21 @@ function rpc_status() {
 		push(ports, read_port_info(p, ft_devs, rnr_ft_devs));
 
 	let pon_exists = access('/sys/class/net/pon0', 'r');
-	let pon_info = pon_exists ? read_port_info('pon0', ft_devs, rnr_ft_devs) : {
-		name: 'pon0', carrier: false, operstate: 'absent', speed: 0, master: '',
-		in_flowtable: false, rx_bytes: 0, tx_bytes: 0
-	};
+	let uplink_exists = access('/sys/class/net/' + def_up, 'r');
+	let pon_info = pon_exists ? read_port_info('pon0', ft_devs, rnr_ft_devs) : (
+		uplink_exists ? read_port_info(def_up, ft_devs, rnr_ft_devs) : {
+			name: def_up, carrier: false, operstate: 'absent', speed: 0, master: '',
+			in_flowtable: false, rx_bytes: 0, tx_bytes: 0
+		}
+	);
 	pon_info.exists = !!pon_exists;
-	pon_info.mac = read_trim('/sys/class/net/pon0/address') || '';
+	pon_info.uplink_dev = def_up;
+	pon_info.uplink_exists = !!uplink_exists;
+	pon_info.mac = read_trim('/sys/class/net/' + def_up + '/address') || '';
 	pon_info.pon_state = tel.pon_state;
 	pon_info.data_path = tel.pon_dp;
 	pon_info.existing_vlans = (env.network && env.network.pon_vlans) || [];
-	if (tel.pon_state && tel.pon_state.link_up)
+	if (pon_exists && tel.pon_state && tel.pon_state.link_up)
 		pon_info.carrier = true;
 
 	let disc = [];
@@ -747,6 +860,7 @@ function rpc_status() {
 
 	return {
 		ok: true,
+		default_uplink: def_up,
 		config: cfg,
 		validation: {
 			ok: compiled.ok,
@@ -766,6 +880,10 @@ function rpc_status() {
 		multiwan: env.multiwan,
 		iptv: env.iptv,
 		bridges: bridge_states,
+		apps: {
+			rnr_luci: !!access('/usr/share/luci/menu.d/luci-app-bcm6856-rnr.json', 'r'),
+			multiwan_luci: !!access('/usr/share/luci/menu.d/luci-app-bcm685xx-multiwan.json', 'r')
+		},
 		has_snapshot: !!access(pb.SNAPSHOT_PATH, 'r')
 	};
 }
@@ -774,7 +892,7 @@ function rpc_preview(req) {
 	let u = cursor();
 	let tel = read_telemetry();
 	let env = build_env(u, tel);
-	let cfg = (req.args && type(req.args.config) == 'object') ? req.args.config : pb.load_config(u);
+	let cfg = (req.args && type(req.args.config) == 'object') ? req.args.config : pb.load_config(u, env.default_uplink);
 	let compiled = pb.compile_plan(cfg, env);
 	return {
 		ok: compiled.ok,
@@ -792,6 +910,7 @@ function rpc_save_config(req) {
 
 	let u = cursor();
 	let env = build_env(u, null);
+	let def_up = env.default_uplink || 'eth0';
 	let check = pb.compile_plan(payload, env);
 	if (pb.is_truthy(payload.global && payload.global.enabled) && !check.ok)
 		return { ok: false, errors: check.errors, warnings: check.warnings };
@@ -805,7 +924,7 @@ function rpc_save_config(req) {
 	u.set('bcm685xx_pon_bridge', 'global', 'enabled', pb.is_truthy(g.enabled ?? '0') ? '1' : '0');
 	u.set('bcm685xx_pon_bridge', 'global', 'manage_firewall', pb.is_truthy(g.manage_firewall ?? '1') ? '1' : '0');
 	u.set('bcm685xx_pon_bridge', 'global', 'ensure_hw_offload', pb.is_truthy(g.ensure_hw_offload ?? '1') ? '1' : '0');
-	u.set('bcm685xx_pon_bridge', 'global', 'ensure_natc_l2b', pb.is_truthy(g.ensure_natc_l2b ?? '1') ? '1' : '0');
+	u.delete('bcm685xx_pon_bridge', 'global', 'ensure_natc_l2b');
 	u.set('bcm685xx_pon_bridge', 'global', 'disable_native_wan', pb.is_truthy(g.disable_native_wan ?? '1') ? '1' : '0');
 	u.set('bcm685xx_pon_bridge', 'global', 'allow_lan_lockout', pb.is_truthy(g.allow_lan_lockout ?? '0') ? '1' : '0');
 
@@ -824,7 +943,7 @@ function rpc_save_config(req) {
 		u.set('bcm685xx_pon_bridge', bid, 'enabled', pb.is_truthy(b.enabled ?? '1') ? '1' : '0');
 		u.set('bcm685xx_pon_bridge', bid, 'name', trim('' + (b.name || bid)));
 		u.set('bcm685xx_pon_bridge', bid, 'service_type', pb.valid_service_type(b.service_type));
-		u.set('bcm685xx_pon_bridge', bid, 'uplink_dev', pb.valid_iface_name(b.uplink_dev || 'pon0') || 'pon0');
+		u.set('bcm685xx_pon_bridge', bid, 'uplink_dev', pb.valid_iface_name(b.uplink_dev || def_up) || def_up);
 		let vid = trim('' + (b.vid ?? ''));
 		if (vid != '')
 			u.set('bcm685xx_pon_bridge', bid, 'vid', vid);
@@ -848,7 +967,8 @@ function rpc_save_config(req) {
 function rpc_apply() {
 	invalidate_caches();
 	let u = cursor();
-	let cfg = pb.load_config(u);
+	let def_up = detect_default_uplink();
+	let cfg = pb.load_config(u, def_up);
 	let tel = read_telemetry();
 	let env = build_env(u, tel);
 	let compiled = pb.compile_plan(cfg, env);
@@ -900,7 +1020,7 @@ function rpc_rollback() {
 function rpc_apply_sysfs() {
 	invalidate_caches();
 	let u = cursor();
-	let cfg = pb.load_config(u);
+	let cfg = pb.load_config(u, detect_default_uplink());
 	if (!cfg.global.enabled)
 		return { ok: true, skipped: true };
 	let env = build_env(u, null);
@@ -908,11 +1028,6 @@ function rpc_apply_sysfs() {
 	if (!compiled.ok)
 		return { ok: false, errors: compiled.errors };
 	return apply_sysfs_plan(compiled);
-}
-
-function rpc_set_natc_l2b(req) {
-	invalidate_caches();
-	return set_natc_l2b_hw(req.args?.enabled ?? true);
 }
 
 function rpc_set_fdb_core(req) {
@@ -927,11 +1042,36 @@ function rpc_set_fdb_core(req) {
 			return { ok: false, error: 'set_core_role failed: ' + e };
 		}
 	}
-	if (access(pb.SYS_RNR + '/core_ctrl', 'w')) {
-		writefile(pb.SYS_RNR + '/core_ctrl', sprintf('role 4 %s\n', role));
-		return { ok: true, core: 4, role: role };
+	let ctrl = pb.SYS_RNR + '/core_ctrl';
+	let bpcm = pb.SYS_PLAT + '/bpcm_gate';
+	if (!access(ctrl, 'w'))
+		return { ok: false, error: 'BCM6856 Runner core_ctrl unavailable' };
+
+	let bpcm_on = false;
+	if (en && access(bpcm, 'w')) {
+		bpcm_on = write_sysfs_checked(bpcm, 'xrdp_rc4 on\n');
+		if (!bpcm_on)
+			return { ok: false, core: 4, role: role, error: 'unable to power on Runner Core 4 via bpcm_gate' };
 	}
-	return { ok: false, error: 'BCM6856 Runner core_ctrl unavailable' };
+	if (!write_sysfs_checked(ctrl, sprintf('role 4 %s\n', role))) {
+		if (en && bpcm_on)
+			write_sysfs_checked(bpcm, 'xrdp_rc4 off\n');
+		return { ok: false, core: 4, role: role, error: 'kernel rejected Runner Core 4 role change' };
+	}
+	if (!en && access(bpcm, 'w'))
+		write_sysfs_checked(bpcm, 'xrdp_rc4 off\n');
+
+	try {
+		let u = cursor();
+		if (u && u.load('bcm6856_rnr')) {
+			if (!u.get('bcm6856_rnr', 'cores'))
+				u.set('bcm6856_rnr', 'cores', 'cores');
+			u.set('bcm6856_rnr', 'cores', 'core4', role);
+			u.commit('bcm6856_rnr');
+		}
+	} catch (e) {}
+
+	return { ok: true, core: 4, role: role };
 }
 
 return {
@@ -942,7 +1082,6 @@ return {
 		apply:        { args: {},                  call: rpc_apply },
 		rollback:     { args: {},                  call: rpc_rollback },
 		apply_sysfs:  { args: {},                  call: rpc_apply_sysfs },
-		set_natc_l2b: { args: { enabled: true },   call: rpc_set_natc_l2b },
 		set_fdb_core: { args: { enabled: true },   call: rpc_set_fdb_core }
 	}
 };

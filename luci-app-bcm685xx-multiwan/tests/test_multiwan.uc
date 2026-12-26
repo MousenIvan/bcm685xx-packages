@@ -85,7 +85,7 @@ assert_eq('probe_host_port_ok', topo.valid_probe_target('dns.alidns.com:53'), 'd
 assert_eq('probe_shell_bad', topo.valid_probe_target('223.5.5.5;id'), null);
 
 let base_env = {
-	present_ports: ['lan1', 'lan2', 'lan3', 'lan4'],
+	present_ports: ['eth0', 'eth1', 'eth2', 'eth3'],
 	iptv_v2: { installed: true, mode: 'off', upstream_vid: null, mcast_vid: null, downstream_ports: [] },
 	qos_v2: { installed: true, enabled: true, dpi_enabled: true },
 	macvlan_hw_offload: false
@@ -100,10 +100,10 @@ let cfg_mixed = {
 		{ id: 'iptv1', enabled: true, name: 'IPTV 43', type: 'iptv', mode: 'bridge', vid: '43', pcp: '4', isolate: true }
 	],
 	port_binds: [
-		{ port: 'lan1', untagged: 'lan', tagged: ['43:iptv1'] },
-		{ port: 'lan2', untagged: 'wan2_br', tagged: [] },
-		{ port: 'lan3', untagged: 'iptv1', tagged: [] },
-		{ port: 'lan4', untagged: 'lan', tagged: [] }
+		{ port: 'eth0', untagged: 'lan', tagged: ['43:iptv1'] },
+		{ port: 'eth1', untagged: 'wan2_br', tagged: [] },
+		{ port: 'eth2', untagged: 'iptv1', tagged: [] },
+		{ port: 'eth3', untagged: 'lan', tagged: [] }
 	],
 	pools: [],
 	rules: [],
@@ -117,7 +117,7 @@ assert_eq('mixed_wan1_on_bridge', res_mixed.service_meta.wan1.device, 'br-mw41')
 assert_eq('mixed_wan1_hw_nat', res_mixed.service_meta.wan1.accel_expected, 'hw_nat');
 assert_eq('mixed_wan2_hw_bridge', res_mixed.service_meta.wan2_br.accel_expected, 'hw_bridge');
 assert_eq('mixed_lan_ports_count', length(res_mixed.plan.lan_ports), 2);
-/* Verify IPTV bridge has vlan_filtering=0 and igmp_snooping=1 + both lan1.43 & lan3 isolated. */
+/* Verify IPTV bridge has vlan_filtering=0 and igmp_snooping=1 + both eth0.43 & eth2 isolated. */
 let iptv_br = null;
 for (let d in res_mixed.plan.devices) {
 	if (d.name == 'br-mw43')
@@ -127,10 +127,10 @@ assert_true('iptv_br_exists', iptv_br != null);
 assert_eq('iptv_br_no_vlan_filtering', iptv_br.vlan_filtering, '0');
 assert_eq('iptv_br_igmp_snooping', iptv_br.igmp_snooping, '1');
 assert_true('iptv_br_has_pon43', index(iptv_br.ports, 'pon0.43') >= 0);
-assert_true('iptv_br_has_lan1_43', index(iptv_br.ports, 'lan1.43') >= 0);
-assert_true('iptv_br_has_lan3', index(iptv_br.ports, 'lan3') >= 0);
-assert_true('iptv_isolated_lan1_43', index(res_mixed.plan.isolated_ports, 'lan1.43') >= 0);
-assert_true('iptv_isolated_lan3', index(res_mixed.plan.isolated_ports, 'lan3') >= 0);
+assert_true('iptv_br_has_eth0_43', index(iptv_br.ports, 'eth0.43') >= 0);
+assert_true('iptv_br_has_eth2', index(iptv_br.ports, 'eth2') >= 0);
+assert_true('iptv_isolated_eth0_43', index(res_mixed.plan.isolated_ports, 'eth0.43') >= 0);
+assert_true('iptv_isolated_eth2', index(res_mixed.plan.isolated_ports, 'eth2') >= 0);
 
 /* ===== 3. Topology Compiler: Same-VLAN Multi-Dial (>=2 PPPoE) + Bridge ===== */
 let cfg_multidial = {
@@ -141,17 +141,17 @@ let cfg_multidial = {
 		{ id: 'br3', enabled: true, name: 'Bridge 3', type: 'internet', mode: 'bridge', vid: '41', isolate: true }
 	],
 	port_binds: [
-		{ port: 'lan1', untagged: 'routed:wan1', tagged: [] },
-		{ port: 'lan2', untagged: 'br3', tagged: [] },
-		{ port: 'lan3', untagged: 'lan', tagged: [] },
-		{ port: 'lan4', untagged: 'lan', tagged: [] }
+		{ port: 'eth0', untagged: 'routed:wan1', tagged: [] },
+		{ port: 'eth1', untagged: 'br3', tagged: [] },
+		{ port: 'eth2', untagged: 'lan', tagged: [] },
+		{ port: 'eth3', untagged: 'lan', tagged: [] }
 	],
 	pools: [
 		{ id: 'p_main', enabled: true, name: 'Main Pool', policy: 'balanced', members: ['wan1:10:2', 'wan2:20:1'], fallback: 'default' },
 		{ id: 'p_fo', enabled: true, name: 'Failover Pool', policy: 'failover', members: ['wan1:10:1', 'wan2:20:1'], fallback: 'unreachable' }
 	],
 	rules: [
-		{ id: 'r_game', enabled: true, name: 'Game UDP', family: 'ipv4', in_port: 'lan3', proto: 'udp', dst_port: '7000-8000', target: 'pool:p_fo', sticky: true },
+		{ id: 'r_game', enabled: true, name: 'Game UDP', family: 'ipv4', in_port: 'eth2', proto: 'udp', dst_port: '7000-8000', target: 'pool:p_fo', sticky: true },
 		{ id: 'r_isp', enabled: true, name: 'ISP CIDR', family: 'ipv4', dst_ipset: 'isp_ct', target: 'wan2', sticky: true }
 	],
 	ipsets: [
@@ -187,7 +187,7 @@ assert_eq('md_hwmv_hw_nat', res_md_hwmv.service_meta.wan1.accel_expected, 'hw_na
 /* ===== 4. Conflict & Safety Guards (IPTV v2 VID, LAN Lockout, FE SMAC Budget) ===== */
 let env_iptv_active = {
 	...base_env,
-	iptv_v2: { installed: true, mode: 'l3_fusion', upstream_vid: 43, mcast_vid: 45, downstream_ports: ['lan3'] }
+	iptv_v2: { installed: true, mode: 'l3_fusion', upstream_vid: 43, mcast_vid: 45, downstream_ports: ['eth2'] }
 };
 let res_conflict = topo.compile_topology(cfg_mixed, env_iptv_active);
 assert_true('iptv_vid_conflict_blocked', !res_conflict.ok);
@@ -197,19 +197,19 @@ let cfg_lockout = {
 	global: { enabled: true, uplink_dev: 'pon0', allow_lan_lockout: false },
 	services: [ { id: 'br1', enabled: true, type: 'internet', mode: 'bridge', vid: '41' } ],
 	port_binds: [
-		{ port: 'lan1', untagged: 'br1', tagged: [] },
-		{ port: 'lan2', untagged: 'br1', tagged: [] },
-		{ port: 'lan3', untagged: 'br1', tagged: [] },
-		{ port: 'lan4', untagged: 'br1', tagged: [] }
+		{ port: 'eth0', untagged: 'br1', tagged: [] },
+		{ port: 'eth1', untagged: 'br1', tagged: [] },
+		{ port: 'eth2', untagged: 'br1', tagged: [] },
+		{ port: 'eth3', untagged: 'br1', tagged: [] }
 	]
 };
 let res_lockout = topo.compile_topology(cfg_lockout, base_env);
 assert_true('lan_lockout_blocked', !res_lockout.ok);
 assert_true('lan_lockout_code', has_code(res_lockout.errors, 'LAN_LOCKOUT'));
 
-/* SMAC budget warning when >16 distinct router MACs */
+/* SMAC budget warning when >8 distinct router MACs (BCM6856 Core 0 PORT_SMAC_TBL has 8 slots 0..7) */
 let many_svcs = [];
-for (let i = 1; i <= 17; i++) {
+for (let i = 1; i <= 9; i++) {
 	push(many_svcs, {
 		id: sprintf('w%d', i), enabled: true, type: 'internet', mode: 'pppoe', vid: '41',
 		macaddr: sprintf('02:aa:bb:cc:dd:%02x', i)
@@ -217,6 +217,12 @@ for (let i = 1; i <= 17; i++) {
 }
 let res_smac = topo.compile_topology({ global: { enabled: true, uplink_dev: 'pon0' }, services: many_svcs, port_binds: [] }, base_env);
 assert_true('smac_over_budget_warn', has_code(res_smac.warnings, 'FE_SMAC_OVER_BUDGET'));
+assert_eq('hw_smac_max_8', topo.HW_SOURCE_MACS_MAX, 8);
+assert_eq('hw_encap_max_16', topo.HW_ENCAP_MAX, 16);
+assert_eq('hw_eif_usable_16', topo.HW_EIF_USABLE_MAX, 16);
+assert_eq('hw_eif_reserve_0', topo.HW_EIF_TUNNEL_RESERVE, 0);
+assert_eq('hw_max_vlan_tags_1', topo.HW_MAX_VLAN_TAGS, 1);
+assert_eq('port_spec_pon0_2g5', topo.BCM6856_PORT_SPECS.pon0.speed, '2.5G GPON / EPON');
 
 /* ===== 5. nftables & Policy Routing Generator (ctmark 0x00ff0000 Isolation + Failover) ===== */
 let nft_all_up = nft.render_nft_ruleset(res_md_hwmv, cfg_multidial, { wan1: { status: 'online' }, wan2: { status: 'online' } });
@@ -227,8 +233,8 @@ assert_true('nft_balanced_numgen', index(nft_all_up, 'numgen inc mod 3 vmap { 0-
 assert_true('nft_failover_picks_wan1', index(nft_all_up, 'chain pool_p_fo {\n\t\tcounter goto mark_wan1') >= 0);
 assert_true('nft_has_ipset_def', index(nft_all_up, 'set mwan_set_isp_ct {') >= 0);
 assert_true('nft_has_ipset_rule', index(nft_all_up, 'ip daddr @mwan_set_isp_ct counter goto mark_wan2') >= 0);
-assert_true('nft_has_udp_port_rule', index(nft_all_up, 'iifname "lan3" udp dport { 7000-8000 } counter goto pool_p_fo') >= 0);
-assert_true('nft_has_port_bind_steer', index(nft_all_up, 'iifname "lan1" counter goto mark_wan1') >= 0);
+assert_true('nft_has_udp_port_rule', index(nft_all_up, 'iifname "eth2" udp dport { 7000-8000 } counter goto pool_p_fo') >= 0);
+assert_true('nft_has_port_bind_steer', index(nft_all_up, 'iifname "eth0" counter goto mark_wan1') >= 0);
 
 /* Failover simulation: wan1 goes OFFLINE -> restore_mark clears wan1 mark, pool_p_fo shifts to wan2, pool_p_main drops wan1! */
 let nft_wan1_down = nft.render_nft_ruleset(res_md_hwmv, cfg_multidial, { wan1: { status: 'offline' }, wan2: { status: 'online' } });
@@ -249,32 +255,34 @@ assert_eq('ip_rule_0_fwmark', ip_rules[0].fwmark, '0x00010000/0x00ff0000');
 assert_eq('ip_rule_1_table', ip_rules[1].table, 121);
 assert_eq('ip_rule_1_fwmark', ip_rules[1].fwmark, '0x00020000/0x00ff0000');
 
-/* ===== 6. BCM6856 FE Debugfs, Flowtable & Conntrack Parsers ===== */
+/* ===== 6. BCM68560_B1 NATC Resource, Flow, Flowtable & Conntrack Parsers ===== */
 let fe_res_sample =
-	'source_mac=4/15\n' +
-	'interface=6/32\n' +
+	'source_mac=4/8\n' +
+	'encap=6/16\n' +
 	'mtu=2/16\n' +
-	'hash=128/65536\n' +
-	'counted=6/32\n' +
-	'tx_acct[0]: users=12 pkts=5000 bytes=7500000 devs=pon0.41 pppoe-wan\n';
+	'hash=128/16384\n' +
+	'counted=128/16384\n';
 let parsed_res = hw.parse_fe_resources(fe_res_sample);
 assert_true('fe_res_avail', parsed_res.available);
 assert_eq('fe_res_smac_used', parsed_res.source_mac.used, 4);
-assert_eq('fe_res_smac_max', parsed_res.source_mac.max, 15);
+assert_eq('fe_res_smac_max', parsed_res.source_mac.max, 8);
+assert_eq('fe_res_encap_used', parsed_res.encap.used, 6);
+assert_eq('fe_res_encap_max', parsed_res.encap.max, 16);
 assert_eq('fe_res_hash_used', parsed_res.hash.used, 128);
-assert_eq('fe_res_tx_acct_len', length(parsed_res.tx_acct), 1);
 
 let fe_flows_sample =
-	'ipv4 cookie=1234 in=lan1 out=pon0 hash=10 counter=1 cos=0 cos_set=0 proto=6 packets=42 bytes=32000 learned=0 deleting=0 pol=-1 host=0\n' +
-	'bridge cookie=5678 in=lan2 out=pon0 hash=11 counter=0 cos=0 cos_set=0 proto=0 packets=99 bytes=64000 learned=1 deleting=0 pol=-1 host=0\n';
-let parsed_flows = hw.parse_fe_flows(fe_flows_sample);
+	'cookie=00000000aaaa0001 tbl=0 idx=10 proto=6 192.168.1.50:51234->1.1.1.1:443 port=5 if=4 dmac=aa:bb:cc:dd:ee:01 snat=100.64.1.2:51234 dnat=0.0.0.0:0 vlan=41 vpop=0 pppoe=0 ttl_dec=1 nat_flags=0x05 flags=0x63 pkts=42 bytes=32000\n' +
+	'cookie=00000000aaaa0002 tbl=0 idx=11 proto=0 192.168.1.51:0->192.168.1.52:0 port=2 if=3 dmac=aa:bb:cc:dd:ee:02 snat=0.0.0.0:0 dnat=0.0.0.0:0 vlan=0 vpop=0 pppoe=0 ttl_dec=0 nat_flags=0x00 flags=0x01 pkts=99 bytes=64000\n';
+let parsed_flows = hw.parse_fe_flows(fe_flows_sample, { '4': 'eth0.41', '3': 'eth1' });
 assert_eq('fe_flows_total', parsed_flows.total, 2);
 assert_eq('fe_flows_ipv4', parsed_flows.ipv4, 1);
 assert_eq('fe_flows_bridge', parsed_flows.bridge, 1);
-assert_eq('fe_flows_learned', parsed_flows.learned, 1);
-assert_eq('fe_flows_out_pon0', parsed_flows.by_out.pon0, 2);
+assert_eq('fe_flows_smac_used', parsed_flows.smac_used, 2);
+assert_eq('fe_flows_encap_used', parsed_flows.encap_used, 1);
+assert_eq('fe_flows_out_eth0', parsed_flows.by_out.eth0, 1);
+assert_eq('fe_flows_out_eth0_41', parsed_flows.by_out['eth0.41'], 1);
 
-let ft_json_sample = '{"nftables":[{"flowtable":{"family":"inet","name":"ft","table":"fw4","flags":["offload"],"dev":["lan1","pon0","mv_wan1"]}}]}';
+let ft_json_sample = '{"nftables":[{"flowtable":{"family":"inet","name":"ft","table":"fw4","flags":["offload"],"dev":["eth0","pon0","mv_wan1"]}}]}';
 let parsed_ft = hw.parse_flowtables_json(ft_json_sample);
 assert_true('ft_hw_offload', parsed_ft.hw_offload);
 assert_eq('ft_dev_count', length(parsed_ft.devices), 3);
@@ -400,12 +408,12 @@ assert_eq('p3_pon_epon_mpcp', pon_epon.mpcp_registered, '00000001');
 
 /* macvlan HW offload detector */
 let mv_det_ok = hw.detect_macvlan_hw_offload(
-	{ flowtables: { hw_offload: true, devices: ['lan1', 'pon0', 'mv_wan1', 'mv_wan2'] } },
+	{ flowtables: { hw_offload: true, devices: ['eth0', 'pon0', 'mv_wan1', 'mv_wan2'] } },
 	res_md_no_hwmv
 );
 assert_true('p3_mv_det_enlisted', mv_det_ok.supported);
 let mv_det_off = hw.detect_macvlan_hw_offload(
-	{ flowtables: { hw_offload: false, devices: ['lan1', 'pon0'] } },
+	{ flowtables: { hw_offload: false, devices: ['eth0', 'pon0'] } },
 	res_md_no_hwmv
 );
 assert_true('p3_mv_det_inactive', !mv_det_off.supported);
@@ -415,21 +423,21 @@ let cfg_hybrid = {
 	global: { enabled: true, uplink_dev: 'pon0', manage_firewall: true, allow_lan_lockout: false, default_pool: 'p_hyb' },
 	services: [
 		{ id: 'wan_pon', enabled: true, name: 'Optical PPPoE', type: 'internet', mode: 'pppoe', uplink_dev: '', vid: '41', username: 'pon_u', password: 'pon_p', priority: 10, weight: 2 },
-		{ id: 'wan_cpe', enabled: true, name: 'LAN4 DHCP CPE', type: 'internet', mode: 'dhcp', uplink_dev: 'lan4', vid: '', macaddr: '02:33:44:55:66:04', ipv6: 'auto', priority: 20, weight: 1 },
-		{ id: 'wan_ext_modem', enabled: true, name: 'LAN3 Bridged ONT PPPoE', type: 'internet', mode: 'pppoe', uplink_dev: 'lan3', vid: '', username: 'ext_u', password: 'ext_p', priority: 30, weight: 1 }
+		{ id: 'wan_cpe', enabled: true, name: 'ETH3 DHCP CPE', type: 'internet', mode: 'dhcp', uplink_dev: 'eth3', vid: '', macaddr: '02:33:44:55:66:04', ipv6: 'auto', priority: 20, weight: 1 },
+		{ id: 'wan_ext_modem', enabled: true, name: 'ETH2 Bridged ONT PPPoE', type: 'internet', mode: 'pppoe', uplink_dev: 'eth2', vid: '', username: 'ext_u', password: 'ext_p', priority: 30, weight: 1 }
 	],
 	port_binds: [
-		{ port: 'lan1', untagged: 'lan', tagged: [] },
-		{ port: 'lan2', untagged: 'lan', tagged: [] },
-		/* Default untouched lan3/lan4 entries should auto-detach without spurious error */
-		{ port: 'lan3', untagged: 'lan', tagged: [] },
-		{ port: 'lan4', untagged: 'lan', tagged: [] }
+		{ port: 'eth0', untagged: 'lan', tagged: [] },
+		{ port: 'eth1', untagged: 'lan', tagged: [] },
+		/* Default untouched eth2/eth3 entries should auto-detach without spurious error */
+		{ port: 'eth2', untagged: 'lan', tagged: [] },
+		{ port: 'eth3', untagged: 'lan', tagged: [] }
 	],
 	pools: [
 		{ id: 'p_hyb', enabled: true, name: 'Hybrid Pool', policy: 'failover', members: ['wan_pon:10:2', 'wan_cpe:20:1', 'wan_ext_modem:30:1'], fallback: 'default' }
 	],
 	rules: [
-		{ id: 'r_lan4_warn', enabled: true, family: 'ipv4', in_port: 'lan4', target: 'wan_pon', sticky: true }
+		{ id: 'r_eth3_warn', enabled: true, family: 'ipv4', in_port: 'eth3', target: 'wan_pon', sticky: true }
 	],
 	ipsets: []
 };
@@ -438,26 +446,26 @@ let res_hyb = topo.compile_topology(cfg_hybrid, base_env);
 assert_true('hyb_ok', res_hyb.ok);
 assert_eq('hyb_zero_macvlan', length(res_hyb.plan.macvlan_services), 0);
 assert_eq('hyb_lan_ports_count', length(res_hyb.plan.lan_ports), 2);
-assert_true('hyb_lan3_detached', index(res_hyb.plan.lan_ports, 'lan3') < 0);
-assert_true('hyb_lan4_detached', index(res_hyb.plan.lan_ports, 'lan4') < 0);
+assert_true('hyb_eth2_detached', index(res_hyb.plan.lan_ports, 'eth2') < 0);
+assert_true('hyb_eth3_detached', index(res_hyb.plan.lan_ports, 'eth3') < 0);
 assert_eq('hyb_wan_uplink_ports_count', length(res_hyb.plan.wan_uplink_ports), 2);
 assert_eq('hyb_wan_pon_dev', res_hyb.service_meta.wan_pon.device, 'pon0.41');
-assert_eq('hyb_wan_cpe_dev', res_hyb.service_meta.wan_cpe.device, 'lan4');
+assert_eq('hyb_wan_cpe_dev', res_hyb.service_meta.wan_cpe.device, 'eth3');
 assert_eq('hyb_wan_cpe_iface6', res_hyb.service_meta.wan_cpe.iface6, 'mwan_wan_cpe_6');
 assert_eq('hyb_wan_cpe_hw_nat', res_hyb.service_meta.wan_cpe.accel_expected, 'hw_nat');
-assert_eq('hyb_wan_ext_dev', res_hyb.service_meta.wan_ext_modem.device, 'lan3');
+assert_eq('hyb_wan_ext_dev', res_hyb.service_meta.wan_ext_modem.device, 'eth2');
 assert_true('hyb_long_pppoe_pppname_fits_15', length(res_hyb.service_meta.wan_ext_modem.l3_device) <= 15);
 assert_eq('hyb_long_pppoe_pppname', res_hyb.service_meta.wan_ext_modem.l3_device, 'ppp-wan_ext_mod');
 assert_true('hyb_in_port_wan_warn', has_code(res_hyb.warnings, 'RULE_IN_PORT_IS_WAN_UPLINK'));
 assert_eq('hyb_smac_est', res_hyb.plan.fe_budget.smac_est, 4);
 
-/* Custom MAC on untagged physical Ethernet port lan4 must emit a config device section */
-let lan4_mac_dev = null;
+/* Custom MAC on untagged physical Ethernet port eth3 must emit a config device section */
+let eth3_mac_dev = null;
 let ext_pppoe_iface = null;
 let cpe_dhcp6_iface = null;
 for (let d in res_hyb.plan.devices) {
-	if (d.name == 'lan4')
-		lan4_mac_dev = d;
+	if (d.name == 'eth3')
+		eth3_mac_dev = d;
 }
 for (let it in res_hyb.plan.interfaces) {
 	if (it.id == 'mwan_wan_ext_modem')
@@ -465,21 +473,21 @@ for (let it in res_hyb.plan.interfaces) {
 	if (it.id == 'mwan_wan_cpe_6')
 		cpe_dhcp6_iface = it;
 }
-assert_true('hyb_lan4_mac_device_created', lan4_mac_dev != null && lan4_mac_dev.macaddr == '02:33:44:55:66:04');
+assert_true('hyb_eth3_mac_device_created', eth3_mac_dev != null && eth3_mac_dev.macaddr == '02:33:44:55:66:04');
 assert_true('hyb_ext_pppoe_sets_pppname', ext_pppoe_iface != null && ext_pppoe_iface.pppname == 'ppp-wan_ext_mod');
-assert_true('hyb_cpe_dhcp6_created', cpe_dhcp6_iface != null && cpe_dhcp6_iface.proto == 'dhcpv6' && cpe_dhcp6_iface.device == 'lan4');
+assert_true('hyb_cpe_dhcp6_created', cpe_dhcp6_iface != null && cpe_dhcp6_iface.proto == 'dhcpv6' && cpe_dhcp6_iface.device == 'eth3');
 assert_true('hyb_wan_zone_has_dhcp6', index(res_hyb.plan.wan_iface_names, 'mwan_wan_cpe_6') >= 0);
 
-/* nftables iifname skips both Ethernet DHCP lan4 and short pppname */
+/* nftables iifname skips both Ethernet DHCP eth3 and short pppname */
 let nft_hyb = nft.render_nft_ruleset(res_hyb, cfg_hybrid, {});
-assert_true('hyb_nft_skips_lan4', index(nft_hyb, '"lan4"') >= 0);
+assert_true('hyb_nft_skips_eth3', index(nft_hyb, '"eth3"') >= 0);
 assert_true('hyb_nft_skips_short_ppp', index(nft_hyb, '"ppp-wan_ext_mod"') >= 0);
 
-/* Same VID 43 on Ethernet lan4 must NOT conflict with IPTV v2 on pon0, whereas lan3 downstream port DOES conflict */
+/* Same VID 43 on Ethernet eth3 must NOT conflict with IPTV v2 on pon0, whereas eth2 downstream port DOES conflict */
 let cfg_eth_iptv = {
 	global: { enabled: true, uplink_dev: 'pon0' },
 	services: [
-		{ id: 'eth_v43', enabled: true, type: 'internet', mode: 'dhcp', uplink_dev: 'lan4', vid: '43', ipv6: '0' }
+		{ id: 'eth_v43', enabled: true, type: 'internet', mode: 'dhcp', uplink_dev: 'eth3', vid: '43', ipv6: '0' }
 	],
 	port_binds: []
 };
@@ -490,7 +498,7 @@ assert_eq('eth_ipv6_disabled_no_iface6', res_eth_no_vid_conflict.service_meta.et
 let cfg_eth_port_conflict = {
 	global: { enabled: true, uplink_dev: 'pon0' },
 	services: [
-		{ id: 'eth_on_iptv_port', enabled: true, type: 'internet', mode: 'dhcp', uplink_dev: 'lan3', vid: '' }
+		{ id: 'eth_on_iptv_port', enabled: true, type: 'internet', mode: 'dhcp', uplink_dev: 'eth2', vid: '' }
 	],
 	port_binds: []
 };
@@ -502,11 +510,11 @@ assert_true('eth_iptv_port_conflict_code', has_code(res_eth_iptv_port_err.errors
 let cfg_uplink_bind_err = {
 	global: { enabled: true, uplink_dev: 'pon0' },
 	services: [
-		{ id: 'wan_eth', enabled: true, type: 'internet', mode: 'dhcp', uplink_dev: 'lan4' },
+		{ id: 'wan_eth', enabled: true, type: 'internet', mode: 'dhcp', uplink_dev: 'eth3' },
 		{ id: 'br_pon', enabled: true, type: 'internet', mode: 'bridge', vid: '41' }
 	],
 	port_binds: [
-		{ port: 'lan4', untagged: 'br_pon', tagged: [] }
+		{ port: 'eth3', untagged: 'br_pon', tagged: [] }
 	]
 };
 let res_uplink_bind_err = topo.compile_topology(cfg_uplink_bind_err, base_env);
@@ -517,10 +525,10 @@ assert_true('uplink_bind_conflict_code', has_code(res_uplink_bind_err.errors, 'U
 let cfg_all_eth_wan = {
 	global: { enabled: true, uplink_dev: 'pon0', allow_lan_lockout: false },
 	services: [
-		{ id: 'w1', enabled: true, type: 'internet', mode: 'dhcp', uplink_dev: 'lan1' },
-		{ id: 'w2', enabled: true, type: 'internet', mode: 'dhcp', uplink_dev: 'lan2' },
-		{ id: 'w3', enabled: true, type: 'internet', mode: 'dhcp', uplink_dev: 'lan3' },
-		{ id: 'w4', enabled: true, type: 'internet', mode: 'dhcp', uplink_dev: 'lan4' }
+		{ id: 'w1', enabled: true, type: 'internet', mode: 'dhcp', uplink_dev: 'eth0' },
+		{ id: 'w2', enabled: true, type: 'internet', mode: 'dhcp', uplink_dev: 'eth1' },
+		{ id: 'w3', enabled: true, type: 'internet', mode: 'dhcp', uplink_dev: 'eth2' },
+		{ id: 'w4', enabled: true, type: 'internet', mode: 'dhcp', uplink_dev: 'eth3' }
 	],
 	port_binds: []
 };
@@ -528,23 +536,23 @@ let res_all_eth_lockout = topo.compile_topology(cfg_all_eth_wan, base_env);
 assert_true('all_eth_wan_lockout_blocked', !res_all_eth_lockout.ok);
 assert_true('all_eth_wan_lockout_code', has_code(res_all_eth_lockout.errors, 'LAN_LOCKOUT'));
 
-/* Ethernet uplink bridge pass-through creates distinct br-lan4-0 without colliding with pon0 br-mw0 */
+/* Ethernet uplink bridge pass-through creates distinct br-eth3-0 without colliding with pon0 br-mw0 */
 let cfg_eth_bridge = {
 	global: { enabled: true, uplink_dev: 'pon0' },
 	services: [
 		{ id: 'br_pon0', enabled: true, type: 'internet', mode: 'bridge', vid: '' },
-		{ id: 'br_lan4', enabled: true, type: 'internet', mode: 'bridge', uplink_dev: 'lan4', vid: '' }
+		{ id: 'br_eth3', enabled: true, type: 'internet', mode: 'bridge', uplink_dev: 'eth3', vid: '' }
 	],
 	port_binds: [
-		{ port: 'lan2', untagged: 'br_pon0', tagged: [] },
-		{ port: 'lan3', untagged: 'br_lan4', tagged: [] }
+		{ port: 'eth1', untagged: 'br_pon0', tagged: [] },
+		{ port: 'eth2', untagged: 'br_eth3', tagged: [] }
 	]
 };
 let res_eth_br = topo.compile_topology(cfg_eth_bridge, base_env);
 assert_true('eth_bridge_ok', res_eth_br.ok);
 assert_eq('eth_bridge_pon_name', res_eth_br.service_meta.br_pon0.device, 'br-mw0');
-assert_eq('eth_bridge_lan4_name', res_eth_br.service_meta.br_lan4.device, 'br-lan4-0');
-assert_eq('eth_bridge_lan1_kept', length(res_eth_br.plan.lan_ports), 1);
+assert_eq('eth_bridge_eth3_name', res_eth_br.service_meta.br_eth3.device, 'br-eth3-0');
+assert_eq('eth_bridge_eth0_kept', length(res_eth_br.plan.lan_ports), 1);
 
 /* ===== 10. MAC-Bound IPTV DHCP (Option 60/61/12/55, DUID Bypass & Safe Intranet Routing) ===== */
 assert_eq('hex_norm_opt60', topo.normalize_hex('0x3c:43:54:43'), '435443');
@@ -580,7 +588,7 @@ let cfg_iptv_dhcp = {
 		},
 		{
 			id: 'iptv_hex', enabled: true, name: 'Unicom IPTV Hex', type: 'iptv', mode: 'dhcp',
-			uplink_dev: 'lan4', vid: '', macaddr: 'aa:bb:cc:dd:ee:02',
+			uplink_dev: 'eth3', vid: '', macaddr: 'aa:bb:cc:dd:ee:02',
 			dhcp_vendorid: 'IGNORED', dhcp_opt60_hex: '0x3c:435549505456'
 		}
 	],
@@ -597,14 +605,14 @@ assert_eq('iptv_dhcp_no_policy_table', res_iptv_dhcp.service_meta.iptv_mac.uses_
 assert_eq('iptv_dhcp_no_iface6', res_iptv_dhcp.service_meta.iptv_mac.iface6, '');
 assert_eq('iptv_dhcp_clientid_meta', res_iptv_dhcp.service_meta.iptv_mac.clientid, '01aabbccddee01');
 
-let if_iptv_mac = null, if_iptv_hex = null, dev_pon43 = null, dev_lan4_iptv = null;
+let if_iptv_mac = null, if_iptv_hex = null, dev_pon43 = null, dev_eth3_iptv = null;
 for (let it in res_iptv_dhcp.plan.interfaces) {
 	if (it.id == 'mwan_iptv_mac') if_iptv_mac = it;
 	if (it.id == 'mwan_iptv_hex') if_iptv_hex = it;
 }
 for (let d in res_iptv_dhcp.plan.devices) {
 	if (d.name == 'pon0.43') dev_pon43 = d;
-	if (d.name == 'lan4') dev_lan4_iptv = d;
+	if (d.name == 'eth3') dev_eth3_iptv = d;
 }
 assert_true('iptv_mac_vlan_cloned', dev_pon43 != null && dev_pon43.macaddr == 'aa:bb:cc:dd:ee:01' && type(dev_pon43.egress_qos_mapping) == 'array' && dev_pon43.egress_qos_mapping[0] == '0:4');
 assert_true('iptv_mac_if_opts', if_iptv_mac != null && if_iptv_mac.auto == '1' && if_iptv_mac.defaultroute == '0' && if_iptv_mac.peerdns == '0' && !exists(if_iptv_mac, 'ip4table'));
@@ -614,7 +622,7 @@ assert_eq('iptv_mac_if_hostname', if_iptv_mac.hostname, 'STB-01');
 assert_eq('iptv_mac_if_reqopts', if_iptv_mac.reqopts, '1 3 6 15 28 33 121 249');
 assert_eq('iptv_mac_if_broadcast', if_iptv_mac.broadcast, '1');
 assert_eq('iptv_mac_if_customroutes', if_iptv_mac.customroutes, '10.0.0.0/8 182.138.0.0/16');
-assert_true('iptv_hex_lan4_mac', dev_lan4_iptv != null && dev_lan4_iptv.macaddr == 'aa:bb:cc:dd:ee:02');
+assert_true('iptv_hex_eth3_mac', dev_eth3_iptv != null && dev_eth3_iptv.macaddr == 'aa:bb:cc:dd:ee:02');
 assert_true('iptv_hex_sendopts_precedence', if_iptv_hex != null && !exists(if_iptv_hex, 'vendorid') && if_iptv_hex.sendopts[0] == '0x3c:435549505456');
 
 /* Only wan1 gets fwmark ip_rule; intranet IPTV interfaces stay in main & are skipped by nft iifname */
@@ -623,7 +631,7 @@ assert_eq('iptv_ip_rules_only_wan1', length(iptv_ip_rules), 1);
 assert_eq('iptv_ip_rules_svc', iptv_ip_rules[0].service_id, 'wan1');
 let nft_iptv = nft.render_nft_ruleset(res_iptv_dhcp, cfg_iptv_dhcp, {});
 assert_true('iptv_nft_skips_pon43', index(nft_iptv, '"pon0.43"') >= 0);
-assert_true('iptv_nft_skips_lan4', index(nft_iptv, '"lan4"') >= 0);
+assert_true('iptv_nft_skips_eth3', index(nft_iptv, '"eth3"') >= 0);
 assert_true('iptv_nft_no_mark_chain_for_intranet', index(nft_iptv, 'chain mark_iptv_mac') < 0);
 
 /* Same-VLAN Internet PPPoE + MAC-bound IPTV DHCP uses separate macvlan (mode=vepa) with STB MAC */
@@ -655,7 +663,7 @@ let cfg_2x_pppoe = {
 
 /* Missing kmod-macvlan blocks same-VLAN multi-dial cleanly before netifd DEVICE_CLAIM_FAILED */
 let env_no_mv = {
-	present_ports: ['lan1', 'lan2', 'lan3', 'lan4'],
+	present_ports: ['eth0', 'eth1', 'eth2', 'eth3'],
 	iptv_v2: { installed: false, mode: 'off' },
 	qos_v2: { installed: false, enabled: false },
 	has_kmod_macvlan: false
@@ -677,7 +685,7 @@ assert_true('guard_no_kmod_macvlan_allows_single_vlan', topo.compile_topology(cf
 
 /* Unmanaged bridge enslaving pon0.41 blocks macvlan with UNMANAGED_BRIDGE_CONFLICT */
 let env_br_conflict = {
-	present_ports: ['lan1', 'lan2', 'lan3', 'lan4'],
+	present_ports: ['eth0', 'eth1', 'eth2', 'eth3'],
 	unmanaged_network: { bridged_ports: { 'pon0.41': 'br-wan' }, vlan_by_key: {}, managed_bridges: {} }
 };
 let res_br_conflict = topo.compile_topology(cfg_2x_pppoe, env_br_conflict);
@@ -686,45 +694,45 @@ assert_true('guard_unmanaged_bridge_code', has_code(res_br_conflict.errors, 'UNM
 
 /* Live kernel sysfs bridge master also triggers UNMANAGED_BRIDGE_CONFLICT, while managed br-mw41 does NOT */
 let env_sysfs_br = {
-	present_ports: ['lan1', 'lan2', 'lan3', 'lan4'],
+	present_ports: ['eth0', 'eth1', 'eth2', 'eth3'],
 	netdevs: {
-		pon0: { mac: '70:37:8e:3f:6d:b0', master: '' },
-		'pon0.41': { mac: '70:37:8e:3f:6d:b0', master: 'br-exist' }
+		pon0: { mac: '02:00:5e:00:53:10', master: '' },
+		'pon0.41': { mac: '02:00:5e:00:53:10', master: 'br-exist' }
 	}
 };
 assert_true('guard_sysfs_bridge_blocked', has_code(topo.compile_topology(cfg_2x_pppoe, env_sysfs_br).errors, 'UNMANAGED_BRIDGE_CONFLICT'));
 
 let env_managed_br_ok = {
-	present_ports: ['lan1', 'lan2', 'lan3', 'lan4'],
+	present_ports: ['eth0', 'eth1', 'eth2', 'eth3'],
 	unmanaged_network: { bridged_ports: {}, vlan_by_key: {}, managed_bridges: { 'br-mw41': true } },
 	netdevs: {
-		pon0: { mac: '70:37:8e:3f:6d:b0', master: '' },
-		'pon0.41': { mac: '70:37:8e:3f:6d:b0', master: 'br-mw41' }
+		pon0: { mac: '02:00:5e:00:53:10', master: '' },
+		'pon0.41': { mac: '02:00:5e:00:53:10', master: 'br-mw41' }
 	}
 };
 assert_true('guard_managed_br_no_false_positive', topo.compile_topology(cfg_2x_pppoe, env_managed_br_ok).ok);
 
-/* Auto-detached lan4 currently in br-lan must NOT false-positive as unmanaged bridge conflict */
-let cfg_lan4_2x = {
+/* Auto-detached eth3 currently in br-lan must NOT false-positive as unmanaged bridge conflict */
+let cfg_eth3_2x = {
 	global: { enabled: true, uplink_dev: 'pon0' },
 	services: [
-		{ id: 'w1', enabled: true, type: 'internet', mode: 'pppoe', uplink_dev: 'lan4' },
-		{ id: 'w2', enabled: true, type: 'internet', mode: 'pppoe', uplink_dev: 'lan4' }
+		{ id: 'w1', enabled: true, type: 'internet', mode: 'pppoe', uplink_dev: 'eth3' },
+		{ id: 'w2', enabled: true, type: 'internet', mode: 'pppoe', uplink_dev: 'eth3' }
 	],
 	port_binds: []
 };
-let env_lan4_in_brlan = {
-	present_ports: ['lan1', 'lan2', 'lan3', 'lan4'],
+let env_eth3_in_brlan = {
+	present_ports: ['eth0', 'eth1', 'eth2', 'eth3'],
 	netdevs: {
-		pon0: { mac: '70:37:8e:3f:6d:b0', master: '' },
-		lan4: { mac: '70:37:8e:3f:6d:b0', master: 'br-lan' }
+		pon0: { mac: '02:00:5e:00:53:10', master: '' },
+		eth3: { mac: '02:00:5e:00:53:10', master: 'br-lan' }
 	}
 };
-assert_true('guard_lan4_brlan_autodetach_ok', topo.compile_topology(cfg_lan4_2x, env_lan4_in_brlan).ok);
+assert_true('guard_eth3_brlan_autodetach_ok', topo.compile_topology(cfg_eth3_2x, env_eth3_in_brlan).ok);
 
 /* Unmanaged differently-named 802.1Q VLAN on same (pon0, 41) triggers UNMANAGED_VLAN_CONFLICT */
 let env_vlan_conflict = {
-	present_ports: ['lan1', 'lan2', 'lan3', 'lan4'],
+	present_ports: ['eth0', 'eth1', 'eth2', 'eth3'],
 	unmanaged_network: { bridged_ports: {}, vlan_by_key: { 'pon0:41': 'wan_v41' }, managed_bridges: {} }
 };
 let res_vlan_conflict = topo.compile_topology(cfg_2x_pppoe, env_vlan_conflict);
@@ -748,14 +756,14 @@ assert_true('guard_dup_group_mac_code', has_code(res_dup_mac.errors, 'DUP_GROUP_
 let cfg_parent_mac = {
 	global: { enabled: true, uplink_dev: 'pon0' },
 	services: [
-		{ id: 'wan', enabled: true, type: 'internet', mode: 'pppoe', vid: '41', macaddr: '70:37:8e:3f:6d:b0' },
+		{ id: 'wan', enabled: true, type: 'internet', mode: 'pppoe', vid: '41', macaddr: '02:00:5e:00:53:10' },
 		{ id: 'wan2', enabled: true, type: 'internet', mode: 'pppoe', vid: '41', macaddr: '66:66:66:66:66:02' }
 	],
 	port_binds: []
 };
 let env_pon_mac = {
-	present_ports: ['lan1', 'lan2', 'lan3', 'lan4'],
-	netdevs: { pon0: { mac: '70:37:8e:3f:6d:b0', master: '' } }
+	present_ports: ['eth0', 'eth1', 'eth2', 'eth3'],
+	netdevs: { pon0: { mac: '02:00:5e:00:53:10', master: '' } }
 };
 let res_parent_mac = topo.compile_topology(cfg_parent_mac, env_pon_mac);
 assert_true('guard_parent_mac_blocked', !res_parent_mac.ok);
@@ -1202,7 +1210,7 @@ let cdn_events = [
 let lres2 = learn.evaluate_dpi_learning(mem, cdn_events, [], c_v22, cfg_v22, fallback_cat, { now: 1700000115 });
 let cmds2 = join('\n', lres2.nft_cmds);
 assert_eq('v22_shared_cdn_detected', lres2.shared_cdn_count, 1);
-assert_true('v22_shared_cdn_retracts_slash24', index(cmds2, 'delete element inet bcm685xx_mwan mwan_dom24_r_bili_v4 { 120.55.10.0/24 }') >= 0);
+assert_true('v22_shared_cdn_retracts_slash24', index(cmds2, 'destroy element inet bcm685xx_mwan mwan_dom24_r_bili_v4 { 120.55.10.0/24 }') >= 0);
 assert_true('v22_shared_cdn_shrinks_ttl_60s', index(cmds2, 'add element inet bcm685xx_mwan mwan_dom_r_bili_v4 { 120.55.10.3 timeout 60s }') >= 0);
 assert_true('v22_shared_cdn_protects_strict_reject', index(cmds2, 'mwan_dom_r_strict_v4') < 0);
 
@@ -1291,7 +1299,7 @@ let cfg_v23 = {
 	],
 	ipsets: []
 };
-let c_v23 = topo.compile_topology(cfg_v23, { present_ports: ['lan1', 'lan2'], has_kmod_macvlan: true, macvlan_hw_offload: true });
+let c_v23 = topo.compile_topology(cfg_v23, { present_ports: ['eth0', 'eth1'], has_kmod_macvlan: true, macvlan_hw_offload: true });
 assert_true('v23_compile_ok', c_v23.ok);
 
 /* 14.1 Auto-Pilot DPI ingestion: clean domain, explicit override, shared CDN skip, ignore list */
@@ -1417,9 +1425,9 @@ let mock_existing_wans = {
 		iface: 'wan_eth',
 		iface6: '',
 		proto: 'dhcp',
-		device: 'lan4',
-		l3_device: 'lan4',
-		phys_uplink: 'lan4',
+		device: 'eth3',
+		l3_device: 'eth3',
+		phys_uplink: 'eth3',
 		vid: null,
 		disabled: false,
 		up: true,
@@ -1446,9 +1454,9 @@ let cfg_v24_bind = {
 	ipsets: []
 };
 let c_v24_bind = topo.compile_topology(cfg_v24_bind, {
-	present_ports: ['lan1', 'lan2', 'lan3', 'lan4'],
+	present_ports: ['eth0', 'eth1', 'eth2', 'eth3'],
 	existing_wans: mock_existing_wans,
-	netdevs: { pon0: { mac: '1c:e5:04:06:55:e8', master: '' }, 'pon0.3961': { mac: '1c:e5:04:06:55:e8', master: '' }, lan4: { mac: '1c:e5:04:06:55:e9', master: '' } }
+	netdevs: { pon0: { mac: '02:00:5e:00:53:01', master: '' }, 'pon0.3961': { mac: '02:00:5e:00:53:01', master: '' }, eth3: { mac: '02:00:5e:00:53:02', master: '' } }
 });
 assert_true('v24_bind_compile_ok', c_v24_bind.ok);
 assert_eq('v24_bind_zero_uci_devices', length(c_v24_bind.plan.devices), 0);
@@ -1457,12 +1465,12 @@ assert_eq('v24_bind_zero_wan_fw_adds', length(c_v24_bind.plan.wan_iface_names), 
 assert_true('v24_bind_meta_is_existing', c_v24_bind.service_meta.wan.is_existing === true && c_v24_bind.service_meta.wan.iface == 'wan' && c_v24_bind.service_meta.wan.iface6 == 'wan_6');
 assert_eq('v24_bind_meta_l3_dev', c_v24_bind.service_meta.wan.l3_device, 'pppoe-wan');
 assert_eq('v24_bind_meta_vid', c_v24_bind.service_meta.wan.vid, 3961);
-assert_true('v24_bind_protects_eth_port_from_br_lan', index(c_v24_bind.plan.lan_ports, 'lan4') < 0 && exists(c_v24_bind.plan.wan_uplink_port_owners, 'lan4'));
+assert_true('v24_bind_protects_eth_port_from_br_lan', index(c_v24_bind.plan.lan_ports, 'eth3') < 0 && exists(c_v24_bind.plan.wan_uplink_port_owners, 'eth3'));
 assert_true('v24_bind_warns_missing_fw_zone', length(filter(c_v24_bind.warnings, w => w.code == 'EXISTING_WAN_NOT_IN_FW_ZONE' && w.iface == 'wan_eth')) == 1);
 
 let nft24 = nft.render_nft_ruleset(c_v24_bind, cfg_v24_bind, { wan: { status: 'online' }, wan_eth: { status: 'online' } }, { hot_reload: false });
 assert_true('v24_nft_inbound_pins_existing_pppoe_wan', index(nft24, 'iifname "pppoe-wan" ct state new ct mark set') >= 0);
-assert_true('v24_nft_inbound_pins_existing_lan4', index(nft24, 'iifname "lan4" ct state new ct mark set') >= 0);
+assert_true('v24_nft_inbound_pins_existing_eth3', index(nft24, 'iifname "eth3" ct state new ct mark set') >= 0);
 let ipr24 = nft.build_ip_rules(c_v24_bind);
 assert_eq('v24_ip_rules_two_existing_wans', length(ipr24), 2);
 let sc24 = autopilot.build_scene_preset_plan({ preset: 'smart_agg', weights: { wan: 2, wan_eth: 1 }, p2p_accel: true }, cfg_v24_bind);
@@ -1478,9 +1486,9 @@ let cfg_v24_same_vlan = {
 	port_binds: [], pools: [], rules: [], ipsets: []
 };
 let c_v24_sv = topo.compile_topology(cfg_v24_same_vlan, {
-	present_ports: ['lan1', 'lan2', 'lan3', 'lan4'],
+	present_ports: ['eth0', 'eth1', 'eth2', 'eth3'],
 	existing_wans: mock_existing_wans,
-	netdevs: { pon0: { mac: '1c:e5:04:06:55:e8', master: '' }, 'pon0.3961': { mac: '1c:e5:04:06:55:e8', master: '' } },
+	netdevs: { pon0: { mac: '02:00:5e:00:53:01', master: '' }, 'pon0.3961': { mac: '02:00:5e:00:53:01', master: '' } },
 	has_kmod_macvlan: true,
 	macvlan_hw_offload: true
 });
@@ -1496,13 +1504,13 @@ let cfg_v24_br_bad = {
 		{ id: 'wan', enabled: true, name: 'Native WAN', type: 'internet', mode: 'existing', bind_iface: 'wan' },
 		{ id: 'br1', enabled: true, name: 'Bridge 3961', type: 'internet', mode: 'bridge', vid: '3961' }
 	],
-	port_binds: [{ port: 'lan2', untagged: 'br1', tagged: [] }],
+	port_binds: [{ port: 'eth1', untagged: 'br1', tagged: [] }],
 	pools: [], rules: [], ipsets: []
 };
 let c_v24_br_bad = topo.compile_topology(cfg_v24_br_bad, {
-	present_ports: ['lan1', 'lan2', 'lan3', 'lan4'],
+	present_ports: ['eth0', 'eth1', 'eth2', 'eth3'],
 	existing_wans: mock_existing_wans,
-	netdevs: { pon0: { mac: '1c:e5:04:06:55:e8', master: '' }, 'pon0.3961': { mac: '1c:e5:04:06:55:e8', master: '' } }
+	netdevs: { pon0: { mac: '02:00:5e:00:53:01', master: '' }, 'pon0.3961': { mac: '02:00:5e:00:53:01', master: '' } }
 });
 assert_true('v24_same_vlan_bridge_conflict_blocked', !c_v24_br_bad.ok && length(filter(c_v24_br_bad.errors, e => e.code == 'EXISTING_WAN_BRIDGE_CONFLICT')) == 1);
 
@@ -1515,7 +1523,7 @@ let c_v24_bad = topo.compile_topology({
 		{ id: 'w3', enabled: true, type: 'internet', mode: 'existing', bind_iface: 'nonexistent' }
 	],
 	port_binds: [], pools: [], rules: [], ipsets: []
-}, { present_ports: ['lan1', 'lan2'], existing_wans: mock_existing_wans });
+}, { present_ports: ['eth0', 'eth1'], existing_wans: mock_existing_wans });
 assert_true('v24_dup_bind_rejected', !c_v24_bad.ok && length(filter(c_v24_bad.errors, e => e.code == 'DUP_BIND_IFACE')) == 1);
 assert_true('v24_missing_bind_rejected', length(filter(c_v24_bad.errors, e => e.code == 'MISSING_BIND_IFACE')) == 1);
 
@@ -1525,9 +1533,9 @@ let c_v24_imp = topo.compile_topology({
 		{ id: 'wan', enabled: true, type: 'internet', mode: 'pppoe', vid: '3961', username: 'u1', password: 'p1', replace_iface: 'wan' },
 		{ id: 'br1', enabled: true, type: 'internet', mode: 'bridge', vid: '3961' }
 	],
-	port_binds: [{ port: 'lan2', untagged: 'br1', tagged: [] }],
+	port_binds: [{ port: 'eth1', untagged: 'br1', tagged: [] }],
 	pools: [], rules: [], ipsets: []
-}, { present_ports: ['lan1', 'lan2', 'lan3', 'lan4'], existing_wans: mock_existing_wans });
+}, { present_ports: ['eth0', 'eth1', 'eth2', 'eth3'], existing_wans: mock_existing_wans });
 assert_true('v24_mode_b_import_replace_iface_ok', c_v24_imp.ok && length(c_v24_imp.plan.replace_ifaces) == 1 && c_v24_imp.plan.replace_ifaces[0] == 'wan');
 
 /* 15.5 discover_existing_wans editable guard & password non-leakage (ONU Internet consolidation) */
@@ -1538,8 +1546,8 @@ let mock_uci = {
 			cb({ '.name': 'cfg02', name: 'wan', network: ['wan', 'wan_static', 'wan_cidr', 'wan_legacy', 'wan_imp'] });
 		} else if (pkg == 'network' && stype == 'interface') {
 			cb({ '.name': 'wan', proto: 'pppoe', device: 'pon0.3961', username: 'user1', password: 'secret_pw', mtu: '1492', ipv6: 'auto' });
-			cb({ '.name': 'wan_static', proto: 'static', device: 'lan4', ipaddr: '192.168.100.2', netmask: '255.255.255.0', gateway: '192.168.100.1' });
-			cb({ '.name': 'wan_cidr', proto: 'static', device: 'lan3', ipaddr: '10.0.0.2/24' });
+			cb({ '.name': 'wan_static', proto: 'static', device: 'eth3', ipaddr: '192.168.100.2', netmask: '255.255.255.0', gateway: '192.168.100.1' });
+			cb({ '.name': 'wan_cidr', proto: 'static', device: 'eth2', ipaddr: '10.0.0.2/24' });
 			cb({ '.name': 'wan_legacy', proto: 'dhcp', ifname: 'eth0' });
 			cb({ '.name': 'wan_imp', proto: 'pppoe', device: 'pon0.41', username: 'user2', password: 'secret2', disabled: '1' });
 		}
@@ -1568,10 +1576,10 @@ let cfg_pure_br = {
 		{ id: 'br_raw', enabled: true, name: 'PON Raw Bridge', type: 'internet', mode: 'bridge', vid: '', isolate: true }
 	],
 	port_binds: [
-		{ port: 'lan1', untagged: 'br_inet', tagged: [] },
-		{ port: 'lan2', untagged: 'br_raw', tagged: [] },
-		{ port: 'lan3', untagged: 'lan', tagged: [] },
-		{ port: 'lan4', untagged: 'lan', tagged: [] }
+		{ port: 'eth0', untagged: 'br_inet', tagged: [] },
+		{ port: 'eth1', untagged: 'br_raw', tagged: [] },
+		{ port: 'eth2', untagged: 'lan', tagged: [] },
+		{ port: 'eth3', untagged: 'lan', tagged: [] }
 	],
 	pools: [], rules: [], ipsets: []
 };
@@ -1599,20 +1607,20 @@ assert_true('pure_br_warns_unmanaged_fw', has_code(res_br_nofw.warnings, 'BRIDGE
 assert_true('pure_br_warns_native_wan_conflict', has_code(res_br_nofw.warnings, 'NATIVE_WAN_SHARES_BRIDGE_UPLINK'));
 
 /* 16.3 detect_bridge_hw_offload runtime checks */
-let br_meta = { phys_uplink: 'pon0', uplink_dev: 'pon0.41', members: ['lan1', 'lan2.41'] };
+let br_meta = { phys_uplink: 'pon0', uplink_dev: 'pon0.41', members: ['eth0', 'eth1.41'] };
 let fe_ok = {
 	state_raw: 'available=1 enabled=1 prepared=1 pon_attached=1 bindings=4 error=0 flows=2 bridge_flows=2',
-	flowtables: { available: true, hw_offload: true, devices: ['lan1', 'lan2', 'lan3', 'pon0'] }
+	flowtables: { available: true, hw_offload: true, devices: ['eth0', 'eth1', 'eth2', 'pon0'] }
 };
 let br_det_ok = hw.detect_bridge_hw_offload(fe_ok, br_meta);
 assert_true('br_hw_det_ok', br_det_ok.supported && br_det_ok.reason == 'natc_flowtable_bound' && length(br_det_ok.missing_ports) == 0);
 
-let fe_miss_lan1 = {
+let fe_miss_eth0 = {
 	state_raw: 'available=1 enabled=1 prepared=1 pon_attached=1 bindings=2 error=0 flows=0 bridge_flows=0',
-	flowtables: { available: true, hw_offload: true, devices: ['lan3', 'lan4', 'pon0'] }
+	flowtables: { available: true, hw_offload: true, devices: ['eth2', 'eth3', 'pon0'] }
 };
-let br_det_miss = hw.detect_bridge_hw_offload(fe_miss_lan1, br_meta);
-assert_true('br_hw_det_miss_ports', !br_det_miss.supported && br_det_miss.reason == 'ports_not_in_flowtable' && index(br_det_miss.missing_ports, 'lan1') >= 0 && index(br_det_miss.missing_ports, 'lan2') >= 0);
+let br_det_miss = hw.detect_bridge_hw_offload(fe_miss_eth0, br_meta);
+assert_true('br_hw_det_miss_ports', !br_det_miss.supported && br_det_miss.reason == 'ports_not_in_flowtable' && index(br_det_miss.missing_ports, 'eth0') >= 0 && index(br_det_miss.missing_ports, 'eth1') >= 0);
 
 let fe_no_ft = {
 	state_raw: 'available=1 enabled=1 prepared=1 pon_attached=1 bindings=0 error=0 flows=0 bridge_flows=0',
@@ -1624,7 +1632,7 @@ assert_true('br_hw_det_no_ft', !br_det_noft.supported && br_det_noft.reason == '
 let fe_br_fb = {
 	state_raw: 'engine=bcm6856_natc enabled=1 fastpath=1 ft_bindings=4 active_v4=12 active_v6=4 cores=4/8',
 	flowtables: { available: true, hw_offload: true, devices: ['eth0', 'eth1', 'eth2', 'eth3'] },
-	bridge_flowtables: { available: true, hw_offload: true, devices: ['pon0', 'lan1', 'lan2'] }
+	bridge_flowtables: { available: true, hw_offload: true, devices: ['pon0', 'eth0', 'eth1'] }
 };
 let br_det_fb = hw.detect_bridge_hw_offload(fe_br_fb, br_meta);
 assert_true('br_hw_det_bcm6856_fb', br_det_fb.supported && br_det_fb.reason == 'bridge_flowtable_bound');
@@ -1725,10 +1733,10 @@ let cfg_sec = {
 	port_binds: [],
 	pools: [],
 	rules: [
-		{ id: 'r_inj_port', enabled: true, family: 'ipv4', in_port: 'lan1" accept\n# ', target: 'wan1' },
+		{ id: 'r_inj_port', enabled: true, family: 'ipv4', in_port: 'eth0" accept\n# ', target: 'wan1' },
 		{ id: 'r_inj_ip', enabled: true, family: 'ipv4', src_ip: '192.168.1.1; flush ruleset', target: 'wan1' },
 		{ id: 'r_empty_cat', enabled: true, family: 'both', proto: 'any', match_app_cat: ['nonexistent_cat'], target: 'wan2' },
-		{ id: 'r_clean', enabled: true, family: 'ipv4', in_port: 'lan2', src_ip: '192.168.1.99/32', target: 'wan1' }
+		{ id: 'r_clean', enabled: true, family: 'ipv4', in_port: 'eth1', src_ip: '192.168.1.99/32', target: 'wan1' }
 	],
 	ipsets: []
 };
@@ -1737,13 +1745,13 @@ assert_true('sec_compile_rejects_bad_in_port', !c_sec.ok && has_code(c_sec.error
 
 /* Even if render_nft_ruleset is called directly with raw untrusted rules, injected rules and empty-cat rules MUST NOT emit! */
 let nft_sec = nft.render_nft_ruleset(c_sec, cfg_sec, { wan1: { status: 'online' }, wan2: { status: 'online' } }, { catalog: fallback_cat });
-assert_true('sec_nft_drops_injected_in_port', index(nft_sec, 'r_inj_port') < 0 && index(nft_sec, 'lan1" accept') < 0);
+assert_true('sec_nft_drops_injected_in_port', index(nft_sec, 'r_inj_port') < 0 && index(nft_sec, 'eth0" accept') < 0);
 assert_true('sec_nft_drops_injected_src_ip', index(nft_sec, 'r_inj_ip') < 0 && index(nft_sec, 'flush ruleset') < 0);
 assert_true('sec_nft_never_emits_catchall_for_unmatched_app_cat', index(nft_sec, 'r_empty_cat') < 0);
-assert_true('sec_nft_keeps_valid_rule', index(nft_sec, 'iifname "lan2" ip saddr 192.168.1.99/32 counter goto mark_wan1 comment "bcm685xx-mwan:rule:r_clean"') >= 0);
+assert_true('sec_nft_keeps_valid_rule', index(nft_sec, 'iifname "eth1" ip saddr 192.168.1.99/32 counter goto mark_wan1 comment "bcm685xx-mwan:rule:r_clean"') >= 0);
 
 /* Import JSON validator rejects injected rule fields */
-let imp_inj_port = autopilot.validate_import_json('{"rules":[{"id":"r_bad","in_port":"lan1\\" accept","target":"wan1"}]}', 'merge_rules', cfg_v23);
+let imp_inj_port = autopilot.validate_import_json('{"rules":[{"id":"r_bad","in_port":"eth0\\" accept","target":"wan1"}]}', 'merge_rules', cfg_v23);
 assert_true('sec_import_rejects_bad_in_port', !imp_inj_port.ok);
 let imp_inj_sip = autopilot.validate_import_json('{"rules":[{"id":"r_bad","src_ip":"1.2.3.4;drop","target":"wan1"}]}', 'merge_rules', cfg_v23);
 assert_true('sec_import_rejects_bad_src_ip', !imp_inj_sip.ok);
@@ -1757,6 +1765,151 @@ assert_true('sec_import_rejects_bad_dst_ipset', !imp_inj_iset.ok);
 /* BCM6856 NATC status -> parse_fe_resources integration */
 let natc_res_p = hw.parse_fe_resources(natc_st_sample);
 assert_true('natc_resources_parsed_ok', natc_res_p.available && natc_res_p.hash.used == 15 && natc_res_p.natc_v4.used == 11 && natc_res_p.natc_v6.used == 4 && natc_res_p.interface.used == 4);
+assert_eq('natc_res_smac_max_8', natc_res_p.source_mac.max, 8);
+assert_eq('natc_res_encap_max_16', natc_res_p.encap.max, 16);
+
+/* ===== 18. BCM68560_B1 Alignment: TCAM Slots 24..31, Dual-Stack NATC Correlation, Conntrack+NATC Learn & TCN Lagged Window ===== */
+let tcam_sample =
+	'ready=1 enabled=1 active=3 capacity=512 user_slots=64 bank_en=0x03 srch256=100 hit256=40 srch512=0 hit512=0 fp_hits=40 fp_drop=2 fp_bypass=15 fp_direct=0 fp_qos=23\n' +
+	'rule slot=0 en=1 action=hw_drop q=0 dscp_rmk=-1 hits=2 port=any vlan=any et=0x0800 proto=17 dscp=any src=any dst=any sport=any dport=443 smac=any dmac=any name=manual_quic\n' +
+	'rule slot=24 en=1 action=proxy_bypass q=0 dscp_rmk=-1 hits=15 port=any vlan=any et=any proto=6 dscp=any src=192.168.1.50/32 dst=any sport=any dport=443 smac=any dmac=any name=mwan_old_rule\n' +
+	'rule slot=32 en=1 action=qos_classify q=0 dscp_rmk=46 hits=23 port=any vlan=any et=0x0800 proto=any dscp=any src=any dst=any sport=any dport=any smac=aa:bb:cc:dd:ee:ff dmac=any name=qos_cg_32\n';
+let tcam_p = hw.parse_tcam_rules(tcam_sample);
+assert_true('tcam_parsed_ready', tcam_p.ready && tcam_p.enabled && tcam_p.fp_bypass == 15 && tcam_p.mwan_count == 1 && tcam_p.mwan_hits == 15);
+
+let tcam_plan = hw.build_mwan_tcam_bypass_cmds({
+	global: { enabled: true },
+	rules: [
+		{ id: 'r_ecmp', enabled: true, family: 'ipv4', proto: 'tcp', src_ip: '192.168.1.10/32', dst_port: '443', sticky: false, on_offline: 'fallback' },
+		{ id: 'r_kill', enabled: true, family: 'ipv4', proto: 'any', src_mac: 'aa:bb:cc:dd:ee:11', sticky: true, on_offline: 'reject' },
+		{ id: 'r_v6', enabled: true, family: 'ipv6', proto: 'tcp', dst_port: '443', sticky: false, on_offline: 'reject' }
+	]
+}, tcam_p);
+assert_eq('tcam_clears_only_slot_24', length(tcam_plan.clear_slots), 1);
+assert_eq('tcam_clear_slot_val', tcam_plan.clear_slots[0], 24);
+assert_eq('tcam_builds_2_ipv4_rules', tcam_plan.count, 2);
+assert_true('tcam_cmd0_slot24_ecmp', index(tcam_plan.cmds[0], 'add slot=24 action=proxy_bypass') == 0 && index(tcam_plan.cmds[0], 'name=mwan_ecmp_r_ecmp') > 0);
+assert_true('tcam_cmd1_slot25_kill', index(tcam_plan.cmds[1], 'add slot=25 action=proxy_bypass') == 0 && index(tcam_plan.cmds[1], 'name=mwan_kill_r_kill') > 0);
+
+/* Dual-stack IPv4 + IPv6 NATC flow correlation */
+let corr_flows = hw.parse_natc_flows(
+	'cookie=0000000000000001 tbl=0 idx=1 proto=6 192.168.1.10:50000->1.1.1.1:443 port=5 if=9 dmac=aa:bb:cc:dd:ee:01 snat=100.64.1.2:50000 dnat=0.0.0.0:0 vlan=41 vpop=0 pppoe=123 ttl_dec=1 nat_flags=0x05 flags=0x6b pkts=10 bytes=12000\n' +
+	'cookie=0000000000000002 tbl=0 idx=2 proto=6 1.1.1.1:443->100.64.1.2:50000 port=2 if=3 dmac=aa:bb:cc:dd:ee:02 snat=0.0.0.0:0 dnat=192.168.1.10:50000 vlan=0 vpop=1 pppoe=0 ttl_dec=1 nat_flags=0x0a flags=0x24 pkts=80 bytes=96000\n' +
+	'cookie=0000000000000003 tbl=1 idx=1 proto=6 240e::10:51000->2400::1:443 port=5 if=9 dmac=aa:bb:cc:dd:ee:01 vlan=41 vpop=0 pppoe=123 ttl_dec=1 nat_flags=0x10 flags=0x6b pkts=20 bytes=24000\n' +
+	'cookie=0000000000000004 tbl=1 idx=2 proto=6 2400::1:443->240e::10:51000 port=2 if=3 dmac=aa:bb:cc:dd:ee:02 vlan=0 vpop=1 pppoe=0 ttl_dec=1 nat_flags=0x10 flags=0x24 pkts=50 bytes=60000\n',
+	{ '9': 'pppoe-mwan_wan1', '3': 'eth1' }
+);
+let corr_res = hw.correlate_wan_flows(corr_flows, {
+	services: [ { id: 'wan1', enabled: true, mode: 'pppoe', uplink_dev: 'eth0', vid: '41' } ],
+	service_meta: { wan1: { iface: 'mwan_wan1', phys_uplink: 'eth0', device: 'eth0.41', l3_device: 'pppoe-mwan_wan1', vid: 41, uses_macvlan: false } }
+}, { mwan_wan1: { up: true, l3_device: 'pppoe-mwan_wan1', ip4_addr: '100.64.1.2' } });
+assert_eq('corr_wan1_total_4', corr_res.by_svc.wan1.flows, 4);
+assert_eq('corr_wan1_v4_2', corr_res.by_svc.wan1.v4_flows, 2);
+assert_eq('corr_wan1_v6_2', corr_res.by_svc.wan1.v6_flows, 2);
+assert_eq('corr_wan1_hw_tx_bytes', corr_res.by_svc.wan1.hw_tx_bytes, 36000);
+assert_eq('corr_wan1_hw_rx_bytes', corr_res.by_svc.wan1.hw_rx_bytes, 156000);
+
+/* Conntrack + NATC + dpi_audit merged learner flows (replaces legacy proc DPI flows) */
+let ct_lrn = 'ipv4 2 tcp 6 431999 ESTABLISHED src=192.168.1.50 dst=120.55.10.20 sport=54321 dport=443 packets=100 bytes=500000 src=120.55.10.20 dst=100.64.1.2 sport=443 dport=54321 packets=1500 bytes=2500000 [ASSURED] [OFFLOAD] [HW_OFFLOAD] mark=0x10000 use=3\n';
+let audit_lrn = 'active=1 pkts=100\naudit seq=7 type=tls_sni dport=443 src=192.168.1.50 dst=120.55.10.20 host=cdn.bilibili.com\n';
+let merged_lrn = learn.parse_conntrack_and_natc_flows(ct_lrn, '', audit_lrn, 64);
+assert_eq('lrn_merged_count', length(merged_lrn), 1);
+assert_eq('lrn_merged_bytes', merged_lrn[0].bytes, 3000000);
+assert_eq('lrn_merged_host_enriched', merged_lrn[0].host, 'cdn.bilibili.com');
+
+/* 1D-TCN build_tcn_stdin pairs 6s-lagged window ending at seq[len - 4] with current label */
+let tcn_seq = [
+	[0.1, 0.1, 0.0, 0.0, 0.0],
+	[0.1, 0.1, 0.0, 0.0, 0.0],
+	[0.1, 0.1, 0.0, 0.0, 0.0],
+	[0.1, 0.1, 0.0, 0.0, 0.0],
+	[0.2, 0.2, 0.05, 0.0, 0.0], /* index 4 == seq[8 - 4], MUST be last feature frame! */
+	[0.7, 0.7, 0.5, 0.2, 0.1],
+	[0.8, 0.8, 0.6, 0.3, 0.1],
+	[0.95, 0.95, 0.9, 0.5, 0.2] /* index 7 == cur label */
+];
+let tcn_txt = learn.build_tcn_stdin({ wan1: tcn_seq }, { wan1: 2 });
+let tcn_lines = filter(split(trim(tcn_txt), '\n'), l => l != '');
+assert_eq('tcn_lagged_hdr_len5', match(tcn_lines[0], / 5$/) != null, true);
+assert_true('tcn_lagged_last_frame_is_len_minus_4', index(tcn_lines[length(tcn_lines) - 1], '0.2000 0.2000 0.0500') == 0);
+assert_true('tcn_no_cur_feature_leak', index(tcn_txt, '0.9500 0.9500') < 0);
+
+/* ===== 19. Stream 3 Regression Tests: Dual-Stack nftables, TCAM Tier Guard, Secret Redaction & Learn Memory ===== */
+let cfg_s3 = {
+	global: { enabled: true, uplink_dev: 'pon0', default_pool: '', p2p_accel_enabled: false },
+	services: [
+		{ id: 'wan1', enabled: true, name: 'W1', type: 'internet', mode: 'pppoe', vid: '41', username: 'u1', password: 'super_secret_pw', weight: 1, priority: 10, split_dns: '202.96.128.86' },
+		{ id: 'wan2', enabled: true, name: 'W2', type: 'internet', mode: 'pppoe', vid: '42', username: 'u2', password: 'pw2', weight: 1, priority: 20 }
+	],
+	port_binds: [],
+	pools: [],
+	rules: [
+		{ id: 'r_p2p_tcp', enabled: true, family: 'both', proto: 'tcp', dst_port: '6881', match_p2p: true, target: 'wan1', sticky: true, on_offline: 'fallback' },
+		{ id: 'r_p2p_v4', enabled: true, family: 'ipv4', proto: 'any', match_p2p: true, target: 'wan1', sticky: true, on_offline: 'fallback' },
+		{ id: 'r_p2p_v6', enabled: true, family: 'ipv6', proto: 'any', match_p2p: true, target: 'wan1', sticky: true, on_offline: 'fallback' },
+		{ id: 'r_p2p_icmp', enabled: true, family: 'both', proto: 'icmp', match_p2p: true, target: 'wan1', sticky: true, on_offline: 'fallback' },
+		{ id: 'r_v6set_dom', enabled: true, family: 'both', proto: 'any', dst_ipset: 'v6_only_set', match_domains: ['v6dom.example.org'], target: 'wan1', sticky: true, on_offline: 'fallback' },
+		{ id: 'r_v4src_dom', enabled: true, family: 'both', proto: 'any', src_ip: '192.168.2.50', match_domains: ['v4dom.example.org'], target: 'wan1', sticky: true, on_offline: 'fallback' }
+	],
+	ipsets: [
+		{ id: 'v6_only_set', enabled: true, name: 'V6 Only', family: 'ipv6', entries: ['2408:8000::/20'] }
+	]
+};
+let c_s3 = topo.compile_topology(cfg_s3, base_env);
+assert_true('s3_compile_ok', c_s3.ok);
+assert_true('s3_v6_only_filter_true', topo.rule_has_v6_only_filter(cfg_s3.rules[4], cfg_s3.ipsets));
+assert_true('s3_v4_only_filter_true', topo.rule_has_v4_only_filter(cfg_s3.rules[5], cfg_s3.ipsets));
+
+let nft_s3 = nft.render_nft_ruleset(c_s3, cfg_s3, { wan1: { status: 'online' }, wan2: { status: 'online' } }, { hot_reload: false, catalog: fallback_cat });
+/* match_p2p=1 + proto=tcp must NOT emit redundant meta l4proto { tcp, udp } */
+assert_true('s3_p2p_tcp_no_redundant_l4proto', index(nft_s3, 'tcp dport { 6881 } meta l4proto { tcp, udp }') < 0);
+assert_true('s3_p2p_tcp_emits_v4_and_v6_ep', index(nft_s3, 'tcp dport { 6881 } ip saddr . th sport @mwan_p2p_ep_v4') >= 0 && index(nft_s3, 'tcp dport { 6881 } ip6 saddr . th sport @mwan_p2p_ep_v6') >= 0);
+/* family=ipv4 must NOT emit @mwan_p2p_ep_v6; family=ipv6 must NOT emit @mwan_p2p_ep_v4 */
+let l_p2p_v4 = filter(split(nft_s3, '\n'), l => index(l, 'bcm685xx-mwan:rule:r_p2p_v4') >= 0);
+let l_p2p_v6 = filter(split(nft_s3, '\n'), l => index(l, 'bcm685xx-mwan:rule:r_p2p_v6') >= 0);
+let l_p2p_icmp = filter(split(nft_s3, '\n'), l => index(l, 'bcm685xx-mwan:rule:r_p2p_icmp') >= 0);
+assert_true('s3_p2p_v4_only_v4_ep', length(filter(l_p2p_v4, l => index(l, '@mwan_p2p_ep_v6') >= 0)) == 0 && length(filter(l_p2p_v4, l => index(l, '@mwan_p2p_ep_v4') >= 0)) == 1);
+assert_true('s3_p2p_v6_only_v6_ep', length(filter(l_p2p_v6, l => index(l, '@mwan_p2p_ep_v4') >= 0)) == 0 && length(filter(l_p2p_v6, l => index(l, '@mwan_p2p_ep_v6') >= 0)) == 1);
+assert_true('s3_p2p_icmp_no_ep_sets', length(filter(l_p2p_icmp, l => index(l, '@mwan_p2p_ep_') >= 0)) == 0);
+/* family=both + IPv6 dst_ipset + match_domains MUST NOT emit mwan_dom_r_v6set_dom_v4 set or rule */
+assert_true('s3_v6set_dom_no_v4_set', index(nft_s3, 'mwan_dom_r_v6set_dom_v4') < 0);
+assert_true('s3_v6set_dom_has_v6_rule', index(nft_s3, 'ip6 daddr @mwan_set_v6_only_set ip6 daddr @mwan_dom_r_v6set_dom_v6') >= 0);
+
+/* dnsmasq nftset config must omit 6#inet# for v4-only rule and 4#inet# for v6-only rule */
+let sd_s3 = catalog.resolve_wan_split_dns(c_s3, {}, { wan1: { status: 'online' }, wan2: { status: 'online' } });
+let dm_s3 = catalog.render_dnsmasq_nftset_conf(c_s3, cfg_s3, fallback_cat, sd_s3, { wan1: { status: 'online' }, wan2: { status: 'online' } });
+assert_true('s3_dm_v4src_omits_v6_nftset', index(dm_s3.conf, 'nftset=/v4dom.example.org/4#inet#bcm685xx_mwan#mwan_dom_r_v4src_dom_v4\n') >= 0 && index(dm_s3.conf, 'mwan_dom_r_v4src_dom_v6') < 0);
+assert_true('s3_dm_v6set_omits_v4_nftset', index(dm_s3.conf, 'nftset=/v6dom.example.org/6#inet#bcm685xx_mwan#mwan_dom_r_v6set_dom_v6\n') >= 0 && index(dm_s3.conf, 'mwan_dom_r_v6set_dom_v4') < 0);
+
+/* TCAM bypass guard: Tier 3 sticky fallback PBR & domain/app/isp/ipset rules without exact dst_ip MUST NOT emit TCAM bypass */
+let tcam_s3 = hw.build_mwan_tcam_bypass_cmds({
+	global: { enabled: true },
+	rules: [
+		{ id: 'r_tier3_pbr', enabled: true, family: 'ipv4', proto: 'tcp', src_ip: '192.168.1.50/32', dst_port: '443', sticky: true, on_offline: 'fallback' },
+		{ id: 'r_kill_dom', enabled: true, family: 'ipv4', proto: 'any', src_ip: '192.168.1.50/32', match_domains: ['bank.example.com'], sticky: true, on_offline: 'reject' },
+		{ id: 'r_kill_isp', enabled: true, family: 'ipv4', proto: 'any', match_isp: 'ct', sticky: true, on_offline: 'reject' },
+		{ id: 'r_kill_exact', enabled: true, family: 'ipv4', proto: 'tcp', src_ip: '192.168.1.50/32', dst_ip: '203.0.113.5/32', dst_port: '443', sticky: true, on_offline: 'reject' }
+	]
+}, tcam_p);
+assert_eq('s3_tcam_only_exact_kill_emitted', tcam_s3.count, 1);
+assert_true('s3_tcam_exact_kill_rule', index(tcam_s3.cmds[0], 'name=mwan_kill_r_kill_exact') > 0);
+
+/* Preview password redaction helper */
+let red_plan = topo.redact_plan_secrets(c_s3.plan);
+let w1_red = filter(red_plan.interfaces, x => x.id == 'mwan_wan1')[0];
+let w1_orig = filter(c_s3.plan.interfaces, x => x.id == 'mwan_wan1')[0];
+assert_eq('s3_redact_plan_masks_password', w1_red ? w1_red.password : '', '[REDACTED]');
+assert_eq('s3_redact_plan_keeps_original', w1_orig ? w1_orig.password : '', 'super_secret_pw');
+
+/* Audit ring wrap/reset recovery + bounded memory sweep */
+let wrap_delta = learn.parse_audit_log_delta(sample_audit, 99999, 100);
+assert_eq('s3_audit_wrap_recovers_all', length(wrap_delta.events), 4);
+assert_eq('s3_audit_wrap_new_max_seq', wrap_delta.max_seq, 9370);
+let mem_cap = learn.make_learn_memory();
+for (let i = 0; i < 6; i++)
+	mem_cap.ip_hosts[sprintf('198.51.100.%d', i)] = { 'a.test': { ts: 100 + i, rids: {} } };
+learn.sweep_learn_memory(mem_cap, 10000, true);
+assert_eq('s3_sweep_evicts_expired_ip_hosts', length(keys(mem_cap.ip_hosts)), 0);
 
 print(sprintf('test_multiwan.uc: %d passed, %d failed\n', passed, failed));
 exit(failed == 0 ? 0 : 1);

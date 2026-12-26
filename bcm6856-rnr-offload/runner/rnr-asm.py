@@ -18,7 +18,7 @@ import re
 import struct
 import sys
 from collections import Counter
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 RNR_NOP = 0xFC000000
 RNR_MAX_WORDS = 8192  # RNR_INST_MEM_ENTRY_REG_RAM_CNT + 1 (32 KiB)
@@ -987,6 +987,7 @@ def assemble(
     src: str, check_delay_slots: bool = True
 ) -> Tuple[Dict[int, int], Dict[str, int], List[str]]:
     syms: Dict[str, int] = dict(BB_IDS)
+    label_addrs: Set[int] = set()
     items: List[Tuple[int, int, str, List[str]]] = []
     warnings: List[str] = []
     pc = 0
@@ -1004,6 +1005,7 @@ def assemble(
                 if lbl in syms and lbl not in BB_IDS:
                     raise ValueError(f"Line {lineno}: duplicate label '{lbl}'")
                 syms[lbl] = pc
+                label_addrs.add(pc)
                 line = tail.strip()
             else:
                 break
@@ -1057,7 +1059,6 @@ def assemble(
 
     # Delay-slot & Runner GEN4 2-cycle AGU base-register hazard lint
     if check_delay_slots:
-        label_addrs = {v for k, v in syms.items() if k not in BB_IDS}
         for addr in sorted(words):
             dslots = insn_delay_slots(words[addr])
             for ds in range(1, max(0, dslots) + 1):
@@ -1456,7 +1457,8 @@ def main() -> int:
         return 0
 
     if args.cmd == "disasm":
-        raw = open(args.input, "rb").read()
+        with open(args.input, "rb") as f:
+            raw = f.read()
         if len(raw) % 4 != 0:
             print("ERROR: binary size not a multiple of 4", file=sys.stderr)
             return 1

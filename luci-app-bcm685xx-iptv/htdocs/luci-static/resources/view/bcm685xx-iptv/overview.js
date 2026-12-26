@@ -116,6 +116,29 @@ function fmtSpeed(mbps) {
 	return mbps + 'M';
 }
 
+function detectUplinkDev(data) {
+	var ifaces = (data && data.interfaces) || {};
+	if (Array.isArray(ifaces.pon) && ifaces.pon.length > 0 && ifaces.pon[0].name)
+		return ifaces.pon[0].name;
+	if (ifaces.default_uplink)
+		return ifaces.default_uplink;
+	return 'eth0';
+}
+
+function findIfaceInfo(data, name) {
+	var ifaces = (data && data.interfaces) || {};
+	var lists = [ifaces.pon, ifaces.wan_candidates, ifaces.lan_ports, ifaces.all];
+	for (var i = 0; i < lists.length; i++) {
+		var arr = lists[i];
+		if (!Array.isArray(arr)) continue;
+		for (var j = 0; j < arr.length; j++) {
+			if (arr[j] && arr[j].name === name)
+				return arr[j];
+		}
+	}
+	return null;
+}
+
 var IPTV_OV_CACHE_KEY = 'bcm_iptv_ov_v1';
 
 return view.extend({
@@ -135,9 +158,15 @@ return view.extend({
 		var initial = (loaded && loaded.data !== undefined) ? loaded.data : loaded;
 		var lastData = (initial && !initial.__rpcError) ? initial : null;
 		var formLoaded = false;
+		var dirty = false;
+		var saving = false;
+		var lastConfigSig = '';
 		var lastPreset = '';
 		var pending = null;
+		var disposed = false;
+		var mounted = false;
 		var lastUpdated = lastData ? new Date() : null;
+		var root = null;
 
 		var draft = {
 			enabled: false,
@@ -178,14 +207,19 @@ return view.extend({
 		var updatedBadge = E('span', { 'class': 'bcm-pill bcm-num' }, [_('Waiting')]);
 
 		var refreshBtn = ui.button(_('Refresh'), { icon: 'refresh', small: true });
-		var saveBtn = ui.button(_('Save and apply'), { kind: 'primary', icon: 'check', disabled: !L.hasViewPermission() });
+		var saveBtn = ui.button(_('Save and apply'), { kind: 'primary', icon: 'check', disabled: !L.hasViewPermission() || fromCache });
 
+		function syncSaveBtn() {
+			saveBtn.disabled = !L.hasViewPermission() || saving || !formLoaded;
+		}
+
+		var initUplink = detectUplinkDev(lastData);
 		var inIface = E('input', { type: 'text', placeholder: 'iptv' });
 		var inMcastIface = E('input', { type: 'text', placeholder: 'iptv_mcast' });
 		var inSvcVlan = E('input', { type: 'text', 'class': 'bcm-num', placeholder: '43' });
 		var inMcastVlan = E('input', { type: 'text', 'class': 'bcm-num', placeholder: '51' });
-		var inSvcPort = E('input', { type: 'text', 'class': 'bcm-mono', placeholder: 'pon0.43' });
-		var inMcastPort = E('input', { type: 'text', 'class': 'bcm-mono', placeholder: 'pon0.51' });
+		var inSvcPort = E('input', { type: 'text', 'class': 'bcm-mono', placeholder: initUplink + '.43' });
+		var inMcastPort = E('input', { type: 'text', 'class': 'bcm-mono', placeholder: initUplink + '.51' });
 		var inTable = E('input', { type: 'number', min: '1', max: '252', value: '108' });
 		var inStaticFdb = E('input', { type: 'text', 'class': 'bcm-mono', placeholder: 'aa:bb:cc:dd:ee:ff' });
 		var inOpt60 = E('input', { type: 'text', placeholder: 'CTCIPTV' });
@@ -297,8 +331,13 @@ return view.extend({
 		function renderTopology() {
 			var active = draft.enabled && draft.mode !== 'off';
 			var pon = (lastData && lastData.pon) || {};
-			var svcTag = draft.service_vlan ? ('pon0.' + draft.service_vlan) : (draft.service_port || 'pon0');
-			var mcastTag = draft.mcast_vlan ? ('pon0.' + draft.mcast_vlan) : (draft.mcast_port || '');
+			var uplinkDev = detectUplinkDev(lastData);
+			var isPonUplink = /^pon[0-9]+$/.test(uplinkDev);
+			var uplinkIf = findIfaceInfo(lastData, uplinkDev);
+			inSvcPort.placeholder = uplinkDev + '.43';
+			inMcastPort.placeholder = uplinkDev + '.51';
+			var svcTag = draft.service_vlan ? (uplinkDev + '.' + draft.service_vlan) : (draft.service_port || uplinkDev);
+			var mcastTag = draft.mcast_vlan ? (uplinkDev + '.' + draft.mcast_vlan) : (draft.mcast_port || '');
 			var vlanVal = mcastTag ? (svcTag + ' + ' + mcastTag) : svcTag;
 			var vlanSub = draft.mode === 'routed'
 				? (_('L3 Table %s').format(String(draft.ip4table || 108)) + (draft.dhcp_opt60 ? (' · Opt60') : ''))
@@ -323,21 +362,28 @@ return view.extend({
 				? ((msdCfg.engine || 'bcm685xx-iptv-msd') + ':' + (msdCfg.port || 4088))
 				: (draft.mode === 'bridge' ? _('Dedicated STB') : _('LAN / Proxy Off'));
 			var lanSub = (draft.dhcp_opt121 || draft.dhcp_opt249)
-				? (_('Opt121/249') + (draft.sync_opt121_main ? _(' synced to main') : _(' isolated')))
+				? (draft.sync_opt121_main ? _('Opt121/249 · Synced to main') : _('Opt121/249 · Isolated'))
 				: _('Standard routing');
 
-			var ponSub = active
-				? (pon.available ? (_('ONU %s · %s').format(pon.onu_state || 'O1', pon.active_mode || 'pon')) : _('Optical ingress active'))
+			var uplinkSub = active
+				? (isPonUplink
+					? (pon.available ? (_('ONU %s · %s').format(pon.onu_state || 'O1', pon.active_mode || 'pon')) : _('Optical ingress active'))
+					: (uplinkIf
+						? (uplinkIf.carrier ? (_('2.5G HSGMII · %s').format(fmtSpeed(uplinkIf.speed_mbps))) : _('Link down'))
+						: _('Ethernet uplink active')))
 				: _('Pipeline disabled');
+			var uplinkTone = active
+				? ((isPonUplink && pon.available && !pon.link_up) || (!isPonUplink && uplinkIf && !uplinkIf.carrier) ? 'warn' : 'ok')
+				: '';
 
 			dom.content(topoHost, [
 				ui.topologyFlow([
 					{
-						title: _('PON Uplink'),
-						value: 'pon0',
-						sub: ponSub,
+						title: isPonUplink ? _('PON Uplink') : _('WAN Uplink'),
+						value: uplinkDev,
+						sub: uplinkSub,
 						active: active,
-						tone: active ? (pon.available && !pon.link_up ? 'warn' : 'ok') : ''
+						tone: uplinkTone
 					},
 					{
 						title: mcastTag ? _('Service & Mcast VLAN') : _('Service VLAN'),
@@ -397,6 +443,7 @@ return view.extend({
 						draft.mode = 'off';
 					else if (draft.mode === 'off')
 						draft.mode = 'routed';
+					dirty = true;
 					renderControls();
 					renderTopology();
 				}, {
@@ -409,9 +456,9 @@ return view.extend({
 				E('div', { 'class': 'bcm-grid bcm-grid-4' }, MODE_CARDS.map(function(m) {
 					var sel = (draft.mode === m.id);
 					var el = E('div', {
-						'class': 'bcm-choice-card' + (sel ? ' is-selected' : ''),
+						'class': 'bcm-choice-card' + (sel ? ' is-selected' : '') + (!L.hasViewPermission() ? ' is-disabled' : ''),
 						role: 'button',
-						tabindex: '0'
+						tabindex: L.hasViewPermission() ? '0' : '-1'
 					}, [
 						E('div', { 'class': 'bcm-between' }, [
 							E('strong', { style: 'font-size:14px' }, m.title),
@@ -420,8 +467,10 @@ return view.extend({
 						E('div', { 'class': 'bcm-field-help' }, m.desc)
 					]);
 					el.addEventListener('click', function() {
+						if (!L.hasViewPermission()) return;
 						draft.mode = m.id;
 						draft.enabled = (m.id !== 'off');
+						dirty = true;
 						lastPreset = '';
 						renderControls();
 						renderTopology();
@@ -437,10 +486,12 @@ return view.extend({
 					ui.presetPills(ISP_PRESETS.map(function(p) {
 						return { value: p.id, label: p.label };
 					}), lastPreset, function(id) {
+						if (!L.hasViewPermission()) return;
 						var found = ISP_PRESETS.find(function(p) { return p.id === id; });
 						if (!found) return;
 						Object.assign(draft, found.apply);
 						draft.enabled = true;
+						dirty = true;
 						lastPreset = id;
 						syncInputsFromDraft();
 						renderControls();
@@ -455,8 +506,10 @@ return view.extend({
 					ui.presetPills(ponMcastVlans.map(function(v) {
 						return { value: String(v), label: 'VLAN ' + String(v) };
 					}), draft.mcast_vlan, function(v) {
+						if (!L.hasViewPermission()) return;
 						draft.mcast_vlan = String(v);
 						inMcastVlan.value = String(v);
+						dirty = true;
 						renderTopology();
 					})
 				]));
@@ -467,30 +520,36 @@ return view.extend({
 				E('div', { 'class': 'bcm-grid bcm-grid-3', style: 'gap:12px' }, [
 					ui.toggleSwitch(draft.anti_mac_flap, function(on) {
 						draft.anti_mac_flap = on;
+						dirty = true;
 						renderTopology();
 					}, { label: _('Error-1302 anti-MAC-flap guard'), disabled: !L.hasViewPermission() }),
 					ui.toggleSwitch(draft.omcproxy_enabled, function(on) {
 						draft.omcproxy_enabled = on;
 						if (on) draft.igmpproxy_enabled = false;
+						dirty = true;
 						renderControls();
 						renderTopology();
 					}, { label: _('omcproxy IGMP proxy'), disabled: !L.hasViewPermission() }),
 					ui.toggleSwitch(draft.igmpproxy_enabled, function(on) {
 						draft.igmpproxy_enabled = on;
 						if (on) draft.omcproxy_enabled = false;
+						dirty = true;
 						renderControls();
 						renderTopology();
 					}, { label: _('igmpproxy IGMP proxy'), disabled: !L.hasViewPermission() }),
 					ui.toggleSwitch(draft.sync_opt121_main, function(on) {
 						draft.sync_opt121_main = on;
+						dirty = true;
 						renderTopology();
 					}, { label: _('Sync Option 121 to main table'), disabled: !L.hasViewPermission() }),
 					ui.toggleSwitch(draft.dhcp_opt121, function(on) {
 						draft.dhcp_opt121 = on;
+						dirty = true;
 						renderTopology();
 					}, { label: _('DHCP Option 121'), disabled: !L.hasViewPermission() }),
 					ui.toggleSwitch(draft.dhcp_opt249, function(on) {
 						draft.dhcp_opt249 = on;
+						dirty = true;
 						renderTopology();
 					}, { label: _('DHCP Option 249'), disabled: !L.hasViewPermission() })
 				])
@@ -629,7 +688,12 @@ return view.extend({
 			], rows)]);
 		}
 
-		function hydrateDraft() {
+		function configSignature(data) {
+			var msd = (data && data.msd) || {};
+			return JSON.stringify({ g: msd.global || {}, up: msd.uplink || {} });
+		}
+
+		function hydrateDraft(isLive) {
 			var msd = (lastData && lastData.msd) || {};
 			var g = msd.global || {};
 			var up = msd.uplink || {};
@@ -652,7 +716,12 @@ return view.extend({
 			draft.dhcp_opt121 = up.dhcp_opt121 !== false;
 			draft.dhcp_opt249 = up.dhcp_opt249 !== false;
 			syncInputsFromDraft();
-			formLoaded = true;
+			if (isLive) {
+				formLoaded = true;
+				dirty = false;
+				lastConfigSig = configSignature(lastData);
+			}
+			syncSaveBtn();
 		}
 
 		function refreshLiveContainers() {
@@ -668,16 +737,26 @@ return view.extend({
 		}
 
 		function refreshLive() {
+			if (disposed || (mounted && root && !root.isConnected))
+				return Promise.resolve();
 			if (pending) return pending;
 			refreshBtn.disabled = true;
 			pending = callSafe(callOverview).then(function(res) {
+				if (disposed || (mounted && root && !root.isConnected))
+					return;
 				if (res && !res.__rpcError) {
 					ui.cacheSet(IPTV_OV_CACHE_KEY, res);
 					lastData = res;
 					lastUpdated = new Date();
-					if (!formLoaded) {
-						hydrateDraft();
+					var nextSig = configSignature(res);
+					if (!dirty && (!formLoaded || nextSig !== lastConfigSig)) {
+						hydrateDraft(true);
 						renderControls();
+					}
+					else if (!formLoaded) {
+						formLoaded = true;
+						lastConfigSig = nextSig;
+						syncSaveBtn();
 					}
 				}
 				refreshLiveContainers();
@@ -690,6 +769,7 @@ return view.extend({
 
 		[inIface, inMcastIface, inSvcVlan, inMcastVlan, inSvcPort, inMcastPort, inTable, inStaticFdb, inOpt60, inOpt61].forEach(function(inp) {
 			inp.addEventListener('input', function() {
+				dirty = true;
 				readInputsIntoDraft();
 				renderTopology();
 			});
@@ -698,9 +778,12 @@ return view.extend({
 		refreshBtn.addEventListener('click', refreshLive);
 
 		saveBtn.addEventListener('click', function() {
+			if (!L.hasViewPermission() || saving || !formLoaded)
+				return;
 			readInputsIntoDraft();
 			var modeToSave = draft.enabled ? (draft.mode === 'off' ? 'routed' : draft.mode) : 'off';
-			saveBtn.disabled = true;
+			saving = true;
+			syncSaveBtn();
 			dom.content(formMsg, [ui.pill(_('Applying'), '')]);
 			callSafe(function() {
 				return callSetFusionConfig(
@@ -724,33 +807,32 @@ return view.extend({
 					draft.dhcp_opt249 ? 1 : 0
 				);
 			}).then(function(res) {
-				saveBtn.disabled = false;
+				saving = false;
 				if (res && res.ok) {
 					dom.content(formMsg, [ui.pill(_('Saved and applied'), 'ok')]);
 					luciUi.addNotification(null, E('p', _('IPTV topology configuration saved and applied.')), 'info');
+					dirty = false;
 					formLoaded = false;
+					syncSaveBtn();
 					refreshLive();
 				}
 				else {
+					syncSaveBtn();
 					dom.content(formMsg, [ui.pill(_('Failed') + ': ' + (res && res.error ? res.error : _('no response')), 'err')]);
 				}
 			});
 		});
 
 		if (lastData)
-			hydrateDraft();
+			hydrateDraft(!fromCache);
+		else
+			syncSaveBtn();
 		renderControls();
 		refreshLiveContainers();
 		if (fromCache)
 			refreshLive();
-		poll.add(function() {
-			if (typeof document !== 'undefined' && document.hidden)
-				return;
-			return refreshLive();
-		}, 5);
-		ui.onVisible(function() { refreshLive(); });
 
-		return ui.page([
+		root = ui.page([
 			headerHost,
 			alertHost,
 			kpiHost,
@@ -803,6 +885,55 @@ return view.extend({
 				], { icon: 'layers' })
 			])
 		]);
+
+		var stopVisible = null;
+		var onPageHide = null;
+		var pollFn = null;
+
+		function cleanup() {
+			if (disposed)
+				return;
+			disposed = true;
+			if (pollFn)
+				poll.remove(pollFn);
+			if (stopVisible)
+				stopVisible();
+			if (onPageHide && typeof window !== 'undefined')
+				window.removeEventListener('pagehide', onPageHide);
+		}
+
+		pollFn = function() {
+			if (disposed) {
+				poll.remove(pollFn);
+				return;
+			}
+			if (root.isConnected) {
+				mounted = true;
+			}
+			else if (mounted) {
+				cleanup();
+				return;
+			}
+			if (typeof document !== 'undefined' && document.hidden)
+				return;
+			return refreshLive();
+		};
+
+		onPageHide = function() { cleanup(); };
+		if (typeof window !== 'undefined') {
+			window.addEventListener('pagehide', onPageHide);
+			window.setTimeout(function() { mounted = true; }, 0);
+		}
+		poll.add(pollFn, 5);
+		stopVisible = ui.onVisible(root, function() {
+			if (disposed || !root.isConnected) {
+				cleanup();
+				return;
+			}
+			refreshLive();
+		});
+
+		return root;
 	},
 
 	handleSaveApply: null,

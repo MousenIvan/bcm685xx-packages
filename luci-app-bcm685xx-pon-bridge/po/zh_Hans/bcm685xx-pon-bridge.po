@@ -84,14 +84,11 @@ msgstr "自动停用冲突的原生 WAN 接口"
 msgid "Auto-enable Firewall HW Flow Offloading"
 msgstr "自动开启防火墙硬件流卸载"
 
-msgid "Auto-enable Runner NATC L2B Fastpath"
-msgstr "自动开启 Runner NATC L2B 二层快转"
-
 msgid "Automatically ensures flow_offloading=1 and flow_offloading_hw=1 in /etc/config/firewall."
 msgstr "应用时自动确保 /etc/config/firewall 开启 flow_offloading=1 与 flow_offloading_hw=1。"
 
-msgid "BCM6856 Runner NATC L2 Bridge Fastpath (natc_l2b) is disabled. Enable it for XRDP hardware L2 bridging."
-msgstr "BCM6856 Runner NATC 二层桥接快转（natc_l2b）未启用，建议开启以获得 XRDP 硬件二层桥接卸载。"
+msgid "BPCM Off"
+msgstr "BPCM 已断电"
 
 msgid "Bindings %d"
 msgstr "流表绑定 %d"
@@ -101,6 +98,9 @@ msgstr "已绑定至硬件流表"
 
 msgid "Bridge"
 msgstr "桥接名称"
+
+msgid "Bridge %s cannot use uplink %s as a downstream LAN port."
+msgstr "桥接 %s 不能将上联口 %s 同时作为下联 LAN 口使用。"
 
 msgid "Bridge %s has an invalid 802.1p PCP priority (expected 0-7 or blank)."
 msgstr "桥接 %s 的 802.1p 优先级（PCP）无效（需为 0-7 或留空）。"
@@ -186,8 +186,8 @@ msgstr "配置宽带 + IPTV 单线复用预设"
 msgid "Confirm Rollback"
 msgstr "确认一键恢复原状"
 
-msgid "Controls automatic firewall4 flowtable enrollment, BCM6856 Runner NATC L2B activation, native WAN conflict handling, and LAN lockout protection."
-msgstr "控制 firewall4 硬件流表自动绑定、BCM6856 Runner NATC L2B 开启、冲突原生 WAN 停用以及管理口防失联保护。"
+msgid "Controls automatic firewall4 flowtable enrollment, native WAN conflict handling, and LAN lockout protection. Hardware L2 MAC learning is driven by Runner Core 4 HASH L2 FDB below."
+msgstr "控制 firewall4 硬件流表自动绑定、冲突原生 WAN 停用以及管理口防失联保护。硬件 L2 MAC 学习由下方 Runner 核心 4 HASH L2 FDB 驱动。"
 
 msgid "Core 4 HASH L2 FDB"
 msgstr "核心 4 HASH L2 FDB"
@@ -221,6 +221,9 @@ msgstr "已发现的 PON VLAN（来源：OLT OMCI / EPON OAM / 本机配置）�
 
 msgid "Detected VLANs:"
 msgstr "已发现 VLAN："
+
+msgid "Detected default uplink: %s (pon0 when PON netdev is present, otherwise eth0 2.5G)."
+msgstr "检测到的默认上联口：%s（存在 PON 网卡时为 pon0，否则为 eth0 2.5G）。"
 
 msgid "Device %s is already enslaved in unmanaged bridge %s. Remove it in Network -> Interfaces -> Devices first."
 msgstr "设备 %s 已加入未托管网桥 %s。请先在「网络 -> 接口 -> 设备」中将其移出。"
@@ -267,9 +270,6 @@ msgstr "启用"
 msgid "Enable this bridge rule"
 msgstr "启用此桥接规则"
 
-msgid "Ensures natc_l2b (bit 1 of /sys/kernel/bcm6856_rnr/features) is enabled when bridges are applied."
-msgstr "应用桥接时自动启用 natc_l2b（/sys/kernel/bcm6856_rnr/features 第 1 位）。"
-
 msgid "Enter a valid VLAN ID (1-4094) for the tagged LAN port."
 msgstr "请为带标签下联口输入有效的 VLAN ID（1-4094）。"
 
@@ -287,6 +287,12 @@ msgstr "应用桥接配置失败"
 
 msgid "Failed to save configuration"
 msgstr "保存配置失败"
+
+msgid "Failed to start Core 4 HASH L2 FDB"
+msgstr "启动核心 4 HASH L2 FDB 失败"
+
+msgid "Failed to toggle Core 4 HASH L2 FDB"
+msgstr "切换核心 4 HASH L2 FDB 状态失败"
 
 msgid "Firewall Software/Hardware Flow Offloading is currently disabled. Enable it for hardware-accelerated L2 bridging."
 msgstr "防火墙软件/硬件流卸载当前未开启，请开启以获得硬件 L2 桥接加速。"
@@ -306,17 +312,35 @@ msgstr "全透明透传桥接"
 msgid "HW Bridge Ready"
 msgstr "硬件桥接就绪"
 
+msgid "HW FDB"
+msgstr "硬件 FDB"
+
+msgid "HW Flowtable"
+msgstr "硬件流表"
+
 msgid "HW Inactive"
 msgstr "未激活"
 
+msgid "HW Offload OFF"
+msgstr "硬件卸载关闭"
+
+msgid "HW Offload ON"
+msgstr "硬件卸载开启"
+
 msgid "HW Ready"
 msgstr "硬件就绪"
+
+msgid "HW flowtable bound (Core 4 FDB standby)"
+msgstr "硬件流表已绑定（核心 4 FDB 待机）"
 
 msgid "HW flowtable inactive"
 msgstr "硬件流表未激活"
 
 msgid "Halt Core 4"
 msgstr "暂停核心 4"
+
+msgid "Halted"
+msgstr "已暂停"
 
 msgid "Hardware Bridge Offload Incomplete"
 msgstr "硬件桥接卸载尚未就绪"
@@ -327,8 +351,8 @@ msgstr "BCM6856 Runner 核心 4（hash_l2_fdb）硬件 MAC 学习表。"
 msgid "Hardware Offload & Safety Options"
 msgstr "硬件卸载与防失联安全选项"
 
-msgid "Hardware-accelerated PON to LAN L2 bridge configurator for Broadcom BCM685xx ONUs with Runner NATC L2B and Core 4 HASH FDB awareness."
-msgstr "专为 Broadcom BCM685xx 光猫设计的 PON-LAN 硬件桥接配置助手（联动 Runner NATC L2B 与核心 4 HASH FDB，支持单线复用、多业务与一键恢复）。"
+msgid "Hardware-accelerated PON to LAN L2 bridge configurator for Broadcom BCM685xx ONUs with Runner Core 4 HASH L2 FDB and NATC flowtable awareness."
+msgstr "专为 Broadcom BCM685xx 光猫设计的 PON-LAN 硬件桥接配置助手（联动 Runner 核心 4 HASH L2 FDB 与 NATC 硬件流表，支持单线复用、多业务与一键恢复）。"
 
 msgid "Hits"
 msgstr "命中数"
@@ -363,9 +387,6 @@ msgstr "IPTV VLAN ID（可选，PCP 4）"
 msgid "ISP VLAN varies by region and carrier. Check your original ONT or click a detected VLAN above."
 msgstr "全国各地及各运营商 VLAN 均不同，请以原光猫参数为准，或点击上方已检测到的 VLAN 快捷填入。"
 
-msgid "Idle"
-msgstr "空闲"
-
 msgid "In Flowtable"
 msgstr "已入硬件流表"
 
@@ -389,12 +410,6 @@ msgstr "端口隔离"
 
 msgid "Isolates multiple downstream LAN ports on the same bridge from each other."
 msgstr "同一桥接包含多个下联口时，隔离下联口之间的二层互访。"
-
-msgid "L2B Fastpath"
-msgstr "L2B 快转已启用"
-
-msgid "L2B Off"
-msgstr "L2B 已关闭"
 
 msgid "LAN port %s is already used by active BCM685xx IPTV."
 msgstr "LAN 口 %s 当前正被已启用的 BCM685xx IPTV 插件占用。"
@@ -462,11 +477,14 @@ msgstr "不能与宽带 VLAN ID 相同。"
 msgid "Must differ from the broadband port and leave at least one port in br-lan."
 msgstr "不能与宽带桥接口相同，且须至少保留一个网口在 br-lan 中。"
 
-msgid "NATC L2B & HW flowtable bound"
-msgstr "NATC L2B 与硬件流表已绑定"
+msgid "NATC + Core 4 HASH L2 FDB active"
+msgstr "NATC 与核心 4 HASH L2 FDB 已激活"
 
-msgid "NATC L2B + Core 4 HASH FDB active"
-msgstr "NATC L2B 与核心 4 HASH FDB 已激活"
+msgid "NATC Active"
+msgstr "NATC 已激活"
+
+msgid "NATC Disabled"
+msgstr "NATC 已禁用"
 
 msgid "No LAN link detected"
 msgstr "暂无已连接的 LAN 网口"
@@ -525,8 +543,8 @@ msgstr "已恢复原始网络与防火墙配置，正在重载服务..."
 msgid "PON L2 Bridge"
 msgstr "PON 硬件桥接"
 
-msgid "PON L2 Bridge configuration applied. Network and firewall are reloading; Runner NATC L2B and flowtable status will refresh automatically."
-msgstr "PON 硬件桥接配置已应用，正在后台重载网络与防火墙，Runner NATC L2B 与硬件流表状态将自动刷新。"
+msgid "PON L2 Bridge configuration applied. Network and firewall are reloading; Runner Core 4 HASH L2 FDB and flowtable status will refresh automatically."
+msgstr "PON 硬件桥接配置已应用，正在后台重载网络与防火墙，Runner 核心 4 HASH L2 FDB 与硬件流表状态将自动刷新。"
 
 msgid "PON L2 Bridge disabled and managed network/firewall changes have been cleaned up."
 msgstr "已停用 PON 硬件桥接，并清理托管的网络与防火墙配置。"
@@ -546,8 +564,8 @@ msgstr "PON 光口未上线"
 msgid "Packets"
 msgstr "报文数"
 
-msgid "Pass raw pon0 (all VLANs intact) straight to %s so your main router handles all local ISP VLAN tags without configuring VLAN IDs here."
-msgstr "将裸 pon0（全 VLAN 原样透传）直出至 %s，无需在此填写 VLAN，由下联主路由自行处理当地运营商 VLAN。"
+msgid "Pass raw %s (all VLANs intact) straight to %s so your main router handles all local ISP VLAN tags without configuring VLAN IDs here."
+msgstr "将裸 %s（全 VLAN 原样透传）直出至 %s，无需在此填写 VLAN，由下联主路由自行处理当地运营商 VLAN。"
 
 msgid "Pending Apply"
 msgstr "待应用"
@@ -597,8 +615,8 @@ msgstr "刷新"
 msgid "Remove"
 msgstr "移除"
 
-msgid "Required on Broadcom BCM685xx so firewall4 puts pon0 and bridged LAN ports into the hardware flowtable."
-msgstr "Broadcom BCM685xx 必需项：使 firewall4 将 pon0 与桥接 LAN 口写入硬件流表。"
+msgid "Required on Broadcom BCM685xx so firewall4 puts the uplink and bridged LAN ports into the hardware flowtable."
+msgstr "Broadcom BCM685xx 必需项：使 firewall4 将上联口与桥接 LAN 口写入硬件流表。"
 
 msgid "Restore Original Config"
 msgstr "确认恢复原状"
@@ -612,8 +630,8 @@ msgstr "一键恢复原状"
 msgid "Runner Core 4 HASH L2 FDB"
 msgstr "Runner 核心 4 HASH L2 FDB"
 
-msgid "Runner NATC L2B"
-msgstr "Runner NATC L2B"
+msgid "Runner NATC & Flowtable"
+msgstr "Runner NATC 与硬件流表"
 
 msgid "Runner NATC disabled"
 msgstr "Runner NATC 已禁用"
@@ -621,8 +639,8 @@ msgstr "Runner NATC 已禁用"
 msgid "Runner Offload ↗"
 msgstr "Runner 硬件卸载 ↗"
 
-msgid "Runner natc_l2b disabled"
-msgstr "Runner natc_l2b 未启用"
+msgid "SW Bridge"
+msgstr "软件网桥"
 
 msgid "SW Fallback"
 msgstr "CPU 软转发回退"
@@ -681,8 +699,8 @@ msgstr "带标签（Tagged）端口 %s 被重复分配到了多条桥接规则�
 msgid "Tagged VoIP service VLAN carried on the primary trunk port."
 msgstr "在主桥接口上以带标签方式透传 VoIP 语音业务 VLAN。"
 
-msgid "This will disable PON L2 Bridge, remove all pb_* managed bridges/interfaces, and restore br-lan ports, firewall settings, Runner NATC L2B state, and disabled WAN interfaces from the saved snapshot."
-msgstr "此操作将关闭 PON 硬件桥接，移除全部 pb_* 托管网桥与接口，并根据快照还原 br-lan 网口、防火墙配置、Runner NATC L2B 状态及被自动停用的原生 WAN 接口。"
+msgid "This will disable PON L2 Bridge, remove all pb_* managed bridges/interfaces, and restore br-lan ports, firewall settings, and disabled WAN interfaces from the saved snapshot."
+msgstr "此操作将关闭 PON 硬件桥接，移除全部 pb_* 托管网桥与接口，并根据快照还原 br-lan 网口、防火墙配置及被自动停用的原生 WAN 接口。"
 
 msgid "Transparent"
 msgstr "全透明透传"
@@ -695,6 +713,9 @@ msgstr "五元组"
 
 msgid "Unassigned"
 msgstr "未分配"
+
+msgid "Unavailable"
+msgstr "不可用"
 
 msgid "Uncheck to keep the rule saved without activating it."
 msgstr "取消勾选则仅保留配置，暂不下发到系统。"
@@ -726,9 +747,6 @@ msgstr "上联设备"
 msgid "Uplink VLAN ID"
 msgstr "上联 VLAN ID"
 
-msgid "Usually pon0 for Broadcom BCM685xx optical PON uplink."
-msgstr "Broadcom BCM685xx 光口上联通常保持 pon0。"
-
 msgid "VID"
 msgstr "VID"
 
@@ -756,6 +774,9 @@ msgstr "VoIP 语音业务"
 msgid "VoIP VLAN ID (optional, PCP 5)"
 msgstr "VoIP VLAN ID（可选，PCP 5）"
 
+msgid "WAN Uplink"
+msgstr "WAN 上联"
+
 msgid "Warnings"
 msgstr "提示与警告"
 
@@ -765,11 +786,8 @@ msgstr "一站式配置宽带 + IPTV + VoIP + TR069 四业务 VLAN 与 802.1p �
 msgid "e.g. Broadband Bridge"
 msgstr "例如：宽带桥接"
 
+msgid "Broadcom BCM685xx · PON L2 Hardware Bridge"
+msgstr "博通 BCM685xx · PON 二层硬件桥接"
+
 msgid "luci-app-bcm685xx-multiwan is currently enabled and manages br-lan / pon0. Use Multi-WAN for bridging or disable it before activating this plugin. "
 msgstr "luci-app-bcm685xx-multiwan 当前已启用并接管了 br-lan / pon0。请直接使用多 WAN 插件配置桥接，或先将其停用。"
-
-msgid "natc_l2b OFF"
-msgstr "natc_l2b 关闭"
-
-msgid "natc_l2b ON"
-msgstr "natc_l2b 开启"

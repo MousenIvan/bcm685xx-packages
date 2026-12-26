@@ -2,11 +2,51 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 'use strict';
 
-import { access, lsdir, mkdir, open, readfile, stat, unlink } from 'fs';
+import { access, chmod, lsdir, mkdir, open, readfile, readlink, rename, stat, unlink } from 'fs';
 import { cursor } from 'uci';
 import * as qos from 'bcm685xx.qos';
 
 const RNR_DPI_PATH = '/sys/kernel/bcm6856_rnr/dpi_audit';
+const STATE_DIR = '/var/run/bcm685xx-audit';
+const SEQ_FILE = STATE_DIR + '/logger_seq';
+const MY_PID = readlink('/proc/self') || ('' + time());
+const BOOT_ID = trim(readfile('/proc/sys/kernel/random/boot_id') || '');
+
+let stopping = false;
+signal('SIGTERM', () => { stopping = true; });
+signal('SIGINT', () => { stopping = true; });
+signal('SIGHUP', () => { stopping = true; });
+
+function load_saved_seq() {
+	let raw = readfile(SEQ_FILE, 512);
+	if (!raw)
+		return 0;
+	try {
+		let o = json(raw);
+		if (o && o.boot_id == BOOT_ID && type(o.seq) == 'int' && o.seq > 0)
+			return o.seq;
+	} catch (e) {}
+	return 0;
+}
+
+function persist_seq(seq) {
+	if (!access(STATE_DIR, 'd'))
+		mkdir(STATE_DIR, 0700);
+	let tmp = `${SEQ_FILE}.${MY_PID}.tmp`;
+	let fd = open(tmp, 'w', 0600);
+	if (!fd)
+		return;
+	let body = sprintf('%J\n', { boot_id: BOOT_ID, seq: +seq || 0, updated: time() });
+	let ok = fd.write(body) == length(body);
+	fd.close();
+	if (ok) {
+		chmod(tmp, 0600);
+		if (!rename(tmp, SEQ_FILE))
+			unlink(tmp);
+	} else {
+		unlink(tmp);
+	}
+}
 
 function log_msg(msg) {
 	system(['logger', '-t', 'bcm685xx-audit', '' + msg]);
@@ -71,28 +111,33 @@ if (!access(log_dir, 'w')) {
 log_msg(`USB audit persistence active -> ${log_dir} (retain ${retain_days}d)`);
 
 let catalog = qos.load_app_catalog();
-let last_seq = 0;
+let last_seq = load_saved_seq();
 let last_prune_day = '';
 
-while (true) {
+while (!stopping) {
 	if (!access(log_dir, 'w')) {
 		log_msg('USB storage unplugged or read-only, exiting logger safely');
+		persist_seq(last_seq);
 		exit(0);
 	}
 
 	let evs = [];
-	let raw = readfile(qos.dpi_proc_file('audit_log'));
-	if (raw != null && raw != '') {
-		evs = qos.parse_audit_log(raw, 4096);
-	} else {
-		let rnr_raw = readfile(RNR_DPI_PATH);
-		if (rnr_raw != null && rnr_raw != '') {
-			let parsed = qos.parse_rnr_dpi_audit(rnr_raw);
-			evs = qos.enrich_rnr_audit_events(parsed.events, catalog, null);
-		}
+	let rnr_raw = readfile(RNR_DPI_PATH);
+	if (rnr_raw != null && rnr_raw != '') {
+		let parsed = qos.parse_rnr_dpi_audit(rnr_raw);
+		evs = qos.enrich_rnr_audit_events(parsed.events, catalog, null);
 	}
 
 	if (length(evs) > 0) {
+		let max_seq = 0;
+		for (let e in evs) {
+			if ((e.seq || 0) > max_seq)
+				max_seq = e.seq;
+		}
+		/* Recover cleanly if Runner DPI sequence reset without a host reboot */
+		if (max_seq > 0 && max_seq < last_seq)
+			last_seq = 0;
+
 		let fresh = [];
 		for (let i = length(evs) - 1; i >= 0; i--) {
 			if ((evs[i].seq || 0) > last_seq)
@@ -109,6 +154,7 @@ while (true) {
 						last_seq = e.seq;
 				}
 				fd.close();
+				persist_seq(last_seq);
 			}
 			if (day != last_prune_day) {
 				prune_old_logs(log_dir, retain_days);
@@ -117,5 +163,8 @@ while (true) {
 		}
 	}
 
-	sleep(15000);
+	for (let s = 0; s < 30 && !stopping; s++)
+		sleep(500);
 }
+
+persist_seq(last_seq);

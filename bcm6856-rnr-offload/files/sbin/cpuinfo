@@ -46,4 +46,16 @@ elif [ -n "$bosa_temp" ]; then
 	temp_str=", BOSA ${bosa_temp}"
 fi
 
-printf 'Broadcom BCM68560 · 2× Brahma-B53 (1.50 GHz%s)' "$temp_str"
+freq_str="1.50 GHz"
+if [ -r /sys/kernel/bcm6856_sys/cpu_freq_mhz ]; then
+	read -r fmhz < /sys/kernel/bcm6856_sys/cpu_freq_mhz 2>/dev/null
+	case "$fmhz" in
+	[0-9]*)
+		if [ "$fmhz" -ge 100 ] && [ "$fmhz" -le 3000 ]; then
+			freq_str="$(printf '%d.%02d GHz' $((fmhz / 1000)) $(((fmhz % 1000) / 10)))"
+		fi
+		;;
+	esac
+fi
+
+printf 'Broadcom BCM68560 · 2× Brahma-B53 (%s%s)' "$freq_str" "$temp_str"

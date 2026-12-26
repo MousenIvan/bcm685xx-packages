@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 'use strict';
 
-import { access, chmod, lstat, mkdir, open, popen, readfile, readlink, rename, stat, unlink } from 'fs';
+import { access, chmod, glob, lstat, mkdir, open, popen, readfile, readlink, rename, stat, unlink } from 'fs';
 import { cursor } from 'uci';
 import * as nas from 'bcm685xx.qos_nas';
 
 const QOS_PKG = 'bcm685xx_qos';
-const RING = getenv('BCM685XX_AUDIT_RING') || (access('/proc/bcm685xx_dpi/audit_log', 'r') ? '/proc/bcm685xx_dpi/audit_log' : '/sys/kernel/bcm6856_rnr/dpi_audit');
+const RING = getenv('BCM685XX_AUDIT_RING') || '/sys/kernel/bcm6856_rnr/dpi_audit';
 const TOKEN = nas.RUN_DIR + '/nas.active';
+const LOCK_DIR = '/var/lock';
+const SPOOL_LOCK = LOCK_DIR + '/bcm685xx-audit-nas.lock';
 const PID = readlink('/proc/self') || ('' + time());
 const COLLECT_INTERVAL_MS = 3000;
 
@@ -34,6 +36,63 @@ function ensure_dir(path, mode) {
 		return false;
 	chmod(path, mode || 0700);
 	return true;
+}
+
+function write_json_atomic(path, obj) {
+	let tmp = path + '.' + PID + '.tmp';
+	let fd = open(tmp, 'w', 0600);
+	if (!fd) return false;
+	let body = sprintf('%J', obj);
+	let ok = fd.write(body) == length(body);
+	fd.close();
+	if (ok && rename(tmp, path)) return true;
+	unlink(tmp);
+	return false;
+}
+
+function fresh_stats() {
+	return {
+		collected: 0,
+		uploaded_files: 0,
+		uploaded_events: 0,
+		uploaded_bytes: 0,
+		failed_uploads: 0,
+		evicted: 0,
+		missed: 0,
+		filtered: 0,
+		pruned_files: 0,
+		last_upload_ts: 0,
+		last_file: '',
+		last_reason: '',
+		last_error: ''
+	};
+}
+
+function with_spool_lock(fn) {
+	if (!access(LOCK_DIR, 'd'))
+		mkdir(LOCK_DIR, 0755);
+	let lfd = open(SPOOL_LOCK, 'a', 0600);
+	if (!lfd)
+		return fn();
+	chmod(SPOOL_LOCK, 0600);
+	if (!lfd.lock('x')) {
+		lfd.close();
+		return fn();
+	}
+	let res = null;
+	let failed = false;
+	let err = null;
+	try {
+		res = fn();
+	} catch (e) {
+		failed = true;
+		err = e;
+	}
+	lfd.lock('u');
+	lfd.close();
+	if (failed)
+		die('' + err);
+	return res;
 }
 
 function load_config() {
@@ -137,8 +196,10 @@ function run_curl(cfg, extra_args, connect_to, max_to) {
 	return { ok: rc == 0 && http_code >= 200 && http_code < 300, rc, http_code, body, err };
 }
 
-function webdav_mkcol_tree(cfg, full_dir_url) {
-	let first = run_curl(cfg, ['-X', 'MKCOL', full_dir_url + '/'], 10, 20);
+function webdav_mkcol_tree(cfg, full_dir_url, connect_to, max_to) {
+	let cto = connect_to || 10;
+	let mto = max_to || 20;
+	let first = run_curl(cfg, ['-X', 'MKCOL', full_dir_url + '/'], cto, mto);
 	if (first.rc != 0)
 		return { ok: false, http_code: first.http_code, err: first.err };
 	if (first.http_code == 201 || first.http_code == 405 || first.http_code == 200 ||
@@ -158,7 +219,7 @@ function webdav_mkcol_tree(cfg, full_dir_url) {
 	for (let i = 0; i < length(clean_segs); i++) {
 		cur += '/' + clean_segs[i];
 		if (i == 0 && length(clean_segs) > 1) continue;
-		let r = run_curl(cfg, ['-X', 'MKCOL', cur + '/'], 10, 20);
+		let r = run_curl(cfg, ['-X', 'MKCOL', cur + '/'], cto, mto);
 		if (r.rc != 0) return { ok: false, http_code: r.http_code, err: r.err };
 		if (r.http_code == 401 || r.http_code == 507)
 			return { ok: false, http_code: r.http_code, err: r.err };
@@ -173,7 +234,7 @@ function webdav_mkcol_tree(cfg, full_dir_url) {
 function webdav_test(cfg) {
 	if (!cfg || !cfg.url)
 		return { ok: false, error: 'WebDAV URL is not configured.' };
-	let mk = webdav_mkcol_tree(cfg, cfg.url);
+	let mk = webdav_mkcol_tree(cfg, cfg.url, 4, 6);
 	if (!mk.ok)
 		return { ok: false, http_code: mk.http_code || 0, error: mk.err };
 	if (!ensure_dir(nas.RUN_DIR, 0700))
@@ -185,11 +246,11 @@ function webdav_test(cfg) {
 	fd.write(payload);
 	fd.close();
 	let probe_url = cfg.url + '/.bcm685xx-audit-probe-' + PID + '.tmp';
-	let put = run_curl(cfg, ['-T', probe_file, probe_url], 10, 20);
+	let put = run_curl(cfg, ['-T', probe_file, probe_url], 4, 6);
 	unlink(probe_file);
 	if (!put.ok)
 		return { ok: false, http_code: put.http_code, error: put.err || 'WebDAV PUT test failed.' };
-	run_curl(cfg, ['-X', 'DELETE', probe_url], 10, 15);
+	run_curl(cfg, ['-X', 'DELETE', probe_url], 3, 5);
 	return { ok: true, http_code: put.http_code };
 }
 
@@ -236,6 +297,8 @@ function clear_spool() {
 	unlink(nas.SPOOL_DIR + '/active.jsonl');
 	unlink(nas.SPOOL_DIR + '/active.meta');
 	unlink(nas.SPOOL_DIR + '/upload.tmp');
+	for (let f in (glob(nas.SPOOL_DIR + '/upload.*.tmp') || [])) unlink(f);
+	for (let f in (glob(nas.SPOOL_DIR + '/upload.*.tmp.raw') || [])) unlink(f);
 }
 
 function seal_active_chunk() {
@@ -430,16 +493,24 @@ function upload_spool_to_nas(cfg, stats, reason, last_prune_day_ref) {
 }
 
 let mode = ARGV[0] || 'daemon';
-if (mode == 'test') {
+if (mode == 'test' || mode == 'test_async') {
+	ensure_dir(nas.RUN_DIR, 0700);
 	let ctx = cursor();
 	ctx.load(nas.PACKAGE);
 	let res = nas.validate(ctx.get_all(nas.PACKAGE, 'nas') || {});
 	if (res.error) {
-		print(sprintf('%J\n', { ok: false, error: res.error }));
+		let err_obj = { ok: false, error: res.error, ts: time() };
+		if (mode == 'test_async')
+			write_json_atomic(nas.TEST_RESULT, err_obj);
+		else
+			print(sprintf('%J\n', err_obj));
 		exit(1);
 	}
 	let r = webdav_test(res.config);
-	print(sprintf('%J\n', r));
+	if (mode == 'test_async')
+		write_json_atomic(nas.TEST_RESULT, { ...r, ts: time() });
+	else
+		print(sprintf('%J\n', r));
 	exit(r.ok ? 0 : 1);
 }
 
@@ -453,49 +524,62 @@ if (mode == 'flush_once') {
 		exit(1);
 	}
 	ensure_dir(nas.SPOOL_DIR, 0700);
-	let saved = null;
-	try { saved = json(readfile(nas.STATE, 16384) || '{}'); } catch (e) {}
-	let last_seq = (saved && type(saved.last_seq) == 'int') ? saved.last_seq : null;
-	let batch = nas.read_delta(RING, last_seq);
-	if (batch && length(batch.rows) > 0) {
-		let names = cfg.include_device_name ? device_names() : null;
-		let fd = open(nas.SPOOL_DIR + '/active.jsonl', 'a', 0600);
-		if (fd) {
-			for (let i = length(batch.rows) - 1; i >= 0; i--) {
-				let e = nas.decode(batch.rows[i]);
-				if (!e || index(cfg.source, e.source) < 0) continue;
-				let rec = nas.format_record(cfg, e, names);
-				if (rec) fd.write(sprintf('%J\n', rec));
+	let r = with_spool_lock(() => {
+		let saved = null;
+		try { saved = json(readfile(nas.STATE, 16384) || '{}'); } catch (e) {}
+		let last_seq = (saved && type(saved.last_seq) == 'int') ? saved.last_seq : null;
+		let batch = nas.read_delta(RING, last_seq);
+		if (batch && length(batch.rows) > 0) {
+			let names = cfg.include_device_name ? device_names() : null;
+			let active_path = nas.SPOOL_DIR + '/active.jsonl';
+			let meta_path = nas.SPOOL_DIR + '/active.meta';
+			let meta = { count: 0, first_seq: 0, last_seq: 0 };
+			try {
+				let m0 = json(readfile(meta_path, 512) || '{}');
+				if (m0 && type(m0.count) == 'int') meta = m0;
+			} catch (e) {}
+			let fd = open(active_path, 'a', 0600);
+			if (fd) {
+				for (let i = length(batch.rows) - 1; i >= 0; i--) {
+					let e = nas.decode(batch.rows[i]);
+					if (!e || index(cfg.source, e.source) < 0) continue;
+					let rec = nas.format_record(cfg, e, names);
+					if (rec) {
+						fd.write(sprintf('%J\n', rec));
+						if (meta.first_seq == 0) meta.first_seq = e.seq;
+						meta.last_seq = e.seq;
+						meta.count++;
+					}
+				}
+				fd.close();
+				if (meta.count > 0)
+					write_json_atomic(meta_path, meta);
 			}
-			fd.close();
+			if (batch.last != null)
+				last_seq = batch.last;
 		}
-		if (batch.last != null)
-			last_seq = batch.last;
-	}
-	let st_obj = (saved && saved.stats) ? saved.stats : {
-		collected: 0, uploaded_files: 0, uploaded_events: 0, uploaded_bytes: 0,
-		failed_uploads: 0, evicted: 0, missed: 0, filtered: 0, pruned_files: 0,
-		last_upload_ts: 0, last_file: '', last_reason: '', last_error: ''
-	};
-	let r = upload_spool_to_nas(cfg, st_obj, 'manual', { day: '' });
-	write_json_atomic(nas.FLUSH_RESULT, { ...r, ts: time() });
-	if (saved && type(saved) == 'object') {
-		let sp_after = nas.list_spool_segments(nas.SPOOL_DIR);
-		write_json_atomic(nas.STATE, {
-			...saved,
-			updated: time(),
-			last_seq,
-			buffered_events: sp_after.total_events,
-			buffered_bytes: sp_after.total_bytes,
-			stats: st_obj
-		});
-	}
+		let st_obj = (saved && saved.stats) ? { ...fresh_stats(), ...saved.stats } : fresh_stats();
+		let res = upload_spool_to_nas(cfg, st_obj, 'manual', { day: '' });
+		write_json_atomic(nas.FLUSH_RESULT, { ...res, ts: time() });
+		if (saved && type(saved) == 'object') {
+			let sp_after = nas.list_spool_segments(nas.SPOOL_DIR);
+			write_json_atomic(nas.STATE, {
+				...saved,
+				updated: time(),
+				last_seq,
+				buffered_events: sp_after.total_events,
+				buffered_bytes: sp_after.total_bytes,
+				stats: st_obj
+			});
+		}
+		return res;
+	});
 	print(sprintf('%J\n', r));
 	exit(r.ok ? 0 : 1);
 }
 
 if (mode == 'clear') {
-	clear_spool();
+	with_spool_lock(() => { clear_spool(); });
 	exit(0);
 }
 
@@ -514,24 +598,6 @@ let cfg_key = sprintf('%J', [token, nas.public_config(cfg)]);
 let saved = null;
 try { saved = json(readfile(nas.STATE, 16384) || '{}'); } catch (e) {}
 
-function fresh_stats() {
-	return {
-		collected: 0,
-		uploaded_files: 0,
-		uploaded_events: 0,
-		uploaded_bytes: 0,
-		failed_uploads: 0,
-		evicted: 0,
-		missed: 0,
-		filtered: 0,
-		pruned_files: 0,
-		last_upload_ts: 0,
-		last_file: '',
-		last_reason: '',
-		last_error: ''
-	};
-}
-
 let stats = fresh_stats();
 let last_seq = null;
 if (saved && saved.stats) {
@@ -541,6 +607,7 @@ if (saved && saved.stats) {
 }
 
 let stopping = false;
+let want_cmd_check = false;
 let want_flush = false;
 let want_clear = false;
 let want_reset = false;
@@ -548,49 +615,51 @@ const CMD_FILE = nas.RUN_DIR + '/nas.cmd';
 signal('SIGINT', () => { stopping = true; });
 signal('SIGTERM', () => { stopping = true; });
 signal('SIGHUP', () => { stopping = true; });
-signal('SIGUSR1', () => { want_flush = true; });
+signal('SIGUSR1', () => { want_cmd_check = true; });
 signal('SIGUSR2', () => { want_clear = true; });
 
 function poll_cmd_file() {
-	let c = trim(readfile(CMD_FILE, 64) || '');
-	if (c == '') return;
-	unlink(CMD_FILE);
+	let triggered = want_cmd_check;
+	want_cmd_check = false;
+	let raw = readfile(CMD_FILE, 64);
+	let c = trim(raw || '');
+	if (raw != null)
+		unlink(CMD_FILE);
 	if (c == 'flush') want_flush = true;
 	else if (c == 'clear') want_clear = true;
 	else if (c == 'reset') want_reset = true;
+	else if (triggered && c == '') want_flush = true;
 }
 
 let next_flush_ts = cfg.enabled ? nas.next_schedule_ts(cfg, time(), stats.last_upload_ts) : 0;
 let retry_after_ts = 0;
 let last_prune_day_ref = { day: '' };
 let names = {}, names_refresh_ts = 0;
+let last_ckpt_sig = '';
+let last_ckpt_ts = 0;
 
-function write_json_atomic(path, obj) {
-	let tmp = path + '.' + PID + '.tmp';
-	let fd = open(tmp, 'w', 0600);
-	if (!fd) return false;
-	let body = sprintf('%J', obj);
-	let ok = fd.write(body) == length(body);
-	fd.close();
-	if (ok && rename(tmp, path)) return true;
-	unlink(tmp);
-	return false;
-}
-
-function save_checkpoint() {
+function save_checkpoint(force) {
 	let sp = nas.list_spool_segments(nas.SPOOL_DIR);
-	write_json_atomic(nas.STATE, {
+	let now_s = time();
+	let next_ts = cfg.enabled ? next_flush_ts : 0;
+	let sig = sprintf('%J', [last_seq, next_ts, sp.total_events, sp.total_bytes, length(sp.segments), stats]);
+	if (!force && sig == last_ckpt_sig && (now_s - last_ckpt_ts) < 30)
+		return;
+	if (write_json_atomic(nas.STATE, {
 		key: cfg_key,
 		pid: PID,
-		updated: time(),
+		updated: now_s,
 		last_seq,
-		next_flush_ts: cfg.enabled ? next_flush_ts : 0,
+		next_flush_ts: next_ts,
 		buffered_events: sp.total_events,
 		buffered_bytes: sp.total_bytes,
 		segment_count: length(sp.segments),
 		ram_max_entries: cfg.ram_max_entries,
 		stats
-	});
+	})) {
+		last_ckpt_sig = sig;
+		last_ckpt_ts = now_s;
+	}
 }
 
 function enforce_ram_cap() {
@@ -603,6 +672,49 @@ function enforce_ram_cap() {
 		unlink(seg.path);
 		stats.evicted += seg.count;
 		excess -= seg.count;
+	}
+	/* Also cap/truncate active.jsonl if it alone still exceeds ram_max_entries */
+	if (excess > 0 && sp.active_bytes > 0) {
+		let active_path = nas.SPOOL_DIR + '/active.jsonl';
+		let meta_path = nas.SPOOL_DIR + '/active.meta';
+		let raw = readfile(active_path) || '';
+		let rows = [];
+		for (let ln in split(raw, '\n')) {
+			ln = trim(ln);
+			if (ln != '') push(rows, ln);
+		}
+		let keep = length(rows) - excess;
+		if (keep > cfg.ram_max_entries) keep = cfg.ram_max_entries;
+		if (keep <= 0) {
+			stats.evicted += length(rows);
+			unlink(active_path);
+			unlink(meta_path);
+		} else if (keep < length(rows)) {
+			let dropped = length(rows) - keep;
+			let kept = slice(rows, dropped);
+			let tmp = active_path + '.' + PID + '.tmp';
+			let fd = open(tmp, 'w', 0600);
+			if (fd) {
+				let first_seq = 0, last_s = 0;
+				for (let ln in kept) {
+					fd.write(ln + '\n');
+					try {
+						let o = json(ln);
+						if (o && o.seq != null) {
+							if (first_seq == 0) first_seq = +o.seq;
+							last_s = +o.seq;
+						}
+					} catch (e) {}
+				}
+				fd.close();
+				if (rename(tmp, active_path)) {
+					write_json_atomic(meta_path, { count: length(kept), first_seq, last_seq: last_s });
+					stats.evicted += dropped;
+				} else {
+					unlink(tmp);
+				}
+			}
+		}
 	}
 }
 
@@ -663,51 +775,51 @@ function collect_once() {
 
 log_msg(`started (ram_cap=${cfg.ram_max_entries}, nas=${cfg.enabled ? cfg.url : 'ram-only'}, sched=${cfg.schedule_mode}:${cfg.schedule_mode == 'daily' ? cfg.daily_time : (cfg.interval_hours + 'h')})`);
 
-save_checkpoint();
+save_checkpoint(true);
 
 while (!stopping && readfile(TOKEN) === token) {
 	poll_cmd_file();
 	if (want_reset) {
 		want_reset = false;
 		stats = fresh_stats();
-		save_checkpoint();
+		save_checkpoint(true);
 	}
 	if (want_clear) {
 		want_clear = false;
-		clear_spool();
-		save_checkpoint();
+		with_spool_lock(() => { clear_spool(); });
+		save_checkpoint(true);
 	}
 
-	collect_once();
+	with_spool_lock(() => { collect_once(); });
 
 	let now_s = time();
 	let sp = nas.list_spool_segments(nas.SPOOL_DIR);
 
 	if (want_flush) {
 		want_flush = false;
-		let r = upload_spool_to_nas(cfg, stats, 'manual', last_prune_day_ref);
+		let r = with_spool_lock(() => upload_spool_to_nas(cfg, stats, 'manual', last_prune_day_ref));
 		write_json_atomic(nas.FLUSH_RESULT, { ...r, ts: time() });
 		if (r.ok && !r.empty) {
 			retry_after_ts = 0;
 			next_flush_ts = nas.next_schedule_ts(cfg, time(), stats.last_upload_ts);
 		}
-		save_checkpoint();
+		save_checkpoint(true);
 	}
 
 	let wm_limit = int((cfg.ram_max_entries * cfg.watermark_pct) / 100);
 	if (cfg.enabled && cfg.watermark_flush && sp.total_events >= wm_limit && now_s >= retry_after_ts) {
-		let r = upload_spool_to_nas(cfg, stats, 'watermark', last_prune_day_ref);
+		let r = with_spool_lock(() => upload_spool_to_nas(cfg, stats, 'watermark', last_prune_day_ref));
 		if (r.ok) {
 			retry_after_ts = 0;
 		} else {
 			retry_after_ts = now_s + 900;
 		}
-		save_checkpoint();
+		save_checkpoint(true);
 	}
 
 	if (cfg.enabled && next_flush_ts > 0 && now_s >= next_flush_ts) {
 		if (sp.total_events > 0) {
-			let r = upload_spool_to_nas(cfg, stats, 'scheduled', last_prune_day_ref);
+			let r = with_spool_lock(() => upload_spool_to_nas(cfg, stats, 'scheduled', last_prune_day_ref));
 			if (r.ok) {
 				retry_after_ts = 0;
 				next_flush_ts = nas.next_schedule_ts(cfg, time(), stats.last_upload_ts);
@@ -723,18 +835,18 @@ while (!stopping && readfile(TOKEN) === token) {
 		} else {
 			next_flush_ts = nas.next_schedule_ts(cfg, now_s + 60, now_s);
 		}
-		save_checkpoint();
+		save_checkpoint(true);
 	}
 
-	enforce_ram_cap();
-	save_checkpoint();
+	with_spool_lock(() => { enforce_ram_cap(); });
+	save_checkpoint(false);
 
 	for (let s = 0; s < int(COLLECT_INTERVAL_MS / 1000); s++) {
 		poll_cmd_file();
-		if (stopping || want_flush || want_clear || want_reset || readfile(TOKEN) !== token)
+		if (stopping || want_cmd_check || want_flush || want_clear || want_reset || readfile(TOKEN) !== token)
 			break;
 		sleep(1000);
 	}
 }
 
-save_checkpoint();
+save_checkpoint(true);

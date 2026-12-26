@@ -1,6 +1,10 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 chmod 755 /sbin/cpuinfo 2>/dev/null || true
 chmod 755 /usr/sbin/bcm6856-rnr-ctl 2>/dev/null || true
+chmod 755 /usr/sbin/bcm6856-bob-init 2>/dev/null || true
+chmod 755 /usr/sbin/bcm6856-mihomo-tune 2>/dev/null || true
+chmod 755 /etc/init.d/bcm6856-rnr 2>/dev/null || true
 chmod 755 /usr/share/rpcd/ucode/luci.bcm6856-rnr 2>/dev/null || true
 
 # Migrate preserved v2.x/v3.x core role names to v4.0 zero-gimmick specialist engines

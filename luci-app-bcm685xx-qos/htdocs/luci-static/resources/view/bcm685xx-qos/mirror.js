@@ -6,7 +6,6 @@
 'require rpc';
 'require ui as luciUi';
 'require uci';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-qos.common as q';
 
 var callMirrorCmd = rpc.declare({

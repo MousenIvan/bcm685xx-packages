@@ -11,8 +11,6 @@
 		}
 	},
 	"admin/onu/bridge": {
-		"title": "PON L2 Bridge",
-		"order": 45,
 		"action": {
 			"type": "alias",
 			"path": "admin/network/bcm685xx_pon_bridge"

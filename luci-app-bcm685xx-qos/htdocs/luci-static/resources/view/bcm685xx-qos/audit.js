@@ -4,7 +4,6 @@
 'require rpc';
 'require ui as luciUi';
 'require view';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-qos.common as qos';
 'require bcm685xx-qos.rnr_hook as rnrHook';
 'require bcm685xx-qos.audit_nas as nasArchiver';
@@ -107,6 +106,8 @@ function formatIsoTime(tsSec) {
 
 function csvCell(v) {
 	var s = String(v == null ? '' : v);
+	if (/^[=+\-@\t\r]/.test(s))
+		s = "'" + s;
 	if (/[",\r\n]/.test(s))
 		return '"' + s.replace(/"/g, '""') + '"';
 	return s;
@@ -230,11 +231,7 @@ return view.extend({
 	},
 
 	render: function(loaded) {
-		/* Ensure latest common.css cache-buster even if browser held an older common.js */
-		var wantHref = L.resource('bcm685xx-qos/common.css') + '?v=' + (qos.CSS_VER || '20261222b');
-		var cssLink = document.head && document.head.querySelector('link[href*="bcm685xx-qos/common.css"]');
-		if (cssLink && cssLink.getAttribute('href') !== wantHref)
-			cssLink.setAttribute('href', wantHref);
+		qos.ensureCss();
 
 		var initStatus = loaded[0] || {};
 		var hints = qos.normalizeHints(loaded[1]);
@@ -629,7 +626,7 @@ return view.extend({
 			}, [_('Save Name')]));
 
 			luciUi.showModal(_('Rename LAN Device'), [
-				E('div', { style: 'display:flex;flex-direction:column;gap:10px;min-width:min(360px,82vw)' }, [
+				E('div', { class: 'bcm-qos-cat-modal', style: 'display:flex;flex-direction:column;gap:10px;min-width:min(360px,82vw)' }, [
 					E('div', { class: 'bcm-qos-mono bcm-qos-note', style: 'margin:0' }, [metaLine]),
 					E('label', { style: 'font-weight:600;font-size:12.5px;margin:0' }, [_('Custom Device Name')]),
 					nameInp,
@@ -873,9 +870,13 @@ return view.extend({
 				var pad = function(n) { return n < 10 ? ('0' + n) : String(n); };
 				var fname = 'bcm685xx-audit-' + now.getFullYear() + pad(now.getMonth() + 1) + pad(now.getDate()) + '-' +
 					pad(now.getHours()) + pad(now.getMinutes()) + pad(now.getSeconds()) + '.csv';
-				var a = E('a', { href: url, download: fname });
+				var a = E('a', { href: url, download: fname, style: 'display:none' });
+				document.body.appendChild(a);
 				a.click();
-				window.setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+				window.setTimeout(function() {
+					if (a.parentNode) a.parentNode.removeChild(a);
+					URL.revokeObjectURL(url);
+				}, 1000);
 				luciUi.addNotification(null, E('p', {}, [_('Exported %d behavior audit events to CSV.').format(rows.length)]), 'info');
 				renderTabBody();
 			}).catch(function(err) {

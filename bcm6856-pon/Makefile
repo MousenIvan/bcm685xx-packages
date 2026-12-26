@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 include $(TOPDIR)/rules.mk
 include $(INCLUDE_DIR)/kernel.mk
 
@@ -11,14 +12,14 @@ include $(INCLUDE_DIR)/package.mk
 define KernelPackage/bcm6856-pon
   SUBMENU:=Network Devices
   TITLE:=BCM68560_B1 pure-source PON, SerDes, BoB and OMCI kernel driver
-  DEPENDS:=@TARGET_bcmbca||@TARGET_bcm6856||@arm64 +kmod-i2c-core
+  DEPENDS:=@TARGET_bcmbca +kmod-i2c-core
   FILES:=$(PKG_BUILD_DIR)/kmod/bcm6856_pon.ko
   AUTOLOAD:=$(call AutoLoad,56,bcm6856_pon)
 endef
 
 define KernelPackage/bcm6856-pon/description
-  Pure-source GPL-2.0 Linux 6.18 PON kernel driver for Broadcom BCM68560_B1
-  (Tianyi TEWA-1108V). Drives the PON SerDes, GPON/XGPON/EPON MAC, Semtech
+  Pure-source GPL-2.0-or-later Linux 6.18 PON kernel driver for Broadcom
+  BCM685xx platforms. Drives the PON SerDes, GPON/XGPON/EPON MAC, Semtech
   GN28L97B BoB I2C SFF-8472 DDM, hardware eye-safety laser interlock, factory
   identity NVMEM, sysfs telemetry (/sys/kernel/bcm6856_pon), and OMCI character
   device (/dev/bcm6856_omci). Zero proprietary binary blobs.
@@ -28,11 +29,11 @@ define Package/bcm6856-pon
   SECTION:=net
   CATEGORY:=Network
   TITLE:=BCM68560_B1 PON control daemon, OMCI MIB engine, CLI and rpcd backend
-  DEPENDS:=+kmod-bcm6856-pon +ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus
+  DEPENDS:=+kmod-bcm6856-pon +ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus +rpcd +rpcd-mod-ucode +ethtool
 endef
 
 define Package/bcm6856-pon/description
-  100% pure-source userspace PON control stack for BCM68560_B1 (TEWA-1108V):
+  100% pure-source userspace PON control stack for Broadcom BCM685xx:
   ITU-T G.988 Baseline (0x0A) + Extended (0x0B) OMCI & IEEE 802.3ah / CTC 3.0 /
   Huawei 0xE7 EPON OAM daemon (bcm6856-omcid), pure-C AES-CMAC/HMAC-SHA-256/MD5
   crypto, ucode telemetry/control library, 5-layer L0-L4 diagnostics, LED

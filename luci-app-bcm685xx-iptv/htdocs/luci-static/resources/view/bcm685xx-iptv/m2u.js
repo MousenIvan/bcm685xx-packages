@@ -88,6 +88,9 @@ return view.extend({
 		var pending = null;
 		var busy = false;
 		var rnrBusy = false;
+		var disposed = false;
+		var mounted = false;
+		var root = null;
 		var lastUpdated = lastData ? new Date() : null;
 
 		var headerHost = E('div', {});
@@ -286,31 +289,51 @@ return view.extend({
 				})
 			], 4)]);
 
-			dom.content(runnerCtrlHost, [
-				E('div', { 'class': 'bcm-between', style: 'flex-wrap:wrap;gap:12px' }, [
-					ui.toggleSwitch(core6Active, function(checked) {
-						if (rnrBusy) return;
-						rnrBusy = true;
-						dom.content(rnrMsg, [ui.pill(_('Applying'), '')]);
-						callSafe(function() { return callSetRunnerM2u(checked ? 1 : 0); }).then(function(r) {
-							rnrBusy = false;
-							if (r && r.ok) {
-								dom.content(rnrMsg, [ui.pill(checked ? _('Core 6 m2u_tunnel started') : _('Core 6 halted & power-gated'), 'ok')]);
-								luciUi.addNotification(null, E('p', checked ? _('BCM6856 Runner Core 6 (m2u_tunnel) enabled.') : _('BCM6856 Runner Core 6 halted and BPCM power-gated.')), 'info');
-								refreshLive();
-							}
-							else {
-								dom.content(rnrMsg, [ui.pill(_('Failed') + ': ' + (r && r.error ? r.error : _('no response')), 'err')]);
-								renderLive();
-							}
-						});
-					}, {
-						label: _('Enable BCM6856 Runner Core 6 (m2u_tunnel hardware offload)'),
-						disabled: !L.hasViewPermission() || !runner.driver_loaded
-					}),
-					rnrMsg
-				])
-			]);
+			function toggleCore6(checked) {
+				if (rnrBusy) return;
+				rnrBusy = true;
+				dom.content(rnrMsg, [ui.pill(_('Applying'), '')]);
+				callSafe(function() { return callSetRunnerM2u(checked ? 1 : 0); }).then(function(r) {
+					rnrBusy = false;
+					if (r && r.ok) {
+						dom.content(rnrMsg, [ui.pill(checked ? _('Core 6 m2u_tunnel started') : _('Core 6 halted & power-gated'), 'ok')]);
+						luciUi.addNotification(null, E('p', checked ? _('BCM6856 Runner Core 6 (m2u_tunnel) enabled.') : _('BCM6856 Runner Core 6 halted and BPCM power-gated.')), 'info');
+						refreshLive();
+					}
+					else {
+						dom.content(rnrMsg, [ui.pill(_('Failed') + ': ' + (r && r.error ? r.error : _('no response')), 'err')]);
+						renderLive();
+					}
+				});
+			}
+
+			var wakeSleepBtn = ui.button(
+				core6Active ? _('Sleep Core 6 (BPCM Off)') : _('Wake Core 6 (m2u_tunnel)'),
+				{
+					kind: core6Active ? '' : 'primary',
+					icon: 'power',
+					small: true,
+					disabled: !L.hasViewPermission() || !runner.driver_loaded,
+					onClick: function() { toggleCore6(!core6Active); }
+				}
+			);
+
+			var ctrlNodes = [];
+			if (runner.driver_loaded && !core6Active) {
+				ctrlNodes.push(ui.notice(
+					_('Runner Core 6 (m2u_tunnel) boots BPCM power-gated OFF in the default balanced profile. Click Wake Core 6 or toggle below to power on hardware M2U offload.'),
+					'',
+					{ icon: 'power' }
+				));
+			}
+			ctrlNodes.push(E('div', { 'class': 'bcm-between', style: 'flex-wrap:wrap;gap:12px' }, [
+				ui.toggleSwitch(core6Active, toggleCore6, {
+					label: _('Enable BCM6856 Runner Core 6 (m2u_tunnel hardware offload)'),
+					disabled: !L.hasViewPermission() || !runner.driver_loaded
+				}),
+				E('div', { 'class': 'bcm-row', style: 'gap:8px;flex-wrap:wrap' }, [rnrMsg, wakeSleepBtn])
+			]));
+			dom.content(runnerCtrlHost, ctrlNodes);
 
 			dom.content(runnerStatsHost, [ui.kpiGrid([
 				ui.kpiCard({ label: _('IPv4 Multicast'), value: m2uActive ? fmtInt(m2uHw.mcast_v4 || 0) : '-', sub: m2uActive ? (_('Last group') + ': ' + (m2uHw.last_grp || '-')) : '-' }),
@@ -359,9 +382,13 @@ return view.extend({
 		}
 
 		function refreshLive() {
+			if (disposed || (mounted && root && !root.isConnected))
+				return Promise.resolve();
 			if (pending) return pending;
 			refreshBtn.disabled = true;
 			pending = callSafe(callOverview).then(function(res) {
+				if (disposed || (mounted && root && !root.isConnected))
+					return;
 				if (res && !res.__rpcError) {
 					lastData = res;
 					lastUpdated = new Date();
@@ -379,6 +406,7 @@ return view.extend({
 		refreshBtn.addEventListener('click', refreshLive);
 
 		addSubBtn.addEventListener('click', function() {
+			if (!L.hasViewPermission()) return;
 			var port = parseInt(inSubPort.value, 10);
 			var ip = inSubIp.value.trim();
 			var mac = inSubMac.value.trim();
@@ -395,7 +423,7 @@ return view.extend({
 			callSafe(function() {
 				return callSetM2uSubscriber('add', port, ip, mac);
 			}).then(function(r) {
-				addSubBtn.disabled = false;
+				addSubBtn.disabled = !L.hasViewPermission();
 				if (r && r.ok) {
 					inSubIp.value = '';
 					inSubMac.value = '';
@@ -409,12 +437,13 @@ return view.extend({
 		});
 
 		clearSubBtn.addEventListener('click', function() {
+			if (!L.hasViewPermission()) return;
 			clearSubBtn.disabled = true;
 			dom.content(subMsg, [ui.pill(_('Clearing'), '')]);
 			callSafe(function() {
 				return callSetM2uSubscriber('clear', 0, '', '');
 			}).then(function(r) {
-				clearSubBtn.disabled = false;
+				clearSubBtn.disabled = !L.hasViewPermission();
 				if (r && r.ok) {
 					dom.content(subMsg, [ui.pill(_('Hardware M2U subscribers cleared'), 'ok')]);
 					refreshLive();
@@ -468,14 +497,8 @@ return view.extend({
 			renderGroupTable();
 		}
 		renderLive();
-		poll.add(function() {
-			if (typeof document !== 'undefined' && document.hidden)
-				return;
-			return refreshLive();
-		}, 4);
-		ui.onVisible(function() { refreshLive(); });
 
-		return ui.page([
+		root = ui.page([
 			headerHost,
 			alertHost,
 			kpiHost,
@@ -501,9 +524,58 @@ return view.extend({
 					ui.field(_('Rejoin interval (s)'), inJoinRejoin)
 				]),
 				E('div', { 'class': 'bcm-row' }, [joinSaveBtn, joinerMsg])
-			], { icon: 'radio', subtitle: 'bcm685xx-iptv-m2u-joiner · Max 32 IPv4 multicast groups' }),
+			], { icon: 'radio', subtitle: _('bcm685xx-iptv-m2u-joiner · Max 32 IPv4 multicast groups') }),
 			ui.card(_('XRDP / NATC & Runner Dataplane Health'), xrdpHost, { icon: 'activity', compact: true })
 		]);
+
+		var stopVisible = null;
+		var onPageHide = null;
+		var pollFn = null;
+
+		function cleanup() {
+			if (disposed)
+				return;
+			disposed = true;
+			if (pollFn)
+				poll.remove(pollFn);
+			if (stopVisible)
+				stopVisible();
+			if (onPageHide && typeof window !== 'undefined')
+				window.removeEventListener('pagehide', onPageHide);
+		}
+
+		pollFn = function() {
+			if (disposed) {
+				poll.remove(pollFn);
+				return;
+			}
+			if (root.isConnected) {
+				mounted = true;
+			}
+			else if (mounted) {
+				cleanup();
+				return;
+			}
+			if (typeof document !== 'undefined' && document.hidden)
+				return;
+			return refreshLive();
+		};
+
+		onPageHide = function() { cleanup(); };
+		if (typeof window !== 'undefined') {
+			window.addEventListener('pagehide', onPageHide);
+			window.setTimeout(function() { mounted = true; }, 0);
+		}
+		poll.add(pollFn, 4);
+		stopVisible = ui.onVisible(root, function() {
+			if (disposed || !root.isConnected) {
+				cleanup();
+				return;
+			}
+			refreshLive();
+		});
+
+		return root;
 	},
 
 	handleSaveApply: null,

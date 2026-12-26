@@ -6,7 +6,7 @@
 'require poll';
 'require ui';
 
-var FXS_CSS_VER = '20261226a';
+var FXS_CSS_VER = '20261227a';
 var FXS_CACHE_KEY = 'bcm6856_fxs_dash_v1';
 
 var callStatus = rpc.declare({
@@ -334,6 +334,97 @@ return view.extend({
 		selSipDial.value = sipCfg.dial_tone || 'dial';
 		selSipCid.value = sipCfg.cid_format || 'sdmf';
 
+		var hwDirty = false;
+		var h248Dirty = false;
+		var sipDirty = false;
+
+		function bindDirty(list, setter) {
+			list.forEach(function(el) {
+				if (!el || !el.addEventListener) return;
+				el.addEventListener('change', setter);
+				el.addEventListener('input', setter);
+			});
+		}
+		bindDirty([selHwAc, selHwHpf, selHwDial, selHwAuto, selHwRingPreset, selHwTxGain, selHwRxGain], function() { hwDirty = true; });
+		bindDirty([
+			chkH248En, chkH248Ts, chkH248Sym, chkH248Ho, chkH248Verb,
+			inpH248Iface, inpH248LocalIp, inpH248LocalPort, inpH248MgcIp, inpH248MgcPort,
+			inpH248BakIp, inpH248BakPort, selH248MidFmt, inpH248Mid, inpH248Term,
+			inpH248RtpPfx, inpH248RtpPort, selH248Codec, selH248Ac, selH248Dial,
+			selH248Cid, selH248Ver, inpH248DigTo, inpH248MaxDig, inpH248Ka
+		], function() { h248Dirty = true; });
+		bindDirty([
+			chkSipEn, chkSipSym, chkSipVerb, chkSipStrict, chkSipPpi,
+			inpSipIface, inpSipLocalIp, inpSipLocalPort, inpSipServer, inpSipServerPort,
+			inpSipBackup, inpSipBackupPort, inpSipAgent, inpSipImmediate, inpSipEvent,
+			inpSipProxy, inpSipProxyPort, inpSipDomain, inpSipUser, inpSipAuthUser,
+			inpSipPassword, inpSipExpires, inpSipRtpPort, selSipCodec, selSipAc,
+			selSipDial, selSipCid, inpSipDigTo, inpSipMaxDig, inpSipKa
+		], function() { sipDirty = true; });
+
+		function hydrateH248Form(cfg) {
+			if (!cfg) return;
+			chkH248En.checked = cfg.enabled === '1';
+			chkH248Ts.checked = cfg.use_timestamp !== '0';
+			chkH248Sym.checked = cfg.symmetric_rtp === '1';
+			chkH248Ho.checked = cfg.allow_handoff === '1';
+			chkH248Verb.checked = cfg.verbose === '1';
+			inpH248Iface.value = cfg.interface || 'voip';
+			inpH248LocalIp.value = cfg.local_ip || '';
+			inpH248LocalPort.value = cfg.local_port || '2944';
+			inpH248MgcIp.value = cfg.mgc_ip || '';
+			inpH248MgcPort.value = cfg.mgc_port || '2944';
+			inpH248BakIp.value = cfg.backup_mgc_ip || '';
+			inpH248BakPort.value = cfg.backup_mgc_port || '2944';
+			selH248MidFmt.value = cfg.mid_format || 'angle';
+			inpH248Mid.value = cfg.mid || '';
+			inpH248Term.value = cfg.term_id || 'USER0010100';
+			inpH248RtpPfx.value = cfg.rtp_prefix || 'RTP/';
+			inpH248RtpPort.value = cfg.rtp_port || '9000';
+			selH248Codec.value = cfg.codec || 'pcma';
+			selH248Ac.value = cfg.ac_profile || 'cn';
+			selH248Dial.value = cfg.dial_tone || 'dial';
+			selH248Cid.value = cfg.cid_format || 'mdmf';
+			selH248Ver.value = cfg.proto_ver || '2';
+			inpH248DigTo.value = cfg.digit_timeout || '4';
+			inpH248MaxDig.value = cfg.max_digits || '11';
+			inpH248Ka.value = cfg.keepalive || '180';
+		}
+
+		function hydrateSipForm(cfg) {
+			if (!cfg) return;
+			chkSipEn.checked = cfg.enabled === '1';
+			chkSipSym.checked = cfg.symmetric_rtp === '1';
+			chkSipVerb.checked = cfg.verbose === '1';
+			chkSipStrict.checked = cfg.strict_port === '1';
+			chkSipPpi.checked = cfg.p_preferred_identity === '1';
+			inpSipIface.value = cfg.interface || 'voip';
+			inpSipLocalIp.value = cfg.local_ip || '';
+			inpSipLocalPort.value = cfg.local_port || '5060';
+			inpSipServer.value = cfg.server || '';
+			inpSipServerPort.value = cfg.server_port || '5060';
+			inpSipBackup.value = cfg.backup_server || '';
+			inpSipBackupPort.value = cfg.backup_server_port || '5060';
+			inpSipAgent.value = cfg.user_agent || 'fxs-sipd/1.0';
+			inpSipImmediate.value = cfg.immediate || '';
+			inpSipEvent.value = cfg.telephone_event_pt || '0';
+			inpSipProxy.value = cfg.outbound_proxy || '';
+			inpSipProxyPort.value = cfg.outbound_proxy_port || '5060';
+			inpSipDomain.value = cfg.domain || '';
+			inpSipUser.value = cfg.username || '';
+			inpSipAuthUser.value = cfg.auth_username || '';
+			inpSipPassword.placeholder = cfg.password_set ? _('Unchanged if left blank') : _('VoIP auth password');
+			inpSipExpires.value = cfg.expires || '3600';
+			inpSipRtpPort.value = cfg.rtp_port || '9000';
+			selSipCodec.value = cfg.codec || 'pcma';
+			selSipAc.value = cfg.ac_profile || 'cn';
+			selSipDial.value = cfg.dial_tone || 'dial';
+			selSipCid.value = cfg.cid_format || 'sdmf';
+			inpSipDigTo.value = cfg.digit_timeout || '4';
+			inpSipMaxDig.value = cfg.max_digits || '11';
+			inpSipKa.value = cfg.keepalive || '180';
+		}
+
 		var sipRegPill = E('span', { class: 'fx-pill' }, '-');
 		var sipCallPill = E('span', { class: 'fx-pill' }, '-');
 		var sipLiveText = E('div', { class: 'fx-desc' }, '-');
@@ -386,7 +477,7 @@ return view.extend({
 			if (refreshInFlight) return refreshInFlight;
 			refreshInFlight = callStatus().then(function(r) {
 				writeFxsCache(r);
-				updateUI(r);
+				updateUI(r, true);
 				return r;
 			}).catch(function() {}).finally(function() {
 				refreshInFlight = null;
@@ -414,8 +505,13 @@ return view.extend({
 					disabled: canWrite ? null : 'disabled',
 					click: function() {
 						callSetHw(selHwAc.value, selHwHpf.value, selHwDial.value, selHwAuto.value, '', '', selHwRingPreset.value, '', selHwTxGain.value, selHwRxGain.value).then(function(r) {
-							if (r && r.ok) ui.addNotification(null, E('p', _('FXS hardware parameters applied.')), 'info');
-							else ui.addNotification(null, E('p', (r && r.error) || _('Failed to apply FXS parameters.')), 'error');
+							if (r && r.ok) {
+								hwDirty = false;
+								hwSynced = false;
+								ui.addNotification(null, E('p', _('FXS hardware parameters applied.')), 'info');
+							} else {
+								ui.addNotification(null, E('p', (r && r.error) || _('Failed to apply FXS parameters.')), 'error');
+							}
 							return refreshStatus();
 						}).catch(showRpcErr);
 					}
@@ -521,9 +617,12 @@ return view.extend({
 					click: function() {
 						var server = (inpSipServer.value || '').trim();
 						var user = (inpSipUser.value || '').trim();
-						if (chkSipEn.checked && (!/^(0|9[6-9]|1[01][0-9]|12[0-7])$/.test(inpSipEvent.value) ||
-							!/^[0-9*|, ]{0,127}$/.test(inpSipImmediate.value) ||
-							!/^[A-Za-z0-9 ._+()\/-]{1,127}$/.test(inpSipAgent.value))) {
+						var sipEvent = (inpSipEvent.value || '0').trim();
+						var sipImmediate = (inpSipImmediate.value || '').trim();
+						var sipAgent = (inpSipAgent.value || 'fxs-sipd/1.0').trim();
+						if (chkSipEn.checked && (!/^(0|9[6-9]|1[01][0-9]|12[0-7])$/.test(sipEvent) ||
+							!/^[0-9*|, ]{0,127}$/.test(sipImmediate) ||
+							!/^[A-Za-z0-9 ._+()\/-]{1,127}$/.test(sipAgent))) {
 							ui.addNotification(null, E('p', _('Check User-Agent, immediate numbers and telephone-event PT.')), 'error');
 							return;
 						}
@@ -540,9 +639,9 @@ return view.extend({
 							server_port: inpSipServerPort.value || '5060',
 							backup_server: (inpSipBackup.value || '').trim(),
 							backup_server_port: (inpSipBackupPort.value || '5060').trim(),
-							user_agent: (inpSipAgent.value || 'fxs-sipd/1.0').trim(),
-							immediate: inpSipImmediate.value.trim(),
-							telephone_event_pt: (inpSipEvent.value || '0').trim(),
+							user_agent: sipAgent,
+							immediate: sipImmediate,
+							telephone_event_pt: sipEvent,
 							strict_port: chkSipStrict.checked ? '1' : '0',
 							p_preferred_identity: chkSipPpi.checked ? '1' : '0',
 							outbound_proxy: (inpSipProxy.value || '').trim(),
@@ -565,6 +664,8 @@ return view.extend({
 						}).then(function(res) {
 							if (controlFailed(res))
 								throw new Error(rpcErrText(res));
+							sipDirty = false;
+							sipSynced = false;
 							inpSipPassword.value = '';
 							inpSipPassword.placeholder = _('Unchanged if left blank');
 							return callSipControl(chkSipEn.checked ? 'restart' : 'stop');
@@ -616,7 +717,7 @@ return view.extend({
 					click: function() {
 						callGetLog().then(function(l) {
 							sipLogPre.textContent = (l && l.sip_log) ? l.sip_log : '(empty)';
-						});
+						}).catch(showRpcErr);
 					}
 				}, _('Refresh Logs'))
 			]),
@@ -708,6 +809,8 @@ return view.extend({
 						uci.save().then(function() {
 							return callUciCommit('bcm6856_h248');
 						}).then(function() {
+							h248Dirty = false;
+							h248Synced = false;
 							return callH248Control(chkH248En.checked ? 'restart' : 'stop');
 						}).then(function(res) {
 							if (controlFailed(res)) {
@@ -757,7 +860,7 @@ return view.extend({
 					click: function() {
 						callGetLog().then(function(l) {
 							h248LogPre.textContent = (l && l.h248_log) ? l.h248_log : '(empty)';
-						});
+						}).catch(showRpcErr);
 					}
 				}, _('Refresh Logs'))
 			]),
@@ -765,8 +868,11 @@ return view.extend({
 		]));
 		panelH248.appendChild(h248InstalledWrap);
 
+		var hwInit = false;
 		var hwSynced = false;
-		function updateUI(s) {
+		var h248Synced = false;
+		var sipSynced = false;
+		function updateUI(s, isLive) {
 			if (!s) return;
 			if (!s.present) {
 				badgeHw.className = 'fx-pill warn';
@@ -802,7 +908,7 @@ return view.extend({
 				kpiVbat.textContent = vbatV;
 				kpiVbatSub.textContent = (s.chrdev ? '/dev/fxs0' : '-') + (s.alsa ? ' + ALSA' : ' (8kHz S16_LE)');
 
-				if (!hwSynced) {
+				if (!hwDirty && (isLive ? !hwSynced : !hwInit)) {
 					selHwAc.value = s.ac_profile || 'cn';
 					selHwHpf.value = s.highpass ? '1' : '0';
 					selHwDial.value = s.dial_tone || 'dial';
@@ -810,7 +916,8 @@ return view.extend({
 					selHwRingPreset.value = s.ring_preset || 'cn_25hz';
 					if (s.tx_gain_db != null) selHwTxGain.value = String(s.tx_gain_db);
 					if (s.rx_gain_db != null) selHwRxGain.value = String(s.rx_gain_db);
-					hwSynced = true;
+					hwInit = true;
+					if (isLive) hwSynced = true;
 				}
 			}
 
@@ -818,6 +925,14 @@ return view.extend({
 			var sp = s.sip || {};
 			hasH248 = !!h.installed;
 			hasSip = !!sp.installed;
+			if (isLive && h.config && !h248Synced && !h248Dirty) {
+				hydrateH248Form(h.config);
+				h248Synced = true;
+			}
+			if (isLive && sp.config && !sipSynced && !sipDirty) {
+				hydrateSipForm(sp.config);
+				sipSynced = true;
+			}
 			kpiCardH248.className = hasH248 ? 'fx-kpi' : 'fx-kpi fx-hidden';
 			kpiCardSip.className = hasSip ? 'fx-kpi' : 'fx-kpi fx-hidden';
 			setTab(activeTab);
@@ -892,12 +1007,12 @@ return view.extend({
 			}
 		}
 
-		updateUI(st);
+		updateUI(st, !fromCache);
 		setTab(activeTab);
 		if (fromCache)
 			refreshStatus();
 
-		var root = E('div', { class: 'ahfxs' }, [
+		var root = E('div', { class: 'bcmfxs' }, [
 			E('div', { class: 'fx-header' }, [
 				E('div', {}, [
 					E('h2', { class: 'fx-title' }, [

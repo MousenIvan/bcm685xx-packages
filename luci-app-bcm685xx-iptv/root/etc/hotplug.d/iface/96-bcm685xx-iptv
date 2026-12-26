@@ -17,7 +17,7 @@ ENABLED="$(uci -q get bcm685xx_iptv.global.enabled 2>/dev/null || echo 0)"
 MODE="$(uci -q get bcm685xx_iptv.global.mode 2>/dev/null || echo off)"
 [ "$ENABLED" = "1" ] && [ "$MODE" != "off" ] || exit 0
 
-for d in default "${DEVICE:-}" br-iptv; do
+for d in all default "${DEVICE:-}" br-iptv; do
 	[ -n "$d" ] && [ -w "/proc/sys/net/ipv4/conf/$d/rp_filter" ] && \
 		echo 0 > "/proc/sys/net/ipv4/conf/$d/rp_filter" 2>/dev/null || true
 done

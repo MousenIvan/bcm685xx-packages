@@ -11,7 +11,7 @@
 'require ui';
 
 var SVG_NS = 'http://www.w3.org/2000/svg';
-var CSS_VER = '20261227e';
+var CSS_VER = '20261227f';
 var POLL_SECONDS = 3;
 var CACHE_KEY = 'bcm6856_rnr_status_v12';
 var svgIdSeq = 0;
@@ -211,69 +211,15 @@ function isNum(v) {
 	return typeof v === 'number' && isFinite(v);
 }
 
-function popcount8(v) {
-	var n = toNum(v);
-	if (n === null) return 0;
-	n = n & 0xff;
-	var c = 0;
-	while (n) {
-		c += n & 1;
-		n >>= 1;
-	}
-	return c;
-}
-
 function fmtNum(v) {
 	var n = toNum(v);
 	return n === null ? '—' : Math.round(n).toLocaleString();
-}
-
-function fmtBytes(v) {
-	var n = toNum(v);
-	if (n === null || n < 0) return '—';
-	var units = ['B', 'KB', 'MB', 'GB', 'TB'];
-	var i = 0;
-	while (n >= 1024 && i < units.length - 1) {
-		n /= 1024;
-		i++;
-	}
-	return (i === 0 ? n.toFixed(0) : n.toFixed(1)) + ' ' + units[i];
-}
-
-function fmtHex(v, pad) {
-	if (!isSet(v)) return '—';
-	if (typeof v === 'string' && /^0x/i.test(v.trim())) return v.trim();
-	var n = toNum(v);
-	if (n === null) return String(v);
-	var h = (n >>> 0).toString(16);
-	if (pad && h.length < pad) h = h.padStart(pad, '0');
-	return '0x' + h;
 }
 
 function fmtCompactHex(v) {
 	var n = toNum(v);
 	if (n === null) return isSet(v) ? String(v) : '—';
 	return '0x' + (n >>> 0).toString(16);
-}
-
-function fmtProto(p) {
-	if (p === 6 || p === '6') return 'TCP';
-	if (p === 17 || p === '17') return 'UDP';
-	if (p === 47 || p === '47') return 'GRE';
-	return isSet(p) ? String(p) : '—';
-}
-
-function fmtNatRewrite(f) {
-	var nf = (typeof f.nat_flags === 'string') ? parseInt(f.nat_flags, 16) : (f.nat_flags || 0);
-	var parts = [];
-	if (nf & 0x05) parts.push('SNAT ' + (f.snat || '—'));
-	if (nf & 0x0a) parts.push('DNAT ' + (f.dnat || '—'));
-	if (f.dmac && f.dmac !== '00:00:00:00:00:00') parts.push('dmac=' + f.dmac);
-	if (f.vlan) parts.push('vlan+' + f.vlan);
-	if (f.vpop) parts.push('vlan-');
-	if (f.pppoe) parts.push('pppoe=' + f.pppoe);
-	if (f.ttl_dec) parts.push('ttl-1');
-	return parts.length ? parts.join(' ') : '—';
 }
 
 function roleLabel(roleId, fallback) {
@@ -346,32 +292,6 @@ function button(label, opts) {
 	if (opts.icon) kids.push(icon(opts.icon, opts.small ? 13 : 15));
 	if (label != null && label !== '') kids.push(document.createTextNode(String(label)));
 	return E('button', attrs, kids);
-}
-
-function toggleSwitch(checked, onChange, opts) {
-	opts = opts || {};
-	var isOn = !!checked;
-	var disabled = !!opts.disabled;
-	var node = E('button', {
-		type: 'button',
-		role: 'switch',
-		'aria-checked': isOn ? 'true' : 'false',
-		disabled: disabled ? 'disabled' : null,
-		'class': 'rnr-switch' + (isOn ? ' is-on' : '') + (disabled ? ' is-disabled' : ''),
-		click: function () {
-			if (disabled) return;
-			isOn = !isOn;
-			node.setAttribute('aria-checked', isOn ? 'true' : 'false');
-			if (node.classList) node.classList.toggle('is-on', isOn);
-			if (onChange) onChange(isOn, node);
-		}
-	}, [
-		E('span', { 'class': 'rnr-switch-track' }, [
-			E('span', { 'class': 'rnr-switch-thumb' })
-		]),
-		opts.label ? E('span', {}, [String(opts.label)]) : ''
-	]);
-	return node;
 }
 
 function card(title, body, opts) {
@@ -864,9 +784,9 @@ return view.extend({
 				}
 			});
 			ui.showModal(title, [
-				E('div', { 'class': 'ah-modal-body' }, [
+				E('div', { 'class': 'rnr-modal-body' }, [
 					E('p', { style: 'margin:0;font-size:13px;color:var(--rnr-text-2);line-height:1.55' }, [desc]),
-					E('div', { 'class': 'ah-modal-actions' }, [
+					E('div', { 'class': 'rnr-modal-actions' }, [
 						button(_('Cancel'), { onClick: ui.hideModal }),
 						okBtn
 					])
@@ -1797,10 +1717,21 @@ return view.extend({
 		}
 		refresh();
 
+		function onVisChange() {
+			if (!document.hidden && pollFn)
+				refresh();
+		}
+
 		function stopPoll() {
 			if (pollFn) {
 				try { poll.remove(pollFn); } catch (e) {}
 				pollFn = null;
+			}
+			if (typeof document !== 'undefined' && document.removeEventListener)
+				document.removeEventListener('visibilitychange', onVisChange);
+			if (typeof window !== 'undefined' && window.removeEventListener) {
+				window.removeEventListener('pagehide', stopPoll);
+				window.removeEventListener('beforeunload', stopPoll);
 			}
 		}
 
@@ -1816,12 +1747,8 @@ return view.extend({
 		};
 		poll.add(pollFn, POLL_SECONDS);
 
-		if (typeof document !== 'undefined' && document.addEventListener) {
-			document.addEventListener('visibilitychange', function () {
-				if (!document.hidden && pollFn)
-					refresh();
-			});
-		}
+		if (typeof document !== 'undefined' && document.addEventListener)
+			document.addEventListener('visibilitychange', onVisChange);
 		if (typeof window !== 'undefined' && window.addEventListener) {
 			window.addEventListener('pagehide', stopPoll, { once: true });
 			window.addEventListener('beforeunload', stopPoll, { once: true });

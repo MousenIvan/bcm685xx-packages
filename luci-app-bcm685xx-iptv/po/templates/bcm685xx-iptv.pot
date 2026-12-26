@@ -9,10 +9,10 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid " isolated"
+msgid "Opt121/249 · Isolated"
 msgstr ""
 
-msgid " synced to main"
+msgid "Opt121/249 · Synced to main"
 msgstr ""
 
 msgid "%d ch · %d clients"
@@ -25,6 +25,9 @@ msgid "%d valid multicast"
 msgstr ""
 
 msgid "2.5G HSGMII (eth0)"
+msgstr ""
+
+msgid "2.5G HSGMII · %s"
 msgstr ""
 
 msgid "Access token (optional)"
@@ -294,6 +297,9 @@ msgstr ""
 msgid "Error-1302 anti-MAC-flap guard"
 msgstr ""
 
+msgid "Ethernet uplink active"
+msgstr ""
+
 msgid "FCC alias URL copied to clipboard"
 msgstr ""
 
@@ -496,6 +502,9 @@ msgid "Lease IP"
 msgstr ""
 
 msgid "Lightweight UDP-to-HTTP relay (/udp/<group>:<port>) with low RAM usage."
+msgstr ""
+
+msgid "Link down"
 msgstr ""
 
 msgid "Linux Bridge"
@@ -747,6 +756,9 @@ msgstr ""
 msgid "Runner Core 6"
 msgstr ""
 
+msgid "Runner Core 6 (m2u_tunnel) boots BPCM power-gated OFF in the default balanced profile. Click Wake Core 6 or toggle below to power on hardware M2U offload."
+msgstr ""
+
 msgid "Runner Core 6 M2U"
 msgstr ""
 
@@ -793,6 +805,9 @@ msgid "Single-Channel URL Generator"
 msgstr ""
 
 msgid "Single-Wire"
+msgstr ""
+
+msgid "Sleep Core 6 (BPCM Off)"
 msgstr ""
 
 msgid "Source"
@@ -924,13 +939,22 @@ msgstr ""
 msgid "VLANs, DHCP Options & Guard Controls"
 msgstr ""
 
+msgid "WAN Uplink"
+msgstr ""
+
 msgid "Waiting"
+msgstr ""
+
+msgid "Wake Core 6 (m2u_tunnel)"
 msgstr ""
 
 msgid "XRDP / NATC & Runner Dataplane Health"
 msgstr ""
 
 msgid "bcm6856_natc kernel driver is not loaded. Hardware Runner Core 6 telemetry is unavailable; the userspace group keeper can still hold IGMP memberships."
+msgstr ""
+
+msgid "bcm685xx-iptv-m2u-joiner · Max 32 IPv4 multicast groups"
 msgstr ""
 
 msgid "default"

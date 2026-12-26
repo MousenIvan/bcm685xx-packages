@@ -2,7 +2,6 @@
 'use strict';
 'require view';
 'require ui as luciUi';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-multiwan.common as mw';
 
 return view.extend({
@@ -47,7 +46,7 @@ return view.extend({
 		var rootSlot = E('div', { 'class': 'bcmmw' });
 		var proVals = {
 			enabled: !!g.enabled,
-			uplink_dev: g.uplink_dev || 'pon0',
+			uplink_dev: g.uplink_dev || 'eth0',
 			manage_firewall: g.manage_firewall !== false,
 			probe_interval: String(g.probe_interval || 5),
 			telemetry_interval: String(g.telemetry_interval || 2),
@@ -127,19 +126,21 @@ return view.extend({
 
 		function openRollbackModal() {
 			luciUi.showModal(_('Confirm Rollback'), [
-				E('p', {}, _('Disable Multi-WAN orchestrator, remove all managed mwan_* sections, and restore pre-apply LAN/firewall snapshot?')),
-				E('div', { 'class': 'right', 'style': 'display:flex;gap:8px;justify-content:flex-end' }, [
-					E('button', { 'class': 'btn cbi-button', 'click': luciUi.hideModal }, _('Cancel')),
-					E('button', {
-						'class': 'btn cbi-button cbi-button-negative',
-						'click': function() {
-							mw.callRollback().then(function() {
-								luciUi.hideModal();
-								luciUi.addNotification(null, E('p', _('Rolled back successfully.')), 'info');
-								reload();
-							});
-						}
-					}, _('Confirm Rollback'))
+				E('div', { 'class': 'bcmmw' }, [
+					E('p', { 'class': 'mw-subtitle', 'style': 'margin-bottom:14px' }, _('Disable Multi-WAN orchestrator, remove all managed mwan_* sections, and restore pre-apply LAN/firewall snapshot?')),
+					E('div', { 'class': 'right', 'style': 'display:flex;gap:8px;justify-content:flex-end' }, [
+						E('button', { 'class': 'btn cbi-button', 'click': luciUi.hideModal }, _('Cancel')),
+						E('button', {
+							'class': 'btn cbi-button cbi-button-negative',
+							'click': function() {
+								mw.callRollback().then(function() {
+									luciUi.hideModal();
+									luciUi.addNotification(null, E('p', _('Rolled back successfully.')), 'info');
+									reload();
+								}).catch(mw.showRpcError);
+							}
+						}, _('Confirm Rollback'))
+					])
 				])
 			]);
 		}
@@ -206,7 +207,7 @@ return view.extend({
 								activePreset = chosen.id;
 								luciUi.addNotification(null, E('p', _('Failover sensitivity saved. Click Apply Now to activate.')), 'info');
 								renderAll('scene');
-							});
+							}).catch(mw.showRpcError);
 						}
 					}, _('Save Sensitivity'));
 
@@ -429,7 +430,7 @@ return view.extend({
 				var igs = String(proVals.learn_ignore || '').split(/[\s,]+/).map(function(x) { return x.trim(); }).filter(Boolean);
 				mw.callSaveGlobal({
 					enabled: proVals.enabled ? '1' : '0',
-					uplink_dev: String(proVals.uplink_dev || '').trim() || 'pon0',
+					uplink_dev: String(proVals.uplink_dev || '').trim() || 'eth0',
 					manage_firewall: proVals.manage_firewall ? '1' : '0',
 					probe_interval: String(proVals.probe_interval || '').trim() || '5',
 					telemetry_interval: String(proVals.telemetry_interval || '').trim() || '2',
@@ -460,7 +461,7 @@ return view.extend({
 				}).then(function() {
 					luciUi.addNotification(null, E('p', _('Global settings saved.')), 'info');
 					reload();
-				});
+				}).catch(mw.showRpcError);
 			}
 
 			var ivNum = Number(proVals.probe_interval) || 5;
@@ -477,7 +478,7 @@ return view.extend({
 				E('span', { 'class': 'mw-noc-sep' }),
 				E('span', { 'class': 'mw-noc-item' }, [
 					E('span', {}, 'UPLINK'),
-					E('strong', {}, proVals.uplink_dev || 'pon0')
+					E('strong', {}, proVals.uplink_dev || 'eth0')
 				]),
 				E('span', { 'class': 'mw-noc-sep' }),
 				E('span', { 'class': 'mw-noc-item' }, [
@@ -530,7 +531,7 @@ return view.extend({
 			}));
 
 			function buildControlPane() {
-				var fUplink = bindText(E('input', { 'type': 'text', 'value': proVals.uplink_dev, 'placeholder': 'pon0' }), 'uplink_dev');
+				var fUplink = bindText(E('input', { 'type': 'text', 'value': proVals.uplink_dev, 'placeholder': 'eth0' }), 'uplink_dev');
 				var fInterval = bindText(E('input', { 'type': 'number', 'min': '2', 'max': '300', 'value': proVals.probe_interval }), 'probe_interval');
 				var fTelInt = bindText(E('input', { 'type': 'number', 'min': '1', 'max': '10', 'value': proVals.telemetry_interval }), 'telemetry_interval');
 				var fTimeout = bindText(E('input', { 'type': 'number', 'min': '1', 'max': '30', 'value': proVals.probe_timeout }), 'probe_timeout');
@@ -566,7 +567,7 @@ return view.extend({
 						]),
 						etaSlot,
 						E('div', { 'class': 'mw-form-grid' }, [
-							E('div', { 'class': 'mw-field' }, [ E('label', {}, _('Optical Uplink Device')), fUplink ]),
+							E('div', { 'class': 'mw-field' }, [ E('label', {}, _('Default Uplink Device')), fUplink ]),
 							E('div', { 'class': 'mw-field' }, [ E('label', {}, _('Probe Interval (seconds)')), fInterval ]),
 							E('div', { 'class': 'mw-field' }, [ E('label', {}, _('Dashboard Telemetry Interval (seconds)')), fTelInt ]),
 							E('div', { 'class': 'mw-field' }, [ E('label', {}, _('Probe Timeout (seconds)')), fTimeout ]),
@@ -609,7 +610,7 @@ return view.extend({
 								'click': function() {
 									mw.callClearLearned().then(function() {
 										luciUi.addNotification(null, E('p', _('Cleared all autonomous learned sets.')), 'info');
-									});
+									}).catch(mw.showRpcError);
 								}
 							}, _('Clear Learned')),
 							E('button', {
@@ -617,7 +618,7 @@ return view.extend({
 								'click': function() {
 									mw.callResetTcn().then(function() {
 										luciUi.addNotification(null, E('p', _('Reset 1D-TCN weights to pretrained base.')), 'info');
-									});
+									}).catch(mw.showRpcError);
 								}
 							}, _('Reset 1D-TCN')),
 							E('button', { 'class': 'btn cbi-button cbi-button-positive', 'click': saveAllPro }, _('Save Settings'))
@@ -677,7 +678,7 @@ return view.extend({
 									}).then(function() {
 										luciUi.addNotification(null, E('p', _('Auto-Pilot settings saved.')), 'info');
 										reload();
-									});
+									}).catch(mw.showRpcError);
 								}
 							}, _('Save Auto-Pilot')),
 							E('button', { 'class': 'btn cbi-button', 'click': function() { mw.openExportModal('autopilot', 'json'); } }, _('Export Auto-Pilot Rules')),
@@ -688,7 +689,7 @@ return view.extend({
 									mw.callResetAutopilot().then(function() {
 										luciUi.addNotification(null, E('p', _('Reset Auto-Pilot trial history.')), 'info');
 										reload();
-									});
+									}).catch(mw.showRpcError);
 								}
 							}, _('Reset Trial'))
 						])

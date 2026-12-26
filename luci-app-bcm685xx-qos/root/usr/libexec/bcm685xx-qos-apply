@@ -19,6 +19,7 @@ const TCAM_QOS_SLOT_MAX = 63;
 
 let active_temps = [];
 let apply_lock_fd = null;
+let dnsmasq_needs_reload = false;
 
 function register_temp(path) { push(active_temps, path); return path; }
 function unregister_temp(path) {
@@ -80,7 +81,7 @@ function acquire_apply_lock() {
 	if (getenv('BCM685XX_DRY_RUN')) return true;
 	if (!ensure_run_dir()) return false;
 	let lock_path = RUN_DIR + '/apply.lock';
-	let fd = open(lock_path, 'w', 0600);
+	let fd = open(lock_path, 'a', 0600);
 	if (!fd) return false;
 	chmod(lock_path, 0600);
 	if (!fd.lock('x')) { fd.close(); return false; }
@@ -187,8 +188,9 @@ function read_neigh_mac_to_ips() {
 		if (m[3] == 'FAILED' || m[3] == 'INCOMPLETE') continue;
 		let mac = qos.normalize_mac(m[2]);
 		if (!mac) continue;
+		let ip = qos.canon_ip(m[1]);
 		if (!exists(map_obj, mac)) map_obj[mac] = [];
-		if (index(map_obj[mac], m[1]) < 0) push(map_obj[mac], m[1]);
+		if (index(map_obj[mac], ip) < 0) push(map_obj[mac], ip);
 	}
 	return map_obj;
 }
@@ -249,9 +251,17 @@ function apply_dnsmasq_nftset(conf_name, dnsmasq_conf) {
 			else remove_temp_file(tmp);
 		}
 	}
-	if (changed && !getenv('BCM685XX_SKIP_FW_RELOAD') && access('/etc/init.d/dnsmasq', 'x'))
-		system(['/etc/init.d/dnsmasq', 'restart']);
+	if (changed)
+		dnsmasq_needs_reload = true;
 	return 0;
+}
+
+function flush_dnsmasq_reload() {
+	if (!dnsmasq_needs_reload || getenv('BCM685XX_DRY_RUN') || getenv('BCM685XX_SKIP_FW_RELOAD'))
+		return;
+	dnsmasq_needs_reload = false;
+	if (access('/etc/init.d/dnsmasq', 'x'))
+		system(['/etc/init.d/dnsmasq', 'restart']);
 }
 
 /* --- 3. App-Limit & Runner Core 2 DPI Sync --- */
@@ -311,10 +321,29 @@ function apply_applimits_and_dpi(enabled, app_sections, app_limits, dpi_sec, cat
 	if (!ensure_run_dir())
 		return errors + 1;
 
+	let active_al_sets = {};
+	for (let sdef in (al_plan.sets_nft || [])) {
+		let sm = match(sdef, /^set\s+(bcm685xx_qos_(?:blk|catblk|lim|catlim)_[A-Za-z0-9_]+)/);
+		if (sm != null)
+			active_al_sets[sm[1]] = true;
+	}
+
 	let batch = [
 		'add table inet fw4',
 		'destroy chain inet fw4 bcm685xx_qos_applimit'
 	];
+
+	/* Clean up obsolete bcm685xx_qos_{blk,catblk,lim,catlim}_* sets no longer referenced */
+	let existing_sets_raw = read_cmd([nft, 'list', 'sets', 'table', 'inet', 'fw4']);
+	let seen_stale = {};
+	for (let line in split(existing_sets_raw || '', '\n')) {
+		let sm = match(trim(line), /^set\s+(bcm685xx_qos_(?:blk|catblk|lim|catlim)_[A-Za-z0-9_]+)\s*\{/);
+		if (sm != null && !exists(active_al_sets, sm[1]) && !exists(seen_stale, sm[1])) {
+			seen_stale[sm[1]] = true;
+			push(batch, `destroy set inet fw4 ${sm[1]}`);
+		}
+	}
+
 	if (length(al_plan.stmts) > 0) {
 		let body = 'table inet fw4 {\n';
 		for (let sdef in al_plan.sets_nft)
@@ -634,7 +663,7 @@ function sync_qos_tcam_rules(enabled, hosts, classifies, consoles, app_limits, n
 	};
 
 	let cmds = [];
-	/* 1. Per-host silent block -> 0% CPU wire-speed IPv4 HW_DROP (ARP/DHCP safe) */
+	/* 1. Per-host silent block -> 0% CPU wire-speed IPv4 & IPv6 HW_DROP (ARP safe) */
 	for (let h in (hosts || [])) {
 		if (!qos.is_truthy(h.enabled ?? '1')) continue;
 		if ((h.action || 'limit') != 'block') continue;
@@ -646,9 +675,13 @@ function sync_qos_tcam_rules(enabled, hosts, classifies, consoles, app_limits, n
 		if (s1 >= 0) push(cmds, `add slot=${s1} action=hw_drop en=1 et=0x0800 smac=${mac} name=qos_blk_s${s1}`);
 		let s2 = next_slot();
 		if (s2 >= 0) push(cmds, `add slot=${s2} action=hw_drop en=1 et=0x0800 dmac=${mac} name=qos_blk_d${s2}`);
+		let s3 = next_slot();
+		if (s3 >= 0) push(cmds, `add slot=${s3} action=hw_drop en=1 et=0x86dd smac=${mac} name=qos_blk6_s${s3}`);
+		let s4 = next_slot();
+		if (s4 >= 0) push(cmds, `add slot=${s4} action=hw_drop en=1 et=0x86dd dmac=${mac} name=qos_blk6_d${s4}`);
 	}
 
-	/* 2. Per-host rate limits -> Core 0 TCAM proxy_bypass so NATC fastpath cannot bypass nftables metering */
+	/* 2. Per-host rate limits -> Core 0 TCAM proxy_bypass (IPv4 & IPv6) so NATC fastpath cannot bypass nftables metering */
 	for (let h in (hosts || [])) {
 		if (!qos.is_truthy(h.enabled ?? '1')) continue;
 		if ((h.action || 'limit') == 'block') continue;
@@ -662,10 +695,14 @@ function sync_qos_tcam_rules(enabled, hosts, classifies, consoles, app_limits, n
 		if (in_k > 0) {
 			let s1 = next_slot();
 			if (s1 >= 0) push(cmds, `add slot=${s1} action=proxy_bypass en=1 et=0x0800 smac=${mac} name=qos_lim_s${s1}`);
+			let s3 = next_slot();
+			if (s3 >= 0) push(cmds, `add slot=${s3} action=proxy_bypass en=1 et=0x86dd smac=${mac} name=qos_lim6_s${s3}`);
 		}
 		if (eg_k > 0) {
 			let s2 = next_slot();
 			if (s2 >= 0) push(cmds, `add slot=${s2} action=proxy_bypass en=1 et=0x0800 dmac=${mac} name=qos_lim_d${s2}`);
+			let s4 = next_slot();
+			if (s4 >= 0) push(cmds, `add slot=${s4} action=proxy_bypass en=1 et=0x86dd dmac=${mac} name=qos_lim6_d${s4}`);
 		}
 	}
 
@@ -688,7 +725,7 @@ function sync_qos_tcam_rules(enabled, hosts, classifies, consoles, app_limits, n
 		}
 	}
 
-	/* 4. Console Game & IPv4 classify rules -> Core 0 TCAM qos_classify (Q0..Q3 + HW IPv4 DSCP remark) */
+	/* 4. Console Game & Classify rules -> Core 0 TCAM qos_classify (Q0..Q3 + HW IPv4 DSCP remark; IPv6 et=0x86dd Q0..Q3) */
 	for (let cg in (consoles || [])) {
 		if (!qos.is_truthy(cg.enabled ?? '1')) continue;
 		let qm = cos_to_core1_q(cg.cos ?? 6);
@@ -697,6 +734,8 @@ function sync_qos_tcam_rules(enabled, hosts, classifies, consoles, app_limits, n
 		if (mac) {
 			let s1 = next_slot();
 			if (s1 >= 0) push(cmds, `add slot=${s1} action=qos_classify en=1 q=${qm.q} dscp_rmk=${qm.dscp} et=0x0800 smac=${mac} name=qos_cg_${s1}`);
+			let s2 = next_slot();
+			if (s2 >= 0) push(cmds, `add slot=${s2} action=qos_classify en=1 q=${qm.q} et=0x86dd smac=${mac} name=qos_cg6_${s2}`);
 		} else if (match(ip, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/)) {
 			let s1 = next_slot();
 			if (s1 >= 0) push(cmds, `add slot=${s1} action=qos_classify en=1 q=${qm.q} dscp_rmk=${qm.dscp} src=${ip} name=qos_cg_${s1}`);
@@ -705,14 +744,19 @@ function sync_qos_tcam_rules(enabled, hosts, classifies, consoles, app_limits, n
 
 	for (let cl in (classifies || [])) {
 		if (!qos.is_truthy(cl.enabled ?? '1')) continue;
-		if ((cl.family || 'any') == 'ipv6') continue;
+		let fam = lc(trim('' + (cl.family ?? 'any')));
+		let is_v6_only = (fam == 'ipv6' || fam == 'ip6');
 		let qm = cos_to_core1_q(cl.cos ?? 2);
 		let pr = lc(trim('' + (cl.proto ?? 'any')));
-		let pnums = pr == 'tcp' ? [6] : (pr == 'udp' ? [17] : (pr == 'icmp' ? [1] : (pr == 'tcp_udp' ? [6, 17] : [0])));
+		let pnums = pr == 'tcp' ? [6] : (pr == 'udp' ? [17] : (pr == 'icmp' ? [is_v6_only ? 58 : 1] : (pr == 'tcp_udp' ? [6, 17] : [0])));
 		let src = trim('' + (cl.src_ip ?? ''));
 		let dst = trim('' + (cl.dst_ip ?? ''));
-		if (src != '' && !match(src, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/)) continue;
-		if (dst != '' && !match(dst, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/)) continue;
+		if (is_v6_only) {
+			if (src != '' || dst != '') continue;
+		} else {
+			if (src != '' && !match(src, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/)) continue;
+			if (dst != '' && !match(dst, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/)) continue;
+		}
 		let dports = [];
 		let dp_raw = trim('' + (cl.dst_port ?? ''));
 		if (dp_raw != '') {
@@ -728,7 +772,9 @@ function sync_qos_tcam_rules(enabled, hosts, classifies, consoles, app_limits, n
 				if (pn == 0 && dp == 0 && src == '' && dst == '') continue;
 				let s1 = next_slot();
 				if (s1 < 0) break;
-				let parts = [`add slot=${s1} action=qos_classify en=1 q=${qm.q} dscp_rmk=${qm.dscp}`];
+				let parts = is_v6_only
+					? [`add slot=${s1} action=qos_classify en=1 q=${qm.q} et=0x86dd`]
+					: [`add slot=${s1} action=qos_classify en=1 q=${qm.q} dscp_rmk=${qm.dscp}`];
 				if (pn > 0) push(parts, `proto=${pn}`);
 				if (src != '') push(parts, `src=${src}`);
 				if (dst != '') push(parts, `dst=${dst}`);
@@ -998,7 +1044,9 @@ if (mode == 'apply') {
 	rc += apply_ports(cfg.enabled, cfg.ports, null);
 	rc += apply_mirror(cfg.enabled, cfg.global_sec);
 } else if (mode == 'nft-only' || mode == 'gate-only') {
-	rc += apply_nftables(cfg.enabled, cfg.classifies, cfg.global_sec, cfg.app_rules, cfg.dpi_sec, cfg.audit_sec, cfg.consoles, null);
+	let shared_catalog = qos.load_app_catalog();
+	rc += apply_applimits_and_dpi(cfg.enabled, cfg.app_rules, cfg.app_limits, cfg.dpi_sec, shared_catalog, now_tm);
+	rc += apply_nftables(cfg.enabled, cfg.classifies, cfg.global_sec, cfg.app_rules, cfg.dpi_sec, cfg.audit_sec, cfg.consoles, shared_catalog);
 	rc += apply_host_limits_nft(cfg.enabled, cfg.hosts, now_tm);
 	rc += apply_host_blocks(cfg.enabled, cfg.hosts, now_tm);
 	rc += apply_dos_nft(cfg.enabled, cfg.global_sec);
@@ -1051,6 +1099,7 @@ if (mode == 'apply') {
 	exit(2);
 }
 
+flush_dnsmasq_reload();
 cleanup_temps();
 release_apply_lock();
 exit(rc > 0 ? 1 : 0);

@@ -81,13 +81,10 @@ msgstr ""
 msgid "Auto-enable Firewall HW Flow Offloading"
 msgstr ""
 
-msgid "Auto-enable Runner NATC L2B Fastpath"
-msgstr ""
-
 msgid "Automatically ensures flow_offloading=1 and flow_offloading_hw=1 in /etc/config/firewall."
 msgstr ""
 
-msgid "BCM6856 Runner NATC L2 Bridge Fastpath (natc_l2b) is disabled. Enable it for XRDP hardware L2 bridging."
+msgid "BPCM Off"
 msgstr ""
 
 msgid "Bindings %d"
@@ -97,6 +94,9 @@ msgid "Bound in HW flowtable"
 msgstr ""
 
 msgid "Bridge"
+msgstr ""
+
+msgid "Bridge %s cannot use uplink %s as a downstream LAN port."
 msgstr ""
 
 msgid "Bridge %s has an invalid 802.1p PCP priority (expected 0-7 or blank)."
@@ -183,7 +183,7 @@ msgstr ""
 msgid "Confirm Rollback"
 msgstr ""
 
-msgid "Controls automatic firewall4 flowtable enrollment, BCM6856 Runner NATC L2B activation, native WAN conflict handling, and LAN lockout protection."
+msgid "Controls automatic firewall4 flowtable enrollment, native WAN conflict handling, and LAN lockout protection. Hardware L2 MAC learning is driven by Runner Core 4 HASH L2 FDB below."
 msgstr ""
 
 msgid "Core 4 HASH L2 FDB"
@@ -217,6 +217,9 @@ msgid "Detected PON VLANs (OLT OMCI / EPON OAM / Local Config):"
 msgstr ""
 
 msgid "Detected VLANs:"
+msgstr ""
+
+msgid "Detected default uplink: %s (pon0 when PON netdev is present, otherwise eth0 2.5G)."
 msgstr ""
 
 msgid "Device %s is already enslaved in unmanaged bridge %s. Remove it in Network -> Interfaces -> Devices first."
@@ -264,9 +267,6 @@ msgstr ""
 msgid "Enable this bridge rule"
 msgstr ""
 
-msgid "Ensures natc_l2b (bit 1 of /sys/kernel/bcm6856_rnr/features) is enabled when bridges are applied."
-msgstr ""
-
 msgid "Enter a valid VLAN ID (1-4094) for the tagged LAN port."
 msgstr ""
 
@@ -283,6 +283,12 @@ msgid "Failed to apply bridge configuration"
 msgstr ""
 
 msgid "Failed to save configuration"
+msgstr ""
+
+msgid "Failed to start Core 4 HASH L2 FDB"
+msgstr ""
+
+msgid "Failed to toggle Core 4 HASH L2 FDB"
 msgstr ""
 
 msgid "Firewall Software/Hardware Flow Offloading is currently disabled. Enable it for hardware-accelerated L2 bridging."
@@ -303,16 +309,34 @@ msgstr ""
 msgid "HW Bridge Ready"
 msgstr ""
 
+msgid "HW FDB"
+msgstr ""
+
+msgid "HW Flowtable"
+msgstr ""
+
 msgid "HW Inactive"
 msgstr ""
 
+msgid "HW Offload OFF"
+msgstr ""
+
+msgid "HW Offload ON"
+msgstr ""
+
 msgid "HW Ready"
+msgstr ""
+
+msgid "HW flowtable bound (Core 4 FDB standby)"
 msgstr ""
 
 msgid "HW flowtable inactive"
 msgstr ""
 
 msgid "Halt Core 4"
+msgstr ""
+
+msgid "Halted"
 msgstr ""
 
 msgid "Hardware Bridge Offload Incomplete"
@@ -324,7 +348,7 @@ msgstr ""
 msgid "Hardware Offload & Safety Options"
 msgstr ""
 
-msgid "Hardware-accelerated PON to LAN L2 bridge configurator for Broadcom BCM685xx ONUs with Runner NATC L2B and Core 4 HASH FDB awareness."
+msgid "Hardware-accelerated PON to LAN L2 bridge configurator for Broadcom BCM685xx ONUs with Runner Core 4 HASH L2 FDB and NATC flowtable awareness."
 msgstr ""
 
 msgid "Hits"
@@ -360,9 +384,6 @@ msgstr ""
 msgid "ISP VLAN varies by region and carrier. Check your original ONT or click a detected VLAN above."
 msgstr ""
 
-msgid "Idle"
-msgstr ""
-
 msgid "In Flowtable"
 msgstr ""
 
@@ -385,12 +406,6 @@ msgid "Isolate"
 msgstr ""
 
 msgid "Isolates multiple downstream LAN ports on the same bridge from each other."
-msgstr ""
-
-msgid "L2B Fastpath"
-msgstr ""
-
-msgid "L2B Off"
 msgstr ""
 
 msgid "LAN port %s is already used by active BCM685xx IPTV."
@@ -459,10 +474,13 @@ msgstr ""
 msgid "Must differ from the broadband port and leave at least one port in br-lan."
 msgstr ""
 
-msgid "NATC L2B & HW flowtable bound"
+msgid "NATC + Core 4 HASH L2 FDB active"
 msgstr ""
 
-msgid "NATC L2B + Core 4 HASH FDB active"
+msgid "NATC Active"
+msgstr ""
+
+msgid "NATC Disabled"
 msgstr ""
 
 msgid "No LAN link detected"
@@ -522,7 +540,7 @@ msgstr ""
 msgid "PON L2 Bridge"
 msgstr ""
 
-msgid "PON L2 Bridge configuration applied. Network and firewall are reloading; Runner NATC L2B and flowtable status will refresh automatically."
+msgid "PON L2 Bridge configuration applied. Network and firewall are reloading; Runner Core 4 HASH L2 FDB and flowtable status will refresh automatically."
 msgstr ""
 
 msgid "PON L2 Bridge disabled and managed network/firewall changes have been cleaned up."
@@ -543,7 +561,7 @@ msgstr ""
 msgid "Packets"
 msgstr ""
 
-msgid "Pass raw pon0 (all VLANs intact) straight to %s so your main router handles all local ISP VLAN tags without configuring VLAN IDs here."
+msgid "Pass raw %s (all VLANs intact) straight to %s so your main router handles all local ISP VLAN tags without configuring VLAN IDs here."
 msgstr ""
 
 msgid "Pending Apply"
@@ -594,7 +612,7 @@ msgstr ""
 msgid "Remove"
 msgstr ""
 
-msgid "Required on Broadcom BCM685xx so firewall4 puts pon0 and bridged LAN ports into the hardware flowtable."
+msgid "Required on Broadcom BCM685xx so firewall4 puts the uplink and bridged LAN ports into the hardware flowtable."
 msgstr ""
 
 msgid "Restore Original Config"
@@ -609,7 +627,7 @@ msgstr ""
 msgid "Runner Core 4 HASH L2 FDB"
 msgstr ""
 
-msgid "Runner NATC L2B"
+msgid "Runner NATC & Flowtable"
 msgstr ""
 
 msgid "Runner NATC disabled"
@@ -618,7 +636,7 @@ msgstr ""
 msgid "Runner Offload ↗"
 msgstr ""
 
-msgid "Runner natc_l2b disabled"
+msgid "SW Bridge"
 msgstr ""
 
 msgid "SW Fallback"
@@ -678,7 +696,7 @@ msgstr ""
 msgid "Tagged VoIP service VLAN carried on the primary trunk port."
 msgstr ""
 
-msgid "This will disable PON L2 Bridge, remove all pb_* managed bridges/interfaces, and restore br-lan ports, firewall settings, Runner NATC L2B state, and disabled WAN interfaces from the saved snapshot."
+msgid "This will disable PON L2 Bridge, remove all pb_* managed bridges/interfaces, and restore br-lan ports, firewall settings, and disabled WAN interfaces from the saved snapshot."
 msgstr ""
 
 msgid "Transparent"
@@ -691,6 +709,9 @@ msgid "Tuple"
 msgstr ""
 
 msgid "Unassigned"
+msgstr ""
+
+msgid "Unavailable"
 msgstr ""
 
 msgid "Uncheck to keep the rule saved without activating it."
@@ -723,9 +744,6 @@ msgstr ""
 msgid "Uplink VLAN ID"
 msgstr ""
 
-msgid "Usually pon0 for Broadcom BCM685xx optical PON uplink."
-msgstr ""
-
 msgid "VID"
 msgstr ""
 
@@ -753,6 +771,9 @@ msgstr ""
 msgid "VoIP VLAN ID (optional, PCP 5)"
 msgstr ""
 
+msgid "WAN Uplink"
+msgstr ""
+
 msgid "Warnings"
 msgstr ""
 
@@ -762,11 +783,8 @@ msgstr ""
 msgid "e.g. Broadband Bridge"
 msgstr ""
 
+msgid "Broadcom BCM685xx · PON L2 Hardware Bridge"
+msgstr ""
+
 msgid "luci-app-bcm685xx-multiwan is currently enabled and manages br-lan / pon0. Use Multi-WAN for bridging or disable it before activating this plugin. "
-msgstr ""
-
-msgid "natc_l2b OFF"
-msgstr ""
-
-msgid "natc_l2b ON"
 msgstr ""

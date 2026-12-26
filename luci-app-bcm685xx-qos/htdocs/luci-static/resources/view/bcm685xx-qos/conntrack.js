@@ -4,7 +4,6 @@
 'require rpc';
 'require ui as luciUi';
 'require view';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-qos.common as qos';
 
 var callRnrTcamAddRule = (qos && typeof qos.callRnrTcamAddRule === 'function')

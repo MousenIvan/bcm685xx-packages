@@ -18,12 +18,9 @@ export const COS_MAX = hw.COS_MAX;
 export const QOS_POL_BURST_MAX = hw.QOS_POL_BURST_MAX;
 export const FLOW_SLOTS_MAX = hw.FLOW_SLOTS_MAX;
 export const GROUP_SLOTS_MAX = hw.GROUP_SLOTS_MAX;
-export const DOS_TYPES = hw.DOS_TYPES;
 export const DOS_DEFAULT_ICMP_TH = hw.DOS_DEFAULT_ICMP_TH;
 export const DOS_DEFAULT_FIN_TH = hw.DOS_DEFAULT_FIN_TH;
 export const DOS_DEFAULT_SYN_TH = hw.DOS_DEFAULT_SYN_TH;
-export const DOS_DEFAULT_PORT_MASK = hw.DOS_DEFAULT_PORT_MASK;
-export const UNSUPPORTED_ASIC_REASON = hw.UNSUPPORTED_ASIC_REASON;
 export const DSCP_MAP = hw.DSCP_MAP;
 export const DEFAULT_APP_CATEGORIES = hw.DEFAULT_APP_CATEGORIES;
 
@@ -102,12 +99,10 @@ export const parse_uint = hw.parse_uint;
 export const normalize_mac = hw.normalize_mac;
 export const valid_netdev_name = hw.valid_netdev_name;
 export const discover_ni_ports = hw.discover_ni_ports;
+export const canon_ip = hw.canon_ip;
 export const normalize_ip = hw.normalize_ip;
 export const format_port_expr = hw.format_port_expr;
 export const parse_dscp = hw.parse_dscp;
-export const parse_hostpol = hw.parse_hostpol;
-export const parse_te_flow = hw.parse_te_flow;
-export const parse_dos = hw.parse_dos;
 export const parse_schedule_time = hw.parse_schedule_time;
 export const parse_schedule_days = hw.parse_schedule_days;
 export const normalize_schedule = hw.normalize_schedule;
@@ -119,7 +114,6 @@ export const normalize_host_rule = hw.normalize_host_rule;
 export const build_host_desired = hw.build_host_desired;
 export const build_host_block_plan = hw.build_host_block_plan;
 export const parse_host_block_counters = hw.parse_host_block_counters;
-export const diff_hostpol_commands = hw.diff_hostpol_commands;
 export const normalize_domain = hw.normalize_domain;
 export const normalize_port_list = hw.normalize_port_list;
 export const load_app_catalog = hw.load_app_catalog;
@@ -134,21 +128,6 @@ export const build_port_tc_plan = hw.build_port_tc_plan;
 export const check_port_preflight = hw.check_port_preflight;
 export const build_port_rollback_cmds = hw.build_port_rollback_cmds;
 export const match_port_tc_live = hw.match_port_tc_live;
-export const parse_mirror = hw.parse_mirror;
-export const build_dos_plan = hw.build_dos_plan;
-export const diff_policer_commands = hw.diff_policer_commands;
-export const build_wred_commands = hw.build_wred_commands;
-export const wred_matches_live = hw.wred_matches_live;
-export const build_mirror_commands = hw.build_mirror_commands;
-export const parse_tunnel = hw.parse_tunnel;
-export const parse_crypto_debug = hw.parse_crypto_debug;
-export const parse_pie = hw.parse_pie;
-export const parse_cls = hw.parse_cls;
-export const parse_storm = hw.parse_storm;
-export const parse_specpkt = hw.parse_specpkt;
-export const parse_l2_cls = hw.parse_l2_cls;
-export const parse_pfc = hw.parse_pfc;
-export const unsupported_hw_block = hw.unsupported_hw_block;
 export const build_host_limit_nft_chain = hw.build_host_limit_nft_chain;
 export const build_dos_nft_chain = hw.build_dos_nft_chain;
 export const normalize_mirror_config = hw.normalize_mirror_config;
@@ -1197,303 +1176,6 @@ export function build_audit_group_plan(app_sections, catalog, oaf_parsed, dpi_se
 	};
 };
 
-/**
- * Compile QoS App/Domain rate-limit rules + custom_oaf.cfg + UCI app_rules + exempt IPs
- * into a transactional /proc/bcm685xx_dpi/rules payload.
- * Precedence (highest first in domain hash table):
- *   1. Custom QoS App/Domain rate-limit rules (app_limit: domain / apps) — preserves QoS CoS if matched
- *   2. Native OpenAppFilter (custom_oaf.cfg) rules
- *   3. Single-app UCI app_rule entries (overrides category rules)
- *   4. Category UCI app_rule entries
- *   5. Remaining catalog apps (when hardware behavior audit is enabled, cos=255)
- */
-export function build_dpi_rules_payload(enabled, app_sections, catalog, oaf_text, exempt_ips, audit_enabled, dpi_sec, app_limit_sections, caps, now_tm) {
-	let lines = ['begin'];
-	let warnings = [];
-	let dom_seen = {};
-	let dom_count = 0;
-	let sig_count = 0;
-	let exempt_count = 0;
-	let block_dom_count = 0;
-	let block_sig_count = 0;
-	let block_grp_count = 0;
-	let dom_cap = (caps && type(caps.dom_cap) == 'int' && caps.dom_cap > 0) ? caps.dom_cap : DPI_MAX_DOM_RULES;
-	let sig_cap = (caps && type(caps.sig_cap) == 'int' && caps.sig_cap > 0) ? caps.sig_cap : DPI_MAX_SIG_RULES;
-	let eff_now = now_tm || (caps && caps.now_tm) || null;
-
-	let eff_app_secs = enabled ? app_sections : [];
-	let eff_dpi_sec = enabled ? dpi_sec : null;
-	let eff_limits = enabled ? (app_limit_sections || []) : [];
-	let has_explicit_limits = false;
-	for (let lsec in eff_limits) {
-		if (hw.is_truthy(lsec.enabled ?? '1') && hw.is_schedule_active(hw.normalize_schedule(lsec), eff_now)) {
-			has_explicit_limits = true;
-			break;
-		}
-	}
-
-	if (!enabled && !audit_enabled) {
-		push(lines, 'commit');
-		return {
-			payload: join('\n', lines) + '\n',
-			dom_count: 0, sig_count: 0, exempt_count: 0, warnings,
-			audit_plan: build_audit_group_plan([], null, null, null, [], eff_now)
-		};
-	}
-
-	let oaf = parse_oaf_config(oaf_text || '', 5);
-	for (let w in oaf.warnings)
-		push(warnings, w);
-
-	if (catalog == null)
-		catalog = hw.load_app_catalog();
-	let audit_plan = build_audit_group_plan(eff_app_secs, catalog, oaf, eff_dpi_sec, eff_limits, eff_now);
-
-	/* Pre-compute desired QoS CoS by domain/app so group rate-limit rules preserve VoQ priority */
-	let cos_by_dom = {};
-	let cos_by_app = {};
-	if (enabled) {
-		for (let sec in (eff_app_secs || [])) {
-			if (!hw.is_truthy(sec.enabled ?? '1') || sec.match_type == 'app')
-				continue;
-			let cos = hw.parse_uint(sec.cos, 0, COS_MAX);
-			if (cos == null) continue;
-			let cid = trim('' + (sec.category ?? ''));
-			for (let app in ((catalog && catalog.by_cat && catalog.by_cat[cid]) || [])) {
-				cos_by_app[app.id] = cos;
-				for (let dom in (app.domains || [])) {
-					let nd = hw.normalize_domain(dom);
-					if (nd != null) cos_by_dom[nd] = cos;
-				}
-			}
-		}
-		for (let sec in (eff_app_secs || [])) {
-			if (!hw.is_truthy(sec.enabled ?? '1') || sec.match_type != 'app')
-				continue;
-			let cos = hw.parse_uint(sec.cos, 0, COS_MAX);
-			if (cos == null) continue;
-			let aid = trim('' + (sec.app_id ?? ''));
-			let app = (catalog && catalog.by_id) ? catalog.by_id[aid] : null;
-			if (!app) continue;
-			cos_by_app[app.id] = cos;
-			for (let dom in (app.domains || [])) {
-				let nd = hw.normalize_domain(dom);
-				if (nd != null) cos_by_dom[nd] = cos;
-			}
-		}
-		for (let od in oaf.doms)
-			cos_by_dom[od.domain] = od.cos;
-	}
-
-	/* 0. Absolute highest priority: App / Domain / Category / Dynamic Blocklist rules */
-	for (let gk in keys(audit_plan.blocked_grps || {})) {
-		push(lines, `bgrp ${gk}`);
-		block_grp_count++;
-	}
-	for (let br in (audit_plan.blocked_rules || [])) {
-		let aid = sanitize_token(br.app_id || ('blk_' + br.id), 30);
-		let aname = sanitize_app_name(br.name || aid, 44);
-		for (let nd in (br.resolved_domains || [])) {
-			if (dom_count >= dom_cap || exists(dom_seen, nd))
-				continue;
-			dom_seen[nd] = true;
-			push(lines, `bdom ${aid} ${aname} ${nd} 0`);
-			dom_count++;
-			block_dom_count++;
-		}
-		for (let tp in (br.resolved_tcp || [])) {
-			if (sig_count >= sig_cap)
-				break;
-			push(lines, `bsig ${aid} ${aname} 6 ${tp.pmin} ${tp.pmax} 0 0 - - 0`);
-			sig_count++;
-			block_sig_count++;
-		}
-		for (let up in (br.resolved_udp || [])) {
-			if (sig_count >= sig_cap)
-				break;
-			push(lines, `bsig ${aid} ${aname} 17 ${up.pmin} ${up.pmax} 0 0 - - 0`);
-			sig_count++;
-			block_sig_count++;
-		}
-	}
-	for (let cid in keys(audit_plan.blocked_cats || {})) {
-		let cgrp = audit_plan.cat_to_grp[cid] || 0;
-		for (let app in ((catalog && catalog.by_cat && catalog.by_cat[cid]) || [])) {
-			let aid = sanitize_token('cat_' + app.id, 30);
-			let aname = sanitize_app_name(app.name || app.id, 44);
-			for (let dom in (app.domains || [])) {
-				let nd = hw.normalize_domain(dom);
-				if (nd == null || exists(dom_seen, nd) || dom_count >= dom_cap)
-					continue;
-				dom_seen[nd] = true;
-				push(lines, `bdom ${aid} ${aname} ${nd} ${cgrp}`);
-				dom_count++;
-				block_dom_count++;
-			}
-			for (let tp in parse_port_specs(app.tcp || [])) {
-				if (sig_count >= sig_cap)
-					break;
-				push(lines, `bsig ${aid} ${aname} 6 ${tp.pmin} ${tp.pmax} 0 0 - - ${cgrp}`);
-				sig_count++;
-				block_sig_count++;
-			}
-			for (let up in parse_port_specs(app.udp || [])) {
-				if (sig_count >= sig_cap)
-					break;
-				push(lines, `bsig ${aid} ${aname} 17 ${up.pmin} ${up.pmax} 0 0 - - ${cgrp}`);
-				sig_count++;
-				block_sig_count++;
-			}
-		}
-	}
-
-	/* 1. Highest priority (non-block): Custom QoS App / Domain rate-limit rules (meter slots 11..24) */
-	for (let cl in (audit_plan.custom_limits || [])) {
-		let aid = sanitize_token(cl.label || ('lim_' + cl.grp), 30);
-		let aname = sanitize_app_name(cl.name || aid, 44);
-		let grp = cl.grp;
-		let rule_cos = 255;
-		for (let sel_id in (cl.app_ids || [])) {
-			if (exists(cos_by_app, sel_id)) {
-				rule_cos = cos_by_app[sel_id];
-				break;
-			}
-		}
-		for (let nd in (cl.resolved_domains || [])) {
-			if (dom_count >= dom_cap || exists(dom_seen, nd))
-				continue;
-			dom_seen[nd] = true;
-			let dcos = exists(cos_by_dom, nd) ? cos_by_dom[nd] : rule_cos;
-			push(lines, `dom ${dcos} ${aid} ${aname} ${nd} ${grp}`);
-			dom_count++;
-		}
-		for (let tp in (cl.resolved_tcp || [])) {
-			if (sig_count >= sig_cap)
-				break;
-			push(lines, `sig ${rule_cos} ${aid} ${aname} 6 ${tp.pmin} ${tp.pmax} 0 0 - - ${grp}`);
-			sig_count++;
-		}
-		for (let up in (cl.resolved_udp || [])) {
-			if (sig_count >= sig_cap)
-				break;
-			push(lines, `sig ${rule_cos} ${aid} ${aname} 17 ${up.pmin} ${up.pmax} 0 0 - - ${grp}`);
-			sig_count++;
-		}
-	}
-
-	/* 2. Native OAF custom rules for domains & byte offsets not owned by custom app_limit */
-	for (let d in oaf.doms) {
-		if (dom_count >= dom_cap || exists(dom_seen, d.domain))
-			continue;
-		dom_seen[d.domain] = true;
-		let grp = audit_plan.oaf_to_grp[d.app_id] || 0;
-		let line = `dom ${d.cos} ${d.app_id} ${d.app_name} ${d.domain}` + (grp > 0 ? ` ${grp}` : '');
-		push(lines, line);
-		dom_count++;
-	}
-	for (let s in oaf.sigs) {
-		if (sig_count >= sig_cap)
-			break;
-		let grp = audit_plan.oaf_to_grp[s.app_id] || 0;
-		let line = `sig ${s.cos} ${s.app_id} ${s.app_name} ${s.proto} ${s.pmin} ${s.pmax} ${s.min_len} ${s.max_len} ${s.bytes} ${s.lit_hex}` + (grp > 0 ? ` ${grp}` : '');
-		push(lines, line);
-		sig_count++;
-	}
-
-	/* 3. Active UCI app_rule entries: emit single-app rules BEFORE category rules so single apps override categories */
-	let active_app_ids = {};
-	if (enabled) {
-		for (let pass = 0; pass < 2; pass++) {
-			for (let sec in (eff_app_secs || [])) {
-				if (!hw.is_truthy(sec.enabled ?? '1'))
-					continue;
-				let mtype = sec.match_type == 'app' ? 'app' : 'category';
-				if ((pass == 0 && mtype != 'app') || (pass == 1 && mtype != 'category'))
-					continue;
-				let cos = hw.parse_uint(sec.cos, 0, COS_MAX);
-				if (cos == null)
-					continue;
-				let matched = [];
-				if (mtype == 'app') {
-					let aid = trim('' + (sec.app_id ?? ''));
-					if (aid != '' && exists(catalog.by_id, aid))
-						push(matched, catalog.by_id[aid]);
-				} else {
-					let cid = trim('' + (sec.category ?? ''));
-					if (cid != '' && exists(catalog.by_cat, cid))
-						matched = catalog.by_cat[cid];
-				}
-
-				for (let app in matched) {
-					active_app_ids[app.id] = true;
-					let aid = sanitize_token('cat_' + app.id, 30);
-					let aname = sanitize_app_name(app.name || app.id, 44);
-					let grp = audit_plan.app_to_grp[app.id] || audit_plan.cat_to_grp[app.cat] || 10;
-					for (let dom in (app.domains || [])) {
-						let nd = hw.normalize_domain(dom);
-						if (nd == null || exists(dom_seen, nd) || dom_count >= dom_cap)
-							continue;
-						dom_seen[nd] = true;
-						push(lines, `dom ${cos} ${aid} ${aname} ${nd} ${grp}`);
-						dom_count++;
-					}
-				}
-			}
-		}
-	}
-
-	/* 4. When hardware behavior audit is enabled, also feed remaining catalog apps
-	 *    with cos=255 so every major app/category is accurately audited without altering VoQ priority.
-	 */
-	if (audit_enabled && catalog && catalog.apps) {
-		for (let app in catalog.apps) {
-			if (exists(active_app_ids, app.id))
-				continue;
-			let aid = sanitize_token('cat_' + app.id, 30);
-			let aname = sanitize_app_name(app.name || app.id, 44);
-			let grp = audit_plan.cat_to_grp[app.cat] || 10;
-			for (let dom in (app.domains || [])) {
-				let nd = hw.normalize_domain(dom);
-				if (nd == null || exists(dom_seen, nd) || dom_count >= dom_cap)
-					continue;
-				dom_seen[nd] = true;
-				push(lines, `dom 255 ${aid} ${aname} ${nd} ${grp}`);
-				dom_count++;
-			}
-		}
-	}
-
-	/* 5. Exempt CIDRs (console game devices / explicit allowlist from bulk demotion) */
-	for (let raw_ip in (exempt_ips || [])) {
-		if (exempt_count >= 64)
-			break;
-		let n = hw.normalize_ip(raw_ip);
-		if (n == null)
-			continue;
-		let slash = index(n.value, '/');
-		let ip_part = slash >= 0 ? substr(n.value, 0, slash) : n.value;
-		let pfx = slash >= 0 ? +substr(n.value, slash + 1) : (n.family == 'ip' ? 32 : 128);
-		let fam_num = n.family == 'ip' ? 4 : 6;
-		push(lines, `exempt ${fam_num} ${ip_part} ${pfx}`);
-		exempt_count++;
-	}
-
-	push(lines, 'commit');
-	return {
-		payload: join('\n', lines) + '\n',
-		dom_count,
-		sig_count,
-		dom_cap,
-		sig_cap,
-		exempt_count,
-		block_dom_count,
-		block_sig_count,
-		block_grp_count,
-		warnings,
-		audit_plan
-	};
-};
-
 function build_single_nft_stmt(fam, l4proto, src_ip, dst_ip, sport, dport, dscp, dscp_set, mac, cos, tag, extra_mark_hex, lock_done) {
 	if (fam != 'ip' && fam != 'ip6')
 		return null;
@@ -1806,7 +1488,8 @@ export function build_nft_rules(enabled, classify_sections, global_sec, app_sect
 			push(stmts, `\t\tmeta l4proto != tcp meta length <= ${sp_bytes} counter meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
 			push(stmts, `\t\tmeta l4proto tcp tcp flags & psh != 0 meta length <= ${sp_bytes} counter meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
 		} else {
-			push(stmts, `\t\tmeta l4proto { icmp, ipv6-icmp, udp } meta length <= ${sp_bytes} counter meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
+			push(stmts, `\t\tmeta nfproto ipv4 meta l4proto { icmp, udp } meta length <= ${sp_bytes} counter meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
+			push(stmts, `\t\tmeta nfproto ipv6 meta l4proto { ipv6-icmp, udp } meta length <= ${sp_bytes} counter meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
 			push(stmts, `\t\ttcp dport { 22, 53, 853 } meta length <= ${sp_bytes} counter meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
 		}
 	}
@@ -1874,66 +1557,6 @@ export function build_nft_rules(enabled, classify_sections, global_sec, app_sect
 	};
 };
 
-export const WAN_MCAST_DROP_CLS_SLOT = 111;
-
-export function parse_fe_cls_wan_mcast_drop(text) {
-	if (text == null || text == '')
-		return { available: false, active: false, slot_busy: false };
-	let active = false;
-	let slot_busy = false;
-	let slot_tok = `slot=${WAN_MCAST_DROP_CLS_SLOT}`;
-	for (let line in split(text, '\n')) {
-		if (index(line, 'profile=wan') < 0 || index(line, slot_tok) < 0)
-			continue;
-		slot_busy = true;
-		if (index(line, 'dst=224.0.0.0/4') >= 0 &&
-		    index(line, 'proto=17') >= 0 &&
-		    index(line, 'action=drop') >= 0)
-			active = true;
-	}
-	return { available: true, active, slot_busy };
-};
-
-export function parse_dpi_status(text) {
-	if (text == null || text == '')
-		return { available: false };
-	let out = { available: true };
-	for (let line in split(text, '\n')) {
-		let m = match(trim(line), /^([a-z0-9_]+)=(-?[0-9]+)$/);
-		if (m != null)
-			out[m[1]] = +m[2];
-	}
-	return out;
-};
-
-export function parse_dpi_apps(text) {
-	let items = [];
-	if (text == null || text == '')
-		return items;
-	for (let line in split(text, '\n')) {
-		let s = trim(line);
-		if (s == '')
-			continue;
-		let f = split(s, '\t');
-		if (length(f) < 7)
-			continue;
-		push(items, {
-			slot: +f[0],
-			app_id: f[1],
-			app_name: f[2],
-			cos: +f[3],
-			source: f[4],
-			hits: +f[5],
-			bytes: +f[6],
-			audit_grp: length(f) >= 8 ? +f[7] : 0,
-			blocked_pkts: length(f) >= 9 ? +f[8] : 0,
-			blocked_bytes: length(f) >= 10 ? +f[9] : 0
-		});
-	}
-	sort(items, (a, b) => b.hits != a.hits ? (b.hits - a.hits) : (b.bytes - a.bytes));
-	return items;
-};
-
 export function parse_dpi_flows(text) {
 	let map_by_key = {};
 	let items = [];
@@ -1949,9 +1572,9 @@ export function parse_dpi_flows(text) {
 		let rec = {
 			family: +f[0],
 			proto: +f[1],
-			src: f[2],
+			src: hw.canon_ip(f[2]),
 			sport: +f[3],
-			dst: f[4],
+			dst: hw.canon_ip(f[4]),
 			dport: +f[5],
 			cos: +f[6],
 			source: f[7],
@@ -1992,7 +1615,7 @@ function parse_conntrack_flow_line(raw_line, dpi_map, ip_to_mac) {
 	let proto_str = null;
 	let proto = 0;
 	let state = '';
-	let src1 = null, dst1 = null, src2 = null, sp1 = 0, dp1 = 0;
+	let src1 = null, dst1 = null, src2 = null, dst2 = null, sp1 = 0, dp1 = 0, sp2 = 0, dp2 = 0;
 	let pkts1 = 0, bytes1 = 0, pkts2 = 0, bytes2 = 0;
 	let mark = 0, offloaded = false;
 	let seen_src = 0, seen_pkts = 0, seen_bytes = 0, tok_i = 0;
@@ -2022,19 +1645,25 @@ function parse_conntrack_flow_line(raw_line, dpi_map, ip_to_mac) {
 		let p2 = substr(tok, 0, 2);
 		if (p2 == 'sr') {
 			if (substr(tok, 0, 4) == 'src=') {
-				if (seen_src == 0) src1 = substr(tok, 4);
-				else if (seen_src == 1) src2 = substr(tok, 4);
+				if (seen_src == 0) src1 = hw.canon_ip(substr(tok, 4));
+				else if (seen_src == 1) src2 = hw.canon_ip(substr(tok, 4));
 				seen_src++;
 			}
 		} else if (p2 == 'ds') {
-			if (seen_src == 1 && dst1 == null && substr(tok, 0, 4) == 'dst=')
-				dst1 = substr(tok, 4);
+			if (substr(tok, 0, 4) == 'dst=') {
+				if (seen_src == 1 && dst1 == null) dst1 = hw.canon_ip(substr(tok, 4));
+				else if (seen_src == 2 && dst2 == null) dst2 = hw.canon_ip(substr(tok, 4));
+			}
 		} else if (p2 == 'sp') {
-			if (seen_src == 1 && sp1 == 0 && substr(tok, 0, 6) == 'sport=')
-				sp1 = +substr(tok, 6);
+			if (substr(tok, 0, 6) == 'sport=') {
+				if (seen_src == 1 && sp1 == 0) sp1 = +substr(tok, 6);
+				else if (seen_src == 2 && sp2 == 0) sp2 = +substr(tok, 6);
+			}
 		} else if (p2 == 'dp') {
-			if (seen_src == 1 && dp1 == 0 && substr(tok, 0, 6) == 'dport=')
-				dp1 = +substr(tok, 6);
+			if (substr(tok, 0, 6) == 'dport=') {
+				if (seen_src == 1 && dp1 == 0) dp1 = +substr(tok, 6);
+				else if (seen_src == 2 && dp2 == 0) dp2 = +substr(tok, 6);
+			}
 		} else if (p2 == 'pa') {
 			if (substr(tok, 0, 8) == 'packets=') {
 				if (seen_pkts == 0) pkts1 = +substr(tok, 8);
@@ -2069,7 +1698,7 @@ function parse_conntrack_flow_line(raw_line, dpi_map, ip_to_mac) {
 	if ((state == 'TIME_WAIT' || state == 'CLOSE' || state == 'LAST_ACK') && !is_manual && !is_bt)
 		return null;
 
-	let client_mac = (ip_to_mac && (ip_to_mac[src1] || ip_to_mac[dst1] || (src2 ? ip_to_mac[src2] : null))) || '';
+	let client_mac = (ip_to_mac && (ip_to_mac[src1] || ip_to_mac[dst1] || (src2 ? ip_to_mac[src2] : null) || (dst2 ? ip_to_mac[dst2] : null))) || '';
 	let rec = {
 		family: fam,
 		proto: proto_str,
@@ -2084,6 +1713,10 @@ function parse_conntrack_flow_line(raw_line, dpi_map, ip_to_mac) {
 		offloaded,
 		source: drec ? drec.source : (is_manual ? 'manual' : (cos_valid ? 'nft_rule' : 'none'))
 	};
+	if (src2) rec.reply_src = src2;
+	if (dst2) rec.reply_dst = dst2;
+	if (sp2 > 0) rec.reply_sport = sp2;
+	if (dp2 > 0) rec.reply_dport = dp2;
 	if (is_manual) rec.manual = true;
 	if (is_bt) rec.bt = true;
 	if (drec && drec.app_id != '') rec.app_id = drec.app_id;
@@ -2103,21 +1736,6 @@ function sort_and_cap_conntrack_flows(all_flows, max_n) {
 	});
 	return length(all_flows) > max_n ? slice(all_flows, 0, max_n) : all_flows;
 }
-
-export function parse_conntrack_lines(ct_text, dpi_map, ip_to_mac, limit) {
-	let all_flows = [];
-	let max_n = limit || 120;
-	if (ct_text == null || ct_text == '')
-		return all_flows;
-
-	for (let line in split(ct_text, '\n')) {
-		let rec = parse_conntrack_flow_line(line, dpi_map, ip_to_mac);
-		if (rec != null)
-			push(all_flows, rec);
-	}
-
-	return sort_and_cap_conntrack_flows(all_flows, max_n);
-};
 
 export function read_conntrack_flows_stream(ct_path, dpi_map, ip_to_mac, limit) {
 	let all_flows = [];
@@ -2468,8 +2086,8 @@ export function build_rule_hits_detail(req, ctx) {
 
 		let set_ip_map = {};
 		if (set_elems) {
-			for (let e in (set_elems.v4 || [])) set_ip_map[lc(e.ip)] = 'v4';
-			for (let e in (set_elems.v6 || [])) set_ip_map[lc(e.ip)] = 'v6';
+			for (let e in (set_elems.v4 || [])) set_ip_map[hw.canon_ip(e.ip)] = 'v4';
+			for (let e in (set_elems.v6 || [])) set_ip_map[hw.canon_ip(e.ip)] = 'v6';
 		}
 
 		for (let a in dpi_apps) {
@@ -2500,18 +2118,20 @@ export function build_rule_hits_detail(req, ctx) {
 		/* Also mark which cached DNS IPs currently have active connections */
 		let active_ip_hits = {};
 		for (let f in unified) {
+			let f_dst = hw.canon_ip(f.dst);
+			let f_src = hw.canon_ip(f.src);
 			let d_hit = (f.cos == c && (f.app_id != '' || f.source == 'tls_sni' || f.source == 'http_host' || f.source == 'oaf_bytes' || f.source == 'port_sig'));
-			let s_hit = exists(set_ip_map, lc(f.dst)) || exists(set_ip_map, lc(f.src));
+			let s_hit = exists(set_ip_map, f_dst) || exists(set_ip_map, f_src);
 			if (!d_hit && !s_hit)
 				continue;
-			if (exists(set_ip_map, lc(f.dst))) active_ip_hits[lc(f.dst)] = (active_ip_hits[lc(f.dst)] || 0) + 1;
-			if (exists(set_ip_map, lc(f.src))) active_ip_hits[lc(f.src)] = (active_ip_hits[lc(f.src)] || 0) + 1;
+			if (exists(set_ip_map, f_dst)) active_ip_hits[f_dst] = (active_ip_hits[f_dst] || 0) + 1;
+			if (exists(set_ip_map, f_src)) active_ip_hits[f_src] = (active_ip_hits[f_src] || 0) + 1;
 			let rec = { ...f, match_via: d_hit ? (f.source || 'dpi') : 'dns_set' };
 			push(matched_flows, rec);
 		}
 		if (set_elems) {
-			for (let e in (set_elems.v4 || [])) e.flows = active_ip_hits[lc(e.ip)] || 0;
-			for (let e in (set_elems.v6 || [])) e.flows = active_ip_hits[lc(e.ip)] || 0;
+			for (let e in (set_elems.v4 || [])) e.flows = active_ip_hits[hw.canon_ip(e.ip)] || 0;
+			for (let e in (set_elems.v6 || [])) e.flows = active_ip_hits[hw.canon_ip(e.ip)] || 0;
 		}
 	} else if (kind == 'app_rule') {
 		let sec = ctx.section;
@@ -2893,105 +2513,7 @@ export function build_rule_hits_detail(req, ctx) {
 };
 
 /**
- * Parse legacy audit group MIB table (fallback when /proc/bcm685xx_dpi/group_stats is absent).
- */
-export function parse_audit_mib(text) {
-	if (text == null || text == '')
-		return {
-			available: false, enabled: false, rate_limited: 0, rate_limited_groups: 0,
-			groups: [], by_grp: {}, by_label: {},
-			total_ul_bytes: 0, total_dl_bytes: 0, total_bytes: 0, total_pkts: 0, total_drop_pkts: 0
-		};
-
-	let out = {
-		available: true,
-		enabled: false,
-		group64: false,
-		policer_ready: false,
-		pm_ready: false,
-		pol2_cfg: false,
-		pol1_dummy: false,
-		rate_limited: 0,
-		rate_limited_groups: 0,
-		groups: [],
-		by_grp: {},
-		by_label: {},
-		total_ul_bytes: 0,
-		total_dl_bytes: 0,
-		total_bytes: 0,
-		total_pkts: 0,
-		total_drop_pkts: 0
-	};
-
-	for (let line in split(text, '\n')) {
-		let s = trim(line);
-		if (s == '')
-			continue;
-		if (substr(s, 0, 14) == 'audit_enabled=') {
-			for (let tok in split(s, /\s+/)) {
-				let kv = split(tok, '=');
-				if (length(kv) != 2) continue;
-				if (kv[0] == 'audit_enabled') out.enabled = (kv[1] == '1');
-				else if (kv[0] == 'group64') out.group64 = (kv[1] == '1');
-				else if (kv[0] == 'policer_ready') out.policer_ready = (kv[1] == '1');
-				else if (kv[0] == 'pm_ready') out.pm_ready = (kv[1] == '1');
-				else if (kv[0] == 'pol2_cfg') out.pol2_cfg = (kv[1] == '1');
-				else if (kv[0] == 'pol1_dummy') out.pol1_dummy = (kv[1] == '1');
-				else if (kv[0] == 'rate_limited') out.rate_limited = +kv[1];
-			}
-			continue;
-		}
-		if (substr(s, 0, 4) != 'grp=')
-			continue;
-		let rec = {
-			grp: 0, pol2_ul: 0, pol2_dl: 0,
-			ul_pkts: 0, ul_bytes: 0, dl_pkts: 0, dl_bytes: 0,
-			ul_kbps: 0, dl_kbps: 0, ul_drop: 0, dl_drop: 0,
-			label: ''
-		};
-		for (let tok in split(s, /\s+/)) {
-			let eq = index(tok, '=');
-			if (eq <= 0) continue;
-			let k = substr(tok, 0, eq);
-			let v = substr(tok, eq + 1);
-			if (k == 'grp') rec.grp = +v;
-			else if (k == 'pol2_ul') rec.pol2_ul = +v;
-			else if (k == 'pol2_dl') rec.pol2_dl = +v;
-			else if (k == 'ul_pkts') rec.ul_pkts = +v;
-			else if (k == 'ul_bytes') rec.ul_bytes = +v;
-			else if (k == 'dl_pkts') rec.dl_pkts = +v;
-			else if (k == 'dl_bytes') rec.dl_bytes = +v;
-			else if (k == 'ul_kbps') rec.ul_kbps = +v;
-			else if (k == 'dl_kbps') rec.dl_kbps = +v;
-			else if (k == 'ul_drop') rec.ul_drop = +v;
-			else if (k == 'dl_drop') rec.dl_drop = +v;
-			else if (k == 'label') rec.label = (v == '-' ? '' : v);
-		}
-		if (rec.grp <= 0)
-			continue;
-		rec.total_bytes = rec.ul_bytes + rec.dl_bytes;
-		rec.total_pkts = rec.ul_pkts + rec.dl_pkts;
-		rec.drop_pkts = rec.ul_drop + rec.dl_drop;
-		out.total_ul_bytes += rec.ul_bytes;
-		out.total_dl_bytes += rec.dl_bytes;
-		out.total_bytes += rec.total_bytes;
-		out.total_pkts += rec.total_pkts;
-		out.total_drop_pkts += rec.drop_pkts;
-		if (rec.ul_kbps > 0 || rec.dl_kbps > 0)
-			out.rate_limited_groups++;
-		push(out.groups, rec);
-		out.by_grp['' + rec.grp] = rec;
-		if (rec.label != '')
-			out.by_label[rec.label] = rec;
-	}
-	if (out.rate_limited == 0 && out.rate_limited_groups > 0)
-		out.rate_limited = out.rate_limited_groups;
-	sort(out.groups, (a, b) => b.total_bytes != a.total_bytes ? (b.total_bytes - a.total_bytes) : (a.grp - b.grp));
-	return out;
-};
-
-/**
- * Parse /proc/bcm685xx_dpi/audit_log (newest-first tab-separated kernel ring).
+ * Parse TSV audit event lines (newest-first tab-separated format).
  */
 export function parse_audit_log(text, limit) {
 	let items = [];
@@ -3040,13 +2562,15 @@ export function filter_audit_events(events, opts) {
 		if (src_f != '' && e.source != src_f)
 			continue;
 		if (need_emac) {
-			let emac = lc(e.mac || (ip_to_mac && (ip_to_mac[e.src] || ip_to_mac[lc(e.src || '')] || ip_to_mac[e.dst] || ip_to_mac[lc(e.dst || '')])) || '');
+			let csrc = hw.canon_ip(e.src);
+			let cdst = hw.canon_ip(e.dst);
+			let emac = lc(e.mac || (ip_to_mac && (ip_to_mac[csrc] || ip_to_mac[cdst])) || '');
 			if (dev != '') {
-				if (emac != dev && lc(e.src || '') != dev)
+				if (emac != dev && csrc != dev && lc(e.src || '') != dev)
 					continue;
 			}
 			if (q != '') {
-				let drec = dev_names && ((emac != '' && dev_names[emac]) || (e.src != '' && dev_names[e.src]));
+				let drec = dev_names && ((emac != '' && dev_names[emac]) || (csrc != '' && dev_names[csrc]));
 				let dname = drec ? (drec.name || '') : '';
 				let hay = lc(`${e.src} ${e.dst} ${emac} ${dname} ${e.host} ${e.app_name} ${e.app_id} ${e.source} ${e.dport}`);
 				if (index(hay, q) < 0)
@@ -3212,15 +2736,16 @@ function resolve_audit_event_device(e, ip_to_mac, dev_cache) {
 		let rsrc = e.src || '';
 		let rdst = e.dst || '';
 		let rmac = e.mac || '';
-		let dst_hit = (ip_to_mac != null && rdst != '' && (exists(ip_to_mac, rdst) || (index(rdst, ':') >= 0 && exists(ip_to_mac, lc(rdst)))));
+		let cdst = rdst != '' ? hw.canon_ip(rdst) : '';
+		let dst_hit = (ip_to_mac != null && cdst != '' && exists(ip_to_mac, cdst));
 		ckey = dst_hit ? `${rmac}|${rsrc}|${rdst}` : `${rmac}|${rsrc}`;
 		if (exists(dev_cache, ckey))
 			return dev_cache[ckey];
 	}
-	let src = trim('' + (e.src ?? ''));
-	let dst = trim('' + (e.dst ?? ''));
-	let src_mac = (ip_to_mac && src != '' && (ip_to_mac[src] || ip_to_mac[lc(src)])) || '';
-	let dst_mac = (ip_to_mac && dst != '' && (ip_to_mac[dst] || ip_to_mac[lc(dst)])) || '';
+	let src = hw.canon_ip(e.src);
+	let dst = hw.canon_ip(e.dst);
+	let src_mac = (ip_to_mac && src != '' && ip_to_mac[src]) || '';
+	let dst_mac = (ip_to_mac && dst != '' && ip_to_mac[dst]) || '';
 	let mac = lc(trim('' + (e.mac ?? '')));
 	if (mac == '')
 		mac = lc(src_mac || dst_mac || '');
@@ -3967,194 +3492,6 @@ export function discover_usb_storage() {
 };
 
 /**
- * Build compact pre-aggregated datasets for interactive visual audit charts:
- *   - timeline: 24-bucket event activity histogram (matched/quic/tls/http/dns)
- *   - top_domains: top 10 visited domains/SNIs with hit & client counts
- *   - flow_matrix: top 6 LAN devices <-> top 7 apps/groups Sankey links
- */
-export function build_audit_visual_stats(events, ip_to_mac, now_ts, dev_name_map) {
-	let list = events || [];
-	let end_ts = now_ts && now_ts > 0 ? +now_ts : time();
-	let min_ts = end_ts;
-	let max_ts = 0;
-
-	let dom_map = {};
-	let dev_totals = {};
-	let dev_meta = {};
-	let dev_has_v4 = {};
-	let tgt_totals = {};
-	let tgt_meta = {};
-	let pair_counts = {};
-
-	let dev_cache = {};
-	for (let e in list) {
-		let ts = +(e.ts || 0);
-		if (ts > 0) {
-			if (ts < min_ts) min_ts = ts;
-			if (ts > max_ts) max_ts = ts;
-		}
-
-		let ed = resolve_audit_event_device(e, ip_to_mac, dev_cache);
-		if (ed) {
-			let mac = ed.mac;
-			let dkey = ed.key;
-			dev_totals[dkey] = (dev_totals[dkey] || 0) + 1;
-			if (!exists(dev_meta, dkey)) {
-				dev_meta[dkey] = { key: dkey, mac, ip: ed.ipv4 || ed.ip };
-				dev_has_v4[dkey] = (ed.ipv4 != '');
-			} else if (!dev_has_v4[dkey] && ed.ipv4 != '') {
-				dev_meta[dkey].ip = ed.ipv4;
-				dev_has_v4[dkey] = true;
-			}
-
-			/* Target node: matched app_name if known, otherwise DPI group bucket */
-			let t_id = e.app_name != '' ? ('app:' + e.app_name) : ('grp:' + (e.audit_grp || 31));
-			let t_name = e.app_name != '' ? e.app_name : ('#' + (e.audit_grp || 31));
-			tgt_totals[t_id] = (tgt_totals[t_id] || 0) + 1;
-			if (!exists(tgt_meta, t_id))
-				tgt_meta[t_id] = { id: t_id, name: t_name, is_app: e.app_name != '', grp: +(e.audit_grp || 0) };
-
-			let pkey = dkey + '\t' + t_id;
-			pair_counts[pkey] = (pair_counts[pkey] || 0) + 1;
-
-			if (e.host != '') {
-				if (!exists(dom_map, e.host)) {
-					dom_map[e.host] = {
-						host: e.host,
-						count: 0,
-						grp: +(e.audit_grp || 0),
-						app_name: e.app_name || '',
-						source: e.source || '',
-						last_ts: ts,
-						devs: {}
-					};
-				}
-				let dm = dom_map[e.host];
-				dm.count++;
-				dm.devs[dkey] = true;
-				if (ts > dm.last_ts) dm.last_ts = ts;
-				if (dm.app_name == '' && e.app_name != '') dm.app_name = e.app_name;
-			}
-		}
-	}
-
-	/* 1. 24-bucket adaptive timeline */
-	let n_buckets = 24;
-	if (max_ts > end_ts) end_ts = max_ts;
-	let span = end_ts - min_ts;
-	if (span < 120) {
-		span = 120;
-		min_ts = end_ts - span;
-	}
-	let step = int((span + n_buckets - 1) / n_buckets);
-	if (step < 5) step = 5;
-	let start_ts = end_ts - step * n_buckets;
-
-	let timeline = [];
-	for (let i = 0; i < n_buckets; i++) {
-		push(timeline, {
-			start: start_ts + i * step,
-			end: start_ts + (i + 1) * step,
-			total: 0,
-			app: 0,
-			quic: 0,
-			tls: 0,
-			http: 0,
-			dns: 0
-		});
-	}
-	for (let e in list) {
-		let ts = +(e.ts || 0);
-		if (ts < start_ts) continue;
-		let idx = int((ts - start_ts) / step);
-		if (idx < 0) idx = 0;
-		if (idx >= n_buckets) idx = n_buckets - 1;
-		let b = timeline[idx];
-		b.total++;
-		if (e.app_name != '') b.app++;
-		if (e.source == 'quic_sni') b.quic++;
-		else if (e.source == 'http_host') b.http++;
-		else if (e.source == 'audit_dns') b.dns++;
-		else b.tls++;
-	}
-
-	/* 2. Top 10 domains */
-	let top_domains = [];
-	for (let h in keys(dom_map)) {
-		let dm = dom_map[h];
-		push(top_domains, {
-			host: dm.host,
-			count: dm.count,
-			devices: length(keys(dm.devs)),
-			grp: dm.grp,
-			app_name: dm.app_name,
-			source: dm.source,
-			last_ts: dm.last_ts
-		});
-	}
-	sort(top_domains, (a, b) => b.count != a.count ? (b.count - a.count) : (b.last_ts - a.last_ts));
-	if (length(top_domains) > 10)
-		top_domains = slice(top_domains, 0, 10);
-
-	/* 3. Device <-> Target Sankey flow matrix (top 6 devices x top 7 targets) */
-	let dev_keys = keys(dev_totals);
-	sort(dev_keys, (a, b) => dev_totals[b] - dev_totals[a]);
-	if (length(dev_keys) > 6) dev_keys = slice(dev_keys, 0, 6);
-
-	let tgt_keys = keys(tgt_totals);
-	sort(tgt_keys, (a, b) => tgt_totals[b] - tgt_totals[a]);
-	if (length(tgt_keys) > 7) tgt_keys = slice(tgt_keys, 0, 7);
-
-	let dev_idx = {};
-	let s_devs = [];
-	for (let i = 0; i < length(dev_keys); i++) {
-		let k = dev_keys[i];
-		dev_idx[k] = i;
-		let dm = dev_meta[k];
-		let nm = dev_name_map && (dev_name_map[k] || (dm.mac != '' && dev_name_map[dm.mac]) || (dm.ip != '' && dev_name_map[dm.ip]));
-		push(s_devs, {
-			...dm,
-			ip: (nm && nm.ip) ? nm.ip : dm.ip,
-			display_name: nm ? (nm.name || '') : '',
-			name_label: nm ? (nm.label || '') : '',
-			name_suffix: nm ? (nm.suffix || '') : '',
-			name_source: nm ? (nm.source || '') : '',
-			count: dev_totals[k]
-		});
-	}
-	let tgt_idx = {};
-	let s_tgts = [];
-	for (let i = 0; i < length(tgt_keys); i++) {
-		let k = tgt_keys[i];
-		tgt_idx[k] = i;
-		push(s_tgts, { ...tgt_meta[k], count: tgt_totals[k] });
-	}
-	let links = [];
-	for (let pk in keys(pair_counts)) {
-		let parts = split(pk, '\t');
-		if (length(parts) != 2) continue;
-		if (!exists(dev_idx, parts[0]) || !exists(tgt_idx, parts[1])) continue;
-		push(links, {
-			src: dev_idx[parts[0]],
-			dst: tgt_idx[parts[1]],
-			count: pair_counts[pk]
-		});
-	}
-	sort(links, (a, b) => b.count - a.count);
-
-	return {
-		bucket_sec: step,
-		timeline,
-		top_domains,
-		flow_matrix: {
-			devices: s_devs,
-			targets: s_tgts,
-			links
-		}
-	};
-};
-
-/**
  * Single-pass combined dashboard aggregator for audit_status RPC.
  * Replaces 5 separate passes over 4096 events (profiles + log_device_groups +
  * src_counts/unique_hosts + visual stats) and preserves BCM685xx Runner Core 1 CNPL & nftables counters.
@@ -4547,8 +3884,11 @@ export function build_audit_dashboard_agg(events, hostpol_items, ip_to_mac, know
 
 	let recent_events = length(list) > 10 ? slice(list, 0, 10) : list;
 	for (let re in recent_events) {
-		if (re.mac == '' && ip_to_mac && ip_to_mac[re.src])
-			re.mac = ip_to_mac[re.src];
+		if (re.mac == '' && ip_to_mac) {
+			let csrc = hw.canon_ip(re.src);
+			if (ip_to_mac[csrc])
+				re.mac = ip_to_mac[csrc];
+		}
 	}
 
 	return {
@@ -4721,7 +4061,9 @@ export function build_applimit_nft_plan(enabled, audit_plan, catalog) {
 		}
 		if (length(br.resolved_udp || []) > 0) {
 			if (br.wildcard_udp) {
-				push(stmts, `\t\tmeta l4proto udp udp dport != { 53, 67, 68, 123 } counter drop comment "${tag}:ul"`);
+				let wu_ex = 'meta l4proto udp udp dport != { 53, 67, 68, 123 } udp sport != { 53, 67, 68, 123 }';
+				push(stmts, `\t\tct direction original ${wu_ex} counter drop comment "${tag}:ul"`);
+				push(stmts, `\t\tct direction reply ${wu_ex} counter drop comment "${tag}:dl"`);
 			} else {
 				let pe = emit_port_expr(br.resolved_udp);
 				if (pe != '') {
@@ -4795,9 +4137,11 @@ export function build_applimit_nft_plan(enabled, audit_plan, catalog) {
 		}
 		if (length(cl.resolved_udp || []) > 0) {
 			if (cl.wildcard_udp) {
-				push(stmts, `\t\tmeta l4proto udp udp dport != { 53, 67, 68, 123 } counter comment "${tag}:mon:ul"`);
-				if (ul_lim != null) push(stmts, `\t\tmeta l4proto udp udp dport != { 53, 67, 68, 123 } ${ul_lim} counter drop comment "${tag}:drp:ul"`);
-				if (dl_lim != null) push(stmts, `\t\tmeta l4proto udp udp sport != { 53, 67, 68, 123 } ${dl_lim} counter drop comment "${tag}:drp:dl"`);
+				let wu_ex = 'meta l4proto udp udp dport != { 53, 67, 68, 123 } udp sport != { 53, 67, 68, 123 }';
+				push(stmts, `\t\tct direction original ${wu_ex} counter comment "${tag}:mon:ul"`);
+				push(stmts, `\t\tct direction reply ${wu_ex} counter comment "${tag}:mon:dl"`);
+				if (ul_lim != null) push(stmts, `\t\tct direction original ${wu_ex} ${ul_lim} counter drop comment "${tag}:drp:ul"`);
+				if (dl_lim != null) push(stmts, `\t\tct direction reply ${wu_ex} ${dl_lim} counter drop comment "${tag}:drp:dl"`);
 			} else {
 				let pe = emit_port_expr(cl.resolved_udp);
 				if (pe != '') {

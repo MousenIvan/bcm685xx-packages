@@ -16,6 +16,7 @@ export const PLAYLIST_MAX_BYTES  = 2 * 1024 * 1024;
 
 export const SYS_RNR             = '/sys/kernel/bcm6856_rnr';
 export const SYS_XRDP            = '/sys/kernel/bcm6856_xrdp';
+export const SYS_PLAT            = '/sys/kernel/bcm6856_sys';
 export const SYS_PON             = '/sys/kernel/bcm6856_pon';
 
 export const VALID_MODES         = ['off', 'routed', 'bridge', 'single_wire'];
@@ -55,7 +56,24 @@ export function clamp_int(v, lo, hi, def) {
 }
 
 export function valid_ifname(s) {
-	return s != null && s != '' && match('' + s, /^[A-Za-z0-9_.:-]{1,15}$/) != null;
+	if (s == null || s == '')
+		return false;
+	let str = '' + s;
+	if (index(str, '..') >= 0)
+		return false;
+	return match(str, /^[A-Za-z0-9][A-Za-z0-9._-]{0,14}$/) != null;
+}
+
+export function valid_vendorid(s) {
+	if (type(s) != 'string' || length(s) < 1 || length(s) > 128 || has_ctrl_char(s))
+		return false;
+	return match(s, /^[A-Za-z0-9 ._:@\/+=,()\[\]-]{1,128}$/) != null;
+}
+
+export function valid_clientid_hex(s) {
+	if (type(s) != 'string' || length(s) < 2 || length(s) > 128)
+		return false;
+	return match(s, /^([0-9a-fA-F]{2}){1,64}$/) != null;
 }
 
 export function valid_vid(val) {
@@ -209,7 +227,8 @@ export function classify_bcm_ifaces(dev_names, info_map) {
 		wan_candidates: wan_candidates,
 		lan_ports: lan_ports,
 		bridges: bridges,
-		all: all
+		all: all,
+		default_uplink: length(pon) > 0 ? pon[0].name : 'eth0'
 	};
 }
 

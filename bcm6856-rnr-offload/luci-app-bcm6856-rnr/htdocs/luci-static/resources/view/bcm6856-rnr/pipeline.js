@@ -256,6 +256,9 @@ return view.extend({
 		}
 
 		function renderQosHash(res) {
+			var activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+			if (activeEl && activeEl.tagName === 'SELECT' && qosHashSlot.contains && qosHashSlot.contains(activeEl))
+				return;
 			var qos = (res && res.qos) || {};
 			var hash = (res && res.hash) || {};
 			var portOrder = [5, 2, 1, 0];
@@ -403,29 +406,36 @@ return view.extend({
 			]));
 		}
 
-		function renderDiag(res) {
-			var prevPre = diagSlot.querySelector ? diagSlot.querySelector('pre.rnr-pre') : null;
-			var prevScroll = prevPre ? prevPre.scrollTop : 0;
-			var dlBtn = rui.button(_('Download JSON Snapshot'), {
-				small: true, icon: 'download',
-				onClick: function () {
-					var ts = new Date().toISOString().replace(/[:.]/g, '-');
-					rui.downloadJson({ captured_at: new Date().toISOString(), status: res }, 'bcm6856-xrdp-' + ts + '.json');
-				}
-			});
-			dom.content(diagSlot, rui.fold(_('Full RPC JSON Telemetry Snapshot'), 'bcm_xrdp_pipe_diag', [
-				E('div', { 'class': 'rnr-stack' }, [
-					E('div', { 'class': 'rnr-between' }, [
-						E('span', { style: 'font-size:12px;color:var(--rnr-text-3)' }, [_('Complete luci.bcm6856-rnr status payload (XRDP + NATC + Phase A sys)')]),
-						dlBtn
-					]),
-					E('pre', { 'class': 'rnr-pre' }, [JSON.stringify(res, null, 2)])
-				])
-			], { icon: 'terminal', defaultOpen: false }));
-			if (prevScroll > 0 && diagSlot.querySelector) {
-				var nextPre = diagSlot.querySelector('pre.rnr-pre');
-				if (nextPre) nextPre.scrollTop = prevScroll;
+		var diagPre = E('pre', { 'class': 'rnr-pre' }, ['']);
+		var diagDlBtn = rui.button(_('Download JSON Snapshot'), {
+			small: true, icon: 'download',
+			onClick: function () {
+				var ts = new Date().toISOString().replace(/[:.]/g, '-');
+				rui.downloadJson({ captured_at: new Date().toISOString(), status: lastRes || {} }, 'bcm6856-xrdp-' + ts + '.json');
 			}
+		});
+		var diagFold = rui.fold(_('Full RPC JSON Telemetry Snapshot'), 'bcm_xrdp_pipe_diag', [
+			E('div', { 'class': 'rnr-stack' }, [
+				E('div', { 'class': 'rnr-between' }, [
+					E('span', { style: 'font-size:12px;color:var(--rnr-text-3)' }, [_('Complete luci.bcm6856-rnr status payload (XRDP + NATC + Phase A sys)')]),
+					diagDlBtn
+				]),
+				diagPre
+			])
+		], { icon: 'terminal', defaultOpen: false });
+		diagFold.addEventListener('toggle', function () {
+			if (diagFold.open && lastRes)
+				diagPre.textContent = JSON.stringify(lastRes, null, 2);
+		});
+		dom.content(diagSlot, diagFold);
+
+		function renderDiag(res) {
+			if (!diagFold.open)
+				return;
+			var prevScroll = diagPre.scrollTop || 0;
+			diagPre.textContent = JSON.stringify(res, null, 2);
+			if (prevScroll > 0)
+				diagPre.scrollTop = prevScroll;
 		}
 
 		function apply(res) {

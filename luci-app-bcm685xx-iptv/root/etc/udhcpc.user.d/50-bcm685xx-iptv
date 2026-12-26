@@ -4,76 +4,289 @@
 # telemetry plus Option 121/249 classless static routes into isolated ip4table
 # (default 108) without touching main WAN default route or /etc/resolv.conf.
 
+(
+set -f
+
 IPTV_IFACE="$(uci -q get bcm685xx_iptv.uplink.iface 2>/dev/null || echo iptv)"
-[ "${INTERFACE:-}" = "$IPTV_IFACE" ] || return 0 2>/dev/null || exit 0
+[ "${INTERFACE:-}" = "$IPTV_IFACE" ] || exit 0
+
+ENABLED="$(uci -q get bcm685xx_iptv.global.enabled 2>/dev/null || echo 0)"
+MODE="$(uci -q get bcm685xx_iptv.global.mode 2>/dev/null || echo off)"
+[ "$ENABLED" = "1" ] && [ "$MODE" != "off" ] || exit 0
 
 STATE_DIR="/var/run/bcm685xx-iptv"
 LEASE_FILE="$STATE_DIR/lease.env"
 OPT121_FILE="$STATE_DIR/opt121.routes"
 MAIN_OPT121_FILE="$STATE_DIR/main_opt121.routes"
 
+OPT121_TMP="$OPT121_FILE.tmp.$$"
+MAIN_OPT121_TMP="$MAIN_OPT121_FILE.tmp.$$"
+MAIN_HOSTS_TMP="$MAIN_OPT121_FILE.hosts.tmp.$$"
+LEASE_TMP="$LEASE_FILE.tmp.$$"
+
+trap 'rm -f "$OPT121_TMP" "$MAIN_OPT121_TMP" "$MAIN_HOSTS_TMP" "$LEASE_TMP"' EXIT
+
 iptv_uci() {
 	uci -q get "bcm685xx_iptv.uplink.$1" 2>/dev/null || printf '%s' "${2:-}"
 }
 
+iptv_valid_ifname() {
+	case "$1" in
+		''|[!A-Za-z0-9]*|*..*|*[!A-Za-z0-9._-]*) return 1 ;;
+	esac
+	[ "${#1}" -le 15 ]
+}
+
+iptv_valid_ipv4() {
+	local ip="$1" o1 o2 o3 o4 rest o
+	case "$ip" in
+		''|*[!0-9.]*|.*|*.|*..*) return 1 ;;
+	esac
+	IFS='.' read -r o1 o2 o3 o4 rest <<EOF
+$ip
+EOF
+	[ -n "$o1" ] && [ -n "$o2" ] && [ -n "$o3" ] && [ -n "$o4" ] && [ -z "$rest" ] || return 1
+	for o in "$o1" "$o2" "$o3" "$o4"; do
+		case "$o" in
+			''|*[!0-9]*|0?*) return 1 ;;
+		esac
+		[ "$o" -ge 0 ] && [ "$o" -le 255 ] || return 1
+	done
+	return 0
+}
+
+iptv_valid_cidr() {
+	local cidr="$1" min_p="${2:-0}" addr plen
+	case "$cidr" in
+		*/*/*|/*|*/) return 1 ;;
+		*/*) ;;
+		*) return 1 ;;
+	esac
+	addr="${cidr%/*}"
+	plen="${cidr#*/}"
+	iptv_valid_ipv4 "$addr" || return 1
+	case "$plen" in
+		''|*[!0-9]*|0?*) return 1 ;;
+	esac
+	[ "$plen" -ge "$min_p" ] && [ "$plen" -le 32 ]
+}
+
+iptv_ipcalc() {
+	NETWORK=""
+	PREFIX=""
+	local calc_out k v
+	calc_out="$(ipcalc.sh "$1" "$2" 2>/dev/null || true)"
+	while IFS='=' read -r k v; do
+		case "$k" in
+			NETWORK)
+				iptv_valid_ipv4 "$v" && NETWORK="$v"
+				;;
+			PREFIX)
+				case "$v" in
+					''|*[!0-9]*|0?*) ;;
+					*) [ "$v" -ge 0 ] && [ "$v" -le 32 ] && PREFIX="$v" ;;
+				esac
+				;;
+		esac
+	done <<EOF
+$calc_out
+EOF
+}
+
+iptv_cidr_overlaps() {
+	local a="$1" b="$2" a_ip a_p b_ip b_p p shift
+	local a1 a2 a3 a4 b1 b2 b3 b4 ahi alo bhi blo
+	a_ip="${a%/*}"; a_p="${a#*/}"
+	b_ip="${b%/*}"; b_p="${b#*/}"
+	p="$a_p"
+	[ "$b_p" -lt "$p" ] && p="$b_p"
+	[ "$p" -eq 0 ] && return 0
+	IFS='.' read -r a1 a2 a3 a4 <<EOF
+$a_ip
+EOF
+	IFS='.' read -r b1 b2 b3 b4 <<EOF
+$b_ip
+EOF
+	ahi=$(( (a1 << 8) | a2 ))
+	alo=$(( (a3 << 8) | a4 ))
+	bhi=$(( (b1 << 8) | b2 ))
+	blo=$(( (b3 << 8) | b4 ))
+	if [ "$p" -le 16 ]; then
+		shift=$(( 16 - p ))
+		[ $(( ahi >> shift )) -eq $(( bhi >> shift )) ]
+		return $?
+	fi
+	[ "$ahi" -eq "$bhi" ] || return 1
+	shift=$(( 32 - p ))
+	[ $(( alo >> shift )) -eq $(( blo >> shift )) ]
+}
+
+iptv_collect_lan_cidrs() {
+	local lan_dev d addr lan_ip lan_mask
+	LAN_CIDRS="127.0.0.0/8"
+	lan_dev="$(uci -q get network.lan.device 2>/dev/null || echo br-lan)"
+	for d in br-lan "$lan_dev"; do
+		[ -n "$d" ] || continue
+		[ "$d" != "${interface:-}" ] || continue
+		iptv_valid_ifname "$d" || continue
+		while read -r _ _ _ addr _; do
+			if iptv_valid_cidr "$addr" 1; then
+				case " $LAN_CIDRS " in
+					*" $addr "*) ;;
+					*) LAN_CIDRS="$LAN_CIDRS $addr" ;;
+				esac
+			fi
+		done <<EOF
+$(ip -4 -o addr show dev "$d" 2>/dev/null || true)
+EOF
+	done
+	lan_ip="$(uci -q get network.lan.ipaddr 2>/dev/null || true)"
+	lan_mask="$(uci -q get network.lan.netmask 2>/dev/null || echo 255.255.255.0)"
+	if iptv_valid_cidr "$lan_ip" 1; then
+		case " $LAN_CIDRS " in
+			*" $lan_ip "*) ;;
+			*) LAN_CIDRS="$LAN_CIDRS $lan_ip" ;;
+		esac
+	elif iptv_valid_ipv4 "$lan_ip" && iptv_valid_ipv4 "$lan_mask"; then
+		iptv_ipcalc "$lan_ip" "$lan_mask"
+		if [ -n "$NETWORK" ] && [ -n "$PREFIX" ] && [ "$PREFIX" -ge 1 ]; then
+			case " $LAN_CIDRS " in
+				*" $NETWORK/$PREFIX "*) ;;
+				*) LAN_CIDRS="$LAN_CIDRS $NETWORK/$PREFIX" ;;
+			esac
+		fi
+	fi
+}
+
+iptv_overlaps_lan() {
+	local cand="$1" lan_c
+	for lan_c in $LAN_CIDRS; do
+		iptv_cidr_overlaps "$cand" "$lan_c" && return 0
+	done
+	return 1
+}
+
+iptv_files_equal() {
+	local f1="$1" f2="$2" s1=0 s2=0
+	[ -s "$f1" ] && s1=1
+	[ -s "$f2" ] && s2=1
+	[ "$s1" -eq "$s2" ] || return 1
+	[ "$s1" -eq 0 ] && return 0
+	cmp -s "$f1" "$f2"
+}
+
 iptv_clean_main_opt121() {
 	[ -f "$MAIN_OPT121_FILE" ] || return 0
+	local dst gw dev hosts="" pair hdst hdev
 	while IFS=' ' read -r dst gw dev; do
 		[ -n "$dst" ] || continue
-		if [ -n "$gw" ] && [ "$gw" != "0.0.0.0" ]; then
+		if [ "$dst" = "host" ] && [ -n "$gw" ] && [ -n "$dev" ]; then
+			case " $hosts " in
+				*" ${gw}|${dev} "*) ;;
+				*) hosts="$hosts ${gw}|${dev}" ;;
+			esac
+			continue
+		fi
+		if [ -n "$gw" ] && [ "$gw" != "0.0.0.0" ] && [ -n "$dev" ]; then
 			ip -4 route del "$dst" via "$gw" dev "$dev" metric 208 2>/dev/null || true
+			case " $hosts " in
+				*" ${gw}/32|${dev} "*) ;;
+				*) hosts="$hosts ${gw}/32|${dev}" ;;
+			esac
 		elif [ -n "$dev" ]; then
-			ip -4 route del "$dst" dev "$dev" metric 208 2>/dev/null || true
+			case " $hosts " in
+				*" ${dst}|${dev} "*) ;;
+				*) hosts="$hosts ${dst}|${dev}" ;;
+			esac
 		fi
 	done < "$MAIN_OPT121_FILE"
+	for pair in $hosts; do
+		hdst="${pair%|*}"
+		hdev="${pair#*|}"
+		[ -n "$hdst" ] && [ -n "$hdev" ] || continue
+		ip -4 route del "$hdst" dev "$hdev" scope link metric 208 2>/dev/null || \
+			ip -4 route del "$hdst" dev "$hdev" metric 208 2>/dev/null || true
+	done
 	rm -f "$MAIN_OPT121_FILE"
 }
 
 iptv_set_rpfilter_zero() {
 	local d
 	for d in all default "${interface:-}" br-iptv; do
-		[ -n "$d" ] && [ -w "/proc/sys/net/ipv4/conf/$d/rp_filter" ] && \
+		[ -n "$d" ] && iptv_valid_ifname "$d" && [ -w "/proc/sys/net/ipv4/conf/$d/rp_filter" ] && \
 			echo 0 > "/proc/sys/net/ipv4/conf/$d/rp_filter" 2>/dev/null || true
 	done
 }
 
-iptv_install_classless() {
-	local tbl="$1" sync_main="$2" max=128 dest gw
-	shift 2
+iptv_collect_classless() {
+	local sync_main="$1" max=128 dest gw
+	shift
 	while [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ "$max" -gt 0 ]; do
 		dest="$1"
 		gw="$2"
 		shift 2
 		max=$((max - 1))
 
-		case "$dest" in
-			*/*) ;;
-			*) continue ;;
-		esac
-
-		if [ "$gw" = "0.0.0.0" ] || [ -z "$gw" ]; then
-			ip -4 route replace "$dest" dev "$interface" ${ip:+src "$ip"} table "$tbl" 2>/dev/null || true
-		else
-			ip -4 route replace "$gw/32" dev "$interface" scope link ${ip:+src "$ip"} table "$tbl" 2>/dev/null || true
-			ip -4 route replace "$dest" via "$gw" dev "$interface" ${ip:+src "$ip"} table "$tbl" 2>/dev/null || true
+		if [ "$dest" = "0.0.0.0/0" ]; then
+			:
+		elif ! iptv_valid_cidr "$dest" 8; then
+			continue
 		fi
-		printf '%s %s\n' "$dest" "$gw" >> "$OPT121_FILE.tmp"
+
+		if [ -n "$gw" ] && [ "$gw" != "0.0.0.0" ]; then
+			iptv_valid_ipv4 "$gw" || continue
+		else
+			gw="0.0.0.0"
+		fi
+
+		printf '%s %s\n' "$dest" "$gw" >> "$OPT121_TMP"
 
 		if [ "$sync_main" = "1" ] && [ "$dest" != "0.0.0.0/0" ]; then
-			if [ "$gw" = "0.0.0.0" ] || [ -z "$gw" ]; then
-				ip -4 route replace "$dest" dev "$interface" ${ip:+src "$ip"} metric 208 2>/dev/null || true
+			iptv_overlaps_lan "$dest" && continue
+			if [ "$gw" != "0.0.0.0" ]; then
+				iptv_overlaps_lan "$gw/32" && continue
+				printf '%s %s %s\n' "$dest" "$gw" "$interface" >> "$MAIN_OPT121_TMP"
+				if ! grep -Fqx -- "host $gw/32 $interface" "$MAIN_HOSTS_TMP" 2>/dev/null; then
+					printf 'host %s %s\n' "$gw/32" "$interface" >> "$MAIN_HOSTS_TMP"
+				fi
 			else
-				ip -4 route replace "$gw/32" dev "$interface" scope link ${ip:+src "$ip"} metric 208 2>/dev/null || true
-				ip -4 route replace "$dest" via "$gw" dev "$interface" ${ip:+src "$ip"} metric 208 2>/dev/null || true
+				printf '%s %s %s\n' "$dest" "0.0.0.0" "$interface" >> "$MAIN_OPT121_TMP"
 			fi
-			printf '%s %s %s\n' "$dest" "$gw" "$interface" >> "$MAIN_OPT121_FILE.tmp"
 		fi
 	done
 }
 
-ENABLED="$(uci -q get bcm685xx_iptv.global.enabled 2>/dev/null || echo 0)"
-MODE="$(uci -q get bcm685xx_iptv.global.mode 2>/dev/null || echo off)"
-[ "$ENABLED" = "1" ] && [ "$MODE" != "off" ] || return 0 2>/dev/null || exit 0
+iptv_apply_collected_routes() {
+	local tbl="$1" src_ip="$2" dst gw dev
+	if [ -s "$OPT121_TMP" ]; then
+		while IFS=' ' read -r dst gw; do
+			[ -n "$dst" ] || continue
+			if [ "$gw" = "0.0.0.0" ] || [ -z "$gw" ]; then
+				ip -4 route replace "$dst" dev "$interface" ${src_ip:+src "$src_ip"} table "$tbl" 2>/dev/null || true
+			else
+				ip -4 route replace "$gw/32" dev "$interface" scope link ${src_ip:+src "$src_ip"} table "$tbl" 2>/dev/null || true
+				ip -4 route replace "$dst" via "$gw" dev "$interface" ${src_ip:+src "$src_ip"} table "$tbl" 2>/dev/null || true
+			fi
+		done < "$OPT121_TMP"
+	fi
+	if [ -s "$MAIN_HOSTS_TMP" ]; then
+		while IFS=' ' read -r _ dst dev; do
+			[ -n "$dst" ] && [ -n "$dev" ] || continue
+			ip -4 route replace "$dst" dev "$dev" scope link ${src_ip:+src "$src_ip"} metric 208 2>/dev/null || true
+		done < "$MAIN_HOSTS_TMP"
+	fi
+	if [ -s "$MAIN_OPT121_TMP" ]; then
+		while IFS=' ' read -r dst gw dev; do
+			[ -n "$dst" ] && [ -n "$dev" ] || continue
+			[ "$dst" = "host" ] && continue
+			if [ "$gw" = "0.0.0.0" ] || [ -z "$gw" ]; then
+				ip -4 route replace "$dst" dev "$dev" ${src_ip:+src "$src_ip"} metric 208 2>/dev/null || true
+			else
+				ip -4 route replace "$dst" via "$gw" dev "$dev" ${src_ip:+src "$src_ip"} metric 208 2>/dev/null || true
+			fi
+		done < "$MAIN_OPT121_TMP"
+	fi
+}
 
 TABLE_ID="$(iptv_uci ip4table 108)"
 case "$TABLE_ID" in
@@ -96,54 +309,111 @@ case "${1:-}" in
 
 	bound|renew)
 		mkdir -p "$STATE_DIR"
+		iptv_valid_ifname "${interface:-}" || exit 0
 		iptv_set_rpfilter_zero
-		iptv_clean_main_opt121
-		rm -f "$OPT121_FILE.tmp" "$MAIN_OPT121_FILE.tmp"
-		ip -4 route replace unreachable default metric 65535 table "$TABLE_ID" 2>/dev/null || true
 
-		if [ -n "${ip:-}" ]; then
-			NETWORK=""
-			PREFIX=""
-			eval "$(ipcalc.sh "$ip" "${subnet:-255.255.255.0}" 2>/dev/null || true)"
-			if [ -n "${NETWORK:-}" ] && [ -n "${PREFIX:-}" ]; then
-				ip -4 route replace "$NETWORK/$PREFIX" dev "$interface" scope link src "$ip" table "$TABLE_ID" 2>/dev/null || true
-			fi
+		CUR_IP=""
+		if [ -n "${ip:-}" ] && iptv_valid_ipv4 "$ip"; then
+			CUR_IP="$ip"
+		fi
+		CUR_SUBNET="${subnet:-255.255.255.0}"
+		iptv_valid_ipv4 "$CUR_SUBNET" || CUR_SUBNET="255.255.255.0"
+
+		PREV_DEV=""; PREV_IP=""; PREV_SUBNET=""; PREV_ROUTER=""; PREV_TABLE=""
+		if [ -f "$LEASE_FILE" ]; then
+			while IFS='=' read -r lk lv; do
+				case "$lk" in
+					l3_device) PREV_DEV="$lv" ;;
+					ip) PREV_IP="$lv" ;;
+					subnet) PREV_SUBNET="$lv" ;;
+					router) PREV_ROUTER="$lv" ;;
+					table) PREV_TABLE="$lv" ;;
+				esac
+			done < "$LEASE_FILE"
+		fi
+
+		rm -f "$OPT121_TMP" "$MAIN_OPT121_TMP" "$MAIN_HOSTS_TMP"
+		SYNC_MAIN="$(iptv_uci sync_opt121_main 1)"
+		if [ "$SYNC_MAIN" = "1" ]; then
+			iptv_collect_lan_cidrs
+		fi
+		if [ "$USE_OPT121" = "1" ] && [ -n "${staticroutes:-}" ]; then
+			# shellcheck disable=SC2086
+			iptv_collect_classless "$SYNC_MAIN" $staticroutes
+		fi
+		if [ "$USE_OPT249" = "1" ] && [ -n "${msstaticroutes:-}" ]; then
+			# shellcheck disable=SC2086
+			iptv_collect_classless "$SYNC_MAIN" $msstaticroutes
+		fi
+		if [ -s "$MAIN_HOSTS_TMP" ]; then
+			cat "$MAIN_HOSTS_TMP" >> "$MAIN_OPT121_TMP"
 		fi
 
 		FIRST_GW=""
 		for gw in ${router:-}; do
-			FIRST_GW="$gw"
-			ip -4 route replace "$gw/32" dev "$interface" scope link ${ip:+src "$ip"} table "$TABLE_ID" 2>/dev/null || true
-			ip -4 route replace default via "$gw" dev "$interface" ${ip:+src "$ip"} table "$TABLE_ID" 2>/dev/null || true
-			break
+			if iptv_valid_ipv4 "$gw"; then
+				FIRST_GW="$gw"
+				break
+			fi
 		done
-
-		SYNC_MAIN="$(iptv_uci sync_opt121_main 1)"
-		if [ "$USE_OPT121" = "1" ] && [ -n "${staticroutes:-}" ]; then
-			# shellcheck disable=SC2086
-			iptv_install_classless "$TABLE_ID" "$SYNC_MAIN" $staticroutes
+		OPT121_GW=""
+		if [ -z "$FIRST_GW" ] && [ -s "$OPT121_TMP" ]; then
+			OPT121_GW="$(awk 'NR==1 && $2 != "0.0.0.0" { print $2; exit }' "$OPT121_TMP" 2>/dev/null || true)"
+			iptv_valid_ipv4 "$OPT121_GW" || OPT121_GW=""
 		fi
-		if [ "$USE_OPT249" = "1" ] && [ -n "${msstaticroutes:-}" ]; then
-			# shellcheck disable=SC2086
-			iptv_install_classless "$TABLE_ID" "$SYNC_MAIN" $msstaticroutes
+		CUR_ROUTER="${FIRST_GW:-$OPT121_GW}"
+
+		UNCHANGED_RENEW=0
+		if [ "${1:-}" = "renew" ] \
+			&& [ "$PREV_DEV" = "${interface:-}" ] \
+			&& [ "$PREV_IP" = "$CUR_IP" ] \
+			&& [ "$PREV_SUBNET" = "$CUR_SUBNET" ] \
+			&& [ "$PREV_ROUTER" = "$CUR_ROUTER" ] \
+			&& [ "$PREV_TABLE" = "$TABLE_ID" ] \
+			&& iptv_files_equal "$OPT121_FILE" "$OPT121_TMP" \
+			&& iptv_files_equal "$MAIN_OPT121_FILE" "$MAIN_OPT121_TMP"; then
+			UNCHANGED_RENEW=1
+		fi
+
+		if [ "$UNCHANGED_RENEW" = "0" ]; then
+			iptv_clean_main_opt121
+			ip -4 route flush table "$TABLE_ID" 2>/dev/null || true
+			ip -4 route replace unreachable default metric 65535 table "$TABLE_ID" 2>/dev/null || true
+
+			if [ -n "$CUR_IP" ]; then
+				iptv_ipcalc "$CUR_IP" "$CUR_SUBNET"
+				if [ -n "$NETWORK" ] && [ -n "$PREFIX" ]; then
+					ip -4 route replace "$NETWORK/$PREFIX" dev "$interface" scope link src "$CUR_IP" table "$TABLE_ID" 2>/dev/null || true
+				fi
+			fi
+
+			if [ -n "$FIRST_GW" ]; then
+				ip -4 route replace "$FIRST_GW/32" dev "$interface" scope link ${CUR_IP:+src "$CUR_IP"} table "$TABLE_ID" 2>/dev/null || true
+				ip -4 route replace default via "$FIRST_GW" dev "$interface" ${CUR_IP:+src "$CUR_IP"} table "$TABLE_ID" 2>/dev/null || true
+			fi
+
+			iptv_apply_collected_routes "$TABLE_ID" "$CUR_IP"
+
+			if [ -z "$FIRST_GW" ] && [ -n "$OPT121_GW" ]; then
+				ip -4 route replace "$OPT121_GW/32" dev "$interface" scope link ${CUR_IP:+src "$CUR_IP"} table "$TABLE_ID" 2>/dev/null || true
+				ip -4 route replace default via "$OPT121_GW" dev "$interface" ${CUR_IP:+src "$CUR_IP"} metric 500 table "$TABLE_ID" 2>/dev/null || true
+			fi
+
+			if [ -s "$OPT121_TMP" ]; then
+				mv -f "$OPT121_TMP" "$OPT121_FILE"
+			else
+				rm -f "$OPT121_FILE" "$OPT121_TMP"
+			fi
+			if [ -s "$MAIN_OPT121_TMP" ]; then
+				mv -f "$MAIN_OPT121_TMP" "$MAIN_OPT121_FILE"
+			else
+				rm -f "$MAIN_OPT121_FILE" "$MAIN_OPT121_TMP"
+			fi
 		fi
 
 		OPT121_COUNT=0
-		if [ -f "$OPT121_FILE.tmp" ]; then
-			mv -f "$OPT121_FILE.tmp" "$OPT121_FILE"
+		if [ -s "$OPT121_FILE" ]; then
 			OPT121_COUNT="$(wc -l < "$OPT121_FILE" 2>/dev/null | tr -d ' ' || echo 0)"
-		else
-			rm -f "$OPT121_FILE"
-		fi
-		if [ -f "$MAIN_OPT121_FILE.tmp" ]; then
-			mv -f "$MAIN_OPT121_FILE.tmp" "$MAIN_OPT121_FILE"
-		fi
-
-		if [ -z "$FIRST_GW" ] && [ -f "$OPT121_FILE" ]; then
-			FIRST_GW="$(awk 'NR==1 && $2 != "0.0.0.0" { print $2; exit }' "$OPT121_FILE" 2>/dev/null || true)"
-			if [ -n "$FIRST_GW" ]; then
-				ip -4 route replace default via "$FIRST_GW" dev "$interface" ${ip:+src "$ip"} metric 500 table "$TABLE_ID" 2>/dev/null || true
-			fi
 		fi
 
 		NOW_TS="$(date +%s 2>/dev/null || echo 0)"
@@ -151,10 +421,10 @@ case "${1:-}" in
 		{
 			printf 'action=%s\n' "${1:-bound}"
 			printf 'l3_device=%s\n' "${interface:-}"
-			printf 'ip=%s\n' "${ip:-}"
-			printf 'subnet=%s\n' "${subnet:-255.255.255.0}"
+			printf 'ip=%s\n' "$CUR_IP"
+			printf 'subnet=%s\n' "$CUR_SUBNET"
 			printf 'mask=%s\n' "${mask:-24}"
-			printf 'router=%s\n' "${router:-$FIRST_GW}"
+			printf 'router=%s\n' "$CUR_ROUTER"
 			printf 'serverid=%s\n' "${serverid:-}"
 			printf 'lease=%s\n' "${lease:-0}"
 			printf 'table=%s\n' "$TABLE_ID"
@@ -163,9 +433,12 @@ case "${1:-}" in
 			printf 'opt121_count=%s\n' "${OPT121_COUNT:-0}"
 			printf 'updated=%s\n' "$NOW_HUMAN"
 			printf 'updated_at=%s\n' "$NOW_TS"
-		} > "$LEASE_FILE.tmp"
-		mv -f "$LEASE_FILE.tmp" "$LEASE_FILE"
+		} > "$LEASE_TMP"
+		mv -f "$LEASE_TMP" "$LEASE_FILE"
 
-		[ -x /etc/init.d/bcm685xx-iptv ] && /etc/init.d/bcm685xx-iptv reload >/dev/null 2>&1 || true
+		if [ "$UNCHANGED_RENEW" = "0" ]; then
+			[ -x /etc/init.d/bcm685xx-iptv ] && /etc/init.d/bcm685xx-iptv reload >/dev/null 2>&1 || true
+		fi
 		;;
 esac
+)

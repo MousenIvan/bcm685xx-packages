@@ -160,14 +160,12 @@ rx_entry:
 	ld.b	r20, [r14]			/* byte[7:3] = src_port (0..5) */
 
 	/* Build 16-byte BE RX ring descriptor (W0=r8, W1=r13, W2=r22, W3=r23) */
-	movi	r14, 0				/* SRAM load-use delay */
-	movi	r8, 0
+	movi	r8, 0				/* SRAM load-use delay for r20 */
 	movi	r13, 0
 	ins	r22, r4, 1, 0, 31		/* W2[31]    = valid */
 	ins	r22, r20, 5, 3, 25		/* W2[29:25] = src_port (from byte[7:3]) */
 	ins	r8, r19, 18, 0, 14		/* W0[31:14] = first_bn */
 	ins	r13, r15, 14, 0, 2		/* W1[15:2]  = packet_len */
-	ins	r14, r11, 9, 0, 7		/* DSPTCHR reorder release flags */
 
 rx_wait_slot:
 	ld.w	r21, [r17 + 4]
@@ -200,6 +198,8 @@ rx_dsptchr_done:
 	/* Return DSPTCHR credit (cmd=0x09) and reorder completion (cmd=0x08) */
 	ins	r10, r9, 8, 0, 6		/* thread_num -> r10[13:6] */
 	bb_msg	r0, r10, r0, b14=0, b13=0, cmd=0x09
+	movi	r14, 0
+	ins	r14, r11, 9, 0, 7		/* DSPTCHR reorder release flags */
 	ins	r18, r4, 1, 0, 31		/* done bit */
 	ins	r15, r20, 7, 3, 14		/* ingress port/meta (from byte[7:3]) */
 	ins	r10, r24, 10, 0, 6		/* reorder_id -> r10[15:6] */
@@ -239,6 +239,7 @@ tx_entry:
 	ld.d	r14, [r8]			/* legacy: r14 = W0, r15 = W1 */
 	ld.d	r12, [r8 + 8]			/* legacy: r12 = W2, r13 = W3 */
 	ld.w	r10, [r9]			/* legacy: r10 = 0x20 + (port << 6) */
+	nop					/* 1-cycle SRAM load-use delay for r10 */
 	bb_msg	r12, r10, r14, b14=1, b13=0, cmd=0x01
 	ctx_sleep tx_entry, 7
 	st.w	r0, [r8 + 4]			/* delay slot 1: clear TX W1 (len=0) */

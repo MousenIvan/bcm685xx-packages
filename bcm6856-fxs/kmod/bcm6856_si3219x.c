@@ -1189,20 +1189,17 @@ int si3219x_set_ac_profile(struct bcm6856_fxs *fxs, u32 profile)
 	return ret;
 }
 
-int si3219x_set_gains(struct bcm6856_fxs *fxs, s32 tx_db, s32 rx_db)
+int si3219x_set_gains_locked(struct bcm6856_fxs *fxs, s32 tx_db, s32 rx_db)
 {
-	int ret;
+	lockdep_assert_held(&fxs->slic_lock);
 
 	if (tx_db < SI3219X_GAIN_DB_MIN || tx_db > SI3219X_GAIN_DB_MAX ||
 	    rx_db < SI3219X_GAIN_DB_MIN || rx_db > SI3219X_GAIN_DB_MAX)
 		return -EINVAL;
 
-	mutex_lock(&fxs->slic_lock);
 	fxs->tx_gain_db = tx_db;
 	fxs->rx_gain_db = rx_db;
-	ret = si3219x_apply_gains_locked(fxs);
-	mutex_unlock(&fxs->slic_lock);
-	return ret;
+	return si3219x_apply_gains_locked(fxs);
 }
 
 int si3219x_set_highpass(struct bcm6856_fxs *fxs, bool enable)
@@ -1386,7 +1383,6 @@ void si3219x_poll_work_fn(struct work_struct *work)
 		bcm6856_fxs_update_led(fxs);
 		if (fxs->fxs_dev)
 			sysfs_notify(&fxs->fxs_dev->kobj, NULL, "hook");
-		sysfs_notify(&fxs->dev->kobj, NULL, "hook");
 	}
 
 reschedule:

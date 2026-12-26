@@ -4,7 +4,6 @@
 'require form';
 'require uci';
 'require view';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-qos.common as qos';
 'require bcm685xx-qos.rnr_hook as rnrHook';
 

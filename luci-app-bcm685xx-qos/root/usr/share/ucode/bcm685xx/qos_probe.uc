@@ -17,12 +17,6 @@ function parse_kv_line(line) {
 	return out;
 }
 
-function is_wifi_dev(name) {
-	if (!name)
-		return false;
-	return match(name, /^(wlan|phy|ath|ra|rai|rax|apcli|wds|wifi)/) != null;
-}
-
 function is_local_or_loopback_ip(ip, router_ips) {
 	if (!ip)
 		return true;
@@ -66,208 +60,6 @@ function pad_l(s, w) {
 }
 
 /**
- * Parse /sys/kernel/debug/<dev>.ethernet/state.
- */
-export function parse_fe_state(text) {
-	if (text == null || trim(text) == '')
-		return {
-			available: false, enabled: false, prepared: false,
-			pon_attached: false, bindings: 0, error: 0,
-			flows: 0, hash_entries: 0, counter_slots: 0,
-			counted_flows: 0, activity_flows: 0,
-			installs: 0, deletes: 0, rejected: 0, bridge_flows: 0
-		};
-
-	let kv = {};
-	for (let line in split(text, '\n')) {
-		let m = parse_kv_line(line);
-		for (let k, v in m)
-			kv[k] = v;
-	}
-
-	return {
-		available: kv.available == '1',
-		enabled: kv.enabled == '1',
-		prepared: kv.prepared == '1',
-		pon_attached: kv.pon_attached == '1',
-		bindings: +(kv.bindings || 0),
-		error: +(kv.error || 0),
-		flows: +(kv.flows || 0),
-		hash_entries: +(kv.hash_entries || 0),
-		counter_slots: +(kv.counter_slots || 0),
-		counted_flows: +(kv.counted_flows || 0),
-		activity_flows: +(kv.activity_flows || 0),
-		installs: +(kv.installs || 0),
-		deletes: +(kv.deletes || 0),
-		rejected: +(kv.rejected || 0),
-		bridge_flows: +(kv.bridge_flows || 0)
-	};
-};
-
-/**
- * Parse /sys/kernel/debug/<dev>.ethernet/flows.
- * Compatible with both legacy kernels (no hsrc/dst) and kernels exposing hsrc=%pM dst=%pM.
- */
-export function parse_fe_flows(text) {
-	let out = {
-		available: text != null,
-		total: 0,
-		active: 0,
-		deleting: 0,
-		deepq_count: 0,
-		pol1_bound: 0,
-		pol1_host_bound: 0,
-		pol2_bound: 0,
-		has_mac_fields: false,
-		deepq_violations: [],
-		by_pair: {},
-		by_pol1: {},
-		by_pol2: {},
-		flows: []
-	};
-
-	if (text == null || trim(text) == '')
-		return out;
-
-	for (let line in split(text, '\n')) {
-		let s = trim(line);
-		if (s == '')
-			continue;
-		let toks = split(s, /\s+/);
-		if (length(toks) < 6)
-			continue;
-		let kind = toks[0];
-		if (kind != 'ipv4' && kind != 'ipv6' && kind != 'bridge')
-			continue;
-
-		let kv = {};
-		for (let i = 1; i < length(toks); i++) {
-			let eq = index(toks[i], '=');
-			if (eq > 0)
-				kv[substr(toks[i], 0, eq)] = substr(toks[i], eq + 1);
-		}
-
-		let rec = {
-			kind,
-			cookie: kv.cookie || '',
-			in_dev: kv['in'] || '',
-			out_dev: kv.out || '',
-			hash: +(kv.hash || 0),
-			counter: +(kv.counter || 0),
-			cos: +(kv.cos || 0),
-			cos_set: kv.cos_set == '1',
-			proto: +(kv.proto || 0),
-			packets: +(kv.packets || 0),
-			bytes: +(kv.bytes || 0),
-			learned: kv.learned == '1',
-			deleting: kv.deleting == '1',
-			pol: exists(kv, 'pol') ? +kv.pol : -1,
-			pol_host: kv.host == '1',
-			pol2: exists(kv, 'pol2') ? +kv.pol2 : -1,
-			deepq: kv.deepq == '1',
-			mce: exists(kv, 'mce') ? +kv.mce : -1,
-			l3mc: kv.l3mc == '1',
-			dual: exists(kv, 'dual') ? +kv.dual : -1,
-			hsrc: exists(kv, 'hsrc') ? lc(kv.hsrc) : null,
-			dst: exists(kv, 'dst') ? lc(kv.dst) : null
-		};
-
-		if (rec.hsrc != null || rec.dst != null)
-			out.has_mac_fields = true;
-
-		out.total++;
-		if (rec.deleting) {
-			out.deleting++;
-			push(out.flows, rec);
-			continue;
-		}
-		out.active++;
-
-		let pair = `${rec.in_dev}->${rec.out_dev}`;
-		out.by_pair[pair] = (out.by_pair[pair] || 0) + 1;
-
-		if (rec.deepq)
-			out.deepq_count++;
-		if (rec.pol >= 0) {
-			out.pol1_bound++;
-			if (rec.pol_host)
-				out.pol1_host_bound++;
-			let pk = '' + rec.pol;
-			out.by_pol1[pk] = (out.by_pol1[pk] || 0) + 1;
-		}
-		if (rec.pol2 > 0) {
-			out.pol2_bound++;
-			let p2k = '' + rec.pol2;
-			out.by_pol2[p2k] = (out.by_pol2[p2k] || 0) + 1;
-		}
-
-		/*
-		 * Critical Broadcom BCM685xx invariant: policing only executes on flows sent through the metered path.
-		 */
-		if ((rec.pol >= 0 || rec.pol2 > 0) && !rec.deepq)
-			push(out.deepq_violations, rec);
-
-		push(out.flows, rec);
-	}
-
-	return out;
-};
-
-/**
- * Parse /sys/kernel/debug/bcm685xx_te/shaper.
- */
-export function parse_shaper(text) {
-	let out = {
-		available: text != null && trim(text) != '',
-		l2te_shaper_en: false,
-		l3te_shaper_en: false,
-		lan_dq_bufs: 0,
-		ports: [],
-		by_dev: {}
-	};
-	if (!out.available)
-		return out;
-
-	for (let line in split(text, '\n')) {
-		let s = trim(line);
-		if (s == '')
-			continue;
-		let gm = match(s, /^l2te_glb=0x[0-9a-fA-F]+\s+\(shaper_en=([01])\)\s+l3te_glb=0x[0-9a-fA-F]+\s+\(shaper_en=([01])\)/);
-		if (gm != null) {
-			out.l2te_shaper_en = gm[1] == '1';
-			out.l3te_shaper_en = gm[2] == '1';
-			continue;
-		}
-		let bm = match(s, /(^|[ \t])lan_dq_bufs=([0-9]+)/);
-		if (bm != null)
-			out.lan_dq_bufs = +bm[2];
-
-		let pm = match(s, /^port\[([0-9]+)\]\s+dev=(\S+)\s+tbf=(\S+)\s+ets=(\S+)/);
-		if (pm != null) {
-			let l2m = match(s, /l2te\(st=([0-9]+)\s+rate=([0-9]+)kbps\s+bs=([0-9]+)\)/);
-			let l3m = match(s, /l3te_dq\[([0-9]+)\]\(st=([0-9]+)\s+rate=([0-9]+)kbps\s+bs=([0-9]+)\)/);
-			let rec = {
-				port: +pm[1],
-				dev: pm[2],
-				tbf: pm[3],
-				ets: pm[4],
-				l2te_st: l2m ? +l2m[1] : 0,
-				l2te_kbps: l2m ? +l2m[2] : 0,
-				l2te_bs: l2m ? +l2m[3] : 0,
-				l3te_dq_idx: l3m ? +l3m[1] : -1,
-				l3te_dq_st: l3m ? +l3m[2] : 0,
-				l3te_dq_kbps: l3m ? +l3m[3] : 0,
-				l3te_dq_bs: l3m ? +l3m[4] : 0
-			};
-			push(out.ports, rec);
-			out.by_dev[rec.dev] = rec;
-		}
-	}
-
-	return out;
-};
-
-/**
  * Parse `ip neigh show` output into bidirectional IP <-> MAC lookup tables.
  */
 export function parse_ip_neigh(text) {
@@ -284,7 +76,7 @@ export function parse_ip_neigh(text) {
 		let m = match(s, /^(\S+)\s+dev\s+(\S+)\s+lladdr\s+([0-9a-fA-F:]{17})\s+(\S+)/);
 		if (m == null)
 			continue;
-		let ip = lc(m[1]);
+		let ip = qos.canon_ip(m[1]);
 		let dev = m[2];
 		let mac = qos.normalize_mac(m[3]);
 		let state = uc(m[4]);
@@ -424,10 +216,10 @@ function acc_conntrack_offload_line(out, line, ip_to_mac, router_ips) {
 			continue;
 		}
 		if (substr(tok, 0, 4) == 'src=') {
-			if (seen_src == 0) src1 = lc(substr(tok, 4));
+			if (seen_src == 0) src1 = qos.canon_ip(substr(tok, 4));
 			seen_src++;
 		} else if (substr(tok, 0, 4) == 'dst=') {
-			if (seen_src == 1 && dst1 == null) dst1 = lc(substr(tok, 4));
+			if (seen_src == 1 && dst1 == null) dst1 = qos.canon_ip(substr(tok, 4));
 		} else if (substr(tok, 0, 6) == 'sport=') {
 			if (seen_src == 1 && sp1 == 0) sp1 = +substr(tok, 6);
 		} else if (substr(tok, 0, 6) == 'dport=') {
@@ -543,30 +335,9 @@ export function compute_probe_deltas(snap0, snap1, elapsed_sec) {
 	let dt = elapsed_sec * 1.0;
 	let out = {
 		elapsed_sec: dt,
-		te_pm: null,
 		hosts_by_mac: {},
 		audit_by_grp: {}
 	};
-
-	let pm0 = snap0.te_flow && snap0.te_flow.te_pm;
-	let pm1 = snap1.te_flow && snap1.te_flow.te_pm;
-	if (pm0 && pm1) {
-		let d_pkts = pm1.pkts >= pm0.pkts ? (pm1.pkts - pm0.pkts) : 0;
-		let d_pol = pm1.pol_drop >= pm0.pol_drop ? (pm1.pol_drop - pm0.pol_drop) : 0;
-		let d_tail = pm1.tail_drop >= pm0.tail_drop ? (pm1.tail_drop - pm0.tail_drop) : 0;
-		let d_wy = pm1.wred_y_drop >= pm0.wred_y_drop ? (pm1.wred_y_drop - pm0.wred_y_drop) : 0;
-		let d_wg = pm1.wred_g_drop >= pm0.wred_g_drop ? (pm1.wred_g_drop - pm0.wred_g_drop) : 0;
-		let d_ce = pm1.ce_mark >= pm0.ce_mark ? (pm1.ce_mark - pm0.ce_mark) : 0;
-		out.te_pm = {
-			pkts: d_pkts,
-			pps: int(d_pkts / dt),
-			pol_drop: d_pol,
-			tail_drop: d_tail,
-			wred_y_drop: d_wy,
-			wred_g_drop: d_wg,
-			ce_mark: d_ce
-		};
-	}
 
 	let hp0_map = {};
 	if (snap0.hostpol && snap0.hostpol.items) {
@@ -661,7 +432,7 @@ export function analyze_qos_probe(ctx) {
 		if (ctx.target.mac)
 			target.mac = qos.normalize_mac(ctx.target.mac);
 		if (ctx.target.ip) {
-			target.ip = lc(trim('' + ctx.target.ip));
+			target.ip = qos.canon_ip(ctx.target.ip);
 			if (!target.mac && neigh.ip_to_mac[target.ip])
 				target.mac = neigh.ip_to_mac[target.ip];
 		}

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 'use strict';
 'require baseclass';
 'require dom';
@@ -128,6 +129,7 @@ var callRnrFlows = rpc.declare({
 
 /* ===== Constants & Persistent UI State ===== */
 var SVG_NS = 'http://www.w3.org/2000/svg';
+var PON_CSS_VER = '20261227a';
 
 var PON_MODES = {
 	'auto': _('Auto Detect'),
@@ -168,17 +170,19 @@ var rnrFlowUiState = {
 
 /* ===== Low-Level Helpers ===== */
 function ensureCss() {
-	if (document.getElementById('bcm6856-pon-css'))
+	if (typeof document === 'undefined')
 		return;
-	var link = document.createElement('link');
-	link.id = 'bcm6856-pon-css';
-	link.rel = 'stylesheet';
-	link.href = L.resource('bcm6856-pon/pon.css') + '?v=4';
-	document.head.appendChild(link);
-}
-
-function style() {
-	return E('link', { rel: 'stylesheet', href: L.resource('bcm6856-pon/pon.css') + '?v=4' });
+	var href = L.resource('bcm6856-pon/pon.css') + '?v=' + PON_CSS_VER;
+	var existing = document.getElementById('bcm6856-pon-css');
+	if (!existing) {
+		var link = document.createElement('link');
+		link.id = 'bcm6856-pon-css';
+		link.rel = 'stylesheet';
+		link.href = href;
+		document.head.appendChild(link);
+	} else if (existing.getAttribute('href') !== href) {
+		existing.setAttribute('href', href);
+	}
 }
 
 function isSet(v) {
@@ -479,7 +483,7 @@ function fold(title, key, contents) {
 }
 
 function pageHeader(model, title, description, updatedNode, onRefresh, extraControls) {
-	var eyebrowStr = (model ? String(model) : 'Tianyi TEWA-1108V (2.5G)') + ' / ONU';
+	var eyebrowStr = (model ? String(model) : 'Broadcom BCM685xx') + ' / ONU';
 	var controls = [];
 	if (updatedNode) {
 		controls.push(typeof updatedNode === 'string'
@@ -2188,7 +2192,6 @@ return baseclass.extend({
 	PON_MODES: PON_MODES,
 	SHORT_MODES: SHORT_MODES,
 	ensureCss: ensureCss,
-	style: style,
 	isSet: isSet,
 	value: value,
 	textVal: textVal,

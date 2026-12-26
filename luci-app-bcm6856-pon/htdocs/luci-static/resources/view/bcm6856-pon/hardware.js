@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 'use strict';
 'require view';
 'require dom';
@@ -113,7 +114,7 @@ return view.extend({
 		/* Top 3-card summary grid */
 		var topCards = pon.grid([
 			pon.card(_('Device Info'), null, pon.rows([
-				[ _('Model'), board.model || 'Tianyi TEWA-1108V (2.5G)' ],
+				[ _('Model'), board.model || 'Broadcom BCM685xx' ],
 				[ _('SoC'), 'Broadcom BCM68560_B1 (XRDP GEN4)' ],
 				[ _('System'), board.system || 'ARMv8 Cortex-A53' ],
 				[ _('Kernel'), pon.value(board.kernel) ],
@@ -211,8 +212,8 @@ return view.extend({
 		var capRows = [
 			[ 'XG-PON1 (ITU-T G.987)', '10 Gbps DS / 2.5 Gbps US', '1577 nm / 1270 nm', pon.badge(_('Supported'), 'good'), _('Native burst-mode 2.5G upstream driver on Semtech GN28L97B + BCM68560 WAN SerDes.') ],
 			[ '10G-EPON Asymmetric (802.3av)', '10 Gbps DS / 1.25 Gbps US', '1577 nm / 1270 nm', pon.badge(_('Supported'), 'good'), _('Supported by GN28L97B dual-rate receiver and 1.25G/2.5G upstream burst TX driver.') ],
-			[ 'GPON (ITU-T G.984)', '2.5 Gbps DS / 1.25 Gbps US', '1490 nm / 1310 nm', pon.badge(_('Wavelength Limited'), 'warn'), _('BCM68560 MAC supports GPON; TEWA-1108V BOSA optics are filtered for 1577/1270 nm 10G PON.') ],
-			[ 'EPON (IEEE 802.3ah)', '1.25 Gbps DS / 1.25 Gbps US', '1490 nm / 1310 nm', pon.badge(_('Wavelength Limited'), 'warn'), _('BCM68560 MAC supports 1G EPON; TEWA-1108V BOSA optics are filtered for 1577/1270 nm 10G PON.') ],
+			[ 'GPON (ITU-T G.984)', '2.5 Gbps DS / 1.25 Gbps US', '1490 nm / 1310 nm', pon.badge(_('Wavelength Limited'), 'warn'), _('BCM68560 MAC supports GPON; GN28L97B BOSA optics are filtered for 1577/1270 nm 10G PON.') ],
+			[ 'EPON (IEEE 802.3ah)', '1.25 Gbps DS / 1.25 Gbps US', '1490 nm / 1310 nm', pon.badge(_('Wavelength Limited'), 'warn'), _('BCM68560 MAC supports 1G EPON; GN28L97B BOSA optics are filtered for 1577/1270 nm 10G PON.') ],
 			[ 'XGS-PON (ITU-T G.9807.1)', '10 Gbps DS / 10 Gbps US', '1577 nm / 1270 nm', pon.badge(_('Unsupported'), 'danger'), _('Unsupported by Semtech GN28L97B hardware: TX burst laser driver is rated up to 2.5G US only (not 10G US).') ]
 		];
 
@@ -269,7 +270,8 @@ return view.extend({
 
 	render: function(initial) {
 		var self = this;
-		var boardModel = (initial && initial.board && initial.board.model) || 'Tianyi TEWA-1108V (2.5G)';
+		pon.ensureCss();
+		var boardModel = (initial && initial.board && initial.board.model) || 'Broadcom BCM685xx';
 		var liveHost = E('div', { class: 'tyf-live' }, [ this.buildBody(initial) ]);
 		var updatedEl = E('span', { class: 'tyf-updated' }, [
 			_('Updated %s').format(new Date().toLocaleTimeString())
@@ -283,7 +285,6 @@ return view.extend({
 		}
 
 		return E('div', { class: 'tyf-pon cbi-map' }, [
-			pon.style(),
 			pon.pageHeader(
 				boardModel,
 				_('Hardware Identity'),

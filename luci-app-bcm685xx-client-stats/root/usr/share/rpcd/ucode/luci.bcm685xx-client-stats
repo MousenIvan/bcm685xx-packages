@@ -8,7 +8,7 @@
 
 'use strict';
 
-import { access, open, popen, readfile } from 'fs';
+import { access, open, popen, readfile, stat } from 'fs';
 
 const CONNTRACK_PATH = getenv('BCM685XX_CONNTRACK_PATH') || '/proc/net/nf_conntrack';
 const ARP_PATH = getenv('BCM685XX_ARP_PATH') || '/proc/net/arp';
@@ -18,6 +18,8 @@ const RNR_NATC_STATUS_PATH = getenv('BCM685XX_RNR_NATC_STATUS_PATH') || '/sys/ke
 const RNR_CTL_BIN = getenv('BCM685XX_RNR_CTL_BIN') || '/usr/sbin/bcm6856-rnr-ctl';
 const SKIP_IP_NEIGH = getenv('BCM685XX_SKIP_IP_NEIGH') == '1';
 const TTL_MS = 2500;
+const MAX_TRACKED_HOSTS = 512;
+const HOST_STALE_MS = 86400000;
 
 let cache = null;
 let cache_at = -100000;
@@ -28,6 +30,17 @@ let prev_natc_flows = {};
 let host_totals = {};
 let natc_host_totals = {};
 let prev_totals = {};
+let host_last_seen = {};
+
+function canon_ip(ip) {
+	if (ip == null)
+		return '';
+	const s = lc(trim('' + ip));
+	if (s == '' || index(s, ':') < 0)
+		return s;
+	const arr = iptoarr(s);
+	return arr ? lc(arrtoip(arr)) : s;
+}
 
 function now_ms() {
 	const t = clock(true);
@@ -125,7 +138,7 @@ function build_ip_mac_map() {
 				for (let line in split(raw, '\n')) {
 					const m = match(line, /^([0-9a-fA-F:]+)[ \t]+dev[ \t]+([^ \t]+)[ \t]+lladdr[ \t]+([0-9a-fA-F:]{17})/);
 					if (m && is_valid_mac(m[3])) {
-						const ip6 = lc(m[1]);
+						const ip6 = canon_ip(m[1]);
 						const dev = trim(m[2]);
 						const mac = lc(m[3]);
 						ip2mac[ip6] = mac;
@@ -149,8 +162,11 @@ function split_host_port(endpoint) {
 		return '';
 	const idx = rindex(endpoint, ':');
 	if (idx <= 0)
-		return lc(endpoint);
-	return lc(substr(endpoint, 0, idx));
+		return canon_ip(endpoint);
+	let host = substr(endpoint, 0, idx);
+	if (substr(host, 0, 1) == '[' && substr(host, length(host) - 1) == ']')
+		host = substr(host, 1, length(host) - 2);
+	return canon_ip(host);
 }
 
 function parse_natc_flow_line(line) {
@@ -277,8 +293,8 @@ function read_natc_flows(nmap) {
 		return res;
 	}
 
-	/* Fallback: invoke bcm6856-rnr-ctl flows if debugfs is not directly accessible */
-	if (access(RNR_CTL_BIN, 'x')) {
+	/* Fallback: invoke bcm6856-rnr-ctl flows only if debugfs node exists but direct open failed */
+	if (stat(RNR_FLOWS_PATH) != null && access(RNR_CTL_BIN, 'x')) {
 		const p = popen([RNR_CTL_BIN, 'flows'], 'r');
 		if (p) {
 			const raw = p.read('all') || '';
@@ -320,14 +336,14 @@ function parse_conntrack_line(line) {
 		} else if (substr(tok, 0, 4) == 'src=') {
 			tuple++;
 			if (tuple == 1)
-				s1 = lc(substr(tok, 4));
+				s1 = canon_ip(substr(tok, 4));
 			else if (tuple == 2)
-				s2 = lc(substr(tok, 4));
+				s2 = canon_ip(substr(tok, 4));
 		} else if (substr(tok, 0, 4) == 'dst=') {
 			if (tuple == 1 && d1 == null)
-				d1 = lc(substr(tok, 4));
+				d1 = canon_ip(substr(tok, 4));
 			else if (tuple == 2 && d2 == null)
-				d2 = lc(substr(tok, 4));
+				d2 = canon_ip(substr(tok, 4));
 		} else if (substr(tok, 0, 6) == 'sport=') {
 			if (tuple == 1 && sp1 == '')
 				sp1 = substr(tok, 6);
@@ -360,6 +376,46 @@ function parse_conntrack_line(line) {
 		has_bytes: (b1 != null && b2 != null),
 		hw_off: hw_off
 	};
+}
+
+function prune_stale_hosts(now, active_macs) {
+	const tracked = {};
+	for (let mac, _ in host_totals) tracked[mac] = true;
+	for (let mac, _ in natc_host_totals) tracked[mac] = true;
+	for (let mac, _ in prev_totals) tracked[mac] = true;
+
+	for (let mac, _ in tracked) {
+		if (active_macs[mac]) {
+			host_last_seen[mac] = now;
+			continue;
+		}
+		const seen_at = host_last_seen[mac] || 0;
+		if (seen_at == 0 || (now - seen_at) > HOST_STALE_MS) {
+			delete host_totals[mac];
+			delete natc_host_totals[mac];
+			delete prev_totals[mac];
+			delete host_last_seen[mac];
+			delete tracked[mac];
+		}
+	}
+
+	const rem = keys(tracked);
+	if (length(rem) > MAX_TRACKED_HOSTS) {
+		sort(rem, (a, b) => {
+			const aa = active_macs[a] ? 1 : 0;
+			const ab = active_macs[b] ? 1 : 0;
+			if (aa != ab) return aa - ab;
+			return (host_last_seen[a] || 0) - (host_last_seen[b] || 0);
+		});
+		const drop_n = length(rem) - MAX_TRACKED_HOSTS;
+		for (let i = 0; i < drop_n; i++) {
+			const mac = rem[i];
+			delete host_totals[mac];
+			delete natc_host_totals[mac];
+			delete prev_totals[mac];
+			delete host_last_seen[mac];
+		}
+	}
 }
 
 function collect() {
@@ -490,6 +546,12 @@ function collect() {
 		prev_flows = cur_flows;
 	}
 
+	const active_macs = {};
+	for (let mac, _ in nmap.macs) active_macs[mac] = true;
+	for (let mac, _ in natc_fl.by_mac) active_macs[mac] = true;
+	for (let mac, _ in ct_flow_cnt) active_macs[mac] = true;
+	prune_stale_hosts(now, active_macs);
+
 	const all_macs = {};
 	for (let mac, _ in host_totals) all_macs[mac] = true;
 	for (let mac, _ in natc_host_totals) all_macs[mac] = true;
@@ -570,6 +632,7 @@ function reset_counters() {
 	host_totals = {};
 	natc_host_totals = {};
 	prev_totals = {};
+	host_last_seen = {};
 	return { ok: true };
 }
 

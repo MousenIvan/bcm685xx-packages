@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* 1:1 tyf-pon Design System + AN7581-Grade XRDP Silicon Offload Diagram for BCM68560_B1 (TEWA-1108V). */
+/* Unified tyf-pon Design System & Broadcom BCM685xx XRDP Silicon Offload Diagram. */
 .tyf-pon,
 .tyf-modal {
 	--tyf-accent: var(--v-accent-text, var(--primary, var(--primary-color-high, #5e72e4)));
@@ -210,6 +210,16 @@ html[data-vt-look-theme] .tyf-pon .tyf-tile { background: var(--tyf-surface); }
 html[data-argon-mode] .tyf-pon .tyf-config .cbi-section { border: 1px solid var(--tyf-border); box-shadow: var(--tyf-shadow); }
 html[data-argon-mode] .tyf-pon .tyf-config .cbi-tabmenu { display: flex; flex-wrap: wrap; }
 .tyf-pon .tyf-config input, .tyf-pon .tyf-config select { max-width: 100%; }
+.tyf-pon select {
+	-webkit-appearance: none !important;
+	-moz-appearance: none !important;
+	appearance: none !important;
+	padding-right: 28px;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238892a8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") !important;
+	background-repeat: no-repeat !important;
+	background-position: right 10px center !important;
+	background-size: 12px 12px !important;
+}
 .tyf-pon .tyf-config .cbi-value-field { min-width: 0; }
 .tyf-pon .tyf-link {
 	display: inline-flex; align-items: center; justify-content: center;
@@ -485,8 +495,9 @@ html[data-vt-look-theme] .tyf-pon .tyf-fe-cap-bar { background: var(--tyf-surfac
 .tyf-pon .tyf-flow-search {
 	min-height: 30px; height: 30px; padding: 2px 10px;
 	border: 1px solid var(--tyf-border-2); border-radius: var(--tyf-radius-ctl);
-	background: var(--tyf-surface); color: var(--tyf-text); font-size: 12px;
+	background-color: var(--tyf-surface); color: var(--tyf-text); font-size: 12px;
 }
+.tyf-pon .tyf-flow-select { padding-right: 28px; }
 .tyf-pon .tyf-flow-search { width: 196px; max-width: 100%; }
 .tyf-pon .tyf-flow-count { font-size: 12px; color: var(--tyf-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tyf-pon .tyf-flow-toolbar .cbi-button { min-height: 30px; padding: 3px 10px; font-size: 12px; }
@@ -537,7 +548,7 @@ html[data-vt-look-theme] .tyf-pon .tyf-fe-table tbody tr:hover td {
 .tyf-pon .tyf-search-input {
 	min-width: 180px; padding: 5px 10px;
 	border: 1px solid var(--tyf-border-2); border-radius: var(--tyf-radius-ctl);
-	background: var(--tyf-surface); color: var(--tyf-text); font-size: 12px;
+	background-color: var(--tyf-surface); color: var(--tyf-text); font-size: 12px;
 }
 .tyf-pon .tyf-log-box {
 	max-height: 340px; overflow: auto; padding: 12px 14px;

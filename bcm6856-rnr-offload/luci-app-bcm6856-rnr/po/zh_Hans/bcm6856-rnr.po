@@ -1,31 +1,25 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: luci-app-bcm6856-rnr 1.0.0\n"
-"PO-Revision-Date: 2026-12-25 16:30+0800\n"
-"Last-Translator: TEWA-1108V OpenWrt Team\n"
+"PO-Revision-Date: 2026-12-27 12:00+0800\n"
+"Last-Translator: BCM685xx Open Source Enablement\n"
 "Language-Team: Chinese (Simplified)\n"
 "Language: zh_Hans\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 
-msgid "%d / %d Cores"
-msgstr "%d / %d 核心"
-
 msgid "%d / %d Flows"
 msgstr "%d / %d 条流"
 
-msgid "%d Bound Ports"
-msgstr "%d 绑定口"
+msgid "%d / %d Mbps"
+msgstr "%d / %d Mbps"
+
+msgid "%d 0-Cycle Standby · %d BPCM Off · 16T/Core"
+msgstr "%d 零周期就绪 · %d BPCM 断电 · 16线程/核"
 
 msgid "%d HW Counters (%s)"
 msgstr "%d 路硬件计数器 (%s)"
-
-msgid "%d ISA Instructions · Zero Blobs"
-msgstr "%d 条 ISA 指令 · 零闭源固件"
-
-msgid "%d MHz PLL · %d HW Threads"
-msgstr "%d MHz PLL · %d 硬件线程"
 
 msgid "%d Physical Ports"
 msgstr "%d 个物理网口"
@@ -33,17 +27,32 @@ msgstr "%d 个物理网口"
 msgid "%d Ports Up"
 msgstr "已连 %d 口"
 
-msgid "%d Threads"
-msgstr "%d 线程"
+msgid "%d RAM + %d CAM = %d Entries"
+msgstr "%d RAM + %d CAM = %d 项"
+
+msgid "%d Rules"
+msgstr "%d 条规则"
 
 msgid "%d idle Runner core(s) halted cleanly"
 msgstr "已安全休眠 %d 个空闲 Runner 核心"
 
-msgid "%d/%d Heartbeats Active · Hit Rate %s"
-msgstr "%d/%d 核心心跳活跃 · 命中率 %s"
+msgid "%d standby 96B CNTXT hardware slots ready for zero-cycle switch"
+msgstr "%d 个 96B CNTXT 硬件上下文就绪（支持零周期切换）"
+
+msgid "%d/%d Packet Engines Ready · Hit Rate %s"
+msgstr "%d/%d 报文引擎就绪 · 命中率 %s"
+
+msgid "%d/4 Cores · %d/64T Bound · %d Standby · %d Off"
+msgstr "%d/4 核在线 · 绑 %d/64 线程 · %d 就绪 · %d 断电"
 
 msgid "%d/8 Banks"
 msgstr "%d/8 Bank"
+
+msgid "%d/8 Cores · %d/128 Bound"
+msgstr "%d/8 核在线 · 已绑 %d/128 线程"
+
+msgid "%d/8 HW Banks"
+msgstr "%d/8 硬件存储体"
 
 msgid "%s (+urngd)"
 msgstr "%s（含 urngd）"
@@ -51,14 +60,20 @@ msgstr "%s（含 urngd）"
 msgid "%s (urngd removed)"
 msgstr "%s（已移除 urngd）"
 
-msgid "%s 8-Core %s Cluster"
-msgstr "%s 8 核 %s 协处理器集群"
-
 msgid "%s DDR"
 msgstr "%s 次 DDR"
 
+msgid "%s G/Y"
+msgstr "%s 绿/黄"
+
 msgid "%s TX"
 msgstr "%s 包发送"
+
+msgid "%s XRDP %s · 2 Quads × 4 Cores × 16 HW Threads (128 Contexts)"
+msgstr "%s XRDP %s · 双 Quad × 4 核 × 16 硬件线程（共 128 独立上下文）"
+
+msgid "%s active"
+msgstr "%s 活跃"
 
 msgid "%s free"
 msgstr "空闲 %s"
@@ -78,47 +93,65 @@ msgstr "%s 次运算 · %s µs"
 msgid "%s pkts"
 msgstr "%s 包"
 
-msgid "100% Pure-Source ISA"
-msgstr "100% 纯源码 ISA"
+msgid "%s red"
+msgstr "%s 红丢"
 
-msgid "16,384 Blocks · Zero-Leak Free Ring"
-msgstr "16,384 块 · 零泄漏释放环"
+msgid "%s verified"
+msgstr "%s 已校验"
 
-msgid "160 HW Queues"
-msgstr "160 硬件队列"
+msgid "%s verified / %s miss"
+msgstr "%s 命中校验 / %s 未命中"
+
+msgid "+%d standby"
+msgstr "+%d 待命"
+
+msgid "+32 MiB FPM DDR3 TX · SBPM Used %s"
+msgstr "+32 MiB FPM DDR3 发送池 · SBPM 已用 %s"
+
+msgid "0/16 · BPCM Off"
+msgstr "0/16 · BPCM 断电"
+
+msgid "128 HW Thread Contexts"
+msgstr "128 硬件线程上下文"
+
+msgid "128-Slot RSS Q1 (CPU1)"
+msgstr "128槽 RSS Q1 (CPU1)"
+
+msgid "128-Slot RX Q0 (CPU0)"
+msgstr "128槽 RX Q0 (CPU0)"
+
+msgid "14-Check DoS HW Shield"
+msgstr "14项硬件防攻击护盾"
+
+msgid "16 HW Threads Gated"
+msgstr "16 硬件线程已断电"
 
 msgid "19-Domain BPCM Hardware Power Gating"
 msgstr "19 域 BPCM 硬件电源门控矩阵"
 
-msgid "1K Cache + 8K DDR · 288 Queues"
-msgstr "1K Cache + 8K DDR · 288 队列"
-
-msgid "1K Cache Slots"
-msgstr "缓存 1K 槽"
-
-msgid "2,044 PSRAM BNs · 65K FPM DDR TX"
-msgstr "2,044 PSRAM 块 · 65K FPM DDR 发送"
-
 msgid "2.5G Balanced"
 msgstr "2.5G 路由均衡"
 
-msgid "255.5K PSRAM + 428K RNR (SBPM Used %s)"
-msgstr "255.5K PSRAM + 428K RNR (SBPM 已用 %s)"
+msgid "255.5 KiB PSRAM · 2,044×128B BNs"
+msgstr "255.5 KiB 片上 PSRAM · 2,044×128B 块"
 
-msgid "288 HW Queues"
-msgstr "288 硬件队列"
+msgid "256-Bit Match Criteria"
+msgstr "256 位硬件匹配条件"
 
-msgid "288 Queues"
-msgstr "288 队列"
+msgid "2×Quad · %d / %d Cores"
+msgstr "双 Quad · %d / %d 核"
 
-msgid "2M PSRAM + 428K RNR (SBPM Used %s)"
-msgstr "2M PSRAM + 428K RNR（SBPM 已用 %s）"
+msgid "2×Runner Quad · 128 Threads"
+msgstr "双 Runner Quad · 128 线程"
 
 msgid "3-Port HW LAN LED Offload"
 msgstr "3 口硬件 LAN LED 卸载"
 
-msgid "32-byte key IPv6 forwarding offload in NATC table 0"
-msgstr "NATC 表 0 中基于 32 字节键的 IPv6 转发卸载"
+msgid "3-Tier Silicon Memory Hierarchy (%s KiB On-Chip + %d MiB FPM DDR3)"
+msgstr "片上 + DDR3 硬件存储布局（片上零等待 %s KiB + %d MiB FPM 发送池）"
+
+msgid "32 VIQ · 1,024 Reorder"
+msgstr "32 VIQ · 1,024 重排槽"
 
 msgid "32-byte key native IPv6 forwarding offload in NATC Table 1"
 msgstr "NATC 表 1 中基于 32 字节键的原生 IPv6 硬件转发卸载"
@@ -126,26 +159,29 @@ msgstr "NATC 表 1 中基于 32 字节键的原生 IPv6 硬件转发卸载"
 msgid "4-Core Pool ~%s Mpps"
 msgstr "4 核集群约 %s Mpps"
 
+msgid "4-engine CRC16 hash RAM + 64-entry overflow CAM (0x82e20000), packet-driven L2 FDB learned directly by Runner Core 4"
+msgstr "4 引擎 CRC16 哈希 RAM + 64 项溢出 CAM (0x82e20000)，由 Runner 核心 4 报文驱动直接学习片上二层转发表"
+
 msgid "5-Tuple"
 msgstr "五元组"
 
 msgid "512 MiB DDR3 memory controller"
 msgstr "512 MiB DDR3 内存控制器"
 
+msgid "60-bit (12b VID + 48b MAC) · Zero DDR Access"
+msgstr "60 位 (12b VID + 48b MAC) · 零 DDR 访问"
+
 msgid "64-Slot Host TX Ring"
 msgstr "64 槽位主机 TX 环"
 
-msgid "802.1Q VLAN push/pop actions via TC_SETUP_FT"
-msgstr "经由 TC_SETUP_FT 的 802.1Q VLAN 标签压入/剥离"
+msgid "802.1Q VLAN ID"
+msgstr "802.1Q VLAN ID"
 
-msgid "8K DDR Tables"
-msgstr "8K DDR 表"
+msgid "8× DMEM + CNTXT + PRED (18.5K/Core)"
+msgstr "8核 DMEM + CNTXT + PRED (18.5K/核)"
 
-msgid "8× Runner GEN4 Cluster"
-msgstr "8× Runner GEN4 集群"
-
-msgid "8× Runner SRAM + Context"
-msgstr "8× Runner SRAM + 上下文"
+msgid "ACL Drop / Proxy Steer"
+msgstr "ACL 丢弃 / 代理分流"
 
 msgid "ADC"
 msgstr "ADC 原值"
@@ -153,14 +189,20 @@ msgstr "ADC 原值"
 msgid "ADC %s · HOT 105°C · CRIT 130°C"
 msgstr "ADC %s · 预警 105°C · 过热 130°C"
 
-msgid "ALU / Bitfield Compute Verify"
-msgstr "ALU / 位域算力校验"
+msgid "AES-CE + ChaCha20-Poly1305 Ready"
+msgstr "AES-CE + ChaCha20-Poly1305 已就绪"
+
+msgid "AES-CE Only"
+msgstr "仅 AES-CE"
 
 msgid "ARM CCI-400 S3 Snoop"
 msgstr "ARM CCI-400 S3 缓存一致"
 
 msgid "ARMv8 PMUv3 Counters"
 msgstr "ARMv8 PMUv3 性能计数器"
+
+msgid "AVS Auto-Undervolted"
+msgstr "AVS 自动降压调优"
 
 msgid "Absent"
 msgstr "未检测到"
@@ -171,14 +213,20 @@ msgstr "操作失败"
 msgid "Active"
 msgstr "活动"
 
+msgid "Active (%d Rules)"
+msgstr "运行中（%d 条规则）"
+
+msgid "Active (Main Loop · State 6)"
+msgstr "运行中（主循环 · 状态 6）"
+
 msgid "Active (eth1..3 · 0x148)"
 msgstr "已启用（eth1..3 · 0x148）"
 
-msgid "Active Cores"
-msgstr "活跃核心"
+msgid "Active CAM Slots / Audits"
+msgstr "活跃 CAM 槽位 / 审计"
 
-msgid "Active NATC Flows"
-msgstr "活跃 NATC 流"
+msgid "Active Hardware TCAM Rules"
+msgstr "已生效 TCAM 硬件规则"
 
 msgid "Active NATC Flows (v4 + v6)"
 msgstr "活跃 NATC 流表 (IPv4 + IPv6)"
@@ -186,29 +234,53 @@ msgstr "活跃 NATC 流表 (IPv4 + IPv6)"
 msgid "Active NATC Hardware Flows"
 msgstr "活跃 NATC 硬件流表"
 
-msgid "Active NATC Hardware Flows & Physical Ports"
-msgstr "活跃 NATC 硬件流表与物理端口"
-
-msgid "Active NATC Verified %s · Miss %s · Ctrl %s"
-msgstr "活跃 NATC 校验 %s · 未命中 %s · 控制 %s"
+msgid "Active TCAM Rules"
+msgstr "活跃 TCAM 规则"
 
 msgid "Active · %s dropped"
 msgstr "已启用 · 已拦截 %s 包"
 
-msgid "Added +%s · Deleted -%s · Err %s"
-msgstr "已建 +%s · 已删 -%s · 错误 %s"
+msgid "Add Hardware TCAM Rule"
+msgstr "写入硬件 TCAM 规则"
+
+msgid "Add Hardware TCAM Rule (256-Bit Single-Cycle Key)"
+msgstr "新增硬件 TCAM 规则（256 位单周期查表键）"
 
 msgid "All"
 msgstr "全部"
 
+msgid "All 8/8 cores active (+ 14-Check DoS Shield + IPTV M2U/VXLAN + Core 7 Dual-CPU RX RSS Q1 + QUIC HW drop)"
+msgstr "全 8/8 核满血在线（+ 14项硬件防攻击 + IPTV 组播/VXLAN + 核心 7 双核硬件 RSS Q1 + QUIC 硬件拦截）"
+
+msgid "All TCAM hardware rules flushed"
+msgstr "已清空全部 TCAM 硬件规则"
+
+msgid "All fields are combined with AND; blank fields are hardware ternary wildcards (Don't Care). Lower slot index wins first."
+msgstr "所有填写条件按逻辑与（AND）组合，留空字段为硬件三态通配符（任意匹配）。槽位编号越小优先级越高。"
+
 msgid "Always On"
 msgstr "常供电"
+
+msgid "Any (0–63)"
+msgstr "任意（0–63）"
+
+msgid "Any (1–4094)"
+msgstr "任意（1–4094）"
+
+msgid "Any EtherType"
+msgstr "任意以太类型"
+
+msgid "Any Ingress Port"
+msgstr "任意入站网口"
+
+msgid "Any Protocol"
+msgstr "任意协议"
 
 msgid "Apply"
 msgstr "应用"
 
-msgid "Applying %s…"
-msgstr "正在应用 %s…"
+msgid "Applying CNPL trTCM policer on %s (%d Mbps)…"
+msgstr "正在为 %s 下发 CNPL trTCM 硬件限速 (%d Mbps)…"
 
 msgid "Applying role…"
 msgstr "正在应用角色…"
@@ -216,23 +288,44 @@ msgstr "正在应用角色…"
 msgid "Architecture"
 msgstr "架构实现"
 
+msgid "Armed (95°C -> 750 · 102°C -> 500 MHz)"
+msgstr "已就绪（95°C→750 · 102°C→500 MHz）"
+
 msgid "Armed · IRQ %d · cnt=%d"
 msgstr "已布防 · 中断 %d · 触发 %d 次"
+
+msgid "Auto (0–63)"
+msgstr "自动分配（0–63）"
 
 msgid "Auto BPCM Off"
 msgstr "测后自动断电"
 
+msgid "Auto Thermal Throttle Guard"
+msgstr "自动高温降频保护"
+
 msgid "Auto-Free ON"
 msgstr "硬件自动释放"
 
-msgid "BBUS parallel hardware accelerators (NATC / TCAM / CNPL / QM) and zero-copy PSRAM/DDR pools"
-msgstr "BBUS 并行硬件加速器（NATC / TCAM / CNPL / QM）与零拷贝 PSRAM/DDR 缓冲池"
+msgid "BBUS Shared Accelerators"
+msgstr "BBUS 共享硬件加速矩阵"
+
+msgid "BCM68560_B1 512 × 256-bit On-Chip Ternary Classifier (0x82e00000) · Shared BBUS Accelerator (0 Extra Runner Cores)"
+msgstr "BCM68560_B1 512 × 256 位片上三态硬件分类器（0x82e00000）· 共享 BBUS 加速器（零额外核心占用）"
 
 msgid "BCM68560_B1 NATC hardware flow offload & Phase A zero-PSRAM host datapath (32 MiB FPM DDR TX + GIC_SPI 128 IRQ)"
 msgstr "BCM68560_B1 NATC 硬件流卸载与零 PSRAM 主机数据通路（32 MiB FPM DDR 发送 + GIC_SPI 128 硬中断）"
 
-msgid "BCM68560_B1 PMC v3.1 / PVT sensor telemetry, 19-domain BPCM hardware power gating, CCI-400 S3 & Dying Gasp"
-msgstr "BCM68560_B1 PMC v3.1 / PVT 传感器遥测、19 域 BPCM 硬件电源门控、CCI-400 S3 与掉电保护"
+msgid "BCM68560_B1 PMC v3.1 / PVT sensor telemetry, BIU_PLL CPU frequency scaling, 19-domain BPCM power gating, CCI-400 S3 & Dying Gasp"
+msgstr "BCM68560_B1 PMC v3.1 / PVT 传感遥测、BIU_PLL CPU 调频、19 域 BPCM 硬件电源门控、CCI-400 S3 与掉电保护"
+
+msgid "BIU_PLL (0x0026) VCO / Ch0"
+msgstr "BIU_PLL（0x0026）VCO / Ch0"
+
+msgid "BIU_PLL 0x0026 · %d MHz"
+msgstr "BIU_PLL 0x0026 · %d MHz"
+
+msgid "BIU_PLL Ch2 (CCI-400 / BIU Bus)"
+msgstr "BIU_PLL Ch2（CCI-400 / BIU 总线）"
 
 msgid "BPCM Domain Power Control"
 msgstr "BPCM 硬件电源域控制"
@@ -245,9 +338,6 @@ msgstr "BPCM 断电 %d/%d"
 
 msgid "BPCM Power-Gate Sleep"
 msgstr "BPCM 断电休眠"
-
-msgid "BPCM Power-Gated"
-msgstr "BPCM 断电节能"
 
 msgid "BPCM Power-Gated Domains"
 msgstr "BPCM 硬件断电域"
@@ -264,6 +354,9 @@ msgstr "BPCM 电源域表不可用（bcm6856_sys 内核模块未加载）。"
 msgid "BPCM power-gated OFF (zero leakage)"
 msgstr "BPCM 硬件断电休眠（零漏电）"
 
+msgid "Balanced Cool (mdiv 3)"
+msgstr "均衡温控（mdiv 3）"
+
 msgid "Bit %s"
 msgstr "位 %s"
 
@@ -273,11 +366,32 @@ msgstr "阻止 198.18.0.0/15 与 53 端口写入 NATC 硬件流表，防止缓�
 msgid "Bound"
 msgstr "已绑定"
 
+msgid "Bound %d / %d Threads"
+msgstr "已绑 %d / %d 线程"
+
+msgid "Bound %d / 64T"
+msgstr "已绑 %d / 64 线程"
+
 msgid "Brahma-B53 ARMv8 AES-CE · 6.5 Gbps"
 msgstr "Brahma-B53 ARMv8 AES-CE 硬件加速 · 6.5 Gbps"
 
+msgid "Brahma-B53 CPU Clock Scaling & PMC v3.1 AVS"
+msgstr "Brahma-B53 CPU 硬件调频与 PMC v3.1 AVS"
+
+msgid "Brahma-B53 CPU clock switched glitch-free to %d MHz (Runner 1400 MHz & CCI-400 750 MHz untouched)"
+msgstr "Brahma-B53 CPU 已无毛刺切换至 %d MHz（Runner 1400 MHz 与 CCI-400 750 MHz 保持不变）"
+
+msgid "Broadcom XRDP 2×Quad · 128-Thread Topology & Memory Hierarchy"
+msgstr "博通 XRDP 双 Quad · 128 硬件线程拓扑与三层存储架构"
+
+msgid "Burst Pacer & 4Q TX QoS"
+msgstr "突发整形与 QoS"
+
 msgid "Bus / Reset GPIO"
 msgstr "总线 / 复位 GPIO"
+
+msgid "Bypass (0 ns)"
+msgstr "零开销旁路（0 ns）"
 
 msgid "Bypassed %s pkts"
 msgstr "已旁路 %s 包"
@@ -285,14 +399,38 @@ msgstr "已旁路 %s 包"
 msgid "CACHE_FLUSH readback of 28b pkt / 36b byte counters"
 msgstr "周期性 CACHE_FLUSH 回读 28 位报文 / 36 位字节计数"
 
+msgid "CIR / PIR Rate"
+msgstr "承诺 / 峰值速率"
+
+msgid "CNPL 96-Policer Hardware QoS (trTCM)"
+msgstr "CNPL 96 路硬件令牌桶 QoS (trTCM)"
+
+msgid "CNPL Hardware Policer Self-Test"
+msgstr "CNPL 硬件令牌桶自检"
+
+msgid "CNPL hardware policer active on %s (%d Mbps)"
+msgstr "CNPL 硬件限速已在 %s 生效 (%d Mbps)"
+
+msgid "CNPL hardware policer cleared on %s (Unlimited)"
+msgstr "已解除 %s 的 CNPL 硬件限速 (恢复不限速)"
+
+msgid "CNPL hardware policer engine not initialized."
+msgstr "CNPL 硬件令牌桶限速引擎未初始化。"
+
+msgid "CPU %s"
+msgstr "CPU %s"
+
+msgid "CPU clock change failed"
+msgstr "CPU 频率切换失败"
+
 msgid "Cancel"
 msgstr "取消"
 
 msgid "Checksum"
 msgstr "校验"
 
-msgid "Clean-Room Microcode"
-msgstr "洁净室微码"
+msgid "Clear Hits"
+msgstr "清零命中计数"
 
 msgid "Clear all active hardware-offloaded entries from NATC DDR table 0? Active connections will smoothly re-learn via TC_SETUP_FT."
 msgstr "确认清空 NATC DDR 表 0 中所有活跃硬件卸载流？现有连接将通过 TC_SETUP_FT 自动平滑重新学习。"
@@ -303,11 +441,11 @@ msgstr "点击「运行核心 7 硅片实测」将按需经 BPCM 唤醒核心 7�
 msgid "Click Run NATC HW Self-Test to verify NATC DDR table lookup and CACHE_FLUSH counter readback."
 msgstr "点击「运行 NATC 硬件自检」以校验 NATC DDR 查表与 CACHE_FLUSH 计数器回读功能。"
 
-msgid "Cluster Avg Load"
-msgstr "集群平均负载"
+msgid "Click Use to pre-fill common home-gateway 2.5G rules into the editor below"
+msgstr "点击「载入」将常见 2.5G 家庭网关规则填入下方编辑器，可按需修改后写入硬件"
 
-msgid "Cluster Profiles & Silicon Benchmark"
-msgstr "集群场景档位与硅片算力实测"
+msgid "Cluster Profiles & Core 7 Silicon Verification"
+msgstr "集群功耗档位与核心 7 硅片实测"
 
 msgid "Cluster profile switched to %s"
 msgstr "集群场景档位已切换为 %s"
@@ -321,6 +459,9 @@ msgstr "完整 luci.bcm6856-rnr 状态报文（XRDP + NATC + 平台温控基建�
 msgid "Confirm"
 msgstr "确认"
 
+msgid "Control"
+msgstr "操作"
+
 msgid "Core"
 msgstr "核心"
 
@@ -333,11 +474,11 @@ msgstr "核心 %d 自检"
 msgid "Core %d role set to %s"
 msgstr "核心 %d 角色已切换为 %s"
 
+msgid "Core %d · %s · %d/16 HW Threads Bound"
+msgstr "核心 %d · %s · 已绑定 %d/16 硬件线程"
+
 msgid "Core & WAN (0x1013) hardware-protected"
 msgstr "主核心与 WAN 域 (0x1013) 硬件锁定受保护"
-
-msgid "Core 0"
-msgstr "核心 0"
 
 msgid "Core 0 NATC fastpath cannot be halted"
 msgstr "核心 0 NATC 硬件快路径受保护，不可停机"
@@ -350,6 +491,9 @@ msgstr "仅留核心 0，核心 1–7 全部 BPCM 零漏电断电"
 
 msgid "Core 0 skips NATC for 198.18.0.0/15 & port 53 so mihomo Fake-IP traffic escalates cleanly to TPROXY without cache pollution"
 msgstr "核心 0 对 198.18.0.0/15 与 53 端口跳过 NATC 查表，使 mihomo Fake-IP 流量无污染直达 TPROXY"
+
+msgid "Core 1 Hardware QoS Queue"
+msgstr "核心 1 硬件 QoS 队列"
 
 msgid "Core 7 ALU / Bitfield"
 msgstr "核心 7 ALU / 位域算力"
@@ -375,17 +519,17 @@ msgstr "核心重置完成"
 msgid "Core started"
 msgstr "核心已启动"
 
-msgid "Cores 0–3 active, Cores 4–7 BPCM off"
-msgstr "核心 0–3 在线，核心 4–7 BPCM 硬件断电"
+msgid "Cores 0–4 active (NATC + Burst Pacer/QoS + L7 DPI + 128-Slot RX Q0 + HASH FDB), Cores 5–7 BPCM off"
+msgstr "核心 0–4 在线（NATC + 突发整形/QoS + L7 DPI + 128槽 RX Q0 + HASH FDB），核心 5–7 BPCM 断电"
 
-msgid "Cores 0–5 active + Fake-IP QUIC HW drop"
-msgstr "核心 0–5 在线 + 开启 Fake-IP QUIC 线速拦截"
-
-msgid "Critical"
-msgstr "过热告警"
+msgid "Current HW Thread & Program Counter (RNR_PC_STS)"
+msgstr "当前硬件线程与程序计数器 (RNR_PC_STS)"
 
 msgid "DDR Idx"
 msgstr "DDR 索引"
+
+msgid "DSCP→%d"
+msgstr "DSCP→%d"
 
 msgid "DT Ready"
 msgstr "设备树就绪"
@@ -393,17 +537,41 @@ msgstr "设备树就绪"
 msgid "Decoupled"
 msgstr "读写锁解耦"
 
-msgid "Delta"
-msgstr "差值"
+msgid "Delete"
+msgstr "删除"
+
+msgid "Delete TCAM Rule #%d"
+msgstr "删除 TCAM 规则 #%d"
+
+msgid "Delete failed"
+msgstr "删除失败"
+
+msgid "Destination IPv4 / CIDR"
+msgstr "目的 IPv4 / CIDR"
+
+msgid "Destination MAC (or MAC/mask)"
+msgstr "目的 MAC（或 MAC/掩码）"
+
+msgid "Destination Port (or port/mask)"
+msgstr "目的端口（或 端口/掩码）"
 
 msgid "Device Tree / Driver"
 msgstr "设备树 / 驱动状态"
 
+msgid "Direct %s · QoS Classify %s"
+msgstr "直通 %s · QoS 分类 %s"
+
+msgid "Direct / QoS Classified"
+msgstr "强制直通 / QoS 分类"
+
 msgid "Direct HW Offload %s%%"
 msgstr "直连硬件卸载率 %s%%"
 
-msgid "Direct hardware counters from NATC (IPv4 Tbl0 + IPv6 Tbl1), FPM 32 MiB DDR pool, SBPM 255.5 KiB PSRAM, QM, TCAM, and CNPL"
-msgstr "直读 NATC（IPv4 表 0 + IPv6 表 1）、FPM 32 MiB DDR 池、SBPM 255.5 KiB PSRAM、QM、TCAM 与 CNPL 硬件计数器"
+msgid "Direct NATC Fastpath"
+msgstr "强制 NATC 硬件直通"
+
+msgid "Direct hardware counters from NATC (IPv4 Tbl0 + IPv6 Tbl1), FPM 32 MiB DDR pool, SBPM 255.5 KiB PSRAM, QM, TCAM, CNPL QoS, and HASH FDB"
+msgstr "直接读取 NATC (IPv4 表 0 + IPv6 表 1)、FPM 32 MiB DDR 池、SBPM 255.5 KiB 片上内存、QM、TCAM、CNPL QoS 与 HASH FDB 实时硬件计数"
 
 msgid "Disabled"
 msgstr "已禁用"
@@ -420,6 +588,18 @@ msgstr "断开"
 msgid "Download JSON Snapshot"
 msgstr "下载 JSON 快照"
 
+msgid "Drop UDP/443 QUIC"
+msgstr "线速丢弃 UDP/443 QUIC"
+
+msgid "Dst "
+msgstr "目的 "
+
+msgid "Dual Watchdog (WDT0 + WDT1)"
+msgstr "双硬件看门狗 (WDT0 + WDT1)"
+
+msgid "Dual-Quad Online Cores"
+msgstr "双 Quad 在线核心"
+
 msgid "Dual-Stack NATC Fastpath"
 msgstr "双栈 NATC 快路径"
 
@@ -435,8 +615,8 @@ msgstr "掉电保护中断 %s · 触发 %s 次"
 msgid "Dying Gasp Off"
 msgstr "掉电保护未启用"
 
-msgid "EWMA %s pps · Peak %s pps · Offload %s%% · %s µs"
-msgstr "均速 %s pps · 峰值 %s pps · 卸载率 %s%% · 耗时 %s µs"
+msgid "Eco Quiet (mdiv 4)"
+msgstr "节能静音（mdiv 4）"
 
 msgid "Egress Port"
 msgstr "出口端口"
@@ -444,17 +624,26 @@ msgstr "出口端口"
 msgid "Enabled"
 msgstr "已启用"
 
-msgid "Enabling NATC flow engine…"
-msgstr "正在启用 NATC 流表引擎…"
-
 msgid "Enabling NATC hardware fastpath…"
 msgstr "正在启用 NATC 硬件快路径…"
+
+msgid "Engine Fault"
+msgstr "引擎异常"
 
 msgid "Errors / Drops"
 msgstr "异常 / 丢弃"
 
+msgid "EtherType"
+msgstr "以太类型"
+
 msgid "Executing NATC hardware table add / lookup / delete verification…"
 msgstr "正在执行 NATC 硬件流表添加 / 查表 / 删除校验…"
+
+msgid "Exempt Host to Direct"
+msgstr "指定设备免代理直通"
+
+msgid "Exempt a NAS / gaming host from proxy guard and allow direct NATC offload"
+msgstr "豁免 NAS / 游戏主机绕过代理防护锁，允许直接走 NATC 硬件快路径"
 
 msgid "FAIL"
 msgstr "失败"
@@ -465,26 +654,11 @@ msgstr "FPM 32 MiB 已启用"
 msgid "FPM 32 MiB DDR TX"
 msgstr "FPM 32 MiB DDR 发送"
 
-msgid "FPM Avail Tokens · WRED Drops %s"
-msgstr "FPM 可用令牌 · WRED 丢弃 %s"
-
 msgid "FPM Idle"
 msgstr "FPM 空闲"
 
-msgid "FPM Tokens & QM"
-msgstr "FPM 令牌与 QM"
-
-msgid "FP_FREE_RING Zero-Leak"
-msgstr "FP_FREE_RING 零泄漏"
-
-msgid "FT Bound"
-msgstr "流表已绑定"
-
-msgid "FW %s"
-msgstr "微码 %s"
-
-msgid "Failed to flush flows"
-msgstr "清空流表失败"
+msgid "Failed to program TCAM rule"
+msgstr "写入 TCAM 硬件规则失败"
 
 msgid "Failed to sleep idle cores"
 msgstr "休眠空闲核心失败"
@@ -495,8 +669,17 @@ msgstr "切换硬件卸载状态失败"
 msgid "Failed to toggle Si32192 SLIC reset"
 msgstr "切换 Si32192 语音芯片复位状态失败"
 
+msgid "Failed to toggle TCAM"
+msgstr "切换 TCAM 引擎状态失败"
+
+msgid "Failed to update CNPL policer"
+msgstr "更新 CNPL 硬件限速策略失败"
+
 msgid "Failed to update Runner policy"
 msgstr "更新 Runner 快路径策略失败"
+
+msgid "Failed to update TCAM rule"
+msgstr "更新 TCAM 规则状态失败"
 
 msgid "Failed to update feature"
 msgstr "更新卸载特性失败"
@@ -507,35 +690,26 @@ msgstr "Fake-IP 与 DNS 硬件直通旁路"
 msgid "Fake-IP & DNS Lock"
 msgstr "Fake-IP 与 DNS 防污染锁"
 
-msgid "Fake-IP 198.18 Guard"
-msgstr "Fake-IP 198.18 防护"
-
 msgid "Fake-IP 198.18.0.0/15"
 msgstr "Fake-IP 198.18.0.0/15"
 
 msgid "Fake-IP QUIC HW Dropper"
 msgstr "Fake-IP QUIC 线速硬件拦截"
 
-msgid "Fake-IP Zero-Leak HW Guard"
-msgstr "Fake-IP 防泄漏哨兵"
-
-msgid "Fake-IP/DNS Probes %s Clean · Leaks %s · NATC %s"
-msgstr "Fake-IP/DNS 探针 %s 次纯净 · 泄漏 %s · NATC %s"
-
 msgid "Fanless Eco"
 msgstr "无风扇静音节能"
-
-msgid "Fault"
-msgstr "故障"
 
 msgid "Filter IP / port / iface…"
 msgstr "筛选 IP / 端口 / 接口…"
 
-msgid "Flow & Proxy EWMA Telemetry"
-msgstr "流表与代理遥测"
-
 msgid "Flush"
 msgstr "清空"
+
+msgid "Flush All"
+msgstr "清空全部"
+
+msgid "Flush All TCAM Rules"
+msgstr "清空全部 TCAM 规则"
 
 msgid "Flush Flows"
 msgstr "清空流表"
@@ -543,14 +717,17 @@ msgstr "清空流表"
 msgid "Flush NATC Flow Table"
 msgstr "清空 NATC 流表"
 
-msgid "Flush NATC Flows"
-msgstr "清空 NATC 流表"
-
 msgid "Flush failed"
 msgstr "清空流表失败"
 
-msgid "Flushing NATC hardware flow table…"
-msgstr "正在清空 NATC 硬件流表…"
+msgid "Force Direct NATC Fastpath"
+msgstr "强制直通 NATC 硬件快路径"
+
+msgid "Force Proxy Bypass (mihomo TPROXY)"
+msgstr "强制走透明代理（mihomo TPROXY）"
+
+msgid "Force a specific LAN host CIDR to bypass NATC and enter ARM64 mihomo TPROXY"
+msgstr "强制指定局域网设备 CIDR 跳过 NATC 快路径，直接送入 ARM64 mihomo TPROXY"
 
 msgid "Forwarding & Host Offload"
 msgstr "转发与主机加速"
@@ -561,14 +738,26 @@ msgstr "全双工"
 msgid "Full Performance"
 msgstr "全核性能满血"
 
+msgid "Full Performance (mdiv 2)"
+msgstr "满血性能（mdiv 2）"
+
 msgid "Full RPC JSON Telemetry Snapshot"
 msgstr "完整 RPC JSON 遥测快照"
+
+msgid "G / Y / R Packets"
+msgstr "绿 / 黄 / 红 计数"
 
 msgid "GN28L97B BoB Optical DDM"
 msgstr "GN28L97B BoB 光模块 DDM"
 
-msgid "Global Used %s / %s · UG0 %s"
-msgstr "全局已用 %s / %s · UG0 %s"
+msgid "Gaming / VoIP RT Q0"
+msgstr "游戏 / 语音低延迟 Q0"
+
+msgid "Gated"
+msgstr "已断电"
+
+msgid "Glitch-free BIU_PLL Ch0 post-divider scaling keeps VCO (3000 MHz), CCI-400 (750 MHz), all 8 Runner cores (1400 MHz RDPPLL), and PMC v3.1 AVS completely untouched — zero packet drop and zero PLL unlock."
+msgstr "无毛刺 BIU_PLL Ch0 后分频调节不会解锁 VCO（3000 MHz），CCI-400（750 MHz）、8 核 Runner（1400 MHz RDPPLL）与 PMC v3.1 闭环 AVS 全程不受影响——零丢包、零锁相环失锁。"
 
 msgid "Grant access to BCM6856 Runner & NATC transparent offload dashboard"
 msgstr "授予访问 BCM6856 Runner 与 NATC 透明硬件卸载管理页面的权限"
@@ -576,8 +765,17 @@ msgstr "授予访问 BCM6856 Runner 与 NATC 透明硬件卸载管理页面的�
 msgid "Guarded %s flows"
 msgstr "已拦截入表 %s 条流"
 
-msgid "HSSPI CS1 · GPIO %s · PCM/ISI %s · IRQ %s · ROM DSP"
-msgstr "HSSPI CS1 · GPIO %s · PCM/ISI %s · IRQ %s · ROM DSP"
+msgid "HASH 2,112-Entry On-Chip L2 FDB Engine"
+msgstr "HASH 2,112 项片上 L2 FDB 硬件引擎"
+
+msgid "HASH HW L2 FDB Engine"
+msgstr "HASH 硬件 L2 FDB"
+
+msgid "HASH Silicon FDB Self-Test"
+msgstr "HASH 片上 FDB 硬件自检"
+
+msgid "HW 256b TCAM Hits"
+msgstr "硬件 256b TCAM 命中"
 
 msgid "HW Block"
 msgstr "硬件引擎"
@@ -585,8 +783,17 @@ msgstr "硬件引擎"
 msgid "HW Cycle Profiler Active"
 msgstr "硬件周期剖析已启用"
 
+msgid "HW Drop %s · Proxy Bypass %s"
+msgstr "硬件丢弃 %s · 代理旁路 %s"
+
+msgid "HW Drop (0% CPU)"
+msgstr "硬件线速丢弃（0% CPU）"
+
 msgid "HW Flow Counters"
 msgstr "硬件流计数"
+
+msgid "HW Hits"
+msgstr "硬件命中"
 
 msgid "HW LED bit 3 (GPIO 48)"
 msgstr "硬件 LED 位 3 (GPIO 48)"
@@ -597,20 +804,26 @@ msgstr "硬件 LED 位 6 (GPIO 51)"
 msgid "HW LED bit 8 (GPIO 53)"
 msgstr "硬件 LED 位 8 (GPIO 53)"
 
+msgid "HW Multi-Hit Errors"
+msgstr "硬件多重命中异常"
+
 msgid "HW Offload"
 msgstr "硬件卸载"
 
 msgid "HW Packets / Bytes"
 msgstr "硬件报文 / 字节"
 
+msgid "HW Profiler Avg Load"
+msgstr "硬件周期平均负载"
+
 msgid "HW Profiler Standby"
 msgstr "硬件剖析待命"
 
+msgid "HW Searches %s · Hit Rate %s"
+msgstr "硬件查表 %s · 命中率 %s"
+
 msgid "Half Duplex"
 msgstr "半双工"
-
-msgid "Halt & Sleep"
-msgstr "停机休眠"
 
 msgid "Halt Runner Core %d and put it into sleep state?"
 msgstr "确认停止 Runner 核心 %d 并使其进入休眠状态？"
@@ -633,8 +846,14 @@ msgstr "正在休眠核心…"
 msgid "Hardware Acceleration"
 msgstr "芯片硬件加速"
 
-msgid "Hardware Block"
-msgstr "硬件模块"
+msgid "Hardware Action"
+msgstr "硬件执行动作"
+
+msgid "Hardware Capacity"
+msgstr "硬件表容量"
+
+msgid "Hardware Classifier (TCAM)"
+msgstr "硬件分类 (TCAM)"
 
 msgid "Hardware Entropy (RNG)"
 msgstr "硬件真随机数（RNG）"
@@ -648,35 +867,38 @@ msgstr "通过 NATC + XRDP TCAM 查表实现硬件二层桥接"
 msgid "Hardware Offload Capabilities"
 msgstr "硬件卸载能力矩阵"
 
-msgid "Hardware PPPoE session framing for WAN acceleration"
-msgstr "用于 WAN 加速的硬件 PPPoE 会话封装卸载"
-
 msgid "Hardware Pipeline (XRDP)"
 msgstr "硬件管线 (XRDP)"
+
+msgid "Hardware Scheduler Policy (RNR_SCH_CFG)"
+msgstr "硬件线程调度策略 (RNR_SCH_CFG)"
+
+msgid "Hardware TCAM 256-bit ternary & 16B Context RAM self-test passed"
+msgstr "TCAM 硬件 256 位三态掩码与 16B 上下文 RAM 自检通过"
+
+msgid "Hardware TCAM Silicon Verification"
+msgstr "TCAM 硬件硅片自检"
+
+msgid "Hardware TCAM driver is not initialized (bcm6856_natc module missing or TCAM MMIO unavailable)."
+msgstr "硬件 TCAM 驱动未就绪（bcm6856_natc 模块未加载或 TCAM MMIO 不可用）。"
+
+msgid "Hardware TCAM ingress classifier enabled"
+msgstr "TCAM 硬件入站分类器已启用"
+
+msgid "Hardware TCAM ingress classifier paused (0-cycle bypass)"
+msgstr "TCAM 硬件入站分类器已暂停（零周期旁路）"
+
+msgid "Hardware TCAM self-test failed"
+msgstr "硬件 TCAM 自检失败"
 
 msgid "Hardware VLAN"
 msgstr "硬件 VLAN"
 
+msgid "Hardware Watchdogs (WDT0 / WDT1)"
+msgstr "硬件看门狗 (WDT0 / WDT1)"
+
 msgid "Hardware island power-gating via PMC v3.1 PMB; core buses and WAN SerDes/QEGPHY (0x1013) are locked against gating"
 msgstr "通过 PMC v3.1 PMB 实现片上硬件岛独立断电；核心总线与 WAN SerDes/QEGPHY (0x1013) 已锁定防误断电"
-
-msgid "Heartbeat"
-msgstr "心跳"
-
-msgid "Heartbeat Active"
-msgstr "心跳活跃"
-
-msgid "Heartbeat Guard & Monitor"
-msgstr "心跳守护与监控"
-
-msgid "Heartbeat Stalled"
-msgstr "心跳停滞"
-
-msgid "Heartbeat count: %s"
-msgstr "心跳计数：%s"
-
-msgid "Heartbeats"
-msgstr "心跳计数"
 
 msgid "Hit Rate %s · Tbl0 %s / Tbl1 %s"
 msgstr "命中率 %s · 表 0 %s / 表 1 %s"
@@ -687,11 +909,14 @@ msgstr "主机桥接"
 msgid "Host Bridge Mode"
 msgstr "主机桥接模式"
 
+msgid "IPTV M2U & VXLAN/GRE"
+msgstr "IPTV 组播与 VXLAN/GRE"
+
+msgid "IPv4 DSCP Remark"
+msgstr "IPv4 DSCP 硬件重标"
+
 msgid "IPv6 Dual-Stack Fastpath"
 msgstr "IPv6 双栈硬件快路径"
-
-msgid "IPv6 Offload"
-msgstr "IPv6 卸载"
 
 msgid "IPv6 Offload (Tbl 1)"
 msgstr "IPv6 硬件卸载 (表 1)"
@@ -708,11 +933,38 @@ msgstr "空闲"
 msgid "Inactive"
 msgstr "未激活"
 
+msgid "Inactive (State %d)"
+msgstr "未激活（状态 %d）"
+
+msgid "Ingress Port"
+msgstr "入站网口"
+
+msgid "Invalidate all hardware TCAM entries and clear saved TCAM rules? Core 0 will automatically enter 3-cycle bypass mode."
+msgstr "确认失效全部硬件 TCAM 表项并清空已保存的规则？核心 0 将自动切回 3 周期旁路模式。"
+
+msgid "Isolated"
+msgstr "独立隔离"
+
+msgid "Keep Original DSCP"
+msgstr "保持原始 DSCP"
+
+msgid "Kernel Crypto (AES-CE / ChaCha20)"
+msgstr "内核加密加速 (AES-CE / ChaCha20)"
+
+msgid "Key Format / Latency"
+msgstr "键值格式 / 延迟"
+
 msgid "Keyhole kh=2 (0xffb20130)"
 msgstr "通道 kh=2 (0xffb20130)"
 
 msgid "L3 Forward"
 msgstr "三层转发"
+
+msgid "L4 Protocol"
+msgstr "传输层协议"
+
+msgid "L7 DPI & Domain Audit"
+msgstr "L7 DPI 与域名审计"
 
 msgid "LOS / Telemetry Source"
 msgstr "光信号丢失 / 遥测来源"
@@ -735,14 +987,8 @@ msgstr "传统单槽"
 msgid "Level"
 msgstr "电压电平"
 
-msgid "Live Detail"
-msgstr "实时明细"
-
 msgid "Live NATC DDR table 0 flow entries with 28-bit packet / 36-bit byte hardware counters"
 msgstr "实时 NATC DDR 表 0 硬件流条目（含 28 位报文 / 36 位字节硬件计数）"
-
-msgid "Live NATC DDR table 0 flow entries, UNIMAC physical links, and board companion hardware"
-msgstr "实时 NATC DDR 表 0 硬件流条目、UNIMAC 物理网口链路与板载外设状态"
 
 msgid "Live Register Detail"
 msgstr "实时寄存器明细"
@@ -750,32 +996,35 @@ msgstr "实时寄存器明细"
 msgid "Live link speed, traffic counters, TC_SETUP_FT flowtable bindings, and hardware LED mapping"
 msgstr "实时链路速率、收发统计、TC_SETUP_FT 流表绑定与硬件 LED 映射"
 
-msgid "Load %s · %d Flows"
-msgstr "负载 %s · %d 条流"
-
 msgid "Lock-free hardware ADC telemetry via PROCMON PMB keyhole 2"
 msgstr "经 PROCMON PMB 通道 2 无锁读取硬件 ADC 电压遥测"
 
 msgid "Lock-free kernel sysfs telemetry"
 msgstr "内核 sysfs 无锁实时遥测"
 
-msgid "MMIO Base"
-msgstr "MMIO 基址"
+msgid "Locked"
+msgstr "已锁定"
+
+msgid "Maestro PMC v3.1 Closed-Loop AVS"
+msgstr "Maestro PMC v3.1 闭环 AVS"
 
 msgid "Mask %s"
 msgstr "掩码 %s"
 
-msgid "Master Core 0 NATC fastpath & nftables TC_SETUP_FT switch"
-msgstr "核心 0 NATC 硬件快路径与 nftables TC_SETUP_FT 总开关"
+msgid "Match DSCP (0–63)"
+msgstr "匹配 DSCP（0–63）"
+
+msgid "Match DSCP EF (46) UDP traffic into hardware Q0 RT queue with EF remark"
+msgstr "将 DSCP EF (46) 的 UDP 游戏/语音流量直接送入硬件 Q0 实时队列并重标 EF"
 
 msgid "Measured"
 msgstr "实测值"
 
-msgid "Microcode / State"
-msgstr "微码 / 状态"
+msgid "Measured CPU Clock (PMCCNTR)"
+msgstr "实测 CPU 主频（PMCCNTR）"
 
-msgid "Miss %s · DDR Req %s · Evict %s"
-msgstr "未命中 %s · DDR 请求 %s · 驱逐 %s"
+msgid "Microcode"
+msgstr "微码引擎"
 
 msgid "N/A"
 msgstr "不可用"
@@ -783,20 +1032,17 @@ msgstr "不可用"
 msgid "NAT / Rewrite"
 msgstr "NAT / 改写"
 
+msgid "NATC %d · HASH 2K · CNPL 96"
+msgstr "NATC %d流 · HASH 2K · CNPL 96路"
+
 msgid "NATC Cache Hits %s · Fastpath Hits %s · Drops %s"
 msgstr "NATC 缓存命中 %s · 快路径命中 %s · 丢弃 %s"
-
-msgid "NATC Dual-Stack Flow Auditor"
-msgstr "NATC 双栈巡检"
 
 msgid "NATC Dual-Stack Latency"
 msgstr "NATC 双栈查表延迟"
 
 msgid "NATC Fastpath"
 msgstr "NATC 硬件快路径"
-
-msgid "NATC Flow Engine"
-msgstr "NATC 流表引擎"
 
 msgid "NATC Hardware Fastpath"
 msgstr "NATC 硬件快路径"
@@ -813,47 +1059,17 @@ msgstr "NATC 三层 IPv4"
 msgid "NATC Projected Rate"
 msgstr "NATC 单核推算速率"
 
-msgid "NATC Ready"
-msgstr "NATC 就绪"
-
-msgid "NATC Shadow Health Patrol"
-msgstr "NATC 旁路健康巡检"
-
-msgid "NATC Standby"
-msgstr "NATC 待机"
-
-msgid "NATC Tbl0 IPv4 + Tbl1 IPv6"
-msgstr "NATC 表 0 IPv4 + 表 1 IPv6"
-
-msgid "NATC flow engine disabled"
-msgstr "NATC 流表引擎已关闭"
-
-msgid "NATC flow engine enabled"
-msgstr "NATC 流表引擎已启用"
-
 msgid "NATC hardware fastpath enabled"
 msgstr "NATC 硬件快路径已启用"
-
-msgid "NATC hardware flow table flushed"
-msgstr "NATC 硬件流表已清空"
-
-msgid "NATC hardware self-test failed"
-msgstr "NATC 硬件自检失败"
-
-msgid "NATC hardware self-test passed"
-msgstr "NATC 硬件自检通过"
-
-msgid "NATC hardware self-test skipped"
-msgstr "NATC 硬件自检已跳过"
 
 msgid "NATC table 0 flushed"
 msgstr "NATC 表 0 已清空"
 
+msgid "Name"
+msgstr "规则名称"
+
 msgid "Native IPv6 TCP/UDP L3 routing offloaded via NATC Table 1 (32-byte key, 8,192 flows, zero checksum recompute)"
 msgstr "经由 NATC 表 1 硬件卸载原生 IPv6 TCP/UDP 三层路由（32 字节键、8,192 条流、免重算校验和）"
-
-msgid "No DDM"
-msgstr "无 DDM 遥测"
 
 msgid "No RX"
 msgstr "无接收光"
@@ -861,8 +1077,8 @@ msgstr "无接收光"
 msgid "No Runner core telemetry reported."
 msgstr "暂未上报 Runner 核心遥测数据。"
 
-msgid "No XRDP hardware telemetry available."
-msgstr "暂无 XRDP 硬件模块遥测数据。"
+msgid "No TCAM rules configured — Core 0 is running in 3-cycle bypass mode (0 ns lookup overhead). Add a rule above or pick a preset."
+msgstr "当前未配置 TCAM 规则 — 核心 0 处于 3 周期零开销旁路状态。可在上方选择预设或新建硬件规则。"
 
 msgid "No active NATC hardware flows match the current filter."
 msgstr "当前筛选条件下无匹配的 NATC 活跃硬件流。"
@@ -882,8 +1098,8 @@ msgstr "暂无核心诊断记录。"
 msgid "No data"
 msgstr "暂无数据"
 
-msgid "Normal"
-msgstr "正常"
+msgid "Non-destructive silicon self-test on reserved slot #509 (does not disturb active user rules #0–#63)."
+msgstr "在保留槽位 #509 上执行无损硅片自检（完全不影响已生效的 #0–#63 用户规则）。"
 
 msgid "Not Run"
 msgstr "未运行"
@@ -906,35 +1122,32 @@ msgstr "关闭 (放行 QUIC)"
 msgid "Offline"
 msgstr "离线"
 
-msgid "Offload Features & Role Control"
-msgstr "卸载特性与角色控制"
+msgid "On-Chip + DDR3 HW Pools"
+msgstr "片上 + DDR3 硬件池"
 
-msgid "On-Chip SRAM Patrol"
-msgstr "片上 SRAM 巡检"
+msgid "On-Chip SWREG 0 (1.0D Vcore)"
+msgstr "片上 SWREG 0（1.0D 核心电压）"
 
-msgid "On-Chip Zero-Wait Memory"
-msgstr "片上零等待内存"
-
-msgid "On-Chip Zero-Wait Memory Layout (%s KiB Total)"
-msgstr "片上零等待内存布局 (共 %s KiB)"
+msgid "On-Demand Silicon Verify"
+msgstr "按需硅片验证"
 
 msgid "Online"
 msgstr "在线"
 
-msgid "Online Cores"
-msgstr "在线核心"
-
-msgid "Open ONU Status"
-msgstr "跳转 ONU 状态"
-
-msgid "Optical BOSA"
-msgstr "光模块 BOSA"
+msgid "Online %d / 4"
+msgstr "在线 %d / 4 核"
 
 msgid "Optical BOSA (GN28L97B)"
 msgstr "光口 BOSA（GN28L97B）"
 
 msgid "PASS"
 msgstr "通过"
+
+msgid "PC %s · LD %s · ACC %s · IO %s · ST %s · JMP %s"
+msgstr "PC %s · 访存 %s · 加速 %s · IO %s · 存储 %s · 分支失误 %s"
+
+msgid "PC %s · v4 %s · v6 %s · TCAM %s · Freed %s"
+msgstr "PC %s · v4 %s · v6 %s · TCAM %s · 释放 %s"
 
 msgid "PC / Ret"
 msgstr "PC / 返回"
@@ -951,6 +1164,12 @@ msgstr "PCIe Gen2 端口 2（主板未焊接）"
 msgid "PCM / ISI GPIOs"
 msgstr "PCM / ISI 语音引脚"
 
+msgid "PER_UP %d µs"
+msgstr "硬件回填 %d µs"
+
+msgid "PER_UP Off"
+msgstr "回填已关闭"
+
 msgid "PMB Addr"
 msgstr "PMB 地址"
 
@@ -963,8 +1182,23 @@ msgstr "硬件已断电"
 msgid "PPPoE Encap"
 msgstr "PPPoE 封装"
 
-msgid "Peak"
-msgstr "峰值"
+msgid "Packet-Driven Ready"
+msgstr "报文驱动待命"
+
+msgid "Packets"
+msgstr "已处理报文"
+
+msgid "Packets handled: %s"
+msgstr "已处理真实报文：%s"
+
+msgid "Packs Port + VLAN + EtherType + IPv4 CIDR + Proto + DSCP + L4 Ports + SMAC/DMAC into one 32-byte TCAM lookup"
+msgstr "单次 32 字节硬件查表同时匹配网口、VLAN、以太类型、IPv4 CIDR、协议、DSCP、四层端口与源/目的 MAC"
+
+msgid "Per-core CNTXT thread binding, hardware scheduler state & RNR_STALL_CNT pipeline counters (business dashboards live in their own tabs)"
+msgstr "每核心 CNTXT 硬件线程绑定、调度器策略与 RNR_STALL_CNT 流水线计数（各具体业务看板请前往对应专属页面）"
+
+msgid "Per-rule Core 0 TCAM hit counters reset"
+msgstr "已清零核心 0 各规则 TCAM 命中计数"
 
 msgid "Phase A hardware offloads, brownout laser safety, and power-saving controls"
 msgstr "底层硬件加速基建、掉电光模块保护与节能门控"
@@ -972,8 +1206,17 @@ msgstr "底层硬件加速基建、掉电光模块保护与节能门控"
 msgid "Phase B heterogenous split: direct IPv4/IPv6 at 2.5G wire-speed in Runner NATC, Fake-IP proxy traffic to Brahma-B53 ARMv8 AES-CE"
 msgstr "异构分流架构：直连 IPv4/IPv6 由 Runner NATC 2.5G 线速转发，Fake-IP 代理流量直送 Brahma-B53 ARMv8 AES-CE 硬件加解密"
 
+msgid "Pipeline Counters"
+msgstr "流水线硬件计数"
+
+msgid "Pipeline Stalls (RNR_STALL_CNT1/2) · LD %s · ACC %s · IO %s · ST %s · JMP Miss %s"
+msgstr "硬件管线停顿 (RNR_STALL_CNT1/2) · 载入 %s · 加速器 %s · IO %s · 存储 %s · 分支未命中 %s"
+
 msgid "Platform Hardware Infrastructure"
 msgstr "平台基建与安全硬件"
+
+msgid "Please specify at least one match condition (Port, VLAN, CIDR, Protocol, Port, DSCP, or MAC)."
+msgstr "请至少填写一项匹配条件（网口、VLAN、CIDR、协议、端口、DSCP 或 MAC）。"
 
 msgid "Policy %s"
 msgstr "策略掩码 %s"
@@ -984,8 +1227,11 @@ msgstr "物理池 %s · 失败 %s"
 msgid "Pool 1 ON"
 msgstr "池 1 已开启"
 
-msgid "Pool Active"
-msgstr "池已就绪"
+msgid "Port"
+msgstr "端口"
+
+msgid "Port "
+msgstr "网口 "
 
 msgid "Port %s"
 msgstr "端口 %s"
@@ -1020,11 +1266,32 @@ msgstr "供电状态"
 msgid "Power-gate OFF BPCM hardware domain %s (%s) to save power and reduce SoC temperature?"
 msgstr "确认对 BPCM 硬件电源域 %s (%s) 断电休眠以降低功耗与芯片温度？"
 
+msgid "Preset loaded into rule editor: %s — adjust IP/port if needed and click Add Hardware TCAM Rule."
+msgstr "已载入预设「%s」至下方编辑器 — 按需修改 IP/端口后点击「写入硬件 TCAM 规则」。"
+
 msgid "Primary Counter"
 msgstr "主计数"
 
-msgid "Processed / Ops"
-msgstr "已处理 / 操作数"
+msgid "Priority Slot (0 = Highest)"
+msgstr "优先级槽位（0 最高）"
+
+msgid "Priority slot must be a number between 0 and 63 (or blank for Auto)."
+msgstr "优先级槽位必须是 0 到 63 之间的整数（或留空自动分配）。"
+
+msgid "Priority-ordered hardware ternary rules (slot #0 highest priority); rules persist in /etc/config/bcm6856_rnr"
+msgstr "按优先级顺序匹配的硬件三态规则（#0 优先级最高），规则自动持久化至 /etc/config/bcm6856_rnr"
+
+msgid "Private SRAM 202 KiB"
+msgstr "Quad 私有 SRAM 202 KiB"
+
+msgid "Private Split SRAM: 32 KiB IMEM + 16 KiB DMEM + 1.5 KiB CNTXT (16×96B) + 1 KiB PRED = 50.5 KiB"
+msgstr "核心私有分离 SRAM：32 KiB IMEM 指令 + 16 KiB DMEM 数据 + 1.5 KiB CNTXT (16×96B上下文) + 1 KiB PRED 谓词 = 50.5 KiB"
+
+msgid "Processing"
+msgstr "报文处理中"
+
+msgid "Processing · +%s/s"
+msgstr "处理中 · +%s/s"
 
 msgid "Prod %s · Cons %s"
 msgstr "生产指针 %s · 消费指针 %s"
@@ -1032,14 +1299,17 @@ msgstr "生产指针 %s · 消费指针 %s"
 msgid "Profile switch failed"
 msgstr "场景档位切换失败"
 
+msgid "Programming 256-bit ternary entry into BCM68560_B1 TCAM hardware…"
+msgstr "正在将 256 位三态表项写入 BCM68560_B1 硬件 TCAM…"
+
 msgid "Protected"
 msgstr "受保护"
 
 msgid "Proto"
 msgstr "协议"
 
-msgid "Pure-Source ISA v41 · %d MHz"
-msgstr "纯源码 ISA v41 · %d MHz"
+msgid "Proxy Bypass (mihomo)"
+msgstr "强制走代理（mihomo）"
 
 msgid "Pure-source ROM DSP (zero PRAM blobs)"
 msgstr "纯源码 ROM DSP（零闭源 PRAM 固件）"
@@ -1047,14 +1317,68 @@ msgstr "纯源码 ROM DSP（零闭源 PRAM 固件）"
 msgid "Putting idle Runner cores to sleep…"
 msgstr "正在休眠空闲 Runner 核心…"
 
+msgid "Q0 %s · Q1 %s · IER %s"
+msgstr "Q0 %s · Q1 %s · IER %s"
+
+msgid "Q0 · RT"
+msgstr "Q0 · 实时队列"
+
+msgid "Q0 · Real-Time (Game / VoIP)"
+msgstr "Q0 · 实时优先（游戏 / 语音）"
+
+msgid "Q1 · Interactive"
+msgstr "Q1 · 交互队列"
+
+msgid "Q1 · Interactive / Proxy"
+msgstr "Q1 · 交互优先（代理 / SSH）"
+
+msgid "Q2 · Default"
+msgstr "Q2 · 默认队列"
+
+msgid "Q3 · Bulk"
+msgstr "Q3 · 批量队列"
+
+msgid "Q3 · Bulk / Background"
+msgstr "Q3 · 后台大流量"
+
+msgid "QoS Classify & DSCP Remark"
+msgstr "QoS 队列分类与 DSCP 硬件重标"
+
+msgid "QoS Classify & Remark"
+msgstr "QoS 分类与重标"
+
+msgid "Quad / Core"
+msgstr "Quad / 核心"
+
+msgid "Quad 0 (C0–3 · 64T) + Quad 1 (C4–7 · 64T)"
+msgstr "Quad 0 (核0–3 · 64线程) + Quad 1 (核4–7 · 64线程)"
+
+msgid "Quad 0: %d/4 · Quad 1: %d/4 · %d MHz"
+msgstr "Quad 0: %d/4 · Quad 1: %d/4 · %d MHz"
+
+msgid "Quick Classification Presets"
+msgstr "常用场景快速预设"
+
+msgid "RFC 2698 dual-bucket hardware token-bucket shaping (0x82e48000, 12 KiB SRAM, 0% overhead when unlimited)"
+msgstr "RFC 2698 双桶硬件令牌桶限速 (0x82e48000，12 KiB SRAM，不限速时零开销)"
+
+msgid "RNR_QUAD0 0x82d08400 · Primary Packet Pipeline (NATC / TX Burst Pacer / L7 DPI / 128-Slot RX Q0)"
+msgstr "RNR_QUAD0 0x82d08400 · 数据面主流水线（NATC 快路径 / 64槽突发整形 / L7 DPI 审计 / 128槽 RX Q0）"
+
+msgid "RNR_QUAD1 0x82d09400 · L2 HASH FDB / 14-Check DoS Shield / IPTV M2U & VXLAN / 128-Slot RSS Q1"
+msgstr "RNR_QUAD1 0x82d09400 · 二层 HASH 转发 / 14项硬件防攻击 / IPTV 组播隧道 / 核心 7 硬件 RSS Q1"
+
 msgid "RX IRQ Affinity: CPU %s"
 msgstr "接收硬中断亲和：CPU %s"
 
 msgid "Rail"
 msgstr "电压轨"
 
-msgid "Real-time per-core microcode execution counters, watchdog heartbeats, and NATC verification"
-msgstr "每核心实时微码执行计数、看门狗心跳遥测与 NATC 硬件校验"
+msgid "Rate Limit Control"
+msgstr "硬件限速控制"
+
+msgid "Real-time ARMv8 PMUv3 clock verification, glitch-free Ch0 divider switching, and on-chip 1.0D SWREG AVS telemetry"
+msgstr "实时 ARMv8 PMUv3 主频校准、无毛刺 Ch0 分频切换与片上 1.0D SWREG 闭环 AVS 遥测"
 
 msgid "Refresh"
 msgstr "刷新"
@@ -1062,11 +1386,35 @@ msgstr "刷新"
 msgid "Released"
 msgstr "已释放"
 
+msgid "Remark AF31 (26) · Low-Latency"
+msgstr "重标 AF31 (26) · 低延迟交互"
+
+msgid "Remark AF41 (34) · Video"
+msgstr "重标 AF41 (34) · 视频流媒体"
+
+msgid "Remark BE (0) · Best Effort"
+msgstr "重标 BE (0) · 普通尽力而为"
+
+msgid "Remark CS1 (8) · Bulk"
+msgstr "重标 CS1 (8) · 低优后台流量"
+
+msgid "Remark EF (46) · Real-Time"
+msgstr "重标 EF (46) · 最高实时优先"
+
+msgid "Remove hardware TCAM rule #%d%s from BCM68560_B1 TCAM banks and UCI config?"
+msgstr "确认从 BCM68560_B1 硬件 TCAM 存储体与 UCI 配置中删除规则 #%d%s？"
+
+msgid "Removing CNPL policer on %s (Unlimited)…"
+msgstr "正在解除 %s 的 CNPL 硬件限速 (不限速)…"
+
 msgid "Reset"
 msgstr "重置"
 
 msgid "Reset Core %d"
 msgstr "重置核心 %d"
+
+msgid "Reset Form"
+msgstr "重置表单"
 
 msgid "Reset Held (-100V Off)"
 msgstr "复位保持（-100V 关闭）"
@@ -1089,23 +1437,32 @@ msgstr "正在重置核心…"
 msgid "Role"
 msgstr "角色"
 
-msgid "Role applied"
-msgstr "角色已应用"
-
 msgid "Role update failed"
 msgstr "角色更新失败"
 
 msgid "Routed/NAT IPv4 5-tuple hardware cache & DDR Table 0 (16B)"
 msgstr "路由/NAT IPv4 五元组硬件缓存与 DDR 表 0 (16B)"
 
-msgid "Routed/NAT IPv4 5-tuple hardware cache & DDR offload"
-msgstr "路由/NAT IPv4 五元组硬件缓存与 DDR 卸载"
+msgid "Rule #%d"
+msgstr "规则 #%d"
+
+msgid "Rule Name"
+msgstr "规则名称"
+
+msgid "Run CNPL Self-Test"
+msgstr "运行 CNPL 硬件自检"
 
 msgid "Run Core 7 Silicon Bench"
 msgstr "运行核心 7 硅片实测"
 
+msgid "Run HASH Self-Test"
+msgstr "运行 HASH 硬件自检"
+
 msgid "Run NATC HW Self-Test"
 msgstr "运行 NATC 硬件自检"
+
+msgid "Run TCAM HW Self-Test"
+msgstr "运行 TCAM 硬件自检"
 
 msgid "Run Test"
 msgstr "开始自检"
@@ -1116,11 +1473,8 @@ msgstr "确认在 Runner 核心 %d 上运行纯源码 ALU 算力与心跳自检�
 msgid "Run worker core self-test"
 msgstr "运行工作核心自检"
 
-msgid "Runner / NATC Offload"
-msgstr "Runner / NATC 卸载"
-
-msgid "Runner 8-Core Micro-App Live Telemetry"
-msgstr "Runner 8 核微应用实时遥测"
+msgid "Runner 2×Quad · 128-Thread Hardware Telemetry"
+msgstr "Runner 双 Quad · 128 线程硬件遥测"
 
 msgid "Runner Active"
 msgstr "Runner 运行中"
@@ -1152,6 +1506,12 @@ msgstr "Runner 核心 6 — 可编程协处理器工作核"
 msgid "Runner Core 7 — programmable coprocessor worker"
 msgstr "Runner 核心 7 — 可编程协处理器工作核"
 
+msgid "Runner Quad 0 · Cores 0–3 (64 HW Threads)"
+msgstr "Runner Quad 0 · 核心 0–3（64 硬件线程）"
+
+msgid "Runner Quad 1 · Cores 4–7 (64 HW Threads)"
+msgstr "Runner Quad 1 · 核心 4–7（64 硬件线程）"
+
 msgid "Running"
 msgstr "运行中"
 
@@ -1161,14 +1521,8 @@ msgstr "正在执行核心自检…"
 msgid "Running…"
 msgstr "运行中…"
 
-msgid "SBPM 255.5 KiB PSRAM"
-msgstr "SBPM 255.5 KiB 片上内存"
-
 msgid "SBPM Fallback: %s · Err: %s"
 msgstr "SBPM 回退：%s · 错误：%s"
-
-msgid "SBPM On-Chip Buffers"
-msgstr "SBPM 片上缓冲"
 
 msgid "SBPM TX"
 msgstr "SBPM 发送"
@@ -1194,12 +1548,6 @@ msgstr "自检通过"
 msgid "Self-test passed (%s)"
 msgstr "自检通过 (%s)"
 
-msgid "Self-test skipped"
-msgstr "自检已跳过"
-
-msgid "Sensors"
-msgstr "传感器"
-
 msgid "Si32192 FXS SLIC Power-Down (GPIO 24)"
 msgstr "Si32192 FXS 语音芯片断电（GPIO 24）"
 
@@ -1214,6 +1562,9 @@ msgstr "Si32192 语音芯片复位"
 
 msgid "Si32192-FM1 FXS Voice"
 msgstr "Si32192-FM1 FXS 语音"
+
+msgid "Silicon Capacity %s × 256-bit · bank_en=%s"
+msgstr "硅片容量 %s × 256-bit · bank_en=%s"
 
 msgid "Silicon Proof"
 msgstr "硅片自证结果"
@@ -1233,6 +1584,9 @@ msgstr "立即休眠"
 msgid "Sleeping"
 msgstr "休眠"
 
+msgid "Slot"
+msgstr "槽位"
+
 msgid "SoC Die"
 msgstr "SoC 结温"
 
@@ -1242,11 +1596,26 @@ msgstr "SoC 芯片结温"
 msgid "SoC master clock & reset fabric"
 msgstr "SoC 主时钟与复位控制总线"
 
+msgid "Software"
+msgstr "纯软件"
+
+msgid "Source IPv4 / CIDR"
+msgstr "源 IPv4 / CIDR"
+
+msgid "Source MAC (or MAC/mask)"
+msgstr "源 MAC（或 MAC/掩码）"
+
+msgid "Source Port (or port/mask)"
+msgstr "源端口（或 端口/掩码）"
+
+msgid "Src "
+msgstr "源 "
+
 msgid "Stalls / Faults"
 msgstr "停顿 / 异常"
 
-msgid "Stalls / Tail-Drops"
-msgstr "停顿 / 背压尾丢"
+msgid "Stalls / Mitigations"
+msgstr "停顿 / 拦截计数"
 
 msgid "Stalls / Red-Drops"
 msgstr "停顿 / 限速红丢"
@@ -1254,8 +1623,8 @@ msgstr "停顿 / 限速红丢"
 msgid "Stalls / Spoof Alerts"
 msgstr "停顿 / 漂移告警"
 
-msgid "Stalls / Mitigations"
-msgstr "停顿 / 拦截计数"
+msgid "Stalls / Tail-Drops"
+msgstr "停顿 / 背压尾丢"
 
 msgid "Standby"
 msgstr "待机"
@@ -1278,20 +1647,53 @@ msgstr "状态"
 msgid "Status"
 msgstr "状态"
 
+msgid "Steer Client to Proxy"
+msgstr "指定设备强制走代理"
+
 msgid "Stopped"
 msgstr "已停机"
 
-msgid "Switch Runner BPCM power profiles in one click or run on-demand Core 7 silicon ALU & NATC lookup benchmarks"
-msgstr "一键切换 Runner 8 核 BPCM 功耗档位，或按需唤醒核心 7 执行真实硅片 ALU 与双栈 NATC 查表压测"
+msgid "Switch 8-core BPCM power profiles or wake Core 7 on demand for ALU & dual-stack NATC verification (auto BPCM-OFF)"
+msgstr "一键切换 8 核 BPCM 功耗档位，或按需唤醒核心 7 运行 ALU 与双栈 NATC 实测（测后自动断电归零功耗）"
 
 msgid "Switched to host-bridge mode"
 msgstr "已切换至主机桥接模式"
 
+msgid "Switching Brahma-B53 CPU clock to %d MHz…"
+msgstr "正在将 Brahma-B53 CPU 主频切换至 %d MHz…"
+
 msgid "Switching cluster profile to %s…"
 msgstr "正在切换集群场景档位为 %s…"
 
-msgid "System PLL (1500 MHz Brahma-B53)"
-msgstr "系统主 PLL（1500 MHz Brahma-B53）"
+msgid "System / Periph / HS-SPI PLL (200 / 400 MHz)"
+msgstr "系统 / 外设 / HS-SPI 锁相环（200 / 400 MHz）"
+
+msgid "T%d · Active %s packet-plane context"
+msgstr "T%d · 运行中 · %s 报文面硬件上下文"
+
+msgid "T%d · BPCM power-gated OFF (zero leakage)"
+msgstr "T%d · BPCM 硬件断电休眠（零漏电）"
+
+msgid "T%d · Standby 96B CNTXT hardware context (zero-cycle switch ready)"
+msgstr "T%d · 96B CNTXT 硬件上下文就绪（支持零周期切换）"
+
+msgid "T0 · DSPTCHR Ingress RX + Dual-Stack NATC Fastpath + Inter-Core Fan-Out"
+msgstr "T0 · DSPTCHR 入站收包 + 双栈 NATC 快路径 + 跨核硬件直推"
+
+msgid "T1 · 64-Slot FPM DDR Host TX Ring Drainer (fallback)"
+msgstr "T1 · 64槽 FPM DDR 主机发包环引擎（回退通道）"
+
+msgid "TCAM 256-Bit Ternary & Context RAM Self-Test"
+msgstr "TCAM 256 位三态匹配与上下文 RAM 自检"
+
+msgid "TCAM Engine"
+msgstr "TCAM 分类引擎"
+
+msgid "TCAM hardware rule programmed at priority slot #%d"
+msgstr "已将硬件 TCAM 规则写入优先级槽位 #%d"
+
+msgid "TCAM rule #%d deleted"
+msgstr "已删除 TCAM 规则 #%d"
 
 msgid "TC_SETUP_FT Bound"
 msgstr "已绑定 TC_SETUP_FT"
@@ -1299,11 +1701,11 @@ msgstr "已绑定 TC_SETUP_FT"
 msgid "TX / RX Optical Power"
 msgstr "发射 / 接收光功率"
 
-msgid "Tbl0 Cache Hits"
-msgstr "Tbl0 缓存命中"
+msgid "Table 1 Active"
+msgstr "表 1 已激活"
 
-msgid "Tbl0 IPv4 + Tbl1 IPv6 · 160 Queues"
-msgstr "表 0 IPv4 + 表 1 IPv6 · 160 队列"
+msgid "Tbl0 v4 + Tbl1 v6 · TCAM · QM 160Q"
+msgstr "表0 IPv4 + 表1 IPv6 · TCAM · QM 160队列"
 
 msgid "Telemetry Only Mode"
 msgstr "只读遥测模式"
@@ -1311,17 +1713,23 @@ msgstr "只读遥测模式"
 msgid "Temperature / Supply"
 msgstr "温度 / 供电电压"
 
+msgid "Testing 60-bit L2 FDB CAM write, silicon search, context readback & RAM verify…"
+msgstr "正在校验 60 位 L2 FDB CAM 写入、硬件查找、上下文回读与 RAM 校验…"
+
+msgid "Testing hardware trTCM Green -> Yellow -> Red & PER_UP refill…"
+msgstr "正在校验硬件 trTCM 绿 → 黄 → 红染色及 PER_UP 自动回填…"
+
 msgid "Thermal & Power Gating"
 msgstr "主机基建与温控"
 
-msgid "Thermal & Power Sensors"
-msgstr "温控与电源传感器"
+msgid "Thermal Throttled · %d MHz"
+msgstr "高温降频中 · %d MHz"
 
-msgid "Toggle BCM68560_B1 NATC hardware offload capabilities and Core 0 fastpath master switch"
-msgstr "切换 BCM68560_B1 NATC 硬件卸载特性与核心 0 硬件快路径总开关"
+msgid "Threads / Sched"
+msgstr "线程 / 调度策略"
 
-msgid "Toggle failed"
-msgstr "切换失败"
+msgid "Throttled Active"
+msgstr "正在高温降频"
 
 msgid "Toggle transparent Linux TC_SETUP_FT flow offload features backed by NATC DDR table 0"
 msgstr "切换基于 NATC DDR 表 0/1 的透明 Linux TC_SETUP_FT 硬件流卸载能力"
@@ -1341,11 +1749,17 @@ msgstr "UNIMAC 2.5G/1G 物理网口、SGMIIPLUS2 SerDes、BBUS 硬件加速器�
 msgid "UNIMAC Physical Ethernet Ports"
 msgstr "UNIMAC 物理以太网口"
 
-msgid "USB 3.0 controller (unpopulated on TEWA-1108V PCB)"
-msgstr "USB 3.0 控制器（TEWA-1108V 主板未焊出接口）"
+msgid "USB 3.0 controller (unpopulated on board PCB)"
+msgstr "USB 3.0 控制器（主板未焊出接口）"
+
+msgid "Ultra-Cool Idle (mdiv 6)"
+msgstr "极致低温（mdiv 6）"
 
 msgid "Unable to query luci.bcm6856-rnr RPC backend"
 msgstr "无法查询 luci.bcm6856-rnr RPC 后端"
+
+msgid "Unable to query luci.bcm6856-rnr TCAM backend"
+msgstr "无法访问 luci.bcm6856-rnr TCAM 后端接口"
 
 msgid "Unable to query luci.bcm6856-rnr.sys_status"
 msgstr "无法查询 luci.bcm6856-rnr.sys_status 后端接口"
@@ -1356,8 +1770,11 @@ msgstr "未布防"
 msgid "Unbound"
 msgstr "未绑定"
 
-msgid "Update failed"
-msgstr "更新失败"
+msgid "Unlimited"
+msgstr "不限速"
+
+msgid "Unlocked"
+msgstr "未锁定"
 
 msgid "Updated Core 0 policy %s -> %s"
 msgstr "已更新核心 0 快路径策略 %s -> %s"
@@ -1368,14 +1785,32 @@ msgstr "已更新卸载特性 %s"
 msgid "Updating BPCM domain %s…"
 msgstr "正在切换 BPCM 电源域 %s…"
 
+msgid "Use"
+msgstr "载入"
+
 msgid "Use NATC Hardware Self-Test for Core 0"
 msgstr "核心 0 请使用下方 NATC 硬件流表自检"
 
 msgid "VLAN %s · PPPoE %s"
 msgstr "VLAN %s · PPPoE %s"
 
+msgid "Verifies 60-bit (12b VID + 48b MAC) on-chip CAM match, 6B context readback, RAM engine write, and clean delete."
+msgstr "校验 60 位 (12b VID + 48b MAC) 片上 CAM 硬件匹配、6B 上下文回读、RAM 引擎写入及干净删除。"
+
+msgid "Verifies real 0x82e00000 ternary bit-masking, priority index encoding, and 128-bit Context RAM"
+msgstr "校验 0x82e00000 硬件三态掩码匹配、优先级索引编码与 128 位上下文 RAM 读写"
+
+msgid "Verifies silicon token-bucket color transition (Green -> Yellow -> Red) and 3.998 ms hardware PER_UP automatic refill."
+msgstr "校验芯片级令牌桶三色切换 (绿 → 黄 → 红) 与 3.998 ms 硬件周期令牌自动回填。"
+
+msgid "Verifying reserved slot #509 ternary CIDR write, CPU indirect COMPARE, 16B Context RAM readback & invalidate…"
+msgstr "正在校验保留槽位 #509 三态 CIDR 写入、CPU 间接查表、16B 上下文回读与表项失效…"
+
 msgid "WAN / QEGPHY / SGMIIPLUS2 SerDes (feeds eth0..eth3 — Protected)"
 msgstr "WAN / 内置千兆 QEGPHY / SGMIIPLUS2 SerDes（驱动 eth0..eth3，受保护）"
+
+msgid "WDT0 Only"
+msgstr "仅 WDT0"
 
 msgid "Wake and start Runner Core %d with its assigned microcode?"
 msgstr "确认唤醒并启动 Runner 核心 %d 运行当前分配的微码？"
@@ -1383,20 +1818,17 @@ msgstr "确认唤醒并启动 Runner 核心 %d 运行当前分配的微码？"
 msgid "Waking Core 7 via BPCM and running silicon ALU + NATC benchmark…"
 msgstr "正在经 BPCM 唤醒核心 7 并运行硅片 ALU + NATC 查表实测…"
 
-msgid "Warm"
-msgstr "偏高"
+msgid "Wire-Speed HW Drop (0% CPU ACL)"
+msgstr "线速硬件丢弃（0% CPU ACL）"
+
+msgid "Wire-speed 0% CPU drop for UDP/443 to force TCP/HTTP2 + GRO fallback"
+msgstr "核心 0 零 CPU 线速拦截 UDP/443 QUIC，强制回退至 TCP/HTTP2 + GRO 满速转发"
 
 msgid "Wire-speed drops UDP/443 destined to 198.18.0.0/15 on Core 0 (0% CPU) to force TCP/443 HTTP/2 + GRO + XTLS-Vision"
 msgstr "核心 0 线速丢弃发往 198.18.0.0/15 的 UDP/443 QUIC（0% CPU 占用），促使代理回落至 TCP/443 HTTP/2 + GRO + XTLS-Vision"
 
 msgid "XRDP / Runner 1400 MHz PLL"
 msgstr "XRDP / Runner 1400 MHz 时钟 PLL"
-
-msgid "XRDP Datapath Pipeline & On-Chip Zero-Wait Memory Layout"
-msgstr "XRDP 数据通路管线 & 片上零等待内存布局"
-
-msgid "XRDP Hardware Accelerators & Buffer Pool Engine"
-msgstr "XRDP 硬件加速器与缓冲池引擎"
 
 msgid "XRDP Registers & Diagnostic Telemetry"
 msgstr "XRDP 寄存器与诊断遥测"
@@ -1412,9 +1844,6 @@ msgstr "空载零轮询"
 
 msgid "Zero Leakage"
 msgstr "零漏电休眠"
-
-msgid "Zero-Leak"
-msgstr "零泄漏"
 
 msgid "Zero-Leakage Power Savings"
 msgstr "零漏电硬件断电节能比例"
@@ -1436,6 +1865,27 @@ msgstr "bcm6856_natc 内核模块未加载，硬件卸载遥测与控制暂不�
 
 msgid "bcm6856_sys kernel module is not loaded. Install kmod-bcm6856-sys to enable PVT/BPCM/CCI/Dying Gasp."
 msgstr "bcm6856_sys 内核模块未加载，请安装 kmod-bcm6856-sys 以启用 PVT / BPCM / CCI / 掉电保护。"
+
+msgid "e.g. 01:00:5e:00:00:00/ff:ff:ff:00:00:00"
+msgstr "例：01:00:5e:00:00:00/ff:ff:ff:00:00:00"
+
+msgid "e.g. 192.168.1.0/24"
+msgstr "例：192.168.1.0/24"
+
+msgid "e.g. 198.18.0.0/15"
+msgstr "例：198.18.0.0/15"
+
+msgid "e.g. 443 or 3478"
+msgstr "例：443 或 3478"
+
+msgid "e.g. 53 or 8000/0xfff8"
+msgstr "例：53 或 8000/0xfff8"
+
+msgid "e.g. aa:bb:cc:dd:ee:ff"
+msgstr "例：aa:bb:cc:dd:ee:ff"
+
+msgid "e.g. game_q0 / block_iot"
+msgstr "例：game_q0 / block_iot"
 
 msgid "hrtimer"
 msgstr "软定时器"
@@ -1461,1215 +1911,14 @@ msgstr "包"
 msgid "slots"
 msgstr "槽"
 
+msgid "trTCM Active"
+msgstr "trTCM 运行中"
+
 msgid "v4 %s · v6 %s"
 msgstr "IPv4 %s · IPv6 %s"
 
 msgid "v4 %s · v6 %s · %s"
 msgstr "IPv4 %s · IPv6 %s · %s"
 
-msgid "v4 %s · v6 %s · Fake-IP %s · QUIC Drop %s · Freed %s"
-msgstr "IPv4 %s · IPv6 %s · Fake-IP 旁路 %s · QUIC 拦截 %s · 已释放 %s"
-
-msgid "v4 %s · v6 %s · VLAN %s · PPPoE %s · Fake-IP %s · Freed %s"
-msgstr "IPv4 %s · IPv6 %s · VLAN %s · PPPoE %s · Fake-IP %s · 已释放 %s"
-
 msgid "v6 Hits %s · Miss %s"
 msgstr "IPv6 命中 %s · 未命中 %s"
-
-msgid "CNPL Hardware QoS Policer"
-msgstr "CNPL 硬件 QoS 限速监管"
-
-msgid "HASH On-Chip FDB Auditor"
-msgstr "HASH 片上 FDB 硬件审计"
-
-msgid "Cores 0–5 active (CNPL QoS + HASH FDB) + QUIC HW drop"
-msgstr "核心 0–5 全开 (含 CNPL 硬件 QoS + HASH 片上 FDB) + QUIC 硬件拦截"
-
-msgid "Policed %s pps · Drop %s%% · Active %s · Headroom %s%%"
-msgstr "限速流量 %s pps · 丢弃率 %s%% · 活跃策略 %s · 令牌余量 %s%%"
-
-msgid "HASH Hit %s%% · FDB Entries %s · Verified %s"
-msgstr "HASH 命中 %s%% · FDB 表项 %s · 已校验 %s"
-
-msgid "Applying CNPL trTCM policer on %s (%d Mbps)…"
-msgstr "正在为 %s 下发 CNPL trTCM 硬件限速 (%d Mbps)…"
-
-msgid "Removing CNPL policer on %s (Unlimited)…"
-msgstr "正在解除 %s 的 CNPL 硬件限速 (不限速)…"
-
-msgid "Failed to update CNPL policer"
-msgstr "更新 CNPL 硬件限速策略失败"
-
-msgid "CNPL hardware policer active on %s (%d Mbps)"
-msgstr "CNPL 硬件限速已在 %s 生效 (%d Mbps)"
-
-msgid "CNPL hardware policer cleared on %s (Unlimited)"
-msgstr "已解除 %s 的 CNPL 硬件限速 (恢复不限速)"
-
-msgid "trTCM Active"
-msgstr "trTCM 运行中"
-
-msgid "%s G/Y"
-msgstr "%s 绿/黄"
-
-msgid "%s active"
-msgstr "%s 活跃"
-
-msgid "%s red"
-msgstr "%s 红丢"
-
-msgid "%s verified"
-msgstr "%s 已校验"
-
-msgid "Direct hardware counters from NATC (IPv4 Tbl0 + IPv6 Tbl1), FPM 32 MiB DDR pool, SBPM 255.5 KiB PSRAM, QM, TCAM, CNPL QoS, and HASH FDB"
-msgstr "直接读取 NATC (IPv4 表 0 + IPv6 表 1)、FPM 32 MiB DDR 池、SBPM 255.5 KiB 片上内存、QM、TCAM、CNPL QoS 与 HASH FDB 实时硬件计数"
-
-msgid "Unlimited"
-msgstr "不限速"
-
-msgid "%d / %d Mbps"
-msgstr "%d / %d Mbps"
-
-msgid "Testing hardware trTCM Green -> Yellow -> Red & PER_UP refill…"
-msgstr "正在校验硬件 trTCM 绿 → 黄 → 红染色及 PER_UP 自动回填…"
-
-msgid "Verifies silicon token-bucket color transition (Green -> Yellow -> Red) and 3.998 ms hardware PER_UP automatic refill."
-msgstr "校验芯片级令牌桶三色切换 (绿 → 黄 → 红) 与 3.998 ms 硬件周期令牌自动回填。"
-
-msgid "Testing 60-bit L2 FDB CAM write, silicon search, context readback & RAM verify…"
-msgstr "正在校验 60 位 L2 FDB CAM 写入、硬件查找、上下文回读与 RAM 校验…"
-
-msgid "Verifies 60-bit (12b VID + 48b MAC) on-chip CAM match, 6B context readback, RAM engine write, and clean delete."
-msgstr "校验 60 位 (12b VID + 48b MAC) 片上 CAM 硬件匹配、6B 上下文回读、RAM 引擎写入及干净删除。"
-
-msgid "CNPL 96-Policer Hardware QoS (trTCM)"
-msgstr "CNPL 96 路硬件令牌桶 QoS (trTCM)"
-
-msgid "Port"
-msgstr "端口"
-
-msgid "CIR / PIR Rate"
-msgstr "承诺 / 峰值速率"
-
-msgid "G / Y / R Packets"
-msgstr "绿 / 黄 / 红 计数"
-
-msgid "Rate Limit Control"
-msgstr "硬件限速控制"
-
-msgid "CNPL hardware policer engine not initialized."
-msgstr "CNPL 硬件令牌桶限速引擎未初始化。"
-
-msgid "CNPL Hardware Policer Self-Test"
-msgstr "CNPL 硬件令牌桶自检"
-
-msgid "Run CNPL Self-Test"
-msgstr "运行 CNPL 硬件自检"
-
-msgid "PER_UP %d µs"
-msgstr "硬件回填 %d µs"
-
-msgid "PER_UP Off"
-msgstr "回填已关闭"
-
-msgid "RFC 2698 dual-bucket hardware token-bucket shaping (0x82e48000, 12 KiB SRAM, 0% overhead when unlimited)"
-msgstr "RFC 2698 双桶硬件令牌桶限速 (0x82e48000，12 KiB SRAM，不限速时零开销)"
-
-msgid "HASH 2,112-Entry On-Chip L2 FDB Engine"
-msgstr "HASH 2,112 项片上 L2 FDB 硬件引擎"
-
-msgid "Hardware Capacity"
-msgstr "硬件表容量"
-
-msgid "%d RAM + %d CAM = %d Entries"
-msgstr "%d RAM + %d CAM = %d 项"
-
-msgid "Key Format / Latency"
-msgstr "键值格式 / 延迟"
-
-msgid "60-bit (12b VID + 48b MAC) · Zero DDR Access"
-msgstr "60 位 (12b VID + 48b MAC) · 零 DDR 访问"
-
-msgid "Active CAM Slots / Audits"
-msgstr "活跃 CAM 槽位 / 审计"
-
-msgid "%s verified / %s miss"
-msgstr "%s 命中校验 / %s 未命中"
-
-msgid "HW Multi-Hit Errors"
-msgstr "硬件多重命中异常"
-
-msgid "HASH Silicon FDB Self-Test"
-msgstr "HASH 片上 FDB 硬件自检"
-
-msgid "Run HASH Self-Test"
-msgstr "运行 HASH 硬件自检"
-
-msgid "Table 1 Active"
-msgstr "表 1 已激活"
-
-msgid "4-engine CRC16 hash RAM + 64-entry overflow CAM (0x82e20000) audited by Core 5 in Performance profile"
-msgstr "4 引擎 CRC16 哈希 RAM + 64 项溢出 CAM (0x82e20000)，满血性能档由核心 5 实时巡检"
-
-msgid "Kernel Crypto (AES-CE / ChaCha20)"
-msgstr "内核加密加速 (AES-CE / ChaCha20)"
-
-msgid "AES-CE + ChaCha20-Poly1305 Ready"
-msgstr "AES-CE + ChaCha20-Poly1305 已就绪"
-
-msgid "AES-CE Only"
-msgstr "仅 AES-CE"
-
-msgid "Software"
-msgstr "纯软件"
-
-msgid "Hardware Watchdogs (WDT0 / WDT1)"
-msgstr "硬件看门狗 (WDT0 / WDT1)"
-
-msgid "Dual Watchdog (WDT0 + WDT1)"
-msgstr "双硬件看门狗 (WDT0 + WDT1)"
-
-msgid "WDT0 Only"
-msgstr "仅 WDT0"
-
-
-msgid "4-Queue TX QoS & CNPL"
-msgstr "4队列 TX QoS 与 CNPL"
-
-msgid "L7 DPI & Domain Audit"
-msgstr "L7 DPI 与域名审计"
-
-msgid "Zero-Poll RX DMA Engine"
-msgstr "零轮询 RX DMA 引擎"
-
-msgid "HASH HW L2 FDB Engine"
-msgstr "HASH 硬件 L2 FDB"
-
-msgid "14-Check DoS HW Shield"
-msgstr "14项硬件防攻击护盾"
-
-msgid "IPTV M2U & VXLAN/GRE"
-msgstr "IPTV 组播与 VXLAN/GRE"
-
-msgid "RFC2544 Wire-Speed Pktgen"
-msgstr "RFC2544 线速发包器"
-
-msgid "Add suffix rule (e.g. netflix.com)…"
-msgstr "添加域名后缀规则（如 netflix.com）…"
-
-msgid "%d/%d Packet Engines Ready · Hit Rate %s"
-msgstr "%d/%d 报文引擎就绪 · 命中率 %s"
-
-msgid "Waking Core 7 via BPCM and transmitting %s × %sB RFC2544 frames via BBH_TX…"
-msgstr "正在经 BPCM 唤醒核心 7 并通过 BBH_TX 线速发送 %s × %sB RFC2544 帧…"
-
-msgid "Core 7 RFC2544 wire-speed burst passed: %s Mbps (%s kpps), UniMAC TX +%s, zero FPM leak"
-msgstr "核心 7 RFC2544 线速发包通过：%s Mbps (%s kpps)，UniMAC 硬件发包 +%s，FPM 零泄漏"
-
-msgid "Core 7 RFC2544 packet generator failed"
-msgstr "核心 7 RFC2544 硬件发包失败"
-
-msgid "Cores 0–4 active (NATC + TX QoS + L7 DPI + RX DMA + HASH FDB), Cores 5–7 BPCM off"
-msgstr "核心 0–4 在线（NATC + TX QoS + L7 DPI + RX DMA + HASH FDB），核心 5–7 BPCM 断电"
-
-msgid "Cores 0–6 active (+ 14-Check DoS Shield + IPTV M2U/VXLAN + QUIC HW drop), Core 7 on-demand"
-msgstr "核心 0–6 全开（+ 14项硬件防攻击 + IPTV 组播/VXLAN + QUIC 拦截），核心 7 按需唤醒"
-
-msgid "Wire-Speed Throughput"
-msgstr "线速硬件吞吐"
-
-msgid "%s · %s B · %s µs"
-msgstr "%s · %s B · %s µs"
-
-msgid "Hardware Packet Rate"
-msgstr "硬件发包包率"
-
-msgid "%s kpps · 0%% ARM CPU"
-msgstr "%s kpps · 0%% ARM CPU 占用"
-
-msgid "UniMAC HW MIB Delta"
-msgstr "UniMAC 硬件 MIB 校验"
-
-msgid "Core 7 BBH_TX Sent %s"
-msgstr "核心 7 BBH_TX 发出 %s 包"
-
-msgid "RFC2544 Hardware Proof"
-msgstr "RFC2544 硬件自证"
-
-msgid "Zero FPM Leak"
-msgstr "FPM 零泄漏"
-
-msgid "fpm_free_dis=1 · Auto BPCM Off"
-msgstr "单帧零泄漏复用 · 测后自动断电"
-
-msgid "Wakes Core 7 on demand to transmit real RFC2544 Ethernet/UDP frames directly via BBH_TX (0% ARM CPU, zero FPM leaks), verifies hardware UniMAC TX MIB counters, and automatically powers Core 7 back OFF."
-msgstr "按需经 BPCM 唤醒核心 7，直接驱动 BBH_TX 线速发送真实 RFC2544 以太网/UDP 报文（0% ARM CPU、FPM 零泄漏），实时核对 UniMAC 硬件发包计数并在完成后自动断电归零功耗。"
-
-msgid "Core 7 On-Demand RFC2544 Wire-Speed Packet Generator"
-msgstr "核心 7 按需线速 RFC2544 硬件发包器"
-
-msgid "BBH_TX Direct"
-msgstr "BBH_TX 硬件直发"
-
-msgid "Transmitting…"
-msgstr "正在发包…"
-
-msgid "Run RFC2544 Burst"
-msgstr "运行线速发包"
-
-msgid "Cluster Profiles & Core 7 Hardware Instruments"
-msgstr "集群场景档位与核心 7 硬件压测仪"
-
-msgid "Switch 8-core packet-plane BPCM profiles or run on-demand Core 7 RFC2544 wire-speed packet generation & silicon ALU/NATC benchmarks"
-msgstr "一键切换 8 核真实报文面 BPCM 功耗档位，或按需唤醒核心 7 运行 RFC2544 线速发包与硅片 ALU/NATC 实测"
-
-msgid "Packets handled: %s"
-msgstr "已处理真实报文：%s"
-
-msgid "Processing · +%s/s"
-msgstr "处理中 · +%s/s"
-
-msgid "Processing"
-msgstr "报文处理中"
-
-msgid "Packet-Driven Ready"
-msgstr "报文驱动待命"
-
-msgid "Engine Fault"
-msgstr "引擎异常"
-
-msgid "Packets"
-msgstr "已处理报文"
-
-msgid "Land Attack"
-msgstr "Land 同源攻击"
-
-msgid "Blat Attack"
-msgstr "Blat 同端口攻击"
-
-msgid "TCP Xmas"
-msgstr "TCP Xmas 扫描"
-
-msgid "TCP Null"
-msgstr "TCP Null 扫描"
-
-msgid "SYN+FIN/RST"
-msgstr "TCP SYN+FIN/RST 畸形"
-
-msgid "Bad IPv4 IHL/Frag"
-msgstr "IPv4 畸形头/分片"
-
-msgid "ICMP Ping-of-Death"
-msgstr "ICMP 死亡之Ping"
-
-msgid "Bogon Source IP"
-msgstr "Bogon 非法源 IP"
-
-msgid "SYN/Port Scan"
-msgstr "SYN/端口扫描"
-
-msgid "Smurf / Fraggle"
-msgstr "Smurf / Fraggle 放大"
-
-msgid "IPv6 Anomaly"
-msgstr "IPv6 异常头"
-
-msgid "TLS SNI %s"
-msgstr "TLS SNI %s"
-
-msgid "HTTP %s"
-msgstr "HTTP %s"
-
-msgid "DNS %s"
-msgstr "DNS %s"
-
-msgid "QUIC %s"
-msgstr "QUIC %s"
-
-msgid "SSH %s"
-msgstr "SSH %s"
-
-msgid "P2P/STUN %s"
-msgstr "P2P/STUN %s"
-
-msgid "Rule Hits %s"
-msgstr "规则命中 %s"
-
-msgid "No suffix rules configured"
-msgstr "暂未配置域名后缀规则"
-
-msgid "Add Rule"
-msgstr "添加规则"
-
-msgid "DPI suffix rule added: %s"
-msgstr "已添加 DPI 域名规则：%s"
-
-msgid "Failed to add DPI rule"
-msgstr "添加 DPI 规则失败"
-
-msgid "Clear"
-msgstr "清空"
-
-msgid "DPI suffix rules cleared"
-msgstr "已清空 DPI 域名规则"
-
-msgid "Seq"
-msgstr "序号"
-
-msgid "Protocol"
-msgstr "协议"
-
-msgid "Extracted Domain / SNI"
-msgstr "提取域名 / SNI"
-
-msgid "Flow Endpoints"
-msgstr "五元组端点"
-
-msgid "Core 2 L7 DPI is active and waiting for first-packet TLS ClientHello / DNS / HTTP / SSH traffic."
-msgstr "核心 2 L7 DPI 引擎已就绪，正等待首包 TLS ClientHello / DNS / HTTP / SSH 真实流量。"
-
-msgid "Core 2 (L7 DPI) is currently sleeping. Enable Core 2 or switch to Balanced / Performance profile to inspect live TLS SNI, HTTP Host & DNS QNAME in silicon."
-msgstr "核心 2 (L7 DPI) 当前处于断电休眠状态。开启核心 2 或切换至「均衡/满血」档位即可在硅片中实时解析 TLS SNI、HTTP Host 与 DNS 域名。"
-
-msgid "Core 2 · Real-Time L7 DPI & Domain Audit"
-msgstr "核心 2 · 实时 L7 DPI 与域名审计"
-
-msgid "%s Inspected"
-msgstr "已解析 %s 包"
-
-msgid "Pure Runner GEN4 first-packet 240B parser (TLS SNI / HTTP Host / DNS QNAME / QUIC / SSH / P2P) with 16-rule suffix matching"
-msgstr "纯 Runner GEN4 汇编首包 240B 协议解析（TLS SNI / HTTP Host / DNS 域名 / QUIC / SSH / P2P），支持 16 条后缀规则实时匹配"
-
-msgid "MAC Anti-Spoof Lock enabled"
-msgstr "已启用 MAC 防欺骗锁定"
-
-msgid "MAC Anti-Spoof Lock disabled"
-msgstr "已关闭 MAC 防欺骗锁定"
-
-msgid "Anti-Spoof"
-msgstr "防欺骗"
-
-msgid "Core 4 HASH L2 FDB flushed"
-msgstr "已清空核心 4 HASH 二层 MAC 转发表"
-
-msgid "HASH Hits %s"
-msgstr "HASH 命中 %s"
-
-msgid "Learned %s"
-msgstr "已学习 %s"
-
-msgid "Port Moves %s"
-msgstr "端口漂移 %s"
-
-msgid "Spoof Alerts %s"
-msgstr "防欺骗告警 %s"
-
-msgid "CAM %s / 48"
-msgstr "CAM %s / 48"
-
-msgid "CAM"
-msgstr "槽位"
-
-msgid "MAC Address"
-msgstr "MAC 地址"
-
-msgid "VLAN"
-msgstr "VLAN"
-
-msgid "HW Hits"
-msgstr "硬件命中"
-
-msgid "Moves"
-msgstr "漂移"
-
-msgid "Core 4 HASH L2 FDB is active and waiting for ingress Ethernet frames from Core 0."
-msgstr "核心 4 HASH 硬件二层转发表已就绪，正等待核心 0 硬件直推入站以太网帧。"
-
-msgid "Core 4 (HASH L2 FDB) is currently sleeping. Enable Core 4 to learn and verify L2 MACs directly in the 0x82e20800 hardware HASH CAM."
-msgstr "核心 4 (HASH 二层转发表) 当前已断电休眠。开启核心 4 即可由核心 0 硬件直推学习二层 MAC 并写入 0x82e20800 片上 HASH CAM。"
-
-msgid "Core 4 · Hardware HASH On-Chip L2 FDB"
-msgstr "核心 4 · 硬件 HASH 片上二层转发表"
-
-msgid "%s MACs"
-msgstr "已学 %s 个 MAC"
-
-msgid "Zero-CPU ingress MAC learning, hardware CAM lookup (0x82e20800), port-move tracking & anti-spoof"
-msgstr "零 ARM CPU 入站 MAC 学习、0x82e20800 片上硬件 CAM 查表、端口漂移追踪与防欺骗告警"
-
-msgid "Clean (no anomaly detected)"
-msgstr "安全（暂未检测到畸形或攻击报文）"
-
-msgid "Core 5 · 14-Check Hardware DoS Shield"
-msgstr "核心 5 · 14 项硬件防攻击护盾"
-
-msgid "Inspected / Alerts"
-msgstr "已检测报文 / 告警数"
-
-msgid "SYN Seen / Scan Alerts"
-msgstr "SYN 报文 / 端口扫描告警"
-
-msgid "Land+Blat / Xmas+Null / SYN+FIN"
-msgstr "Land+Blat / Xmas+Null / SYN+FIN"
-
-msgid "Bad Frag / PoD / Bogon / Smurf / v6"
-msgstr "畸形分片 / PoD / Bogon / Smurf / v6"
-
-msgid "Last Alert"
-msgstr "最近告警"
-
-msgid "Sleeping (enable Core 5 or switch to Full Performance profile for 14-check wire-speed anomaly inspection)."
-msgstr "已断电休眠（开启核心 5 或切换至「全核满血」档位即可启用 14 项硬件线速异常报文检测）。"
-
-msgid "%s Alerts"
-msgstr "%s 次告警"
-
-msgid "Clean"
-msgstr "安全"
-
-msgid "Core 6 · IPTV M2U & VXLAN/GRE Tunnel Engine"
-msgstr "核心 6 · IPTV 组播与 VXLAN/GRE 隧道引擎"
-
-msgid "Tunnel & Mcast Packets"
-msgstr "组播与隧道报文"
-
-msgid "IPv4 Mcast / M2U Replicas / Subs"
-msgstr "IPv4 组播 / M2U 匹配 / 订阅户"
-
-msgid "IGMP / IPv6 Multicast"
-msgstr "IGMP / IPv6 组播"
-
-msgid "VXLAN (UDP/4789) / GRE / 6in4"
-msgstr "VXLAN (4789) / GRE / 6in4"
-
-msgid "Last Group / VNI"
-msgstr "最近组播组 / VNI"
-
-msgid "Sleeping (enable Core 6 or switch to Full Performance profile for IPTV multicast & VXLAN/GRE/MAP-T classification)."
-msgstr "已断电休眠（开启核心 6 或切换至「全核满血」档位即可启用 IPTV 组播转单播与 VXLAN/GRE/MAP-T 隧道识别）。"
-
-msgid "%s Frames"
-msgstr "%s 帧"
-
-msgid "Q0 %s · Q1 %s · Q2 %s · Q3 %s · CNPL G:%s Y:%s R:%s · %s"
-msgstr "Q0 %s · Q1 %s · Q2 %s · Q3 %s · CNPL 绿:%s 黄:%s 红:%s · %s"
-
-msgid "SNI %s · HTTP %s · DNS %s · QUIC %s · SSH %s · P2P %s · Rules %s"
-msgstr "SNI %s · HTTP %s · DNS %s · QUIC %s · SSH %s · P2P %s · 规则 %s"
-
-msgid "RX %s · SBPM Blks %s · Freed %s · IRQs %s · MaxChain %s"
-msgstr "接收 %s · SBPM 块 %s · 已释放 %s · 中断 %s · 最大链长 %s"
-
-msgid "HASH Hits %s · Learned %s · Moves %s · Spoof %s · CAM %s/48"
-msgstr "HASH 命中 %s · 已学 %s · 漂移 %s · 欺骗 %s · CAM %s/48"
-
-msgid "SYN %s · Land %s · Xmas/Null %s · BadFrag %s · Scan %s · Bogon %s"
-msgstr "SYN %s · Land %s · Xmas/Null %s · 畸形分片 %s · 扫描 %s · Bogon %s"
-
-msgid "Mcast %s · M2U %s · IGMP %s · VXLAN %s (VNI %s) · GRE %s"
-msgstr "组播 %s · M2U %s · IGMP %s · VXLAN %s (VNI %s) · GRE %s"
-
-msgid "On-Demand RFC2544 BBH_TX + Silicon ALU/NATC Bench"
-msgstr "按需 RFC2544 BBH_TX 线速发包 + 硅片 ALU/NATC 实测"
-
-msgid "Runner 8-Core Packet-Plane Telemetry"
-msgstr "Runner 8 核真实报文面遥测"
-
-msgid "HW Ops"
-msgstr "硬件操作数"
-
-msgid "Real-time per-core packet-plane execution counters (100% live traffic driven, zero timer polling)"
-msgstr "每核心实时报文面执行统计（100% 真实网络报文驱动，彻底移除定时轮询任务）"
-
-msgid "4-engine CRC16 hash RAM + 64-entry overflow CAM (0x82e20000), packet-driven L2 FDB learned directly by Runner Core 4"
-msgstr "4 引擎 CRC16 哈希 RAM + 64 项溢出 CAM (0x82e20000)，由 Runner 核心 4 报文驱动直接学习片上二层转发表"
-
-msgid "Burst Pacer & 4Q TX QoS"
-msgstr "突发整形与 QoS"
-
-msgid "DDR3 DIR-24-8 GeoIP + DPI"
-msgstr "DDR3 GeoIP 与 DPI"
-
-msgid "128-Slot Pipelined RX DMA"
-msgstr "128槽 RX DMA"
-
-msgid "On-Demand Silicon Verify"
-msgstr "按需硅片验证"
-
-msgid "CIDR (e.g. 223.5.5.0/24)…"
-msgstr "输入网段 (如 223.5.5.0/24)…"
-
-msgid "CN Direct"
-msgstr "国内直连"
-
-msgid "Proxy"
-msgstr "代理出海"
-
-msgid "Block"
-msgstr "拦截黑洞"
-
-msgid "LAN"
-msgstr "局域网"
-
-msgid "Fake-IP"
-msgstr "Fake-IP"
-
-msgid "Cores 0–4 active (NATC + Burst Pacer/QoS + DDR3 GeoIP/DPI + 128-Slot RX DMA + HASH FDB), Cores 5–7 BPCM off"
-msgstr "核心 0–4 在线（NATC + 突发整形/QoS + DDR3 GeoIP/DPI + 128槽流水线RX + HASH FDB），核心 5–7 BPCM 断电"
-
-msgid "Cores 0–6 active (+ 14-Check DoS Shield + IPTV M2U/VXLAN + QUIC HW drop), Core 7 BPCM standby"
-msgstr "核心 0–6 全开（+ 14项硬件防攻击 + IPTV 组播/VXLAN + QUIC 硬件拦截），核心 7 BPCM 断电待命"
-
-msgid "Cluster Profiles & Core 7 Silicon Verification"
-msgstr "集群功耗档位与核心 7 硅片实测"
-
-msgid "Switch 8-core BPCM power profiles or wake Core 7 on demand for ALU & dual-stack NATC verification (auto BPCM-OFF)"
-msgstr "一键切换 8 核 BPCM 功耗档位，或按需唤醒核心 7 运行 ALU 与双栈 NATC 实测（测后自动断电归零功耗）"
-
-msgid "16 MiB DIR-24-8 · 16.77M /24"
-msgstr "16 MiB DIR-24-8 · 全量 1,677 万 /24"
-
-msgid "Lookups %s"
-msgstr "硬件查表 %s"
-
-msgid "CN %s"
-msgstr "国内 %s"
-
-msgid "Proxy %s"
-msgstr "代理 %s"
-
-msgid "Fake-IP %s"
-msgstr "Fake-IP %s"
-
-msgid "Block %s"
-msgstr "拦截 %s"
-
-msgid "LAN %s"
-msgstr "内网 %s"
-
-msgid "Add CIDR"
-msgstr "写入硬件表"
-
-msgid "DDR3 DIR-24-8 GeoIP rule added: %s (%s)"
-msgstr "已写入 DDR3 DIR-24-8 硬件 GeoIP 表：%s (%s)"
-
-msgid "Invalid CIDR rule"
-msgstr "CIDR 网段格式无效"
-
-msgid "DDR3 DIR-24-8 GeoIP defaults restored"
-msgstr "已恢复 DDR3 DIR-24-8 硬件 GeoIP 默认路由表"
-
-msgid "GeoIP"
-msgstr "归属分类"
-
-msgid "Core 2 GeoIP + L7 DPI is active and waiting for live TCP/UDP traffic."
-msgstr "核心 2 硬件 GeoIP + L7 DPI 已就绪，正在监听实时 TCP/UDP 流量。"
-
-msgid "Core 2 (GeoIP + L7 DPI) is currently sleeping. Enable Core 2 or switch to Balanced / Performance profile for O(1) 16 MiB DDR3 DIR-24-8 GeoIP and TLS SNI / HTTP / DNS inspection."
-msgstr "核心 2（GeoIP + L7 DPI）当前已断电休眠。开启核心 2 或切换至均衡/满血档位即可启用 16 MiB DDR3 DIR-24-8 O(1) 线速归属地识别与 TLS SNI / HTTP / DNS 审计。"
-
-msgid "Core 2 · DDR3 DIR-24-8 GeoIP & L7 DPI"
-msgstr "核心 2 · DDR3 DIR-24-8 硬件 GeoIP 与 L7 DPI"
-
-msgid "O(1) 16 MiB DDR3 DIR-24-8 GeoIP (16.77M /24 prefixes) + first-packet 240B TLS SNI / HTTP / DNS / QUIC / SSH parser"
-msgstr "16 MiB DDR3 DIR-24-8 O(1) 单次查表（覆盖全部 1,677 万 IPv4 /24）+ 首包 240B TLS SNI / HTTP / DNS / QUIC / SSH 解析"
-
-msgid "GeoIP %s (CN %s · Proxy %s) · SNI %s · HTTP %s · DNS %s · Rules %s"
-msgstr "GeoIP %s (国内 %s · 代理 %s) · SNI %s · HTTP %s · DNS %s · 规则 %s"
-
-msgid "On-Demand Silicon ALU & Dual-Stack NATC Verification"
-msgstr "按需硅片 ALU 与双栈 NATC 实测"
-
-msgid "T%d · BPCM power-gated OFF (zero leakage)"
-msgstr "T%d · BPCM 硬件断电休眠（零漏电）"
-
-msgid "T%d · Standby 96B CNTXT hardware context (zero-cycle switch ready)"
-msgstr "T%d · 96B CNTXT 硬件上下文就绪（支持零周期切换）"
-
-msgid "T0 · DSPTCHR Ingress RX + Dual-Stack NATC Fastpath + Inter-Core Fan-Out"
-msgstr "T0 · DSPTCHR 入站收包 + 双栈 NATC 快路径 + 跨核硬件直推"
-
-msgid "T1 · 64-Slot FPM DDR Host TX Ring Drainer (fallback)"
-msgstr "T1 · 64槽 FPM DDR 主机发包环引擎（回退通道）"
-
-msgid "T%d · Active %s packet-plane context"
-msgstr "T%d · 运行中 · %s 报文面硬件上下文"
-
-msgid "Runner Quad 0 · Cores 0–3 (64 HW Threads)"
-msgstr "Runner Quad 0 · 核心 0–3（64 硬件线程）"
-
-msgid "RNR_QUAD0 0x82d08400 · Primary Packet Pipeline (NATC / TX Burst Pacer / DDR3 GeoIP+DPI / 128-Slot RX DMA)"
-msgstr "RNR_QUAD0 0x82d08400 · 数据面主流水线（NATC 快路径 / 64槽突发整形 / DDR3 GeoIP+DPI / 128槽流水线 RX DMA）"
-
-msgid "Runner Quad 1 · Cores 4–7 (64 HW Threads)"
-msgstr "Runner Quad 1 · 核心 4–7（64 硬件线程）"
-
-msgid "RNR_QUAD1 0x82d09400 · L2 HASH FDB / 14-Check DoS Shield / IPTV M2U & VXLAN / On-Demand BPCM Standby"
-msgstr "RNR_QUAD1 0x82d09400 · 二层 HASH 转发表 / 14项硬件防攻击 / IPTV 组播与隧道 / 按需 BPCM 待命核"
-
-msgid "2×Quad · %d / %d Cores"
-msgstr "双 Quad · %d / %d 核"
-
-msgid "Bound %d / %d Threads"
-msgstr "已绑 %d / %d 线程"
-
-msgid "%s XRDP %s · 2 Quads × 4 Cores × 16 HW Threads (128 Contexts)"
-msgstr "%s XRDP %s · 双 Quad × 4 核 × 16 硬件线程（共 128 独立上下文）"
-
-msgid "32 VIQ · 1,024 Reorder"
-msgstr "32 VIQ · 1,024 重排槽"
-
-msgid "255.5 KiB PSRAM · 2,044×128B BNs"
-msgstr "255.5 KiB 片上 PSRAM · 2,044×128B 块"
-
-msgid "2×Runner Quad · 128 Threads"
-msgstr "双 Runner Quad · 128 线程"
-
-msgid "%d/8 Cores · %d/128 Bound"
-msgstr "%d/8 核在线 · 已绑 %d/128 线程"
-
-msgid "Quad 0 (C0–3 · 64T) + Quad 1 (C4–7 · 64T)"
-msgstr "Quad 0 (核0–3 · 64线程) + Quad 1 (核4–7 · 64线程)"
-
-msgid "BBUS Shared Accelerators"
-msgstr "BBUS 共享硬件加速矩阵"
-
-msgid "NATC %d · HASH 2K · CNPL 96"
-msgstr "NATC %d流 · HASH 2K · CNPL 96路"
-
-msgid "Tbl0 v4 + Tbl1 v6 · TCAM · QM 160Q"
-msgstr "表0 IPv4 + 表1 IPv6 · TCAM · QM 160队列"
-
-msgid "Core %d · %s"
-msgstr "核心 %d · %s"
-
-msgid "%d/16 · %s"
-msgstr "绑%d/16 · %s"
-
-msgid "%d/4 Cores · %d/64T"
-msgstr "%d/4 核在线 · 绑 %d/64 线程"
-
-msgid "128 Hardware Thread Context Pool (8 Cores × 16 Zero-Cycle CNTXT Slots)"
-msgstr "128 硬件线程上下文池（8 核 × 16 零周期切换 CNTXT 槽位）"
-
-msgid "Running / Bound (%d)"
-msgstr "已绑定运行 (%d)"
-
-msgid "0-Cycle Standby (%d)"
-msgstr "零周期就绪 (%d)"
-
-msgid "BPCM Off (%d)"
-msgstr "BPCM 断电 (%d)"
-
-msgid "8× DMEM + CNTXT + PRED (18.5K/Core)"
-msgstr "8核 DMEM + CNTXT + PRED (18.5K/核)"
-
-msgid "16 MiB DIR-24-8 GeoIP DDR3"
-msgstr "16 MiB DIR-24-8 GeoIP 表"
-
-msgid "3-Tier Silicon Memory Hierarchy (%s KiB On-Chip + %d MiB DDR3 Pools)"
-msgstr "片上 + DDR3 三层硬件存储布局（片上零等待 %s KiB + DDR3 硬件池 %d MiB）"
-
-msgid "Broadcom XRDP 2×Quad · 128-Thread Topology & Memory Hierarchy"
-msgstr "博通 XRDP 双 Quad · 128 硬件线程拓扑与三层存储架构"
-
-msgid "Dual-Quad Online Cores"
-msgstr "双 Quad 在线核心"
-
-msgid "Quad 0: %d/4 · Quad 1: %d/4 · %d MHz"
-msgstr "Quad 0: %d/4 · Quad 1: %d/4 · %d MHz"
-
-msgid "128 HW Thread Contexts"
-msgstr "128 硬件线程上下文"
-
-msgid "%d 0-Cycle Standby · %d BPCM Off · 16T/Core"
-msgstr "%d 零周期就绪 · %d BPCM 断电 · 16线程/核"
-
-msgid "On-Chip + DDR3 HW Pools"
-msgstr "片上 + DDR3 硬件池"
-
-msgid "+48 MiB DDR3 (32M FPM + 16M GeoIP) · SBPM %s"
-msgstr "+48 MiB DDR3 (32M FPM + 16M GeoIP) · SBPM 已用 %s"
-
-msgid "HW Profiler Avg Load"
-msgstr "硬件周期平均负载"
-
-msgid "16 HW Threads (CNTXT)"
-msgstr "16 硬件线程 (CNTXT)"
-
-msgid "Gated"
-msgstr "已断电"
-
-msgid "Hardware Scheduler Policy (RNR_SCH_CFG)"
-msgstr "硬件线程调度策略 (RNR_SCH_CFG)"
-
-msgid "Current HW Thread & Program Counter (RNR_PC_STS)"
-msgstr "当前硬件线程与程序计数器 (RNR_PC_STS)"
-
-msgid "%d/16 · Cur T%d"
-msgstr "绑%d/16 · 当前 T%d"
-
-msgid "0/16 · BPCM Off"
-msgstr "0/16 · BPCM 断电"
-
-msgid "Pipeline Stalls (RNR_STALL_CNT1/2) · LD %s · ACC %s · IO %s · ST %s · JMP Miss %s"
-msgstr "硬件管线停顿 (RNR_STALL_CNT1/2) · 载入 %s · 加速器 %s · IO %s · 存储 %s · 分支未命中 %s"
-
-msgid "Private Split SRAM: 32 KiB IMEM + 16 KiB DMEM + 1.5 KiB CNTXT (16×96B) + 1 KiB PRED = 50.5 KiB"
-msgstr "核心私有分离 SRAM：32 KiB IMEM 指令 + 16 KiB DMEM 数据 + 1.5 KiB CNTXT (16×96B上下文) + 1 KiB PRED 谓词 = 50.5 KiB"
-
-msgid "SRAM / Microcode"
-msgstr "私有 SRAM / 微码"
-
-msgid "Online %d / 4"
-msgstr "在线 %d / 4 核"
-
-msgid "Bound %d / 64T"
-msgstr "已绑 %d / 64 线程"
-
-msgid "Private SRAM 202 KiB"
-msgstr "Quad 私有 SRAM 202 KiB"
-
-msgid "Runner 2×Quad · 128-Thread Packet-Plane Telemetry"
-msgstr "Runner 双 Quad · 128 线程报文面实时遥测"
-
-msgid "Quad / Core"
-msgstr "Quad / 核心"
-
-msgid "Threads / Sched"
-msgstr "线程 / 调度策略"
-
-msgid "Real-time per-Quad, per-core CNTXT thread binding, scheduler & packet-plane execution counters"
-msgstr "每 Quad / 每核心实时 CNTXT 硬件线程绑定、调度器状态与真实报文面执行计数"
-
-msgid "Core %d · %s · %d/16 HW Threads Bound"
-msgstr "核心 %d · %s · 已绑定 %d/16 硬件线程"
-
-msgid "%d/4 Cores · %d/64T Bound · %d Standby · %d Off"
-msgstr "%d/4 核在线 · 绑 %d/64 线程 · %d 就绪 · %d 断电"
-
-msgid "16 HW Threads Gated"
-msgstr "16 硬件线程已断电"
-
-msgid "%d standby 96B CNTXT hardware slots ready for zero-cycle switch"
-msgstr "%d 个 96B CNTXT 硬件上下文就绪（支持零周期切换）"
-
-msgid "+%d standby"
-msgstr "+%d 待命"
-
-msgid "Microcode"
-msgstr "微码引擎"
-
-msgid "RNR_QUAD0 0x82d08400 · Primary Packet Pipeline (NATC / TX Burst Pacer / L7 DPI / 128-Slot RX DMA)"
-msgstr "RNR_QUAD0 0x82d08400 · 数据面主流水线（NATC 快路径 / 64槽突发整形 / L7 DPI 审计 / 128槽流水线 RX DMA）"
-
-msgid "3-Tier Silicon Memory Hierarchy (%s KiB On-Chip + %d MiB FPM DDR3)"
-msgstr "片上 + DDR3 硬件存储布局（片上零等待 %s KiB + %d MiB FPM 发送池）"
-
-msgid "+32 MiB FPM DDR3 TX · SBPM Used %s"
-msgstr "+32 MiB FPM DDR3 发送池 · SBPM 已用 %s"
-
-msgid "Cores 0–4 active (NATC + Burst Pacer/QoS + L7 DPI + 128-Slot RX DMA + HASH FDB), Cores 5–7 BPCM off"
-msgstr "核心 0–4 在线（NATC + 突发整形/QoS + L7 DPI + 128槽流水线RX + HASH FDB），核心 5–7 BPCM 断电"
-
-msgid "128-Slot RX Q0 (CPU0)"
-msgstr "128槽 RX Q0 (CPU0)"
-
-msgid "128-Slot RSS Q1 (CPU1)"
-msgstr "128槽 RSS Q1 (CPU1)"
-
-msgid "RNR_QUAD0 0x82d08400 · Primary Packet Pipeline (NATC / TX Burst Pacer / L7 DPI / 128-Slot RX Q0)"
-msgstr "RNR_QUAD0 0x82d08400 · 数据面主流水线（NATC 快路径 / 64槽突发整形 / L7 DPI 审计 / 128槽 RX Q0）"
-
-msgid "RNR_QUAD1 0x82d09400 · L2 HASH FDB / 14-Check DoS Shield / IPTV M2U & VXLAN / 128-Slot RSS Q1"
-msgstr "RNR_QUAD1 0x82d09400 · 二层 HASH 转发 / 14项硬件防攻击 / IPTV 组播隧道 / 核心 7 硬件 RSS Q1"
-
-msgid "Cores 0–4 active (NATC + Burst Pacer/QoS + L7 DPI + 128-Slot RX Q0 + HASH FDB), Cores 5–7 BPCM off"
-msgstr "核心 0–4 在线（NATC + 突发整形/QoS + L7 DPI + 128槽 RX Q0 + HASH FDB），核心 5–7 BPCM 断电"
-
-msgid "All 8/8 cores active (+ 14-Check DoS Shield + IPTV M2U/VXLAN + Core 7 Dual-CPU RX RSS Q1 + QUIC HW drop)"
-msgstr "全 8/8 核满血在线（+ 14项硬件防攻击 + IPTV 组播/VXLAN + 核心 7 双核硬件 RSS Q1 + QUIC 硬件拦截）"
-
-msgid "RX Q0 %s · SBPM Blks %s · Freed %s · IRQs %s · MaxChain %s"
-msgstr "RX Q0 %s · SBPM 块 %s · 已释放 %s · 中断 %s · 最大链长 %s"
-
-msgid "RX Q1 %s · SBPM Blks %s · Freed %s · IRQs %s · MaxChain %s"
-msgstr "RX Q1 %s · SBPM 块 %s · 已释放 %s · 中断 %s · 最大链长 %s"
-
-msgid "Q0 %s · Q1 %s · IER %s"
-msgstr "Q0 %s · Q1 %s · IER %s"
-
-msgid "%d Rules"
-msgstr "%d 条规则"
-
-msgid "%d/8 HW Banks"
-msgstr "%d/8 硬件存储体"
-
-msgid "256-Bit Match Criteria"
-msgstr "256 位硬件匹配条件"
-
-msgid "802.1Q VLAN ID"
-msgstr "802.1Q VLAN ID"
-
-msgid "ACL Drop / Proxy Steer"
-msgstr "ACL 丢弃 / 代理分流"
-
-msgid "Active (%d Rules)"
-msgstr "运行中（%d 条规则）"
-
-msgid "Active Hardware TCAM Rules"
-msgstr "已生效 TCAM 硬件规则"
-
-msgid "Active TCAM Rules"
-msgstr "活跃 TCAM 规则"
-
-msgid "Add Hardware TCAM Rule"
-msgstr "写入硬件 TCAM 规则"
-
-msgid "Add Hardware TCAM Rule (256-Bit Single-Cycle Key)"
-msgstr "新增硬件 TCAM 规则（256 位单周期查表键）"
-
-msgid "All TCAM hardware rules flushed"
-msgstr "已清空全部 TCAM 硬件规则"
-
-msgid "All fields are combined with AND; blank fields are hardware ternary wildcards (Don't Care). Lower slot index wins first."
-msgstr "所有填写条件按逻辑与（AND）组合，留空字段为硬件三态通配符（任意匹配）。槽位编号越小优先级越高。"
-
-msgid "Any (0–63)"
-msgstr "任意（0–63）"
-
-msgid "Any (1–4094)"
-msgstr "任意（1–4094）"
-
-msgid "Any EtherType"
-msgstr "任意以太类型"
-
-msgid "Any Ingress Port"
-msgstr "任意入站网口"
-
-msgid "Any Protocol"
-msgstr "任意协议"
-
-msgid "Auto (0–63)"
-msgstr "自动分配（0–63）"
-
-msgid "BCM68560_B1 512 × 256-bit On-Chip Ternary Classifier (0x82e00000) · Shared BBUS Accelerator (0 Extra Runner Cores)"
-msgstr "BCM68560_B1 512 × 256 位片上三态硬件分类器（0x82e00000）· 共享 BBUS 加速器（零额外核心占用）"
-
-msgid "Bypass (0 ns)"
-msgstr "零开销旁路（0 ns）"
-
-msgid "Clear Hits"
-msgstr "清零命中计数"
-
-msgid "Click Use to pre-fill common home-gateway 2.5G rules into the editor below"
-msgstr "点击「载入」将常见 2.5G 家庭网关规则填入下方编辑器，可按需修改后写入硬件"
-
-msgid "Control"
-msgstr "操作"
-
-msgid "Core 1 Hardware QoS Queue"
-msgstr "核心 1 硬件 QoS 队列"
-
-msgid "DSCP→%d"
-msgstr "DSCP→%d"
-
-msgid "Delete"
-msgstr "删除"
-
-msgid "Delete TCAM Rule #%d"
-msgstr "删除 TCAM 规则 #%d"
-
-msgid "Delete failed"
-msgstr "删除失败"
-
-msgid "Destination IPv4 / CIDR"
-msgstr "目的 IPv4 / CIDR"
-
-msgid "Destination MAC (or MAC/mask)"
-msgstr "目的 MAC（或 MAC/掩码）"
-
-msgid "Destination Port (or port/mask)"
-msgstr "目的端口（或 端口/掩码）"
-
-msgid "Direct %s · QoS Classify %s"
-msgstr "直通 %s · QoS 分类 %s"
-
-msgid "Direct / QoS Classified"
-msgstr "强制直通 / QoS 分类"
-
-msgid "Direct NATC Fastpath"
-msgstr "强制 NATC 硬件直通"
-
-msgid "Drop UDP/443 QUIC"
-msgstr "线速丢弃 UDP/443 QUIC"
-
-msgid "Dst "
-msgstr "目的 "
-
-msgid "EtherType"
-msgstr "以太类型"
-
-msgid "Exempt Host to Direct"
-msgstr "指定设备免代理直通"
-
-msgid "Exempt a NAS / gaming host from proxy guard and allow direct NATC offload"
-msgstr "豁免 NAS / 游戏主机绕过代理防护锁，允许直接走 NATC 硬件快路径"
-
-msgid "Failed to program TCAM rule"
-msgstr "写入 TCAM 硬件规则失败"
-
-msgid "Failed to toggle TCAM"
-msgstr "切换 TCAM 引擎状态失败"
-
-msgid "Failed to update TCAM rule"
-msgstr "更新 TCAM 规则状态失败"
-
-msgid "Flush All"
-msgstr "清空全部"
-
-msgid "Flush All TCAM Rules"
-msgstr "清空全部 TCAM 规则"
-
-msgid "Force Direct NATC Fastpath"
-msgstr "强制直通 NATC 硬件快路径"
-
-msgid "Force Proxy Bypass (mihomo TPROXY)"
-msgstr "强制走透明代理（mihomo TPROXY）"
-
-msgid "Force a specific LAN host CIDR to bypass NATC and enter ARM64 mihomo TPROXY"
-msgstr "强制指定局域网设备 CIDR 跳过 NATC 快路径，直接送入 ARM64 mihomo TPROXY"
-
-msgid "Gaming / VoIP RT Q0"
-msgstr "游戏 / 语音低延迟 Q0"
-
-msgid "HW 256b TCAM Hits"
-msgstr "硬件 256b TCAM 命中"
-
-msgid "HW Drop %s · Proxy Bypass %s"
-msgstr "硬件丢弃 %s · 代理旁路 %s"
-
-msgid "HW Drop (0% CPU)"
-msgstr "硬件线速丢弃（0% CPU）"
-
-msgid "HW Searches %s · Hit Rate %s"
-msgstr "硬件查表 %s · 命中率 %s"
-
-msgid "Hardware Action"
-msgstr "硬件执行动作"
-
-msgid "Hardware Classifier (TCAM)"
-msgstr "硬件分类 (TCAM)"
-
-msgid "Hardware TCAM 256-bit ternary & 16B Context RAM self-test passed"
-msgstr "TCAM 硬件 256 位三态掩码与 16B 上下文 RAM 自检通过"
-
-msgid "Hardware TCAM Silicon Verification"
-msgstr "TCAM 硬件硅片自检"
-
-msgid "Hardware TCAM driver is not initialized (bcm6856_natc module missing or TCAM MMIO unavailable)."
-msgstr "硬件 TCAM 驱动未就绪（bcm6856_natc 模块未加载或 TCAM MMIO 不可用）。"
-
-msgid "Hardware TCAM ingress classifier enabled"
-msgstr "TCAM 硬件入站分类器已启用"
-
-msgid "Hardware TCAM ingress classifier paused (0-cycle bypass)"
-msgstr "TCAM 硬件入站分类器已暂停（零周期旁路）"
-
-msgid "Hardware TCAM self-test failed"
-msgstr "硬件 TCAM 自检失败"
-
-msgid "IPv4 DSCP Remark"
-msgstr "IPv4 DSCP 硬件重标"
-
-msgid "Ingress Port"
-msgstr "入站网口"
-
-msgid "Invalidate all hardware TCAM entries and clear saved TCAM rules? Core 0 will automatically enter 3-cycle bypass mode."
-msgstr "确认失效全部硬件 TCAM 表项并清空已保存的规则？核心 0 将自动切回 3 周期旁路模式。"
-
-msgid "Keep Original DSCP"
-msgstr "保持原始 DSCP"
-
-msgid "L4 Protocol"
-msgstr "传输层协议"
-
-msgid "Match DSCP (0–63)"
-msgstr "匹配 DSCP（0–63）"
-
-msgid "Match DSCP EF (46) UDP traffic into hardware Q0 RT queue with EF remark"
-msgstr "将 DSCP EF (46) 的 UDP 游戏/语音流量直接送入硬件 Q0 实时队列并重标 EF"
-
-msgid "Name"
-msgstr "规则名称"
-
-msgid "No TCAM rules configured — Core 0 is running in 3-cycle bypass mode (0 ns lookup overhead). Add a rule above or pick a preset."
-msgstr "当前未配置 TCAM 规则 — 核心 0 处于 3 周期零开销旁路状态。可在上方选择预设或新建硬件规则。"
-
-msgid "Non-destructive silicon self-test on reserved slot #509 (does not disturb active user rules #0–#63)."
-msgstr "在保留槽位 #509 上执行无损硅片自检（完全不影响已生效的 #0–#63 用户规则）。"
-
-msgid "PC %s · LD %s · ACC %s · IO %s · ST %s · JMP %s"
-msgstr "PC %s · 访存 %s · 加速 %s · IO %s · 存储 %s · 分支失误 %s"
-
-msgid "PC %s · v4 %s · v6 %s · TCAM %s · Freed %s"
-msgstr "PC %s · v4 %s · v6 %s · TCAM %s · 释放 %s"
-
-msgid "Packs Port + VLAN + EtherType + IPv4 CIDR + Proto + DSCP + L4 Ports + SMAC/DMAC into one 32-byte TCAM lookup"
-msgstr "单次 32 字节硬件查表同时匹配网口、VLAN、以太类型、IPv4 CIDR、协议、DSCP、四层端口与源/目的 MAC"
-
-msgid "Per-core CNTXT thread binding, hardware scheduler state & RNR_STALL_CNT pipeline counters (business dashboards live in their own tabs)"
-msgstr "每核心 CNTXT 硬件线程绑定、调度器策略与 RNR_STALL_CNT 流水线计数（各具体业务看板请前往对应专属页面）"
-
-msgid "Per-rule Core 0 TCAM hit counters reset"
-msgstr "已清零核心 0 各规则 TCAM 命中计数"
-
-msgid "Pipeline Counters"
-msgstr "流水线硬件计数"
-
-msgid "Please specify at least one match condition (Port, VLAN, CIDR, Protocol, Port, DSCP, or MAC)."
-msgstr "请至少填写一项匹配条件（网口、VLAN、CIDR、协议、端口、DSCP 或 MAC）。"
-
-msgid "Port "
-msgstr "网口 "
-
-msgid "Preset loaded into rule editor: %s — adjust IP/port if needed and click Add Hardware TCAM Rule."
-msgstr "已载入预设「%s」至下方编辑器 — 按需修改 IP/端口后点击「写入硬件 TCAM 规则」。"
-
-msgid "Priority Slot (0 = Highest)"
-msgstr "优先级槽位（0 最高）"
-
-msgid "Priority-ordered hardware ternary rules (slot #0 highest priority); rules persist in /etc/config/bcm6856_rnr"
-msgstr "按优先级顺序匹配的硬件三态规则（#0 优先级最高），规则自动持久化至 /etc/config/bcm6856_rnr"
-
-msgid "Programming 256-bit ternary entry into BCM68560_B1 TCAM hardware…"
-msgstr "正在将 256 位三态表项写入 BCM68560_B1 硬件 TCAM…"
-
-msgid "Proxy Bypass (mihomo)"
-msgstr "强制走代理（mihomo）"
-
-msgid "Q0 · Real-Time (Game / VoIP)"
-msgstr "Q0 · 实时优先（游戏 / 语音）"
-
-msgid "Q1 · Interactive / Proxy"
-msgstr "Q1 · 交互优先（代理 / SSH）"
-
-msgid "Q2 · Default"
-msgstr "Q2 · 默认队列"
-
-msgid "Q3 · Bulk / Background"
-msgstr "Q3 · 后台大流量"
-
-msgid "QoS Classify & DSCP Remark"
-msgstr "QoS 队列分类与 DSCP 硬件重标"
-
-msgid "QoS Classify & Remark"
-msgstr "QoS 分类与重标"
-
-msgid "Quick Classification Presets"
-msgstr "常用场景快速预设"
-
-msgid "Remark AF31 (26) · Low-Latency"
-msgstr "重标 AF31 (26) · 低延迟交互"
-
-msgid "Remark AF41 (34) · Video"
-msgstr "重标 AF41 (34) · 视频流媒体"
-
-msgid "Remark BE (0) · Best Effort"
-msgstr "重标 BE (0) · 普通尽力而为"
-
-msgid "Remark CS1 (8) · Bulk"
-msgstr "重标 CS1 (8) · 低优后台流量"
-
-msgid "Remark EF (46) · Real-Time"
-msgstr "重标 EF (46) · 最高实时优先"
-
-msgid "Remove hardware TCAM rule #%d%s from BCM68560_B1 TCAM banks and UCI config?"
-msgstr "确认从 BCM68560_B1 硬件 TCAM 存储体与 UCI 配置中删除规则 #%d%s？"
-
-msgid "Reset Form"
-msgstr "重置表单"
-
-msgid "Rule #%d"
-msgstr "规则 #%d"
-
-msgid "Rule Name"
-msgstr "规则名称"
-
-msgid "Run TCAM HW Self-Test"
-msgstr "运行 TCAM 硬件自检"
-
-msgid "Runner 2×Quad · 128-Thread Hardware Telemetry"
-msgstr "Runner 双 Quad · 128 线程硬件遥测"
-
-msgid "Silicon Capacity %s × 256-bit · bank_en=%s"
-msgstr "硅片容量 %s × 256-bit · bank_en=%s"
-
-msgid "Slot"
-msgstr "槽位"
-
-msgid "Source IPv4 / CIDR"
-msgstr "源 IPv4 / CIDR"
-
-msgid "Source MAC (or MAC/mask)"
-msgstr "源 MAC（或 MAC/掩码）"
-
-msgid "Source Port (or port/mask)"
-msgstr "源端口（或 端口/掩码）"
-
-msgid "Src "
-msgstr "源 "
-
-msgid "Steer Client to Proxy"
-msgstr "指定设备强制走代理"
-
-msgid "TCAM 256-Bit Ternary & Context RAM Self-Test"
-msgstr "TCAM 256 位三态匹配与上下文 RAM 自检"
-
-msgid "TCAM Engine"
-msgstr "TCAM 分类引擎"
-
-msgid "TCAM hardware rule programmed at priority slot #%d"
-msgstr "已将硬件 TCAM 规则写入优先级槽位 #%d"
-
-msgid "TCAM rule #%d deleted"
-msgstr "已删除 TCAM 规则 #%d"
-
-msgid "Unable to query luci.bcm6856-rnr TCAM backend"
-msgstr "无法访问 luci.bcm6856-rnr TCAM 后端接口"
-
-msgid "Use"
-msgstr "载入"
-
-msgid "Verifies real 0x82e00000 ternary bit-masking, priority index encoding, and 128-bit Context RAM"
-msgstr "校验 0x82e00000 硬件三态掩码匹配、优先级索引编码与 128 位上下文 RAM 读写"
-
-msgid "Verifying reserved slot #509 ternary CIDR write, CPU indirect COMPARE, 16B Context RAM readback & invalidate…"
-msgstr "正在校验保留槽位 #509 三态 CIDR 写入、CPU 间接查表、16B 上下文回读与表项失效…"
-
-msgid "Wire-Speed HW Drop (0% CPU ACL)"
-msgstr "线速硬件丢弃（0% CPU ACL）"
-
-msgid "Wire-speed 0% CPU drop for UDP/443 to force TCP/HTTP2 + GRO fallback"
-msgstr "核心 0 零 CPU 线速拦截 UDP/443 QUIC，强制回退至 TCP/HTTP2 + GRO 满速转发"
-
-msgid "e.g. 01:00:5e:00:00:00/ff:ff:ff:00:00:00"
-msgstr "例：01:00:5e:00:00:00/ff:ff:ff:00:00:00"
-
-msgid "e.g. 192.168.1.0/24"
-msgstr "例：192.168.1.0/24"
-
-msgid "e.g. 198.18.0.0/15"
-msgstr "例：198.18.0.0/15"
-
-msgid "e.g. 443 or 3478"
-msgstr "例：443 或 3478"
-
-msgid "e.g. 53 or 8000/0xfff8"
-msgstr "例：53 或 8000/0xfff8"
-
-msgid "e.g. aa:bb:cc:dd:ee:ff"
-msgstr "例：aa:bb:cc:dd:ee:ff"
-
-msgid "e.g. game_q0 / block_iot"
-msgstr "例：game_q0 / block_iot"

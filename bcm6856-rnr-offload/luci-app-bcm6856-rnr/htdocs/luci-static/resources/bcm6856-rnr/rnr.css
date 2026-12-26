@@ -1,14 +1,14 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
  * Broadcom BCM68560_B1 XRDP Runner Coprocessor Design System (De-AI Craft)
- * Strictly scoped under .bcm-rnr-page and .ah-modal-body.
+ * Strictly scoped under .bcm-rnr-page and .rnr-modal-body.
  * 8px spatial rhythm, concentric radii (16 -> 12 -> 8 -> 6 -> 999px),
  * 1px hairline borders, 1.5px monochrome SVG icons, mandatory tabular-nums.
  */
 
 .bcm-rnr-page,
 .bcm-rnr-widget,
-.ah-modal-body {
+.rnr-modal-body {
 	--rnr-font: var(--v-font, var(--font-sans, "Plus Jakarta Sans", "Inter", "MiSans", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif));
 	--rnr-mono: var(--v-mono, var(--font-mono, "JetBrains Mono", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", monospace));
 
@@ -70,25 +70,25 @@
 .bcm-rnr-widget *,
 .bcm-rnr-widget *::before,
 .bcm-rnr-widget *::after,
-.ah-modal-body *,
-.ah-modal-body *::before,
-.ah-modal-body *::after {
+.rnr-modal-body *,
+.rnr-modal-body *::before,
+.rnr-modal-body *::after {
 	box-sizing: border-box;
 }
 
 /* Multi-theme Dark polarity (Vantage Dark, Argon Dark, BootstrapDark, Material Dark, body.dark) */
 html[data-darkmode="true"] .bcm-rnr-page,
 html[data-darkmode="true"] .bcm-rnr-widget,
-html[data-darkmode="true"] .ah-modal-body,
+html[data-darkmode="true"] .rnr-modal-body,
 html[data-argon-mode="dark"] .bcm-rnr-page,
 html[data-argon-mode="dark"] .bcm-rnr-widget,
-html[data-argon-mode="dark"] .ah-modal-body,
+html[data-argon-mode="dark"] .rnr-modal-body,
 html[data-theme="dark"] .bcm-rnr-page,
 html[data-theme="dark"] .bcm-rnr-widget,
-html[data-theme="dark"] .ah-modal-body,
+html[data-theme="dark"] .rnr-modal-body,
 body.dark .bcm-rnr-page,
 body.dark .bcm-rnr-widget,
-body.dark .ah-modal-body {
+body.dark .rnr-modal-body {
 	--rnr-canvas: var(--v-bg, var(--background-color, var(--background-color-low, #0d0d0f)));
 	--rnr-surface: var(--v-surface, var(--surface-color, var(--background-color-high, #161618)));
 	--rnr-elevated: var(--v-surface-3, var(--surface-muted, var(--background-color-medium, #222225)));
@@ -119,13 +119,13 @@ body.dark .ah-modal-body {
 @media (prefers-color-scheme: dark) {
 	html[data-argon-mode="normal"] .bcm-rnr-page,
 	html[data-argon-mode="normal"] .bcm-rnr-widget,
-	html[data-argon-mode="normal"] .ah-modal-body,
+	html[data-argon-mode="normal"] .rnr-modal-body,
 	html[data-argon-mode]:not([data-argon-mode="light"]):not([data-argon-mode="dark"]) .bcm-rnr-page,
 	html[data-argon-mode]:not([data-argon-mode="light"]):not([data-argon-mode="dark"]) .bcm-rnr-widget,
-	html[data-argon-mode]:not([data-argon-mode="light"]):not([data-argon-mode="dark"]) .ah-modal-body,
+	html[data-argon-mode]:not([data-argon-mode="light"]):not([data-argon-mode="dark"]) .rnr-modal-body,
 	html[data-vt-look-theme]:not([data-darkmode="false"]) .bcm-rnr-page,
 	html[data-vt-look-theme]:not([data-darkmode="false"]) .bcm-rnr-widget,
-	html[data-vt-look-theme]:not([data-darkmode="false"]) .ah-modal-body {
+	html[data-vt-look-theme]:not([data-darkmode="false"]) .rnr-modal-body {
 		--rnr-canvas: var(--v-bg, var(--background-color, var(--background-color-low, #0d0d0f)));
 		--rnr-surface: var(--v-surface, var(--surface-color, var(--background-color-high, #161618)));
 		--rnr-elevated: var(--v-surface-3, var(--surface-muted, var(--background-color-medium, #222225)));
@@ -274,7 +274,7 @@ html[data-argon-mode] #view > .bcm-rnr-page {
 }
 .bcm-rnr-page button.rnr-btn,
 .bcm-rnr-page a.rnr-btn,
-.ah-modal-body button.rnr-btn {
+.rnr-modal-body button.rnr-btn {
 	min-height: 0;
 	line-height: 1.25;
 	background-image: none;
@@ -843,7 +843,7 @@ html[data-argon-mode] .bcm-rnr-page select {
 
 /* Buttons (shared by page and modals) */
 .bcm-rnr-page .rnr-btn,
-.ah-modal-body .rnr-btn {
+.rnr-modal-body .rnr-btn {
 	appearance: none;
 	display: inline-flex;
 	align-items: center;
@@ -865,47 +865,47 @@ html[data-argon-mode] .bcm-rnr-page select {
 }
 
 .bcm-rnr-page .rnr-btn:hover:not(:disabled),
-.ah-modal-body .rnr-btn:hover:not(:disabled) {
+.rnr-modal-body .rnr-btn:hover:not(:disabled) {
 	background: var(--rnr-elevated);
 	color: var(--rnr-text);
 }
 
 .bcm-rnr-page .rnr-btn:disabled,
-.ah-modal-body .rnr-btn:disabled {
+.rnr-modal-body .rnr-btn:disabled {
 	opacity: 0.45;
 	cursor: not-allowed;
 }
 
 .bcm-rnr-page .rnr-btn-sm,
-.ah-modal-body .rnr-btn-sm {
+.rnr-modal-body .rnr-btn-sm {
 	height: 28px;
 	padding: 0 10px;
 	font-size: 12px;
 }
 
 .bcm-rnr-page .rnr-btn-primary,
-.ah-modal-body .rnr-btn-primary {
+.rnr-modal-body .rnr-btn-primary {
 	background: var(--rnr-accent-fill);
 	border-color: transparent;
 	color: var(--rnr-accent-ink);
 }
 
 .bcm-rnr-page .rnr-btn-primary:hover:not(:disabled),
-.ah-modal-body .rnr-btn-primary:hover:not(:disabled) {
+.rnr-modal-body .rnr-btn-primary:hover:not(:disabled) {
 	background: var(--rnr-accent-fill);
 	color: var(--rnr-accent-ink);
 	opacity: 0.9;
 }
 
 .bcm-rnr-page .rnr-btn-danger,
-.ah-modal-body .rnr-btn-danger {
+.rnr-modal-body .rnr-btn-danger {
 	background: var(--rnr-err-soft);
 	border-color: transparent;
 	color: var(--rnr-err);
 }
 
 .bcm-rnr-page .rnr-btn-danger:hover:not(:disabled),
-.ah-modal-body .rnr-btn-danger:hover:not(:disabled) {
+.rnr-modal-body .rnr-btn-danger:hover:not(:disabled) {
 	background: var(--rnr-err);
 	color: #ffffff;
 }
@@ -995,7 +995,8 @@ html[data-argon-mode] .bcm-rnr-page select {
 	color: var(--rnr-text);
 	font-weight: 500;
 	text-align: right;
-	word-break: break-all;
+	word-break: normal;
+	overflow-wrap: break-word;
 }
 
 /* Borderless tables */
@@ -1352,14 +1353,14 @@ html[data-argon-mode] .bcm-rnr-page select {
 }
 
 /* Confirmation modal layout */
-.ah-modal-body {
+.rnr-modal-body {
 	display: flex;
 	flex-direction: column;
 	gap: 14px;
 	padding: 0;
 }
 
-.ah-modal-actions {
+.rnr-modal-actions {
 	display: flex;
 	align-items: center;
 	justify-content: flex-end;

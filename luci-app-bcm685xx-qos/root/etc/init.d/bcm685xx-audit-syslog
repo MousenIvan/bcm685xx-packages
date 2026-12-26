@@ -5,7 +5,6 @@ USE_PROCD=1
 SYSLOG_BIN=/usr/libexec/bcm685xx-audit-syslog
 RUN_DIR=/var/run/bcm685xx-qos
 RNR_AUDIT=/sys/kernel/bcm6856_rnr/dpi_audit
-PROC_AUDIT=/proc/bcm685xx_dpi/audit_log
 SOCKET_LIB=/usr/lib/ucode/socket.so
 
 extra_command "reset_stats" "Reset the exporter counters"
@@ -27,7 +26,7 @@ start_service() {
 	config_get_bool syslog_en syslog enabled 0
 
 	if [ "$audit_en" != 1 ] || [ "$syslog_en" != 1 ] ||
-	   { [ ! -r "$RNR_AUDIT" ] && [ ! -r "$PROC_AUDIT" ]; } ||
+	   [ ! -r "$RNR_AUDIT" ] ||
 	   [ ! -r "$SOCKET_LIB" ]; then
 		rm -f "$RUN_DIR/syslog.active" "$RUN_DIR/syslog.json"
 		return 0

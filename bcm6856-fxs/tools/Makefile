@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 CC ?= gcc
 CFLAGS ?= -O2 -std=c11 -Wall -Wextra -Werror
 CPPFLAGS += -I../include -I../include/uapi

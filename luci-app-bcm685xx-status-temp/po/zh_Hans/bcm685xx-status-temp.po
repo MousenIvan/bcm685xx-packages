@@ -12,6 +12,9 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
+msgid "Architecture"
+msgstr "架构"
+
 msgid "Optical BOSA"
 msgstr "光模块 BOSA"
 
@@ -23,6 +26,9 @@ msgstr "传感器"
 
 msgid "SoC"
 msgstr "SoC"
+
+msgid "Target Platform"
+msgstr "目标平台"
 
 msgid "Temperature"
 msgstr "温度"

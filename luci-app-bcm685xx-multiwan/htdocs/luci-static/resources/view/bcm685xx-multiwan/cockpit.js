@@ -3,11 +3,10 @@
 'require view';
 'require poll';
 'require ui as luciUi';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-multiwan.common as mw';
 'require bcm685xx-multiwan.charts as charts';
 
-var MW_CACHE_KEY = 'ah_mwan_cockpit_v1';
+var MW_CACHE_KEY = 'bcm685xx_mwan_cockpit_v2';
 
 function readCockpitCache() {
 	try {
@@ -112,7 +111,7 @@ return view.extend({
 								luciUi.addNotification(null, E('p', _('Pinned permanent explicit rule:') + ' ' + res.id), 'info');
 								if (onDone)
 									onDone();
-							});
+							}).catch(mw.showRpcError);
 						}
 					}, _('Pin Permanent Rule'))
 				])
@@ -203,7 +202,7 @@ return view.extend({
 										? _('Cleared dynamic session persistence entries.')
 										: _('Flush failed')), r && r.ok ? 'info' : 'error');
 									loadEntries();
-								});
+								}).catch(mw.showRpcError);
 							}
 						}, _('Flush Persistence Table'))
 					])
@@ -519,9 +518,12 @@ return view.extend({
 			: 0;
 
 		var smacUsed = (res.source_mac && res.source_mac.used) || 0;
-		var smacMax = (res.source_mac && res.source_mac.max) || 15;
-		var eifUsed = (res.interface && res.interface.used) || 0;
-		var eifMax = (res.interface && res.interface.max) || 32;
+		var smacMax = (res.source_mac && res.source_mac.max) || 8;
+		var encapUsed = (res.encap && res.encap.used) || (res.interface && res.interface.used) || 0;
+		var encapMax = (res.encap && res.encap.max) || (res.interface && res.interface.max) || 16;
+		var tcam = fe.tcam || {};
+		var tcamMwanCnt = (tSum.tcam_mwan_slots != null) ? tSum.tcam_mwan_slots : (tcam.mwan_count || 0);
+		var tcamFpBypass = (tSum.fp_bypass != null) ? tSum.fp_bypass : (tcam.fp_bypass || 0);
 		var hwTotal = (tSum.fe_flows_total != null) ? tSum.fe_flows_total : (flows.total || (res.hash && res.hash.used) || 0);
 
 		var aggDownPct = (tSum.total_down_mbps > 0)
@@ -560,7 +562,7 @@ return view.extend({
 			]),
 			E('div', { 'class': 'mw-kpi' }, [
 				E('div', { 'class': 'mw-kpi-label' }, _('P2P / Multi-Thread Aggregation')),
-				E('div', { 'class': 'mw-kpi-val' }, mw.fmtCount(tSum.p2p_packets || 0) + ' pkts'),
+				E('div', { 'class': 'mw-kpi-val' }, mw.fmtCount(tSum.p2p_packets || 0) + ' ' + _('pkts')),
 				E('div', { 'class': 'mw-kpi-sub' },
 					g.p2p_accel_enabled
 						? (_('Active pool') + ': ' + (g.p2p_accel_pool || '-') + ' · ' + mw.fmtBytes(tSum.p2p_bytes || 0))
@@ -573,9 +575,11 @@ return view.extend({
 				E('div', { 'class': 'mw-kpi-val' }, String(hwTotal)),
 				E('div', { 'class': 'mw-kpi-sub' },
 					'NATC v4 ' + (flows.ipv4 || 0) + ' · v6 ' + (flows.ipv6 || 0) + ' · L2 ' + (flows.bridge || 0) +
+					' · SMAC ' + smacUsed + '/' + smacMax + ' · ENCAP ' + encapUsed + '/' + encapMax +
 					(fe.cores_online ? (' · ' + fe.cores_online + '/' + (fe.cores_total || 8) + ' RNR') : '')),
 				E('div', { 'class': 'mw-kpi-sub', 'style': 'display:flex;gap:5px;flex-wrap:wrap;margin-top:6px' }, [
 					mw.badge(ft.hw_offload ? _('HW Flowtable On') : _('HW Flowtable Off'), ft.hw_offload ? 'good' : 'warn'),
+					mw.badge(_('TCAM Bypass') + ' ' + tcamMwanCnt + '/8' + (tcamFpBypass ? (' · ' + mw.fmtCount(tcamFpBypass)) : ''), tcamMwanCnt > 0 ? 'info' : ''),
 					mw.badge(mv.supported ? _('macvlan HW Ready') : _('macvlan SW Only'), mv.supported ? 'good' : 'info')
 				])
 			])
@@ -1065,49 +1069,62 @@ return view.extend({
 		var apSumPro = (apData && apData.summary) || {};
 		var aiBadgeCnt = discList.length + (apSumPro.classified || 0);
 
+		var hasAccelUi = !!(st && st.accel_ui_installed);
+		var nocNatcAttrs = hasAccelUi
+			? { 'class': 'mw-noc-item', 'href': L.url('admin/network/bcm6856_accel/offload'), 'style': 'text-decoration:none;color:inherit' }
+			: { 'class': 'mw-noc-item' };
+		var nocTcamAttrs = hasAccelUi
+			? { 'class': 'mw-noc-item', 'href': L.url('admin/network/bcm6856_accel/tcam'), 'style': 'text-decoration:none;color:inherit', 'title': _('Core 0 TCAM Managed Slots #24-#31 (proxy_bypass)') }
+			: { 'class': 'mw-noc-item', 'title': _('Core 0 TCAM Managed Slots #24-#31 (proxy_bypass)') };
+
 		var nocStrip = E('div', { 'class': 'mw-noc-strip' }, [
 			E('span', { 'class': 'mw-noc-item' }, [
 				E('span', { 'class': 'mw-led ' + (g.enabled ? 'is-up' : 'is-warn') }),
-				E('span', {}, 'ORCH'),
-				E('strong', {}, g.enabled ? 'ACTIVE' : 'STANDBY')
+				E('span', {}, _('Orchestrator')),
+				E('strong', {}, g.enabled ? _('Active') : _('Standby'))
 			]),
 			E('span', { 'class': 'mw-noc-sep' }),
 			E('span', { 'class': 'mw-noc-item' }, [
 				E('span', { 'class': 'mw-led ' + (proInsp && proInsp.nft_active ? 'is-up' : '') }),
 				E('span', {}, 'NFT'),
-				E('strong', {}, proInsp ? (proInsp.nft_active ? 'inet bcm685xx_mwan' : 'IDLE') : '...')
+				E('strong', {}, proInsp ? (proInsp.nft_active ? 'inet bcm685xx_mwan' : _('Idle')) : '...')
 			]),
 			E('span', { 'class': 'mw-noc-sep' }),
-			E('span', { 'class': 'mw-noc-item' }, [
+			E(hasAccelUi ? 'a' : 'span', nocNatcAttrs, [
 				E('span', { 'class': 'mw-led ' + (ft.hw_offload ? 'is-up' : 'is-warn') }),
-				E('span', {}, 'FE'),
-				E('strong', {}, mw.fmtCount(hwTotal) + ' flows')
+				E('span', {}, 'NATC'),
+				E('strong', {}, mw.fmtCount(hwTotal) + ' ' + _('flows'))
 			]),
 			E('span', { 'class': 'mw-noc-sep' }),
-			E('span', { 'class': 'mw-noc-item' }, [
+			E('span', { 'class': 'mw-noc-item', 'title': _('Core 0 PORT_SMAC_TBL (8 slots)') }, [
 				E('span', {}, 'SMAC'),
 				E('strong', {}, smacUsed + '/' + smacMax)
 			]),
-			E('span', { 'class': 'mw-noc-item' }, [
-				E('span', {}, 'EIF'),
-				E('strong', {}, eifUsed + '/' + eifMax)
+			E('span', { 'class': 'mw-noc-item', 'title': _('Core 0 ENCAP_TBL (16 slots)') }, [
+				E('span', {}, 'ENCAP'),
+				E('strong', {}, encapUsed + '/' + encapMax)
+			]),
+			E(hasAccelUi ? 'a' : 'span', nocTcamAttrs, [
+				E('span', { 'class': 'mw-led ' + (tcamMwanCnt > 0 ? 'is-up' : '') }),
+				E('span', {}, 'TCAM'),
+				E('strong', {}, tcamMwanCnt + '/8' + (tcamFpBypass ? (' · ' + mw.fmtCount(tcamFpBypass)) : ''))
 			]),
 			E('span', { 'class': 'mw-noc-sep' }),
 			E('span', { 'class': 'mw-noc-item' }, [
-				E('span', {}, 'RULES'),
+				E('span', {}, _('Rules')),
 				E('strong', {}, proInsp ? ('v4:' + ip4Cnt + ' v6:' + ip6Cnt + ' tbl:' + tblCnt) : '-')
 			]),
 			E('span', { 'class': 'mw-noc-sep' }),
 			E('span', { 'class': 'mw-noc-item' }, [
 				E('span', { 'class': 'mw-led ' + (g.proxy_compat !== false ? 'is-up' : 'is-warn') }),
-				E('span', {}, 'PROXY'),
-				E('strong', {}, g.proxy_compat !== false ? 'mangle+5' : 'OFF')
+				E('span', {}, _('Proxy')),
+				E('strong', {}, g.proxy_compat !== false ? 'mangle+5' : _('Off'))
 			]),
 			E('span', { 'class': 'mw-noc-sep' }),
 			E('span', { 'class': 'mw-noc-item' }, [
 				E('span', { 'class': 'mw-led ' + (mv.supported ? 'is-up' : '') }),
 				E('span', {}, 'MACVLAN'),
-				E('strong', {}, mv.supported ? 'HW' : 'SW')
+				E('strong', {}, mv.supported ? _('HW') : _('SW'))
 			])
 		]);
 
@@ -1173,7 +1190,7 @@ return view.extend({
 						'click': function() {
 							mw.callResetCounters().then(function() {
 								luciUi.addNotification(null, E('p', _('Rule counters reset.')), 'info');
-							});
+							}).catch(mw.showRpcError);
 						}
 					}, _('Reset Counters')),
 					E('a', { 'class': 'btn cbi-button', 'href': L.url('admin/network/bcm685xx_multiwan/policy') }, _('Manage Rules'))
@@ -1227,7 +1244,9 @@ return view.extend({
 				E('h3', { 'class': 'mw-card-title' }, _('BCM6856 Ecosystem & Transparent Proxy Synergy')),
 				E('div', { 'class': 'mw-actions' }, [
 					E('a', { 'class': 'btn cbi-button', 'href': L.url('admin/network/bcm685xx_multiwan/services') }, _('Configure Services')),
-					(st.iptv_v2 && st.iptv_v2.installed) ? E('a', { 'class': 'btn cbi-button', 'href': L.url('admin/onu/iptv/overview') }, _('Open IPTV v2')) : '',
+					hasAccelUi ? E('a', { 'class': 'btn cbi-button', 'href': L.url('admin/network/bcm6856_accel/offload') }, _('HW Offload')) : '',
+					hasAccelUi ? E('a', { 'class': 'btn cbi-button', 'href': L.url('admin/network/bcm6856_accel/tcam') }, _('TCAM Classifier')) : '',
+					(st.iptv_v2 && st.iptv_v2.installed) ? E('a', { 'class': 'btn cbi-button', 'href': L.url('admin/network/bcm685xx_iptv/overview') }, _('Open IPTV v2')) : '',
 					qos.installed ? E('a', { 'class': 'btn cbi-button', 'href': L.url('admin/network/bcm685xx_qos/cockpit') }, _('Open QoS v2')) : ''
 				])
 			]),
@@ -1256,13 +1275,13 @@ return view.extend({
 					E('div', { 'class': 'mw-kpi-sub' }, qos.dpi_loaded ? _('DPI module active alongside policy steering') : _('Zero-conflict mark mask ready for QoS v2 & DPI'))
 				]),
 				E('div', { 'class': 'mw-port-box' }, [
-					E('div', { 'class': 'mw-kpi-label' }, _('PON, IPTV v2 & trackd')),
+					E('div', { 'class': 'mw-kpi-label' }, _('Uplink, TCAM Bypass & trackd')),
 					E('div', {}, [
 						mw.badge(trk.running ? _('Running') : _('Stopped'), trk.running ? 'good' : ''),
 						' ',
-						E('span', { 'class': 'mw-mono' }, (pon.dev || 'pon0') + ' ' + (pon.carrier ? 'UP' : 'DOWN'))
+						E('span', { 'class': 'mw-mono' }, (pon.dev || g.uplink_dev || 'eth0') + ' ' + (pon.carrier ? 'UP' : 'DOWN'))
 					]),
-					E('div', { 'class': 'mw-kpi-sub' }, _('Last telemetry') + ': ' + mw.fmtTimestamp((tel && tel.updated) || trk.updated) + ' · ' + _('IPTV tbl 108'))
+					E('div', { 'class': 'mw-kpi-sub' }, _('TCAM Bypass') + ': ' + tcamMwanCnt + '/8 (' + mw.fmtCount(tcamFpBypass) + ') · ' + _('Last telemetry') + ': ' + mw.fmtTimestamp((tel && tel.updated) || trk.updated))
 				])
 			])
 		]);
@@ -1276,7 +1295,7 @@ return view.extend({
 			var lossVal = (tw.loss_pct != null) ? tw.loss_pct : (s.loss_pct || 0);
 			var latText = (latVal != null) ? (latVal + ' ms / ' + lossVal + '%') : '-';
 			var isRoute = mw.isRouteMode(s.mode);
-			var effUp = s.uplink_dev || (g.uplink_dev || 'pon0');
+			var effUp = s.uplink_dev || (g.uplink_dev || 'eth0');
 			var isEthUp = presentPorts.indexOf(effUp) >= 0;
 			var vidLabel = s.vid ? ('VID ' + s.vid + (s.pcp ? ('.p' + s.pcp) : '')) : _('Untagged');
 			var modeBadgeText = (s.mode === 'existing')
@@ -1316,7 +1335,8 @@ return view.extend({
 				E('td', {}, [
 					mw.accelBadge(s.accel),
 					isRoute
-						? E('div', { 'class': 'mw-mono', 'style': 'color:var(--mw-muted);margin-top:3px' }, 'HW ' + (tw.hw_flows || 0))
+						? E('div', { 'class': 'mw-mono', 'style': 'color:var(--mw-muted);margin-top:3px' },
+							'HW ' + (tw.hw_flows || 0) + (tw.hw_flows_v6 ? (' (v6:' + tw.hw_flows_v6 + ')') : ''))
 						: (s.mode === 'bridge'
 							? E('div', { 'class': 'mw-mono', 'style': 'color:var(--mw-muted);margin-top:3px' },
 								(s.accel === 'sw_bridge' && s.bridge_hw && s.bridge_hw.missing_ports && s.bridge_hw.missing_ports.length)
@@ -1331,7 +1351,7 @@ return view.extend({
 							luciUi.addNotification(null, E('p', r.ok
 								? (_('Flushed conntrack & hardware flows for') + ' ' + s.id)
 								: (r.error || _('Flush failed'))), r.ok ? 'info' : 'error');
-						});
+						}).catch(mw.showRpcError);
 					}
 				}, _('Flush HW Flows')) : '-')
 			]));
@@ -1346,7 +1366,7 @@ return view.extend({
 						'click': function() {
 							mw.callProbeNow().then(function() {
 								luciUi.addNotification(null, E('p', _('Triggered immediate health probe.')), 'info');
-							});
+							}).catch(mw.showRpcError);
 						}
 					}, _('Probe Now'))
 				])
@@ -1472,7 +1492,7 @@ return view.extend({
 										mw.callIgnoreLearned(it.key).then(function() {
 											luciUi.addNotification(null, E('p', _('Added to self-learning exclusion list:') + ' ' + it.key), 'info');
 											refreshLearn();
-										});
+										}).catch(mw.showRpcError);
 									}
 								}, _('Ignore'))
 							]))
@@ -1493,7 +1513,7 @@ return view.extend({
 							mw.callIgnoreLearned(a.ip).then(function() {
 								luciUi.addNotification(null, E('p', _('Excluded Shared CDN IP:') + ' ' + a.ip), 'info');
 								refreshLearn();
-							});
+							}).catch(mw.showRpcError);
 						}
 					}, _('Exclude IP')))
 				]);
@@ -1504,7 +1524,7 @@ return view.extend({
 					E('button', {
 						'type': 'button',
 						'title': _('Remove'),
-						'click': function() { mw.callUnignoreLearned(tok).then(refreshLearn); }
+						'click': function() { mw.callUnignoreLearned(tok).then(refreshLearn).catch(mw.showRpcError); }
 					}, '×')
 				]);
 			})) : E('div', { 'class': 'mw-kpi-sub' }, _('No domains or IPs excluded from self-learning.'));
@@ -1569,14 +1589,14 @@ return view.extend({
 										mw.callIgnoreLearned(igKey).then(function() {
 											luciUi.addNotification(null, E('p', _('Added to self-learning exclusion list:') + ' ' + igKey), 'info');
 											refreshLearn();
-										});
+										}).catch(mw.showRpcError);
 									}
 								}, _('Ignore')) : ''
 							]))
 						]);
 					}))
 				])
-			]) : E('div', { 'class': 'mw-empty' }, _('No live DPI flows discovered yet (requires BCM6856 Runner Core 2 L7 DPI or bcm685xx-dpi).'));
+			]) : E('div', { 'class': 'mw-empty' }, _('No live flows discovered yet (populated from conntrack, BCM6856 NATC hardware flows, and Runner Core 2 L7 DPI).'));
 		}
 
 		var learnCard = E('div', { 'class': 'mw-card' }, [
@@ -1591,7 +1611,7 @@ return view.extend({
 							mw.callClearLearned().then(function() {
 								luciUi.addNotification(null, E('p', _('Cleared all autonomous learned sets.')), 'info');
 								refreshLearn();
-							});
+							}).catch(mw.showRpcError);
 						}
 					}, _('Clear Learned')),
 					E('button', {
@@ -1600,7 +1620,7 @@ return view.extend({
 							mw.callResetTcn().then(function() {
 								luciUi.addNotification(null, E('p', _('Reset 1D-TCN weights to pretrained base.')), 'info');
 								refreshLearn();
-							});
+							}).catch(mw.showRpcError);
 						}
 					}, _('Reset 1D-TCN')),
 					E('a', { 'class': 'btn cbi-button', 'href': L.url('admin/network/bcm685xx_multiwan/settings') }, _('Learning Settings'))
@@ -1611,35 +1631,6 @@ return view.extend({
 			learnBody
 		]);
 
-		/* 7. Failover, Overflow & Probe Events */
-		var evRows = [];
-		(trk.events || []).slice().reverse().slice(0, 15).forEach(function(ev) {
-			var tone = ev.event === 'offline' ? 'danger' : (ev.event === 'online' ? 'good' : (ev.event === 'overflow' || ev.event === 'degraded' ? 'warn' : 'info'));
-			evRows.push(E('tr', {}, [
-				E('td', { 'class': 'mw-mono' }, mw.fmtTimestamp(ev.ts)),
-				E('td', { 'class': 'mw-mono' }, ev.service || '-'),
-				E('td', {}, mw.badge(ev.event || '-', tone)),
-				E('td', {}, ev.detail || '')
-			]));
-		});
-
-		var evCard = E('div', { 'class': 'mw-card' }, [
-			E('div', { 'class': 'mw-card-head' }, [
-				E('h3', { 'class': 'mw-card-title' }, _('Recent Failover, Overflow & Probe Events'))
-			]),
-			evRows.length ? E('div', { 'class': 'mw-table-wrap' }, [
-				E('table', { 'class': 'mw-table' }, [
-					E('thead', {}, E('tr', {}, [
-						E('th', {}, _('Time')),
-						E('th', {}, _('Service')),
-						E('th', {}, _('Event')),
-						E('th', {}, _('Detail'))
-					])),
-					E('tbody', {}, evRows)
-				])
-			]) : E('div', { 'class': 'mw-empty' }, _('No failover events recorded yet.'))
-		]);
-
 		var apCard = mw.buildAutopilotCard(apData, st, { mode: state.uiMode || 'pro', onRefresh: refreshAll });
 
 		/* Pane 2: 8-Stage Pipeline + 32-bit Register + Terminal Inspector + Inline Route Tracer */
@@ -1648,7 +1639,7 @@ return view.extend({
 				{ id: 'rules', label: _('ip -4/-6 rule'), cmd: '$ ip -4 rule show && ip -6 rule show' },
 				{ id: 'tables', label: _('Policy Tables (120–149)'), cmd: '$ ip route show table 120..149' },
 				{ id: 'nft', label: _('Live nftables Table'), cmd: '$ nft list table inet bcm685xx_mwan' },
-				{ id: 'natc', label: _('BCM6856 NATC / XRDP'), cmd: '$ bcm6856-rnr-ctl status (natc_status / natc_ctrs / fastpath_stats)' }
+				{ id: 'natc', label: _('BCM6856 NATC / TCAM'), cmd: '$ cat /sys/kernel/bcm6856_rnr/{natc_status,tcam_rules} /sys/kernel/debug/bcm6856_rnr/natc_ctrs' }
 			];
 			var pipeWrap;
 			var termPane;
@@ -1686,6 +1677,7 @@ return view.extend({
 					preTxt = proInsp.nft_ruleset || _('(table inet bcm685xx_mwan not loaded)');
 				} else if (state.proTab === 'natc') {
 					preTxt = '=== /sys/kernel/bcm6856_rnr/natc_status ===\n' + (proInsp.natc_status || '(driver not loaded)') +
+						'\n\n=== /sys/kernel/bcm6856_rnr/tcam_rules (Multi-WAN managed slots #24-#31) ===\n' + (proInsp.tcam_rules || '(unavailable)') +
 						'\n\n=== /sys/kernel/debug/bcm6856_rnr/natc_ctrs ===\n' + (proInsp.natc_ctrs || '(unavailable)') +
 						'\n\n=== /sys/kernel/bcm6856_xrdp/fastpath_stats ===\n' + (proInsp.fastpath_stats || '(unavailable)');
 				} else {
@@ -1744,7 +1736,7 @@ return view.extend({
 								mw.callProInspect().then(function(r) {
 									state.proInspect = r;
 									self.rerender(state, { forceDetail: true });
-								});
+								}).catch(mw.showRpcError);
 							}
 						}, _('Refresh Kernel State'))
 					])
@@ -1800,7 +1792,7 @@ return view.extend({
 								mw.callProbeNow().then(function() {
 									luciUi.addNotification(null, E('p', _('Triggered immediate health probe.')), 'info');
 									refreshAll();
-								});
+								}).catch(mw.showRpcError);
 							}
 						}, _('Probe Now'))
 					])
@@ -1942,7 +1934,7 @@ return view.extend({
 					var next = curG.enabled ? '0' : '1';
 					mw.callSaveGlobal({ enabled: next }).then(function() {
 						return mw.runApply(function() { window.location.reload(); });
-					});
+					}).catch(mw.showRpcError);
 				}
 			}, curG.enabled ? _('Disable Orchestrator') : _('Enable & Apply'));
 
@@ -2022,9 +2014,28 @@ return view.extend({
 		if (fromCache)
 			refreshFullNow(false);
 
-		/* Adaptive visibility-aware polling: slow & quiet in standby, fast live-slot-only updates when active */
+		/* Adaptive visibility-aware polling with automatic teardown on view detach / pagehide */
 		var pollSec = g.enabled ? Math.max(3, Math.min(10, Number(g.telemetry_interval) || 3)) : 12;
-		poll.add(function() {
+		var cleaned = false;
+
+		function cleanup() {
+			if (cleaned)
+				return;
+			cleaned = true;
+			try { poll.remove(pollFn); } catch (e) {}
+			document.removeEventListener('visibilitychange', onVisChange);
+			window.removeEventListener('pagehide', cleanup);
+			if (state.topoVp && state.topoVp._widget && typeof state.topoVp._widget.destroy === 'function')
+				state.topoVp._widget.destroy();
+			if (state.tcnVp && state.tcnVp._widget && typeof state.tcnVp._widget.destroy === 'function')
+				state.tcnVp._widget.destroy();
+		}
+
+		function pollFn() {
+			if (!rootEl.isConnected) {
+				cleanup();
+				return Promise.resolve();
+			}
 			if (document.hidden || pollInFlight)
 				return Promise.resolve();
 			state.tick++;
@@ -2032,7 +2043,7 @@ return view.extend({
 			if (!curG.enabled) {
 				pollInFlight = true;
 				return mw.callTelemetry().then(function(t) {
-					if (!t || !t.ok)
+					if (!t || !t.ok || !rootEl.isConnected)
 						return;
 					state.telemetry = t;
 					var nf = (t.summary && t.summary.fe_flows_total) || 0;
@@ -2048,7 +2059,7 @@ return view.extend({
 			if (!needFull) {
 				pollInFlight = true;
 				return mw.callTelemetry().then(function(t) {
-					if (t && t.ok) {
+					if (t && t.ok && rootEl.isConnected) {
 						state.telemetry = t;
 						self.rerender(state, { liveOnly: true });
 					}
@@ -2057,12 +2068,20 @@ return view.extend({
 				});
 			}
 			return refreshFullNow(false);
-		}, pollSec);
+		}
 
-		document.addEventListener('visibilitychange', function() {
+		function onVisChange() {
+			if (!rootEl.isConnected) {
+				cleanup();
+				return;
+			}
 			if (!document.hidden && !pollInFlight)
 				refreshFullNow(false);
-		});
+		}
+
+		poll.add(pollFn, pollSec);
+		document.addEventListener('visibilitychange', onVisChange);
+		window.addEventListener('pagehide', cleanup);
 
 		return rootEl;
 	}

@@ -1,11 +1,11 @@
 #!/bin/sh /etc/rc.common
-START=92
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+USE_PROCD=1
+START=20
 STOP=10
 
-start() {
-	if [ ! -e /sys/kernel/bcm6856_pon/optical ] && [ -x /usr/sbin/bcm6856-bob-init ] && [ -e /dev/i2c-0 ]; then
-		/usr/sbin/bcm6856-bob-init --boot >/dev/null 2>&1 || true
-	fi
+apply_rnr() {
 	[ -d /sys/kernel/bcm6856_rnr ] || return 0
 	/usr/sbin/bcm6856-rnr-ctl apply >/dev/null 2>&1 || true
 	if [ -x /usr/sbin/bcm6856-mihomo-tune ]; then
@@ -13,7 +13,14 @@ start() {
 	fi
 }
 
-stop() {
+start_service() {
+	if [ ! -e /sys/kernel/bcm6856_pon/optical ] && [ -x /usr/sbin/bcm6856-bob-init ] && [ -e /dev/i2c-0 ]; then
+		/usr/sbin/bcm6856-bob-init --boot >/dev/null 2>&1 || true
+	fi
+	apply_rnr
+}
+
+stop_service() {
 	if [ -w /sys/kernel/bcm6856_xrdp/offload_enabled ]; then
 		echo 0 > /sys/kernel/bcm6856_xrdp/offload_enabled 2>/dev/null || true
 	fi
@@ -23,5 +30,9 @@ stop() {
 }
 
 reload_service() {
-	start
+	apply_rnr
+}
+
+service_triggers() {
+	procd_add_reload_trigger "bcm6856_rnr"
 }

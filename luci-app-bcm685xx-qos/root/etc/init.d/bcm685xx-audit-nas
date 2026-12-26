@@ -5,15 +5,27 @@ USE_PROCD=1
 NAS_BIN=/usr/libexec/bcm685xx-audit-nas
 RUN_DIR=/var/run/bcm685xx-qos
 RNR_AUDIT=/sys/kernel/bcm6856_rnr/dpi_audit
-PROC_AUDIT=/proc/bcm685xx_dpi/audit_log
 
 extra_command "flush_now" "Trigger an immediate batch archive upload to NAS"
 extra_command "clear_spool" "Clear buffered audit events in RAM spool"
 extra_command "reset_stats" "Reset NAS archiver statistics counters"
 
+_daemon_running() {
+	local pid
+	[ -s "$RUN_DIR/nas.active" ] || return 1
+	[ -r "$RUN_DIR/nas.json" ] || return 1
+	pid="$(sed -n 's/.*"pid"[[:space:]]*:[[:space:]]*"\{0,1\}\([0-9][0-9]*\)"\{0,1\}.*/\1/p' "$RUN_DIR/nas.json" | head -n 1)"
+	[ -n "$pid" ] && [ -r "/proc/$pid/cmdline" ] && tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -Fq "$NAS_BIN"
+}
+
 _send_cmd() {
+	local tmp
 	[ -d "$RUN_DIR" ] || return 0
-	printf '%s\n' "$1" > "$RUN_DIR/nas.cmd" 2>/dev/null || return 1
+	tmp="$RUN_DIR/nas.cmd.$$.tmp"
+	printf '%s\n' "$1" > "$tmp" 2>/dev/null && mv -f "$tmp" "$RUN_DIR/nas.cmd" 2>/dev/null || {
+		rm -f "$tmp"
+		return 1
+	}
 	procd_send_signal bcm685xx-audit-nas archiver USR1
 }
 
@@ -22,10 +34,11 @@ flush_now() {
 }
 
 clear_spool() {
-	if [ -s "$RUN_DIR/nas.active" ]; then
+	if _daemon_running; then
 		_send_cmd "clear"
+	else
+		[ -x "$NAS_BIN" ] && "$NAS_BIN" clear
 	fi
-	[ -x "$NAS_BIN" ] && "$NAS_BIN" clear
 }
 
 reset_stats() {
@@ -34,6 +47,7 @@ reset_stats() {
 
 start_service() {
 	local audit_en nas_en ram_cap
+	[ -f /etc/config/bcm685xx_audit_nas ] && chmod 0600 /etc/config/bcm685xx_audit_nas 2>/dev/null
 	config_load bcm685xx_qos
 	config_get_bool audit_en audit enabled 1
 	config_load bcm685xx_audit_nas
@@ -43,7 +57,7 @@ start_service() {
 		''|*[!0-9]*) ram_cap=4096 ;;
 	esac
 
-	if [ "$audit_en" != 1 ] || { [ ! -r "$RNR_AUDIT" ] && [ ! -r "$PROC_AUDIT" ]; }; then
+	if [ "$audit_en" != 1 ] || [ ! -r "$RNR_AUDIT" ]; then
 		rm -f "$RUN_DIR/nas.active" "$RUN_DIR/nas.json"
 		return 0
 	fi

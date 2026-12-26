@@ -8,10 +8,12 @@
 
 'use strict';
 
-import { access, mkdir, open, readfile, unlink } from 'fs';
+import { access, mkdir, open, readfile, readlink, rename, unlink } from 'fs';
 import { connect as ubus_connect } from 'ubus';
 import { cursor } from 'uci';
 import * as iptv from 'bcm685xx.iptv';
+
+const MY_PID = readlink('/proc/self') || ('' + time());
 
 function write_sysfs(path, val) {
 	if (!access(path, 'w'))
@@ -19,9 +21,23 @@ function write_sysfs(path, val) {
 	let f = open(path, 'w');
 	if (!f)
 		return false;
-	f.write(val);
-	f.close();
-	return true;
+	let ok = false;
+	try {
+		let n = f.write(val);
+		if (n != null && n == length(val) && f.flush() != null)
+			ok = true;
+	}
+	catch (e) {
+		ok = false;
+	}
+	try {
+		if (f.close() == null)
+			ok = false;
+	}
+	catch (e) {
+		ok = false;
+	}
+	return ok;
 }
 
 function read_sysfs(path) {
@@ -32,17 +48,21 @@ function read_sysfs(path) {
 function ubus_iface_dev(iface) {
 	if (!iptv.valid_ifname(iface))
 		return '';
+	let uconn = null;
+	let dev = '';
 	try {
-		let uconn = ubus_connect();
-		if (!uconn)
-			return '';
-		let d = uconn.call('network.interface.' + iface, 'status');
-		uconn.disconnect();
-		if (type(d) == 'object' && d != null)
-			return d.l3_device || d.device || '';
+		uconn = ubus_connect();
+		if (uconn) {
+			let d = uconn.call('network.interface.' + iface, 'status');
+			if (type(d) == 'object' && d != null)
+				dev = d.l3_device || d.device || '';
+		}
 	}
 	catch (e) {}
-	return '';
+	if (uconn) {
+		try { uconn.disconnect(); } catch (e) {}
+	}
+	return dev;
 }
 
 function resolve_engine(msd) {
@@ -73,6 +93,7 @@ function emit_args(list) {
 function write_msd_lite_conf(msd, devs) {
 	mkdir(iptv.STATE_DIR);
 	let conf_path = iptv.STATE_DIR + '/msd_lite.conf';
+	let tmp_path = conf_path + '.tmp.' + MY_PID;
 	let bind_ip = iptv.valid_ipv4(msd.bind_ip) ? trim('' + msd.bind_ip) : '0.0.0.0';
 	let port = '' + iptv.clamp_int(msd.port, 1024, 65535, 4088);
 	let ring_kb = iptv.clamp_int(msd.ring_kb, 256, 32768, 2048);
@@ -80,11 +101,29 @@ function write_msd_lite_conf(msd, devs) {
 	let rcvbuf_kb = iptv.clamp_int(msd.rcvbuf_kb, 128, 16384, 1024);
 	let max_cli = iptv.clamp_int(msd.max_clients, 1, 128, 32);
 	let rejoin_sec = iptv.clamp_int(msd.rejoin_sec, 0, 3600, 60);
-	let f = open(conf_path, 'w');
+	let content = iptv.build_msd_lite_conf(bind_ip, port, devs.mcast, ring_kb, precache_kb, rcvbuf_kb, max_cli, rejoin_sec);
+	let f = open(tmp_path, 'w', 0644);
 	if (!f)
 		return null;
-	f.write(iptv.build_msd_lite_conf(bind_ip, port, devs.mcast, ring_kb, precache_kb, rcvbuf_kb, max_cli, rejoin_sec));
-	f.close();
+	let ok = false;
+	try {
+		let n = f.write(content);
+		if (n != null && n == length(content) && f.flush() != null)
+			ok = true;
+	}
+	catch (e) {
+		ok = false;
+	}
+	let closed = null;
+	try { closed = f.close(); } catch (e) { closed = null; }
+	if (!ok || closed == null) {
+		unlink(tmp_path);
+		return null;
+	}
+	if (!rename(tmp_path, conf_path)) {
+		unlink(tmp_path);
+		return null;
+	}
 	return conf_path;
 }
 
@@ -106,6 +145,16 @@ function apply_bridge_guard(g, up, devs) {
 				push(mports, cand);
 	}
 
+	let svc_port = devs.svc_port;
+	if (svc_port == '' && g.service_vlan && match('' + g.service_vlan, /^[0-9]+$/)) {
+		for (let cand in ['pon0.' + g.service_vlan, 'eth0.' + g.service_vlan]) {
+			if (access('/sys/class/net/' + cand + '/brport', 'r')) {
+				svc_port = cand;
+				break;
+			}
+		}
+	}
+
 	if (anti_flap) {
 		for (let mp in mports) {
 			let bp = '/sys/class/net/' + mp + '/brport';
@@ -121,19 +170,29 @@ function apply_bridge_guard(g, up, devs) {
 				system(['/sbin/bridge', 'link', 'set', 'dev', mp, 'learning', 'off', 'isolated', 'on']);
 		}
 
-		if (devs.svc_port != '' && access('/sys/class/net/' + devs.svc_port + '/brport', 'r')) {
-			write_sysfs('/sys/class/net/' + devs.svc_port + '/brport/multicast_router', '2\n');
+		if (svc_port != '' && access('/sys/class/net/' + svc_port + '/brport', 'r')) {
+			write_sysfs('/sys/class/net/' + svc_port + '/brport/multicast_router', '2\n');
 			if (length(mports) > 0)
-				write_sysfs('/sys/class/net/' + devs.svc_port + '/brport/isolated', '1\n');
+				write_sysfs('/sys/class/net/' + svc_port + '/brport/isolated', '1\n');
 		}
 	}
 
 	/* Optional static FDB pin on service port to prevent Error-1302 MAC flapping */
-	if (up.static_fdb_mac && iptv.valid_mac(up.static_fdb_mac) && devs.svc_port != '' && access('/sbin/bridge', 'x')) {
-		let fdb_args = ['/sbin/bridge', 'fdb', 'replace', lc(up.static_fdb_mac), 'dev', devs.svc_port, 'master', 'static'];
-		if (g.service_vlan && match('' + g.service_vlan, /^[0-9]+$/)) {
+	if (up.static_fdb_mac && iptv.valid_mac(up.static_fdb_mac) && svc_port != '' && access('/sbin/bridge', 'x')) {
+		let fdb_args = ['/sbin/bridge', 'fdb', 'replace', lc(up.static_fdb_mac), 'dev', svc_port, 'master', 'static'];
+		let svc_vid = iptv.valid_vid(g.service_vlan);
+		let master_link = readlink('/sys/class/net/' + svc_port + '/master');
+		let master_br = '';
+		if (master_link) {
+			let parts = split(master_link, '/');
+			master_br = parts[length(parts) - 1] || '';
+		}
+		let vlan_filtering = (master_br != '' && iptv.valid_ifname(master_br))
+			&& (read_sysfs('/sys/class/net/' + master_br + '/bridge/vlan_filtering') == '1');
+		let is_vlan_subif = (match(svc_port, /\.[0-9]+$/) != null);
+		if (svc_vid != null && vlan_filtering && !is_vlan_subif) {
 			push(fdb_args, 'vlan');
-			push(fdb_args, '' + g.service_vlan);
+			push(fdb_args, '' + svc_vid);
 		}
 		system(fdb_args);
 	}
@@ -146,15 +205,47 @@ function sync_omcproxy(u, enabled, up, devs) {
 	try {
 		if (!u.load('omcproxy'))
 			return;
-		if (want && devs.mcast != '') {
-			iptv.prune_stock_omcproxy(u);
+		let mcast_iface = trim('' + (up.mcast_iface ?? ''));
+		let svc_iface = trim('' + (up.iface ?? ''));
+		let uplink_iface = (mcast_iface != '' ? mcast_iface : (svc_iface != '' ? svc_iface : 'iptv'));
+		let igmp_uplink = (mcast_iface != '' && svc_iface != '' && mcast_iface != svc_iface && iptv.valid_ifname(svc_iface))
+			? svc_iface : '';
+		if (want && iptv.valid_ifname(uplink_iface)) {
+			let pr = iptv.prune_stock_omcproxy(u);
 			let sec = 'bcm685xx_iptv';
-			u.set('omcproxy', sec, 'proxy');
-			u.set('omcproxy', sec, 'scope', 'global');
-			u.set('omcproxy', sec, 'uplink', devs.mcast);
-			u.set('omcproxy', sec, 'downlink', ['br-lan']);
-			u.commit('omcproxy');
-			if (access('/etc/init.d/omcproxy', 'x')) {
+			let changed = (pr.removed > 0);
+			if (u.get('omcproxy', sec) != 'proxy') {
+				u.set('omcproxy', sec, 'proxy');
+				changed = true;
+			}
+			if (u.get('omcproxy', sec, 'scope') != 'global') {
+				u.set('omcproxy', sec, 'scope', 'global');
+				changed = true;
+			}
+			if (u.get('omcproxy', sec, 'uplink') != uplink_iface) {
+				u.set('omcproxy', sec, 'uplink', uplink_iface);
+				changed = true;
+			}
+			if (igmp_uplink != '') {
+				if (u.get('omcproxy', sec, 'igmp_uplink') != igmp_uplink) {
+					u.set('omcproxy', sec, 'igmp_uplink', igmp_uplink);
+					changed = true;
+				}
+			}
+			else if (u.get('omcproxy', sec, 'igmp_uplink') != null) {
+				u.delete('omcproxy', sec, 'igmp_uplink');
+				changed = true;
+			}
+			let cur_dl = u.get('omcproxy', sec, 'downlink');
+			let dl_ok = (type(cur_dl) == 'array' && length(cur_dl) == 1 && cur_dl[0] == 'lan');
+			if (!dl_ok) {
+				u.set('omcproxy', sec, 'downlink', ['lan']);
+				changed = true;
+			}
+			if (changed)
+				u.commit('omcproxy');
+			let running = !!iptv.scan_running_procs(['omcproxy']).omcproxy;
+			if (access('/etc/init.d/omcproxy', 'x') && (changed || !running)) {
 				system(['/etc/init.d/omcproxy', 'enable']);
 				system(['/etc/init.d/omcproxy', 'restart']);
 			}
@@ -178,19 +269,45 @@ function sync_igmpproxy(u, enabled, up, devs) {
 	try {
 		if (!u.load('igmpproxy'))
 			return;
-		if (want && devs.mcast != '') {
-			u.set('igmpproxy', 'bcm685xx_iptv_up', 'phyint');
-			u.set('igmpproxy', 'bcm685xx_iptv_up', 'network', up.mcast_iface || up.iface || 'iptv');
-			u.set('igmpproxy', 'bcm685xx_iptv_up', 'zone', 'wan');
-			u.set('igmpproxy', 'bcm685xx_iptv_up', 'direction', 'upstream');
-			u.set('igmpproxy', 'bcm685xx_iptv_up', 'altnet', ['0.0.0.0/0']);
+		let mcast_iface = trim('' + (up.mcast_iface ?? ''));
+		let svc_iface = trim('' + (up.iface ?? ''));
+		let uplink_iface = (mcast_iface != '' ? mcast_iface : (svc_iface != '' ? svc_iface : 'iptv'));
+		if (want && iptv.valid_ifname(uplink_iface)) {
+			let changed = false;
+			function ensure_opt(sec, stype, opt, val) {
+				if (u.get('igmpproxy', sec) != stype) {
+					u.set('igmpproxy', sec, stype);
+					changed = true;
+				}
+				let cur = u.get('igmpproxy', sec, opt);
+				if (type(val) == 'array') {
+					let same = (type(cur) == 'array' && length(cur) == length(val));
+					if (same) {
+						for (let i = 0; i < length(val); i++)
+							if (cur[i] != val[i]) same = false;
+					}
+					if (!same) {
+						u.set('igmpproxy', sec, opt, val);
+						changed = true;
+					}
+				}
+				else if (cur != val) {
+					u.set('igmpproxy', sec, opt, val);
+					changed = true;
+				}
+			}
+			ensure_opt('bcm685xx_iptv_up', 'phyint', 'network', uplink_iface);
+			ensure_opt('bcm685xx_iptv_up', 'phyint', 'zone', 'wan');
+			ensure_opt('bcm685xx_iptv_up', 'phyint', 'direction', 'upstream');
+			ensure_opt('bcm685xx_iptv_up', 'phyint', 'altnet', ['0.0.0.0/0']);
 
-			u.set('igmpproxy', 'bcm685xx_iptv_dn', 'phyint');
-			u.set('igmpproxy', 'bcm685xx_iptv_dn', 'network', 'lan');
-			u.set('igmpproxy', 'bcm685xx_iptv_dn', 'zone', 'lan');
-			u.set('igmpproxy', 'bcm685xx_iptv_dn', 'direction', 'downstream');
-			u.commit('igmpproxy');
-			if (access('/etc/init.d/igmpproxy', 'x')) {
+			ensure_opt('bcm685xx_iptv_dn', 'phyint', 'network', 'lan');
+			ensure_opt('bcm685xx_iptv_dn', 'phyint', 'zone', 'lan');
+			ensure_opt('bcm685xx_iptv_dn', 'phyint', 'direction', 'downstream');
+			if (changed)
+				u.commit('igmpproxy');
+			let running = !!iptv.scan_running_procs(['igmpproxy']).igmpproxy;
+			if (access('/etc/init.d/igmpproxy', 'x') && (changed || !running)) {
 				system(['/etc/init.d/igmpproxy', 'enable']);
 				system(['/etc/init.d/igmpproxy', 'restart']);
 			}
@@ -217,14 +334,40 @@ function cleanup_opt121(tbl) {
 	let main_f = iptv.STATE_DIR + '/main_opt121.routes';
 	let raw = readfile(main_f);
 	if (raw != null) {
+		let host_routes = [];
+		let host_seen = {};
 		for (let line in split(raw, '\n')) {
 			let p = split(trim(line), /[ \t]+/);
-			if (length(p) >= 3) {
-				if (p[1] != '0.0.0.0' && p[1] != '')
-					system(['ip', '-4', 'route', 'del', p[0], 'via', p[1], 'dev', p[2], 'metric', '208']);
-				else
-					system(['ip', '-4', 'route', 'del', p[0], 'dev', p[2], 'metric', '208']);
+			if (length(p) < 3 || p[0] == '')
+				continue;
+			if (p[0] == 'host') {
+				let k = p[1] + ' ' + p[2];
+				if (!(k in host_seen)) {
+					host_seen[k] = true;
+					push(host_routes, [p[1], p[2]]);
+				}
+				continue;
 			}
+			if (p[1] != '0.0.0.0' && p[1] != '') {
+				system(['ip', '-4', 'route', 'del', p[0], 'via', p[1], 'dev', p[2], 'metric', '208']);
+				let gw_host = p[1] + '/32';
+				let k = gw_host + ' ' + p[2];
+				if (!(k in host_seen)) {
+					host_seen[k] = true;
+					push(host_routes, [gw_host, p[2]]);
+				}
+			}
+			else {
+				let k = p[0] + ' ' + p[2];
+				if (!(k in host_seen)) {
+					host_seen[k] = true;
+					push(host_routes, [p[0], p[2]]);
+				}
+			}
+		}
+		for (let hr in host_routes) {
+			if (system(['ip', '-4', 'route', 'del', hr[0], 'dev', hr[1], 'scope', 'link', 'metric', '208']) != 0)
+				system(['ip', '-4', 'route', 'del', hr[0], 'dev', hr[1], 'metric', '208']);
 		}
 		unlink(main_f);
 	}
@@ -297,6 +440,7 @@ if (cmd == 'omcproxy_sync') {
 if (cmd == 'apply') {
 	mkdir(iptv.STATE_DIR);
 	mkdir(iptv.MSD_STATE_DIR);
+	let tbl = iptv.clamp_int(up.ip4table, 1, 252, 108);
 	if (enabled) {
 		for (let p in ['/proc/sys/net/ipv4/conf/all/rp_filter', '/proc/sys/net/ipv4/conf/default/rp_filter'])
 			write_sysfs(p, '0\n');
@@ -308,23 +452,26 @@ if (cmd == 'apply') {
 		let cur_rmem = int(read_sysfs('/proc/sys/net/core/rmem_max') ?? '0');
 		if (cur_rmem < rcv_need)
 			write_sysfs('/proc/sys/net/core/rmem_max', '' + rcv_need + '\n');
-		let tbl = iptv.clamp_int(up.ip4table, 1, 252, 108);
 		if (g.mode == 'routed' || g.mode == 'single_wire')
 			system(['ip', '-4', 'route', 'replace', 'unreachable', 'default', 'metric', '65535', 'table', '' + tbl]);
 		apply_bridge_guard(g, up, devs);
 		sync_omcproxy(u, true, up, devs);
 		sync_igmpproxy(u, true, up, devs);
 	}
+	else {
+		cleanup_opt121(tbl);
+		sync_omcproxy(u, false, up, devs);
+		sync_igmpproxy(u, false, up, devs);
+		unlink(iptv.MSD_STATUS_FILE);
+	}
 	exit(0);
 }
 
 if (cmd == 'stop') {
 	let tbl = iptv.clamp_int(up.ip4table, 1, 252, 108);
-	if (!enabled) {
-		cleanup_opt121(tbl);
-		sync_omcproxy(u, false, up, devs);
-		sync_igmpproxy(u, false, up, devs);
-	}
+	cleanup_opt121(tbl);
+	sync_omcproxy(u, false, up, devs);
+	sync_igmpproxy(u, false, up, devs);
 	unlink(iptv.MSD_STATUS_FILE);
 	exit(0);
 }

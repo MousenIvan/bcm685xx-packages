@@ -341,6 +341,7 @@ tx_entry:
 	ld.d	r14, [r8]
 	ld.d	r12, [r8 + 8]
 	ld.w	r10, [r9]
+	nop					/* 1-cycle SRAM load-use delay for r10 */
 	bb_msg	r12, r10, r14, b14=1, b13=0, cmd=0x01
 	ctx_sleep tx_entry, 7
 	st.w	r0, [r8 + 4]
@@ -464,6 +465,9 @@ fp_l2_done:
 	st.w	r31, [FP_SCRATCH_L3PTR]
 	st.w	r26, [FP_SCRATCH_INEXT]
 	st.w	r8,  [TAP_INNER_ET]
+	st.w	r0,  [FP_TCAM_VERDICT_W2]
+	st.w	r0,  [FP_TCAM_DSCP_DIRTY]
+	st.w	r0,  [FP_TCAM_DIRECT_FLAG]
 
 	/* Hardware 512x256b TCAM Classifier (0x82e00000): 3-cycle bypass when bit3==0 */
 	ld.w	r12, [FP_POLICY_FLAGS_OFF]
@@ -496,13 +500,18 @@ fp_tcam_done:
 
 /* =========================================================================
  * IPv4 Fastpath + Fake-IP (198.18.0.0/15) / DNS (:53) / QUIC (UDP/443) Guard
- * r31 = l3_ptr (4B aligned), r27 = in_flags, r22 = pkt_len
+ * r31 = l3_ptr (4B aligned: 0x1020/0x1024/0x1028/0x102c), r27 = in_flags, r22 = pkt_len
+ * NOTE: On GEN4 Runner, 0x32/0x36 [rB + imm] masks rB[2:0] to 0! All L3/L4
+ * accesses through r31 MUST use exact unindexed 0x30/0x34 [rTmp] so 802.1Q
+ * VLAN (0x1024) and VLAN+PPPoE (0x102c) packets hit exact byte addresses!
  * ========================================================================= */
 fp_ipv4_parse:
 	st.w	r27, [FP_SCRATCH_INFLG]		/* bit2 = 0 (IPv4) */
-	nop					/* AGU ready for r31 */
-	ld.b	r8,  [r31 + 0]			/* ver_ihl */
-	ld.h	r12, [r31 + 6]			/* IPv4 flags_frag */
+	addi	r21, r31, 6			/* flags_frag ptr */
+	addi	r26, r31, 8			/* [ttl, proto] ptr */
+	ld.b	r8,  [r31]			/* ver_ihl */
+	ld.h	r12, [r21]			/* IPv4 flags_frag */
+	ld.h	r23, [r26]			/* r23 = (ttl << 8) | proto */
 	cmpi	r8, IP_V4_IHL5
 	bne.0	fp_nonip_slow
 
@@ -511,9 +520,7 @@ fp_ipv4_parse:
 	and	r12, r12, r13
 	cbnz.0	r12, fp_nonip_slow
 
-	/* Load [ttl, proto] (+8), require TTL >= 2 and TCP(6) or UDP(17) */
-	ld.h	r23, [r31 + 8]			/* r23 = (ttl << 8) | proto */
-	nop
+	/* Require TTL >= 2 and TCP(6) or UDP(17) */
 	ext	r8, r23, 8, 8, 0		/* ttl */
 	ext	r28, r23, 8, 0, 0		/* r28 = ip_proto */
 	cmpi	r8, 2
@@ -527,18 +534,25 @@ fp_ipv4_parse:
 
 fp_v4_check_tcp:
 	/* Send TCP FIN (0x01), SYN (0x02), RST (0x04) to ARM64 conntrack */
-	ld.b	r8, [r31 + 33]			/* IP(20) + TCP flags(+13) */
+	addi	r21, r31, 33			/* IP(20) + TCP flags(+13) */
+	nop					/* AGU delay 1 */
+	nop					/* AGU delay 2 */
+	ld.b	r8, [r21]
 	nop
 	andi	r8, r8, 0x07
 	cbnz.0	r8, fp_nonip_slow
 
 fp_v4_proxy_guard:
 	/* Phase B Proxy Guard: read FP_POLICY_FLAGS + IPv4 upper halves & ports */
+	addi	r21, r31, 12			/* saddr_hi ptr */
+	addi	r29, r31, 16			/* daddr_hi ptr */
+	addi	r30, r31, 20			/* sport ptr */
+	ld.h	r8,  [r21]			/* saddr_hi */
+	addi	r21, r31, 22			/* dport ptr */
+	ld.h	r13, [r29]			/* daddr_hi */
+	ld.h	r10, [r30]			/* sport */
 	ld.w	r26, [FP_POLICY_FLAGS_OFF]
-	ld.h	r8,  [r31 + 12]			/* saddr_hi */
-	ld.h	r13, [r31 + 16]			/* daddr_hi */
-	ld.h	r10, [r31 + 20]			/* sport */
-	ld.h	r12, [r31 + 22]			/* dport */
+	ld.h	r12, [r21]			/* dport */
 
 	/* TCAM DIRECT_FASTPATH verdict exempts packet from Fake-IP/DNS/QUIC guard */
 	ld.w	r27, [FP_TCAM_DIRECT_FLAG]
@@ -576,16 +590,18 @@ fp_v4_fakeip_chk_bypass:
 	jmp.0	fp_fakeip_slow
 
 fp_v4_build_key:
-	/* Stage 20-byte NATC Table 0 request at FP_NATC_IN (0x02c8) */
+	/* Stage 20-byte NATC Table 0 request at FP_NATC_IN (0x02c0) */
+	addi	r21, r31, 14			/* saddr_lo ptr */
+	addi	r29, r31, 18			/* daddr_lo ptr */
 	st.w	r22, [FP_NATC_IN + 0]
 	movi.hi.z r27, 0x8000
 	ins	r27, r28, 8, 0, 16
 	st.w	r27, [FP_NATC_IN + 4]
 
 	st.h	r8,  [FP_NATC_IN + 8]		/* saddr_hi */
-	ld.h	r26, [r31 + 14]			/* saddr_lo */
+	ld.h	r26, [r21]			/* saddr_lo */
 	st.h	r13, [FP_NATC_IN + 12]		/* daddr_hi */
-	ld.h	r14, [r31 + 18]			/* daddr_lo */
+	ld.h	r14, [r29]			/* daddr_lo */
 	st.h	r26, [FP_NATC_IN + 10]
 	st.h	r14, [FP_NATC_IN + 14]
 	st.h	r10, [FP_NATC_IN + 16]		/* sport */
@@ -678,6 +694,7 @@ fp_tx_ready:
 
 	/* 1. IPv4 TTL decrement / set (res_flags.bit4) */
 	bclr.0	r22, 4, fp_skip_ttl
+	addi	r10, r31, 8			/* [ttl, proto] ptr */
 	bset.0	r30, 5, fp_ttl_set
 	subi	r12, r23, 0x0100
 	jmp.0	fp_ttl_apply
@@ -686,20 +703,22 @@ fp_ttl_set:
 	mov	r12, r28
 	ins	r12, r8, 8, 0, 8
 fp_ttl_apply:
-	st.h	r12, [r31 + 8]
-	xor	r8,  r23, r21
-	add	r26, r26, r8
+	xor	r8,  r23, r21			/* AGU delay 1 */
+	add	r26, r26, r8			/* AGU delay 2 */
+	st.h	r12, [r10]			/* [r31 + 8] */
 	add	r26, r26, r12
 
 fp_skip_ttl:
 	/* 2. IPv4 SNAT (nat_flags.bit0) */
 	bclr.0	r30, 0, fp_skip_snat_ip
-	ld.h	r8,  [r31 + 12]
-	ld.h	r12, [r31 + 14]
+	addi	r10, r31, 12			/* saddr_hi ptr */
+	addi	r23, r31, 14			/* saddr_lo ptr */
 	ld.h	r13, [FP_NATC_OUT + 8]
 	ld.h	r14, [FP_NATC_OUT + 10]
-	st.h	r13, [r31 + 12]
-	st.h	r14, [r31 + 14]
+	ld.h	r8,  [r10]
+	ld.h	r12, [r23]
+	st.h	r13, [r10]
+	st.h	r14, [r23]
 	xor	r8,  r8,  r21
 	xor	r12, r12, r21
 	add	r8,  r8,  r12
@@ -711,12 +730,14 @@ fp_skip_ttl:
 fp_skip_snat_ip:
 	/* 3. IPv4 DNAT (nat_flags.bit1) */
 	bclr.0	r30, 1, fp_skip_dnat_ip
-	ld.h	r8,  [r31 + 16]
-	ld.h	r12, [r31 + 18]
+	addi	r10, r31, 16			/* daddr_hi ptr */
+	addi	r23, r31, 18			/* daddr_lo ptr */
 	ld.h	r13, [FP_NATC_OUT + 12]
 	ld.h	r14, [FP_NATC_OUT + 14]
-	st.h	r13, [r31 + 16]
-	st.h	r14, [r31 + 18]
+	ld.h	r8,  [r10]
+	ld.h	r12, [r23]
+	st.h	r13, [r10]
+	st.h	r14, [r23]
 	xor	r8,  r8,  r21
 	xor	r12, r12, r21
 	add	r8,  r8,  r12
@@ -728,10 +749,11 @@ fp_skip_snat_ip:
 fp_skip_dnat_ip:
 	/* 4. L4 Source Port NAT (nat_flags.bit2) */
 	bclr.0	r30, 2, fp_skip_snat_port
-	ld.h	r8,  [r31 + 20]
+	addi	r10, r31, 20			/* sport ptr */
 	ld.h	r13, [FP_NATC_OUT + 16]
 	nop
-	st.h	r13, [r31 + 20]
+	ld.h	r8,  [r10]
+	st.h	r13, [r10]
 	xor	r8,  r8,  r21
 	add	r27, r27, r8
 	add	r27, r27, r13
@@ -739,10 +761,11 @@ fp_skip_dnat_ip:
 fp_skip_snat_port:
 	/* 5. L4 Destination Port NAT (nat_flags.bit3) */
 	bclr.0	r30, 3, fp_skip_dnat_port
-	ld.h	r8,  [r31 + 22]
+	addi	r10, r31, 22			/* dport ptr */
 	ld.h	r13, [FP_NATC_OUT + 18]
 	nop
-	st.h	r13, [r31 + 22]
+	ld.h	r8,  [r10]
+	st.h	r13, [r10]
 	xor	r8,  r8,  r21
 	add	r27, r27, r8
 	add	r27, r27, r13
@@ -750,7 +773,10 @@ fp_skip_snat_port:
 fp_skip_dnat_port:
 	/* 6. Incremental IPv4 Header Checksum ([r31 + 10]) */
 	cbz.0	r26, fp_skip_ip_csum
-	ld.h	r8,  [r31 + 10]
+	addi	r10, r31, 10
+	nop
+	nop
+	ld.h	r8,  [r10]
 	nop
 	xor	r8,  r8,  r21
 	add	r8,  r8,  r26
@@ -761,7 +787,7 @@ fp_skip_dnat_port:
 	ext	r8,  r8,  16, 0,  0
 	add	r8,  r8,  r12
 	xor	r8,  r8,  r21
-	st.h	r8,  [r31 + 10]
+	st.h	r8,  [r10]
 
 fp_skip_ip_csum:
 	/* 7. Incremental L4 Checksum (TCP [r31 + 36] / UDP [r31 + 26]) */
@@ -769,7 +795,10 @@ fp_skip_ip_csum:
 	cmpi	r28, IPPROTO_UDP
 	beq.0	fp_udp_csum
 
-	ld.h	r8,  [r31 + 36]
+	addi	r10, r31, 36
+	nop
+	nop
+	ld.h	r8,  [r10]
 	nop
 	xor	r8,  r8,  r21
 	add	r8,  r8,  r27
@@ -780,11 +809,14 @@ fp_skip_ip_csum:
 	ext	r8,  r8,  16, 0,  0
 	add	r8,  r8,  r12
 	xor	r8,  r8,  r21
-	st.h	r8,  [r31 + 36]
+	st.h	r8,  [r10]
 	jmp.0	fp_v4_l2_go
 
 fp_udp_csum:
-	ld.h	r8,  [r31 + 26]
+	addi	r10, r31, 26
+	nop
+	nop
+	ld.h	r8,  [r10]
 	nop
 	cbz.0	r8,  fp_v4_l2_go
 	xor	r8,  r8,  r21
@@ -799,7 +831,7 @@ fp_udp_csum:
 	cbnz.0	r8,  fp_udp_store
 	mov	r8,  r21
 fp_udp_store:
-	st.h	r8,  [r31 + 26]
+	st.h	r8,  [r10]
 
 fp_v4_l2_go:
 	movi	r28, FP_STAT_HITS_OFF
@@ -819,8 +851,10 @@ fp_ipv6_parse:
 	bclr.0	r14, 2, fp_nonip_slow		/* IPV6_FP policy bit2 */
 
 	/* Verify IPv6 version == 6, hop_limit >= 2, nexthdr in {TCP(6), UDP(17)} */
-	ld.b	r8,  [r31 + 0]
-	ld.h	r23, [r31 + 6]			/* r23 = (nexthdr << 8) | hop_limit */
+	addi	r21, r31, 6			/* [nexthdr, hop_limit] ptr */
+	ld.b	r8,  [r31]
+	nop
+	ld.h	r23, [r21]			/* r23 = (nexthdr << 8) | hop_limit */
 	ext	r8,  r8, 4, 4, 0
 	cmpi	r8,  6
 	bne.0	fp_nonip_slow
@@ -838,18 +872,21 @@ fp_ipv6_parse:
 
 fp_v6_check_tcp:
 	addi	r13, r26, MIN_FP_V6_TCP_LEN
+	addi	r21, r31, 53			/* IPv6(40) + TCP flags(+13) */
 	cmp	r22, r13
 	blo.0	fp_nonip_slow
-	ld.b	r8,  [r31 + 53]			/* IPv6(40) + TCP flags(+13) */
+	ld.b	r8,  [r21]
 	nop
 	andi	r8,  r8, 0x07
 	cbnz.0	r8,  fp_nonip_slow
 
 fp_v6_dns_guard:
-	ld.h	r10, [r31 + 40]			/* sport */
-	ld.h	r12, [r31 + 42]			/* dport */
+	addi	r21, r31, 40			/* sport ptr */
+	addi	r29, r31, 42			/* dport ptr */
 	ld.w	r8,  [FP_TCAM_DIRECT_FLAG]
 	st.w	r0,  [FP_TCAM_DIRECT_FLAG]
+	ld.h	r10, [r21]			/* sport */
+	ld.h	r12, [r29]			/* dport */
 	cbnz.0	r8,  fp_v6_build_key
 	bclr.0	r14, 0, fp_v6_build_key
 	cmpi	r10, PORT_DNS
@@ -859,6 +896,8 @@ fp_v6_dns_guard:
 
 fp_v6_build_key:
 	/* Header [FP_NATC_IN + 0] = (tbl_idx=1 << 27) | pkt_len */
+	addi	r21, r31, 8			/* s0 ptr */
+	addi	r29, r31, 12			/* s1 ptr */
 	movi.hi.z r8, 0x0800
 	or	r8, r8, r22
 	st.w	r8, [FP_NATC_IN + 0]
@@ -869,24 +908,30 @@ fp_v6_build_key:
 	ins	r8, r10, 16, 0, 0
 	st.w	r8, [FP_NATC_IN + 4]
 
-	/* Load saddr6[0..7] -> r26 (s0), r27 (s1); copy saddr6[8..15] -> key[12..19] */
-	ld.w	r26, [r31 + 8]			/* s0 (4B aligned!) */
-	ld.w	r27, [r31 + 12]			/* s1 */
-	ld.w	r13, [r31 + 16]			/* s2 */
-	ld.w	r14, [r31 + 20]			/* s3 */
+	/* Load saddr6[0..15] from [r31+8..+23] using GEN4-safe 0x30 [rB] */
+	ld.w	r26, [r21]			/* s0 (+8) */
+	addi	r21, r21, 8			/* s2 ptr (+16) */
+	ld.w	r27, [r29]			/* s1 (+12) */
+	addi	r29, r29, 8			/* s3 ptr (+20) */
 	rori	r8,  r27, 13
+	ld.w	r13, [r21]			/* s2 (+16) */
+	addi	r21, r21, 8			/* d0 ptr (+24) */
+	ld.w	r14, [r29]			/* s3 (+20) */
+	addi	r29, r29, 8			/* d1 ptr (+28) */
 	xor	r8,  r26, r8			/* s_pfx = s0 ^ ror32(s1, 13) */
 	st.w	r8,  [FP_NATC_IN + 12]		/* key[8..11] */
 	st.w	r13, [FP_NATC_IN + 16]		/* key[12..15] */
 	st.w	r14, [FP_NATC_IN + 20]		/* key[16..19] */
 
-	/* Load daddr6[0..7] -> r26 (d0), r30 (d1); copy daddr6[8..15] -> key[24..31] */
-	ld.w	r26, [r31 + 24]			/* d0 */
-	ld.w	r30, [r31 + 28]			/* d1 */
-	ld.w	r13, [r31 + 32]			/* d2 */
-	ld.w	r14, [r31 + 36]			/* d3 */
+	/* Load daddr6[0..15] from [r31+24..+39] using GEN4-safe 0x30 [rB] */
+	ld.w	r26, [r21]			/* d0 (+24) */
+	addi	r21, r21, 8			/* d2 ptr (+32) */
+	ld.w	r30, [r29]			/* d1 (+28) */
+	addi	r29, r29, 8			/* d3 ptr (+36) */
 	rori	r8,  r30, 13
+	ld.w	r13, [r21]			/* d2 (+32) */
 	xor	r8,  r26, r8			/* d_pfx = d0 ^ ror32(d1, 13) */
+	ld.w	r14, [r29]			/* d3 (+36) */
 	st.w	r8,  [FP_NATC_IN + 24]		/* key[20..23] */
 	st.w	r13, [FP_NATC_IN + 28]		/* key[24..27] */
 	st.w	r14, [FP_NATC_IN + 32]		/* key[28..31] */
@@ -959,6 +1004,8 @@ fp_v6_tx_wait:
 	add	r12, r12, r13
 	sub	r12, r12, r27
 	andi	r12, r12, 0xff
+	nop					/* 1-cycle ALU->bset hazard */
+	bset.0	r12, 7, fp_v6_tx_ready
 	cmpi	r12, 5
 	blo.0	fp_v6_tx_ready
 fp_v6_tx_yield:
@@ -972,10 +1019,11 @@ fp_v6_tx_yield:
 fp_v6_tx_ready:
 	/* Decrement IPv6 hop_limit at [r31 + 7] (zero checksum needed!) */
 	ld.b	r22, [FP_NATC_OUT + 4]		/* res_flags */
-	nop
+	addi	r10, r31, 6			/* [nexthdr, hop_limit] ptr */
 	bclr.0	r22, 4, fp_v6_l2_go
 	subi	r23, r23, 1
-	st.h	r23, [r31 + 6]
+	nop
+	st.h	r23, [r10]
 
 fp_v6_l2_go:
 	movi	r28, FP_STAT_V6_HITS_OFF
@@ -1104,15 +1152,21 @@ fp_l2_emit_vlan:
 fp_l2_chk_write_pppoe:
 	/* 6. Write optional PPPoE Session header (8B) or plain EtherType (2B) */
 	cbz.0	r23, fp_l2_emit_ethertype
-	/* Compute RFC 2516 PPPoE length = IP_len + 2 from [r31] (l3_ptr) */
+	/* Compute RFC 2516 PPPoE length = IP_len + 2 from [r31] (l3_ptr) via exact 0x30 [rB] */
 	bset.0	r14, 2, fp_l2_pppoe_v6
-	ld.h	r10, [r31 + 2]			/* IPv4 tot_len */
+	addi	r8,  r31, 2			/* IPv4 tot_len ptr */
 	movi	r13, PPP_IP
+	nop
+	ld.h	r10, [r8]			/* IPv4 tot_len */
+	nop
 	addi	r10, r10, 2			/* ppp_len = tot_len + 2 */
 	jmp.0	fp_l2_emit_pppoe
 fp_l2_pppoe_v6:
-	ld.h	r10, [r31 + 4]			/* IPv6 payload_len */
+	addi	r8,  r31, 4			/* IPv6 payload_len ptr */
 	movi	r13, PPP_IPV6
+	nop
+	ld.h	r10, [r8]			/* IPv6 payload_len */
+	nop
 	addi	r10, r10, 42			/* ppp_len = 40 + payload_len + 2 */
 fp_l2_emit_pppoe:
 	movi	r8,  ETH_P_PPP_SES

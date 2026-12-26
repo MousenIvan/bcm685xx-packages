@@ -2,7 +2,6 @@
 'use strict';
 'require view';
 'require ui as luciUi';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-multiwan.common as mw';
 
 return view.extend({
@@ -15,9 +14,9 @@ return view.extend({
 		return mw.callStatus();
 	},
 
-	openServiceModal: function(existing, presentPorts, defaultUplink, existingWans, onSaved) {
+	openServiceModal: function(existing, presentPorts, defaultUplink, existingWans, onSaved, hasPon) {
 		var isEdit = !!existing;
-		var defUp = defaultUplink || 'pon0';
+		var defUp = defaultUplink || 'eth0';
 		var ewList = existingWans || [];
 		var s = existing || {
 			id: '',
@@ -86,7 +85,7 @@ return view.extend({
 		var knownBinds = {};
 		ewList.forEach(function(ew) {
 			knownBinds[ew.iface] = true;
-			var label = ew.iface + ' (' + ew.proto.toUpperCase() + (ew.device ? (' · ' + ew.device) : '') + (ew.up ? (' · ' + _('Online')) : '') + ')';
+			var label = ew.iface + ' (' + String(ew.proto || '-').toUpperCase() + (ew.device ? (' · ' + ew.device) : '') + (ew.up ? (' · ' + _('Online')) : '') + ')';
 			bindOpts.push(E('option', { 'value': ew.iface, 'selected': curBind === ew.iface ? 'selected' : null }, label));
 		});
 		if (curBind && !knownBinds[curBind])
@@ -101,16 +100,17 @@ return view.extend({
 		];
 		var knownUps = {};
 		knownUps[''] = true;
-		if (defUp !== 'pon0') {
+		if ((hasPon || curUp === 'pon0') && defUp !== 'pon0') {
 			knownUps['pon0'] = true;
-			upOpts.push(E('option', { 'value': 'pon0', 'selected': curUp === 'pon0' ? 'selected' : null }, 'pon0 — ' + _('Optical PON')));
+			upOpts.push(E('option', { 'value': 'pon0', 'selected': curUp === 'pon0' ? 'selected' : null }, 'pon0 — ' + _('Optical PON (2.5G GPON / EPON)')));
 		}
 		(presentPorts || ['eth0', 'eth1', 'eth2', 'eth3']).forEach(function(p) {
 			if (p === defUp)
 				return;
 			knownUps[p] = true;
+			var speedHint = (p === 'eth0') ? '2.5G HSGMII' : '1G';
 			upOpts.push(E('option', { 'value': p, 'selected': curUp === p ? 'selected' : null },
-				p.toUpperCase() + ' — ' + _('Ethernet Port (WAN Uplink)')));
+				p.toUpperCase() + ' (' + speedHint + ') — ' + _('Ethernet Port (WAN Uplink)')));
 		});
 		if (curUp && !knownUps[curUp]) {
 			upOpts.push(E('option', { 'value': curUp, 'selected': 'selected' }, curUp));
@@ -121,7 +121,13 @@ return view.extend({
 		var fPcp = E('input', { 'type': 'text', 'value': s.pcp || '', 'placeholder': '0-7 (optional)' });
 		var fMac = E('input', { 'type': 'text', 'value': s.macaddr || '', 'placeholder': 'aa:bb:cc:dd:ee:ff (optional)' });
 		var fUser = E('input', { 'type': 'text', 'value': s.username || '', 'placeholder': _('PPPoE account') });
-		var fPass = E('input', { 'type': 'password', 'value': '', 'placeholder': isEdit ? _('(leave blank to keep unchanged)') : _('PPPoE password') });
+		var fPass = E('input', {
+			'type': 'password',
+			'value': '',
+			'placeholder': isEdit
+				? (s.has_password ? _('(saved — leave blank to keep unchanged)') : _('(leave blank to keep unchanged)'))
+				: _('PPPoE password')
+		});
 		var fIp = E('input', { 'type': 'text', 'value': s.ipaddr || '', 'placeholder': '192.168.100.2' });
 		var fMask = E('input', { 'type': 'text', 'value': s.netmask || '255.255.255.0', 'placeholder': '255.255.255.0' });
 		var fGw = E('input', { 'type': 'text', 'value': s.gateway || '', 'placeholder': '192.168.100.1' });
@@ -252,7 +258,8 @@ return view.extend({
 			var m = fMode.value;
 			var t = fType.value;
 			var isExisting = (m === 'existing');
-			var isEth = !isExisting && fUplink.value !== '' && fUplink.value !== 'pon0' && m !== 'iptv_v2';
+			var effSelUp = fUplink.value || defUp;
+			var isEth = !isExisting && effSelUp !== '' && effSelUp !== 'pon0' && m !== 'iptv_v2';
 			fUplinkWrap.style.display = isExisting ? 'none' : '';
 			fVidWrap.style.display = isExisting ? 'none' : '';
 			fPcpWrap.style.display = isExisting ? 'none' : '';
@@ -386,7 +393,7 @@ return view.extend({
 			E('option', { 'value': 'pppoe', 'selected': curProto === 'pppoe' ? 'selected' : null }, 'PPPoE'),
 			E('option', { 'value': 'static', 'selected': curProto === 'static' ? 'selected' : null }, _('Static Address'))
 		]);
-		var fDev = E('input', { 'type': 'text', 'value': ew.device || '', 'placeholder': 'pon0 / pon0.41' });
+		var fDev = E('input', { 'type': 'text', 'value': ew.device || '', 'placeholder': 'eth0 / eth0.41' });
 		var fUser = E('input', { 'type': 'text', 'value': ew.username || '', 'placeholder': _('PPPoE account') });
 		var fPass = E('input', { 'type': 'password', 'value': '', 'placeholder': _('(leave blank to keep unchanged)') });
 		var curV6 = ew.ipv6_cfg || 'auto';
@@ -470,7 +477,8 @@ return view.extend({
 		var self = this;
 		var cfg = (st && st.config) || {};
 		var g = cfg.global || {};
-		var defaultUplink = g.uplink_dev || 'pon0';
+		var defaultUplink = g.uplink_dev || 'eth0';
+		var hasPon = !!(st && st.pon && st.pon.pon0_exists);
 		var services = cfg.services || [];
 		var svcStates = (st && st.services) || [];
 		var existingWans = (st && st.existing_wans) || [];
@@ -589,7 +597,7 @@ return view.extend({
 						ew.username ? E('div', { 'class': 'mw-mono', 'style': 'color:var(--mw-muted);font-size:11px' }, ew.username) : ''
 					]),
 					E('td', {}, [
-						mw.badge(ew.proto.toUpperCase(), 'accent'),
+						mw.badge(String(ew.proto || '-').toUpperCase(), 'accent'),
 						' ',
 						mw.badge(ew.up ? _('Online') : _('Offline'), ew.up ? 'good' : 'warn'),
 						ew.in_wan_zone ? '' : E('div', { 'style': 'margin-top:3px' }, mw.badge(_('Not in wan zone'), 'warn'))
@@ -649,7 +657,7 @@ return view.extend({
 					mw.badge(s.enabled ? _('Enabled') : _('Disabled'), s.enabled ? 'good' : ''),
 					(isExisting && ss.up) ? E('div', { 'style': 'margin-top:3px' }, mw.badge(ss.ipv4 || _('Online'), 'good')) : ''
 				]),
-				E('td', {}, [ mw.badge(s.type.toUpperCase(), s.type === 'iptv' ? 'info' : 'accent'), ' ', modeBadge ]),
+				E('td', {}, [ mw.badge(String(s.type || '-').toUpperCase(), s.type === 'iptv' ? 'info' : 'accent'), ' ', modeBadge ]),
 				E('td', { 'class': 'mw-mono' }, [
 					mw.badge(effUp, isEthUp ? 'info' : ''),
 					' ',
@@ -666,12 +674,20 @@ return view.extend({
 				E('td', {}, E('div', { 'class': 'mw-actions' }, [
 					E('button', {
 						'class': 'btn cbi-button',
-						'click': function() { self.openServiceModal(s, presentPorts, defaultUplink, existingWans, reload); }
+						'click': function() { self.openServiceModal(s, presentPorts, defaultUplink, existingWans, reload, hasPon); }
 					}, _('Edit')),
 					E('button', {
 						'class': 'btn cbi-button cbi-button-negative',
 						'click': function() {
-							mw.callDeleteService(s.id).then(reload);
+							var actLabel = isExisting ? _('Unbind') : _('Delete');
+							mw.confirmAction(
+								isExisting ? _('Confirm Unbind Service') : _('Confirm Delete Service'),
+								_('Are you sure you want to remove service "%s"?').format(s.name || s.id),
+								actLabel,
+								function() {
+									mw.callDeleteService(s.id).then(reload).catch(mw.showRpcError);
+								}
+							);
 						}
 					}, isExisting ? _('Unbind') : _('Delete'))
 				]))
@@ -683,7 +699,7 @@ return view.extend({
 				E('h3', { 'class': 'mw-card-title' }, _('1. Uplink Services (Broadband / IPTV / VOIP)')),
 				E('button', {
 					'class': 'btn cbi-button cbi-button-positive',
-					'click': function() { self.openServiceModal(null, presentPorts, defaultUplink, existingWans, reload); }
+					'click': function() { self.openServiceModal(null, presentPorts, defaultUplink, existingWans, reload, hasPon); }
 				}, _('Add Service'))
 			]),
 			svcRows.length ? E('div', { 'class': 'mw-table-wrap' }, [
@@ -779,7 +795,7 @@ return view.extend({
 						mw.callSavePortBinds(list).then(function() {
 							luciUi.addNotification(null, E('p', _('Port bindings saved. Preview or Apply to activate.')), 'info');
 							reload();
-						});
+						}).catch(mw.showRpcError);
 					}
 				}, _('Save Port Bindings'))
 			]),
@@ -803,9 +819,9 @@ return view.extend({
 		var feRes = fe.resources || {};
 		var mv = (st && st.macvlan_hw_offload) || {};
 		var smacUsed = (feRes.source_mac && feRes.source_mac.used) || 0;
-		var smacMax = (feRes.source_mac && feRes.source_mac.max) || 15;
-		var eifUsed = (feRes.interface && feRes.interface.used) || 0;
-		var eifMax = (feRes.interface && feRes.interface.max) || 32;
+		var smacMax = (feRes.source_mac && feRes.source_mac.max) || 8;
+		var encapUsed = (feRes.encap && feRes.encap.used) || (feRes.interface && feRes.interface.used) || 0;
+		var encapMax = (feRes.encap && feRes.encap.max) || (feRes.interface && feRes.interface.max) || 16;
 		var unboundCnt = existingWans.filter(function(ew) { return !ew.bound_service_id; }).length;
 		var curMode = mw.getUiMode(st);
 		var proTab = services.length ? 'services' : (existingWans.length ? 'existing' : 'services');
@@ -879,7 +895,7 @@ return view.extend({
 					E('div', { 'class': 'mw-actions' }, [
 						E('button', {
 							'class': 'btn cbi-button cbi-button-positive',
-							'click': function() { self.openServiceModal(null, presentPorts, defaultUplink, existingWans, reload); }
+							'click': function() { self.openServiceModal(null, presentPorts, defaultUplink, existingWans, reload, hasPon); }
 						}, _('+ Add Broadband Line'))
 					])
 				]);
@@ -912,7 +928,7 @@ return view.extend({
 							E('div', { 'class': 'mw-wan-card-top' }, [
 								E('div', { 'style': 'display:flex;align-items:center;gap:8px' }, [
 									E('strong', { 'style': 'font-size:15px' }, ew.iface),
-									mw.badge(ew.proto.toUpperCase(), 'accent')
+									mw.badge(String(ew.proto || '-').toUpperCase(), 'accent')
 								]),
 								mw.badge(ew.up ? _('Online') : _('Offline'), ew.up ? 'good' : 'warn')
 							]),
@@ -940,7 +956,7 @@ return view.extend({
 					var upLabel = effUp === 'pon0' ? _('Optical Fiber (pon0)') : (effUp === 'eth0' ? _('2.5G Ethernet Port (eth0)') : (_('Ethernet Port') + ' (' + effUp + ')'));
 					var speedTxt = (s.down_mbps || s.up_mbps)
 						? ((s.down_mbps || 0) + 'M ↓ / ' + (s.up_mbps || 0) + 'M ↑')
-						: (isExisting ? (ss.ipv4 || _('Native Interface')) : s.mode.toUpperCase());
+						: (isExisting ? (ss.ipv4 || _('Native Interface')) : String(s.mode || '-').toUpperCase());
 					return E('div', { 'class': 'mw-wan-card' }, [
 						E('div', { 'class': 'mw-wan-card-top' }, [
 							E('div', { 'style': 'display:flex;align-items:center;gap:8px;min-width:0' }, [
@@ -956,11 +972,21 @@ return view.extend({
 						E('div', { 'class': 'mw-actions', 'style': 'margin-top:auto' }, [
 							E('button', {
 								'class': 'btn cbi-button',
-								'click': function() { self.openServiceModal(s, presentPorts, defaultUplink, existingWans, reload); }
+								'click': function() { self.openServiceModal(s, presentPorts, defaultUplink, existingWans, reload, hasPon); }
 							}, _('Edit')),
 							E('button', {
 								'class': 'btn cbi-button cbi-button-negative',
-								'click': function() { mw.callDeleteService(s.id).then(reload); }
+								'click': function() {
+									var actLabel = isExisting ? _('Unbind') : _('Delete');
+									mw.confirmAction(
+										isExisting ? _('Confirm Unbind Service') : _('Confirm Delete Service'),
+										_('Are you sure you want to remove service "%s"?').format(s.name || s.id),
+										actLabel,
+										function() {
+											mw.callDeleteService(s.id).then(reload).catch(mw.showRpcError);
+										}
+									);
+								}
 							}, isExisting ? _('Unbind') : _('Delete'))
 						])
 					]);
@@ -971,7 +997,7 @@ return view.extend({
 						E('h3', { 'class': 'mw-card-title' }, existingWans.length ? _('2. Connected Broadband & IPTV Lines') : _('1. Connected Broadband & IPTV Lines')),
 						E('button', {
 							'class': 'btn cbi-button cbi-button-positive',
-							'click': function() { self.openServiceModal(null, presentPorts, defaultUplink, existingWans, reload); }
+							'click': function() { self.openServiceModal(null, presentPorts, defaultUplink, existingWans, reload, hasPon); }
 						}, _('+ Add Broadband Line'))
 					]),
 					sceneSvcCards.length
@@ -1030,7 +1056,7 @@ return view.extend({
 								mw.callSavePortBinds(list).then(function() {
 									luciUi.addNotification(null, E('p', _('Port roles saved. Click Apply Now to activate.')), 'info');
 									reload();
-								});
+								}).catch(mw.showRpcError);
 							}
 						}, _('Save Port Roles'))
 					]),
@@ -1064,7 +1090,7 @@ return view.extend({
 						E('div', { 'class': 'mw-actions' }, [
 							E('button', {
 								'class': 'btn cbi-button',
-								'click': function() { self.openServiceModal(null, presentPorts, defaultUplink, existingWans, reload); }
+								'click': function() { self.openServiceModal(null, presentPorts, defaultUplink, existingWans, reload, hasPon); }
 							}, _('+ Add Broadband Line'))
 						]),
 						E('div', { 'class': 'mw-actions' }, [
@@ -1086,38 +1112,38 @@ return view.extend({
 			var proNocStrip = E('div', { 'class': 'mw-noc-strip' }, [
 				E('span', { 'class': 'mw-noc-item' }, [
 					E('span', { 'class': 'mw-led ' + (g.enabled ? 'is-up' : 'is-warn') }),
-					E('span', {}, 'ORCH'),
-					E('strong', {}, g.enabled ? 'ACTIVE' : 'STANDBY')
+					E('span', {}, _('Orchestrator')),
+					E('strong', {}, g.enabled ? _('Active') : _('Standby'))
 				]),
 				E('span', { 'class': 'mw-noc-sep' }),
 				E('span', { 'class': 'mw-noc-item' }, [
-					E('span', {}, 'ROUTED'),
+					E('span', {}, _('Routed')),
 					E('strong', {}, String(routeSvcs.length))
 				]),
 				E('span', { 'class': 'mw-noc-item' }, [
-					E('span', {}, 'BRIDGED'),
+					E('span', {}, _('Bridged')),
 					E('strong', {}, String(bridgeSvcs.length))
 				]),
 				E('span', { 'class': 'mw-noc-sep' }),
 				E('span', { 'class': 'mw-noc-item' }, [
 					E('span', { 'class': 'mw-led ' + (unboundCnt > 0 ? 'is-warn' : 'is-up') }),
-					E('span', {}, 'EXISTING'),
+					E('span', {}, _('Existing')),
 					E('strong', {}, existingWans.length + ' (' + unboundCnt + ' ' + _('unbound') + ')')
 				]),
 				E('span', { 'class': 'mw-noc-sep' }),
-				E('span', { 'class': 'mw-noc-item' }, [
+				E('span', { 'class': 'mw-noc-item', 'title': _('Core 0 PORT_SMAC_TBL (8 slots)') }, [
 					E('span', {}, 'SMAC'),
 					E('strong', {}, smacUsed + '/' + smacMax)
 				]),
-				E('span', { 'class': 'mw-noc-item' }, [
-					E('span', {}, 'EIF'),
-					E('strong', {}, eifUsed + '/' + eifMax)
+				E('span', { 'class': 'mw-noc-item', 'title': _('Core 0 ENCAP_TBL (16 slots)') }, [
+					E('span', {}, 'ENCAP'),
+					E('strong', {}, encapUsed + '/' + encapMax)
 				]),
 				E('span', { 'class': 'mw-noc-sep' }),
 				E('span', { 'class': 'mw-noc-item' }, [
 					E('span', { 'class': 'mw-led ' + (mv.supported ? 'is-up' : '') }),
 					E('span', {}, 'MACVLAN'),
-					E('strong', {}, mv.supported ? 'HW' : 'SW')
+					E('strong', {}, mv.supported ? _('HW') : _('SW'))
 				])
 			]);
 
@@ -1155,7 +1181,7 @@ return view.extend({
 					E('div', { 'class': 'mw-actions' }, [
 						E('button', {
 							'class': 'btn cbi-button',
-							'click': function() { self.openServiceModal(null, presentPorts, defaultUplink, existingWans, reload); }
+							'click': function() { self.openServiceModal(null, presentPorts, defaultUplink, existingWans, reload, hasPon); }
 						}, _('Add Service')),
 						E('button', { 'class': 'btn cbi-button', 'click': function() { mw.showPreviewModal(); } }, _('Preview Topology'))
 					]),

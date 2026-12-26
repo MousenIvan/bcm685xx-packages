@@ -1,8 +1,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: luci-app-bcm6856-pon 1.0.0\n"
-"PO-Revision-Date: 2026-12-25 01:15+0800\n"
-"Last-Translator: TEWA-1108V OpenWrt Team\n"
+"PO-Revision-Date: 2026-12-27 12:00+0800\n"
+"Last-Translator: BCM685xx Open Source Enablement\n"
 "Language-Team: Chinese (Simplified)\n"
 "Language: zh_Hans\n"
 "MIME-Version: 1.0\n"
@@ -264,11 +264,11 @@ msgstr "BBH_RX → CPU_RX 慢路径接收"
 msgid "BBH_RX_LAN (VIQ 0–5) · BBH_RX_WAN (VIQ 6/13) → Runner Thread Wakeup · BBH_TX Egress"
 msgstr "BBH_RX_LAN (VIQ 0–5) · BBH_RX_WAN (VIQ 6/13) → Runner 线程唤醒 · BBH_TX 发送"
 
-msgid "BCM68560 MAC supports 1G EPON; TEWA-1108V BOSA optics are filtered for 1577/1270 nm 10G PON."
-msgstr "BCM68560 MAC 支持 1G EPON；但 TEWA-1108V BOSA 光学器件滤光片针对 1577/1270 nm 10G PON 设计。"
+msgid "BCM68560 MAC supports 1G EPON; GN28L97B BOSA optics are filtered for 1577/1270 nm 10G PON."
+msgstr "BCM68560 MAC 支持 1G EPON；但 GN28L97B BOSA 光学器件滤光片针对 1577/1270 nm 10G PON 设计。"
 
-msgid "BCM68560 MAC supports GPON; TEWA-1108V BOSA optics are filtered for 1577/1270 nm 10G PON."
-msgstr "BCM68560 MAC 支持 GPON；但 TEWA-1108V BOSA 光学器件滤光片针对 1577/1270 nm 10G PON 设计。"
+msgid "BCM68560 MAC supports GPON; GN28L97B BOSA optics are filtered for 1577/1270 nm 10G PON."
+msgstr "BCM68560 MAC 支持 GPON；但 GN28L97B BOSA 光学器件滤光片针对 1577/1270 nm 10G PON 设计。"
 
 msgid "BLOCKED @ %s"
 msgstr "阻断于 %s"
@@ -369,9 +369,6 @@ msgstr "CTC 54 字节身份块"
 msgid "Cancel (Keep Eye-Safe OFF)"
 msgstr "取消（保持安全关闭）"
 
-msgid "Carrier Authentication Reference"
-msgstr "国内运营商认证参考"
-
 msgid "Carrier Profile"
 msgstr "运营商配置模板"
 
@@ -392,9 +389,6 @@ msgstr "中国电信 / 联通 / 移动逻辑 ONU 标识（LOID，最长 24 字�
 
 msgid "China Telecom 10G-EPON"
 msgstr "中国电信 10G-EPON"
-
-msgid "China Unicom (CU)"
-msgstr "中国联通 (CU)"
 
 msgid "China Unicom (CUC)"
 msgstr "中国联通 (CUC)"
@@ -420,17 +414,11 @@ msgstr "清空日志失败"
 msgid "Clears custom UCI overrides for OLT profile, SN, EPON MAC, Vendor ID, OAM Model, Equipment ID, HW/SW versions, and OMCC version so the device falls back to read-only ubi_factory NVMEM values. Authentication credentials (LOID/passwords) are preserved."
 msgstr "清除 OLT 模板、SN、EPON MAC、Vendor ID、OAM 型号、设备标识、软硬件版本及 OMCC 版本的自定义 UCI 覆盖项，恢复为只读 ubi_factory NVMEM 工厂默认值。认证凭据（LOID/密码等）将被保留。"
 
-msgid "Clears custom UCI overrides for SN, EPON MAC, Vendor ID, OAM Model, Equipment ID, and HW/SW versions so the device falls back to read-only ubi_factory NVMEM values. Authentication credentials (LOID/passwords) are preserved."
-msgstr "清除 SN、EPON MAC、Vendor ID、OAM 型号、设备标识及软硬件版本的自定义 UCI 覆盖项，恢复为只读 ubi_factory NVMEM 工厂默认值。认证凭据（LOID/密码等）将被保留。"
-
 msgid "Click \"Run Hardware & OMCI Self-Test\" to execute the full diagnostic check suite."
 msgstr "点击「运行硬件与 OMCI 自检」以执行完整诊断检测套件。"
 
 msgid "Click a preset to apply field-proven OLT compatibility options and immediately reload the driver & daemon. Your LOID, SN, MAC, and passwords are NEVER overwritten."
 msgstr "点击预设即可一键应用经现网验证的 OLT 兼容参数并立即重载驱动与协议守护进程。您的 LOID、SN、MAC 及密码绝不会被覆盖。"
-
-msgid "Commonly uses LOID (empty password) or GPON SN + PLOAM/Registration ID depending on province. For 10G-EPON OLTs, verify EPON MAC matches the original gateway."
-msgstr "视省份不同，通常使用 LOID（空密码）或 GPON SN + PLOAM/Registration ID 认证。10G-EPON OLT 线路请确认 EPON MAC 与原光猫一致。"
 
 msgid "Completed"
 msgstr "已完成"
@@ -771,9 +759,6 @@ msgstr "强制标记数据面业务就绪"
 msgid "Fraglist GRO Protection"
 msgstr "Fraglist GRO 组播防丢包保护"
 
-msgid "Frequently authenticates via GPON/XG-PON SN + PLOAM Password / Registration ID. Match Vendor ID and Equipment ID if OLT enforces strict ONU-G checks."
-msgstr "常使用 GPON/XG-PON SN + PLOAM 密码 / Registration ID 认证。如 OLT 严格校验 ONU-G，请匹配原光猫的 Vendor ID 与 Equipment ID。"
-
 msgid "From A2h 0x60/0x61"
 msgstr "来自 A2h 0x60/0x61"
 
@@ -785,9 +770,6 @@ msgstr "前面板指示灯"
 
 msgid "GEM / Alloc / ExtVLAN Rules"
 msgstr "GEM / Alloc / ExtVLAN 规则数"
-
-msgid "GEM / Alloc Count"
-msgstr "GEM / Alloc 数量"
 
 msgid "GEM Port ID"
 msgstr "GEM 端口 ID"
@@ -803,9 +785,6 @@ msgstr "GPON 序列号 (ITU-T SN)"
 
 msgid "GPON legacy PLOAM password (G.984, up to 10 ASCII bytes or 20 hex chars)."
 msgstr "传统 GPON（G.984）PLOAM 密码（最多 10 字节 ASCII 或 20 位十六进制）。"
-
-msgid "GPON legacy PLOAM password (G.984, up to 10 bytes or 20 hex chars)."
-msgstr "传统 GPON（G.984）PLOAM 密码（最多 10 字节或 20 位十六进制）。"
 
 msgid "General & Mode"
 msgstr "常规与模式"
@@ -903,9 +882,6 @@ msgstr "检测到异常"
 msgid "ITU-T G.987 XG-PON1 Registration ID (up to 36 ASCII bytes or 72 even-length hex chars)."
 msgstr "ITU-T G.987 XG-PON1 注册标识（最多 36 字节 ASCII 或 72 位偶数长度十六进制）。"
 
-msgid "ITU-T G.987 XG-PON1 Registration ID (up to 36 bytes)."
-msgstr "ITU-T G.987 XG-PON1 注册标识（最长 36 字节）。"
-
 msgid "ITU-T SN"
 msgstr "ITU-T 序列号 (SN)"
 
@@ -923,9 +899,6 @@ msgstr "信息"
 
 msgid "Inspect 5-layer L0–L4 registration verdicts, BCM68560 WAN_TOP RESCAL / PMI registers, OMCI / EPON OAM stack telemetry, non-intrusive hardware self-tests, and event logs."
 msgstr "查看五层 L0–L4 注册诊断裁决、BCM68560 WAN_TOP RESCAL / PMI 寄存器、OMCI / EPON OAM 协议栈遥测、无侵入硬件自检及事件日志。"
-
-msgid "Inspect BCM68560 WAN_TOP RESCAL / PMI registers, XRDP WAN counters, OMCI MIB telemetry, non-intrusive hardware self-tests, and event logs."
-msgstr "查看 BCM68560 WAN_TOP RESCAL / PMI 寄存器、XRDP WAN 计数、OMCI MIB 遥测、无侵入硬件自检及事件日志。"
 
 msgid "Inspect Hardware Flow Table (%d active entries)"
 msgstr "查看硬件流表（%d 条活跃流）"
@@ -1092,9 +1065,6 @@ msgstr "ME 332 缺省 PSK 模式"
 msgid "ME 332 Enhanced Security"
 msgstr "ME 332 增强安全认证"
 
-msgid "MIB Data Sync"
-msgstr "MIB 同步计数"
-
 msgid "MIB Dump Failed"
 msgstr "导出 MIB 转储失败"
 
@@ -1103,9 +1073,6 @@ msgstr "管理网络接口"
 
 msgid "Manage Runner Offload"
 msgstr "管理 Runner 卸载"
-
-msgid "Managed Entities (me_count)"
-msgstr "受管实体数 (me_count)"
 
 msgid "Managed Entities / GEM / T-CONT"
 msgstr "受管实体 / GEM / T-CONT"
@@ -1305,12 +1272,6 @@ msgstr "OMCI 收 / 发"
 msgid "OMCI RX / TX (Ext 0x0B RX / TX)"
 msgstr "OMCI 收 / 发（扩展 0x0B 收 / 发）"
 
-msgid "OMCI RX / TX Frames"
-msgstr "OMCI 接收 / 发送帧数"
-
-msgid "OMCI Stack & MIB Counters"
-msgstr "OMCI 协议栈与 MIB 计数"
-
 msgid "OMCI Stack Self-Test"
 msgstr "OMCI 协议栈自检"
 
@@ -1355,9 +1316,6 @@ msgstr "光学校准"
 
 msgid "Optical Calibration / Telemetry"
 msgstr "光学校准 / 遥测"
-
-msgid "Optical PON"
-msgstr "光口 PON"
 
 msgid "Optical PON disabled"
 msgstr "光口 PON 未启用"
@@ -1806,9 +1764,6 @@ msgstr "温度、电压与光功率读取自 Semtech GN28L97B A2h 寄存器；�
 msgid "The NATC hardware flow table is currently empty (0 active flows). Flows appear automatically once routed/NAT traffic is offloaded via TC_SETUP_FT."
 msgstr "当前 NATC 硬件流表为空（0 条活跃流）。路由/NAT 流量经 TC_SETUP_FT 卸载后将自动显示于此。"
 
-msgid "The snapshot only contains runtime state read by this page and automatically redacts LOID password, PLOAM password, Registration ID, and OMCI PSK before download."
-msgstr "快照仅包含本页读取的运行态数据，下载前会自动脱敏 LOID 密码、PLOAM 密码、Registration ID 与 OMCI PSK。"
-
 msgid "Trailing Null Pad"
 msgstr "尾随补零对齐"
 
@@ -1820,9 +1775,6 @@ msgstr "Tx 偏置"
 
 msgid "Tx Optical Power"
 msgstr "Tx 光功率"
-
-msgid "Typically authenticates via LOID (and optional LOID Password) in XG-PON1 or 10G-EPON Asym. GPON SN prefix is 4-char vendor + 8 hex digits (e.g. TYGCxxxxxxxx). OMCC 0xa0 or 0xb0."
-msgstr "XG-PON1 或 10G-EPON 非对称线路通常通过 LOID（及可选 LOID 密码）认证。GPON SN 前缀为 4 位厂商码 + 8 位十六进制（如 TYGCxxxxxxxx），OMCC 常用 0xa0 或 0xb0。"
 
 msgid "UG0 %s · FPM %s tok"
 msgstr "UG0 %s · FPM %s 令牌"
@@ -2000,9 +1952,6 @@ msgstr "[工厂默认]"
 
 msgid "[Overridden]"
 msgstr "[已覆盖]"
-
-msgid "[Runtime]"
-msgstr "[运行时]"
 
 msgid "bc:61:4e (Huawei Private OAM)"
 msgstr "bc:61:4e（华为私有 OAM）"

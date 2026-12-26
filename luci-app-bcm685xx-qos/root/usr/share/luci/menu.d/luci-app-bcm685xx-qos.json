@@ -78,7 +78,7 @@
 
 	"admin/network/bcm685xx_security": {
 		"title": "Network Security",
-		"order": 60,
+		"order": 62,
 		"action": {
 			"type": "firstchild"
 		},
@@ -122,7 +122,7 @@
 
 	"admin/network/bcm685xx_audit": {
 		"title": "Network Behavior Audit",
-		"order": 61,
+		"order": 63,
 		"action": {
 			"type": "firstchild"
 		},

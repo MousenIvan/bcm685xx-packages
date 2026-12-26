@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
- * Shared ucode backend for BCM68560_B1 (Tianyi TEWA-1108V) PON control,
+ * Shared ucode backend for Broadcom BCM685xx PON control,
  * SFF-8472 optical DDM telemetry, eye-safety laser interlock, OMCI/OAM status,
  * LED state machine, UCI config application, L0-L4 diagnostics, MIB dump, and
  * redacted support bundle collection.
@@ -14,17 +14,19 @@ export const SYS_PON = '/sys/kernel/bcm6856_pon';
 export const OMCI_STATUS_PATH = '/var/run/bcm6856-pon-omci.json';
 export const MIB_DUMP_PATH = '/var/run/bcm6856-pon-mib-dump.json';
 export const EVENT_LOG_PATH = '/var/run/bcm6856-pon-events.log';
+export const EVENT_LOCK_PATH = '/var/lock/bcm6856-pon-events.lock';
 export const LED_PON_PATH = '/sys/class/leds/green:pon';
 export const LED_LOS_PATH = '/sys/class/leds/red:los';
 export const OMCID_BIN = '/usr/sbin/bcm6856-omcid';
-export const SUPPORT_BUNDLE_PATH = '/tmp/bcm6856-pon-support.json';
+export const RUN_DIR = '/var/run/bcm6856-pon';
+export const SUPPORT_BUNDLE_PATH = RUN_DIR + '/bcm6856-pon-support.json';
 
 const MAX_EVENTS = 200;
 
 const BOARD_DEFAULTS = {
 	vendor_id: 'TYGC',
-	oam_model: 'TEWA-1108V',
-	equipment_id: 'TEWA-1108V',
+	oam_model: 'BCM685xx',
+	equipment_id: 'BCM685xx',
 	hardware_version: 'V1.0',
 	software_version: 'ImmortalWrt618',
 	operator_id: 'CTC',
@@ -305,6 +307,39 @@ export function redact_config(cfg) {
 	return out;
 };
 
+function my_pid() {
+	return fs.readlink('/proc/self') || ('' + time());
+}
+
+function ensure_dir_mode(dir, mode) {
+	let st = fs.lstat(dir);
+	if (st == null) {
+		fs.mkdir(dir, mode);
+		st = fs.lstat(dir);
+	}
+	if (!st || st.type != 'directory')
+		return false;
+	fs.chmod(dir, mode);
+	return true;
+}
+
+function with_event_lock(fn) {
+	ensure_dir_mode('/var/lock', 0755);
+	let lfd = fs.open(EVENT_LOCK_PATH, 'w', 0600);
+	let locked = false;
+	if (lfd) {
+		fs.chmod(EVENT_LOCK_PATH, 0600);
+		locked = !!lfd.lock('x');
+	}
+	let res = fn();
+	if (lfd) {
+		if (locked)
+			lfd.lock('u');
+		lfd.close();
+	}
+	return res;
+}
+
 export function log_event(event, detail, level, source) {
 	let now = time();
 	let ev = event || 'event';
@@ -318,21 +353,25 @@ export function log_event(event, detail, level, source) {
 		detail: det,
 		message: det != '' ? (ev + ': ' + det) : ev
 	});
-	let existing = fs.readfile(EVENT_LOG_PATH) || '';
-	let lines = [];
-	for (let l in split(existing, /\n/)) {
-		if (trim(l) != '')
-			push(lines, l);
-	}
-	push(lines, trim(entry));
-	if (length(lines) > MAX_EVENTS)
-		lines = slice(lines, length(lines) - MAX_EVENTS);
-	let tmp = EVENT_LOG_PATH + '.tmp.' + now;
-	let data = join('\n', lines) + '\n';
-	if (fs.writefile(tmp, data) == length(data))
-		fs.rename(tmp, EVENT_LOG_PATH);
-	else
-		fs.unlink(tmp);
+	with_event_lock(function() {
+		let existing = fs.readfile(EVENT_LOG_PATH) || '';
+		let lines = [];
+		for (let l in split(existing, /\n/)) {
+			if (trim(l) != '')
+				push(lines, l);
+		}
+		push(lines, trim(entry));
+		if (length(lines) > MAX_EVENTS)
+			lines = slice(lines, length(lines) - MAX_EVENTS);
+		let tmp = EVENT_LOG_PATH + '.tmp.' + my_pid();
+		let data = join('\n', lines) + '\n';
+		if (fs.writefile(tmp, data) == length(data)) {
+			if (!fs.rename(tmp, EVENT_LOG_PATH))
+				fs.unlink(tmp);
+		} else {
+			fs.unlink(tmp);
+		}
+	});
 };
 
 export function get_events() {
@@ -370,7 +409,15 @@ export function get_events() {
 };
 
 export function clear_events() {
-	let ok = fs.writefile(EVENT_LOG_PATH, '') != null;
+	let ok = with_event_lock(function() {
+		let tmp = EVENT_LOG_PATH + '.tmp.' + my_pid();
+		if (fs.writefile(tmp, '') != null) {
+			if (fs.rename(tmp, EVENT_LOG_PATH))
+				return true;
+			fs.unlink(tmp);
+		}
+		return fs.writefile(EVENT_LOG_PATH, '') != null;
+	});
 	return { ok, cleared: ok };
 };
 
@@ -430,7 +477,7 @@ export function factory_identity() {
 	let raw = drv ? read_str(SYS_PON + '/factory_identity') : null;
 	let kv = parse_kv(raw);
 	let cfg = read_uci_pon();
-	let board = read_str('/tmp/sysinfo/board_name') || 'tianyi,tewa-1108v';
+	let board = read_str('/tmp/sysinfo/board_name') || 'broadcom,bcm685xx';
 
 	let sn = '' + (kv.gpon_sn || kv.serial_number || '');
 	let mac = '' + (kv.epon_mac || kv.onu_mac || kv.base_mac || '');
@@ -451,7 +498,7 @@ export function factory_identity() {
 		serial_number: sn,
 		gpon_sn: sn,
 		device_sn: '' + (kv.device_sn || ''),
-		board_id: '' + (kv.board_id || 'TEWA-1108V'),
+		board_id: '' + (kv.board_id || 'Broadcom BCM685xx'),
 		vendor_id: vendor,
 		oam_model: '' + (kv.oam_model || ''),
 		equipment_id: equip,
@@ -939,7 +986,7 @@ function apply_fraglist_gro_off() {
 	for (let dev in entries) {
 		if (!match(dev, /^(pon[0-9]+(\.[0-9]+)?|wan(\.[0-9]+)?|iptv(\.[0-9]+)?)$/))
 			continue;
-		let p = fs.popen(sprintf('%s -K %s rx-gro-list off 2>/dev/null', ethtool, dev), 'r');
+		let p = fs.popen([ ethtool, '-K', dev, 'rx-gro-list', 'off' ], 'r');
 		if (p) {
 			p.read('all');
 			let rc = p.close();
@@ -1532,6 +1579,15 @@ export function redacted_snapshot() {
 
 export function collect_bundle(outpath) {
 	let target = (outpath && trim('' + outpath) != '') ? trim('' + outpath) : SUPPORT_BUNDLE_PATH;
+	if (target == SUPPORT_BUNDLE_PATH || index(target, RUN_DIR + '/') == 0) {
+		if (!ensure_dir_mode(RUN_DIR, 0700)) {
+			return {
+				ok: false,
+				path: target,
+				error: 'Failed to prepare root-owned directory: ' + RUN_DIR
+			};
+		}
+	}
 	let bundle = redact_deep({
 		schema: 'bcm6856-pon-support-bundle/v2',
 		generated_at: time(),
@@ -1542,7 +1598,7 @@ export function collect_bundle(outpath) {
 	});
 
 	let data = sprintf('%J\n', bundle);
-	let tmp = target + '.tmp.' + time();
+	let tmp = target + '.tmp.' + my_pid();
 	let fd = fs.open(tmp, 'w', 384);
 	if (!fd) {
 		return {

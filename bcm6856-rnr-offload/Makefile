@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
 include $(TOPDIR)/rules.mk
 include $(INCLUDE_DIR)/kernel.mk
 
@@ -11,7 +12,7 @@ include $(INCLUDE_DIR)/package.mk
 define KernelPackage/bcm6856-rnr-offload
   SUBMENU:=Network Devices
   TITLE:=BCM6856 XRDP Runner & NATC transparent flow offload driver
-  DEPENDS:=@TARGET_bcmbca||@TARGET_bcm6856||@arm64
+  DEPENDS:=@TARGET_bcmbca
   FILES:=$(PKG_BUILD_DIR)/kmod/bcm6856_natc.ko
   AUTOLOAD:=$(call AutoLoad,55,bcm6856_natc)
   KCONFIG:=CONFIG_NET_TC_SKB_EXT=y
@@ -29,7 +30,8 @@ define Package/bcm6856-rnr-offload
   SECTION:=net
   CATEGORY:=Network
   TITLE:=BCM6856 Runner transparent offload manager and CLI telemetry
-  DEPENDS:=+kmod-bcm6856-rnr-offload +ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus +rpcd +rpcd-mod-ucode
+  CONFLICTS:=autocore
+  DEPENDS:=+kmod-bcm6856-rnr-offload +kmod-bcm6856-sys +i2c-tools +ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus +rpcd +rpcd-mod-ucode
 endef
 
 define Package/bcm6856-rnr-offload/description

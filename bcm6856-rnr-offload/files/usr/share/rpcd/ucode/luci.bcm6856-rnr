@@ -1,4 +1,5 @@
 #!/usr/bin/env ucode
+// SPDX-License-Identifier: GPL-2.0-or-later
 'use strict';
 
 import * as rnr from 'bcm6856.rnr';
@@ -81,6 +82,12 @@ return {
 				return rnr.set_slic_reset(req.args.hold);
 			}
 		},
+		set_cpu_freq: {
+			args: { mhz: 1500 },
+			call: function(req) {
+				return rnr.set_cpu_freq(req.args.mhz);
+			}
+		},
 		set_fp_policy: {
 			args: { flag: 'drop_quic', enabled: true },
 			call: function(req) {
@@ -123,12 +130,6 @@ return {
 		hash_selftest: {
 			call: function() {
 				return rnr.hash_selftest();
-			}
-		},
-		run_pktgen: {
-			args: { core: 7, port: 5, pkt_len: 1024, count: 4096 },
-			call: function(req) {
-				return rnr.run_pktgen(req.args.core, req.args.port, req.args.pkt_len, req.args.count);
 			}
 		},
 		dpi_rule: {

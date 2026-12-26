@@ -6,14 +6,15 @@
 //   L4: White-box discovery & human-in-the-loop override snapshot
 'use strict';
 
-import { access, open } from 'fs';
+import { access, open, readfile } from 'fs';
 import * as topo from 'bcm685xx.multiwan_topo';
 import * as nft from 'bcm685xx.multiwan_nft';
 import * as catalog_mod from 'bcm685xx.multiwan_catalog';
 
 export const DPI_AUDIT_LOG           = '/proc/bcm685xx_dpi/audit_log';
-export const DPI_FLOWS_PROC          = '/proc/bcm685xx_dpi/flows';
 export const RNR_DPI_AUDIT_SYS       = '/sys/kernel/bcm6856_rnr/dpi_audit';
+export const NF_CONNTRACK_PROC       = '/proc/net/nf_conntrack';
+export const RNR_NATC_FLOWS_DBG      = '/sys/kernel/debug/bcm6856_rnr/flows';
 export const LEARN_STATE_PATH        = '/var/run/bcm685xx-multiwan/learn_state.json';
 export const TCN_BIN                 = '/usr/sbin/bcm685xx-mwan-tcn';
 export const TCN_STATE_PATH          = '/var/run/bcm685xx-multiwan/tcn_state.bin';
@@ -30,6 +31,12 @@ export const AFFINITY_CONFIRM_NEED   = 2;
 export const AFFINITY_BUDGET_PER_MIN = 3;
 export const ELEPHANT_MIN_FLOWS      = 4;
 export const ELEPHANT_MIN_BYTES      = 2097152; /* 2 MiB */
+export const MAX_IP_HOSTS            = 4096;
+export const MAX_SLASH24_HOSTS       = 1024;
+export const MAX_SLASH24_HITS        = 1024;
+export const MAX_AFFINITY_CAND       = 2048;
+export const MAX_AFFINITY_ACTIVE     = 2048;
+export const SWEEP_INTERVAL_SEC      = 60;
 
 const TWO_PART_TLDS = {
 	'com.cn': true, 'net.cn': true, 'org.cn': true, 'gov.cn': true, 'edu.cn': true,
@@ -136,6 +143,7 @@ export function is_private_or_bypass_v6(ip) {
 export function make_learn_memory() {
 	return {
 		last_seq: 0,
+		last_sweep_ts: 0,
 		ip_hosts: {},        /* dst_ip -> { root_dom -> { ts, rids: { rid: true } } } */
 		slash24_hosts: {},   /* p24 -> { root_dom -> { ts, rids: { rid: true } } } */
 		shared_cdn_ips: {},  /* dst_ip -> { ip, slash24, hosts: [...], rules: [...], ts } */
@@ -235,6 +243,7 @@ export function parse_audit_log_delta(raw, last_seq, max_events) {
 
 	let pos = 0;
 	let total = length(raw);
+	let checked_wrap = false;
 	while (pos < total) {
 		let nl = index(raw, '\n', pos);
 		let raw_line = (nl >= 0) ? substr(raw, pos, nl - pos) : substr(raw, pos);
@@ -243,6 +252,14 @@ export function parse_audit_log_delta(raw, last_seq, max_events) {
 		let ev = parse_audit_line(raw_line);
 		if (!ev)
 			continue;
+		if (!checked_wrap) {
+			checked_wrap = true;
+			/* Recover from kernel DPI module reload / audit_seq wrap-reset */
+			if (lseq > 0 && ev.seq < lseq) {
+				lseq = 0;
+				max_seen = 0;
+			}
+		}
 		if (ev.seq <= lseq)
 			break;
 		if (ev.seq > max_seen)
@@ -317,19 +334,32 @@ export function read_audit_log_delta_file(path, last_seq, max_events) {
 			let rfh = open(RNR_DPI_AUDIT_SYS, 'r');
 			if (rfh) {
 				let now_ts = time();
+				let all_revs = [];
+				let max_ring_seq = 0;
 				let rline;
 				while ((rline = rfh.read('line')) != null) {
 					let rev = parse_rnr_dpi_audit_line(rline, now_ts);
-					if (!rev || rev.seq <= lseq)
+					if (!rev)
+						continue;
+					if (rev.seq > max_ring_seq)
+						max_ring_seq = rev.seq;
+					push(all_revs, rev);
+				}
+				rfh.close();
+				if (length(all_revs) > 0 && lseq > 0 && max_ring_seq < lseq) {
+					lseq = 0;
+					max_seen = 0;
+				}
+				for (let rev in all_revs) {
+					if (rev.seq <= lseq)
 						continue;
 					if (rev.seq > max_seen)
 						max_seen = rev.seq;
 					push(evs, rev);
-					if (length(evs) >= lim)
-						break;
 				}
-				rfh.close();
 				sort(evs, (a, b) => a.seq - b.seq);
+				if (length(evs) > lim)
+					evs = slice(evs, length(evs) - lim);
 			}
 		}
 		return { max_seq: max_seen, events: evs };
@@ -339,6 +369,7 @@ export function read_audit_log_delta_file(path, last_seq, max_events) {
 	if (!fh)
 		return { max_seq: lseq, events: evs };
 
+	let checked_wrap = false;
 	while (true) {
 		let raw_line = fh.read('line');
 		if (raw_line == null || raw_line == '')
@@ -346,6 +377,13 @@ export function read_audit_log_delta_file(path, last_seq, max_events) {
 		let ev = parse_audit_line(raw_line);
 		if (!ev)
 			continue;
+		if (!checked_wrap) {
+			checked_wrap = true;
+			if (lseq > 0 && ev.seq < lseq) {
+				lseq = 0;
+				max_seen = 0;
+			}
+		}
 		if (ev.seq <= lseq)
 			break;
 		if (ev.seq > max_seen)
@@ -364,7 +402,7 @@ export function read_audit_log_delta_file(path, last_seq, max_events) {
 }
 
 /**
- * Parse /proc/bcm685xx_dpi/flows (16 tab-separated columns).
+ * Parse legacy tab-separated DPI flow lines (retained for unit-test compatibility).
  */
 export function parse_dpi_flows(raw, max_flows) {
 	let lim = max_flows || 512;
@@ -409,6 +447,283 @@ export function parse_dpi_flows(raw, max_flows) {
 			break;
 	}
 	return out;
+}
+
+/**
+ * Parse `/sys/kernel/bcm6856_rnr/dpi_audit` ring entries into a lookup table
+ * for enriching conntrack / NATC flows with TLS SNI / HTTP Host / DNS domain info.
+ */
+export function parse_rnr_dpi_audit_map(raw) {
+	let by_triple = {};
+	let by_dst_port = {};
+	let by_dst = {};
+	if (!raw || raw == '')
+		return { by_triple: by_triple, by_dst_port: by_dst_port, by_dst: by_dst };
+	for (let raw_line in split(raw, '\n')) {
+		let ev = parse_rnr_dpi_audit_line(raw_line, 0);
+		if (!ev || ev.dst_ip == '')
+			continue;
+		let info = { host: ev.host || '', source: ev.source || 'l7' };
+		if (ev.src_ip != '' && ev.dport > 0)
+			by_triple[sprintf('%s|%s|%d', ev.src_ip, ev.dst_ip, ev.dport)] = info;
+		if (ev.dport > 0)
+			by_dst_port[sprintf('%s|%d', ev.dst_ip, ev.dport)] = info;
+		if (ev.host != '' || !exists(by_dst, ev.dst_ip))
+			by_dst[ev.dst_ip] = info;
+	}
+	return { by_triple: by_triple, by_dst_port: by_dst_port, by_dst: by_dst };
+}
+
+function split_learn_host_port(tok) {
+	if (!tok || tok == '')
+		return { ip: '', port: 0 };
+	let idx = rindex(tok, ':');
+	if (idx <= 0)
+		return { ip: tok, port: 0 };
+	return { ip: substr(tok, 0, idx), port: int(substr(tok, idx + 1) || 0) };
+}
+
+function enrich_flow_audit(f, amap) {
+	if (!amap)
+		return;
+	let hit = amap.by_triple[sprintf('%s|%s|%d', f.src_ip, f.dst_ip, f.dport)] ||
+		amap.by_dst_port[sprintf('%s|%d', f.dst_ip, f.dport)] ||
+		amap.by_dst[f.dst_ip] || null;
+	if (!hit)
+		return;
+	if (hit.host != '' && f.host == '')
+		f.host = hit.host;
+	if (hit.source != '' && (f.source == '' || f.source == 'conntrack' || f.source == 'natc'))
+		f.source = (hit.source == 'p2p_stun') ? 'webrtc_p2p' : hit.source;
+}
+
+function acc_conntrack_learn_line(flow_map, raw_line) {
+	let line = trim('' + (raw_line ?? ''));
+	if (line == '')
+		return;
+	let toks = split(line, /[ \t]+/);
+	if (length(toks) < 8)
+		return;
+	let fam = (toks[0] == 'ipv6') ? 6 : (toks[0] == 'ipv4' ? 4 : 0);
+	if (fam == 0)
+		return;
+	let proto = int(toks[3] || 0);
+	if (proto != 6 && proto != 17)
+		return;
+
+	let src_ip = '', dst_ip = '';
+	let sport = 0, dport = 0;
+	let pkts = 0, bytes = 0;
+	let mark_val = 0;
+	let got_orig = false;
+	for (let i = 4; i < length(toks); i++) {
+		let tok = toks[i];
+		let eq = index(tok, '=');
+		if (eq <= 0)
+			continue;
+		let k = substr(tok, 0, eq);
+		let v = substr(tok, eq + 1);
+		if (k == 'src') {
+			if (src_ip == '') src_ip = v;
+			else got_orig = true;
+		} else if (k == 'dst' && !got_orig && dst_ip == '') {
+			dst_ip = v;
+		} else if (k == 'sport' && !got_orig && sport == 0) {
+			sport = int(v || 0);
+		} else if (k == 'dport' && !got_orig && dport == 0) {
+			dport = int(v || 0);
+		} else if (k == 'packets') {
+			pkts += int(v || 0);
+		} else if (k == 'bytes') {
+			bytes += int(v || 0);
+		} else if (k == 'mark') {
+			mark_val = match(v, /^0[xX]/) ? hex(v) : int(v || 0);
+		}
+	}
+	if (src_ip == '' || dst_ip == '')
+		return;
+	if (fam == 4 && is_private_or_bypass_v4(dst_ip))
+		return;
+	if (fam == 6 && is_private_or_bypass_v6(dst_ip))
+		return;
+
+	let is_bt = ((mark_val & topo.DPI_MARK_BT) != 0);
+	let fkey = sprintf('%d|%d|%s:%d|%s:%d', fam, proto, src_ip, sport, dst_ip, dport);
+	flow_map[fkey] = {
+		family: fam,
+		proto: proto,
+		src_ip: src_ip,
+		sport: sport,
+		dst_ip: dst_ip,
+		dport: dport,
+		cos: -1,
+		source: is_bt ? 'bt_dpi' : 'conntrack',
+		app_id: '',
+		app_name: '',
+		host: '',
+		pkts: pkts,
+		bytes: bytes,
+		flags: '',
+		age: 0
+	};
+}
+
+function acc_natc_learn_line(flow_map, raw_line) {
+	let line = trim('' + (raw_line ?? ''));
+	if (line == '' || substr(line, 0, 7) != 'cookie=')
+		return;
+	let toks = split(line, /[ \t]+/);
+	let kv = {};
+	let tuple_tok = '';
+	for (let tok in toks) {
+		let eq = index(tok, '=');
+		if (eq > 0)
+			kv[substr(tok, 0, eq)] = substr(tok, eq + 1);
+		else if (index(tok, '->') > 0)
+			tuple_tok = tok;
+	}
+	if (tuple_tok == '')
+		return;
+	let fam = int(kv.tbl || 0) == 1 ? 6 : 4;
+	let proto = int(kv.proto || 0);
+	if (proto != 6 && proto != 17)
+		return;
+	let arrow = index(tuple_tok, '->');
+	let lhs = split_learn_host_port(substr(tuple_tok, 0, arrow));
+	let rhs = split_learn_host_port(substr(tuple_tok, arrow + 2));
+	let pkts = int(kv.pkts || 0);
+	let bytes = int(kv.bytes || 0);
+
+	/* Normalize both outbound (LAN -> WAN) and return (WAN -> LAN via dnat) flows into LAN -> Remote key */
+	let lan_ip = '', lan_port = 0, rem_ip = '', rem_port = 0;
+	let dnat = kv.dnat ? split_learn_host_port(kv.dnat) : { ip: '', port: 0 };
+	if (fam == 4) {
+		if (!is_private_or_bypass_v4(rhs.ip)) {
+			lan_ip = lhs.ip; lan_port = lhs.port;
+			rem_ip = rhs.ip; rem_port = rhs.port;
+		} else if (!is_private_or_bypass_v4(lhs.ip) && dnat.ip != '' && dnat.ip != '0.0.0.0') {
+			lan_ip = dnat.ip; lan_port = dnat.port;
+			rem_ip = lhs.ip; rem_port = lhs.port;
+		} else {
+			return;
+		}
+	} else {
+		if (!is_private_or_bypass_v6(rhs.ip)) {
+			lan_ip = lhs.ip; lan_port = lhs.port;
+			rem_ip = rhs.ip; rem_port = rhs.port;
+		} else if (!is_private_or_bypass_v6(lhs.ip) && is_lan_private_v6(rhs.ip)) {
+			lan_ip = rhs.ip; lan_port = rhs.port;
+			rem_ip = lhs.ip; rem_port = lhs.port;
+		} else {
+			return;
+		}
+	}
+
+	let fkey = sprintf('%d|%d|%s:%d|%s:%d', fam, proto, lan_ip, lan_port, rem_ip, rem_port);
+	if (exists(flow_map, fkey)) {
+		let cur = flow_map[fkey];
+		cur._natc_bytes = (cur._natc_bytes || 0) + bytes;
+		cur._natc_pkts = (cur._natc_pkts || 0) + pkts;
+		if (cur._natc_bytes > cur.bytes)
+			cur.bytes = cur._natc_bytes;
+		if (cur._natc_pkts > cur.pkts)
+			cur.pkts = cur._natc_pkts;
+	} else {
+		flow_map[fkey] = {
+			family: fam,
+			proto: proto,
+			src_ip: lan_ip,
+			sport: lan_port,
+			dst_ip: rem_ip,
+			dport: rem_port,
+			cos: -1,
+			source: 'natc',
+			app_id: '',
+			app_name: '',
+			host: '',
+			pkts: pkts,
+			bytes: bytes,
+			_natc_pkts: pkts,
+			_natc_bytes: bytes,
+			flags: '',
+			age: 0
+		};
+	}
+}
+
+function finalize_merged_flows(flow_map, amap, max_flows) {
+	let lim = max_flows || 512;
+	let out = [];
+	for (let k in keys(flow_map)) {
+		let f = flow_map[k];
+		delete f._natc_bytes;
+		delete f._natc_pkts;
+		enrich_flow_audit(f, amap);
+		push(out, f);
+	}
+	/* Keep highest-volume elephant flows & active /24 destinations first */
+	sort(out, (a, b) => (b.bytes != a.bytes) ? (b.bytes - a.bytes) : (b.pkts - a.pkts));
+	return length(out) > lim ? slice(out, 0, lim) : out;
+}
+
+/**
+ * Pure parser combining `/proc/net/nf_conntrack` + `/sys/kernel/debug/bcm6856_rnr/flows`
+ * enriched with `/sys/kernel/bcm6856_rnr/dpi_audit` for L2 Elephant P2P, L3 /24 Affinity,
+ * Auto-Pilot ingestion, and L4 Live Discovery.
+ */
+export function parse_conntrack_and_natc_flows(ct_raw, natc_raw, audit_raw, max_flows) {
+	let flow_map = {};
+	if (ct_raw && ct_raw != '') {
+		for (let line in split(ct_raw, '\n'))
+			acc_conntrack_learn_line(flow_map, line);
+	}
+	if (natc_raw && natc_raw != '') {
+		for (let line in split(natc_raw, '\n'))
+			acc_natc_learn_line(flow_map, line);
+	}
+	let amap = parse_rnr_dpi_audit_map(audit_raw);
+	return finalize_merged_flows(flow_map, amap, max_flows);
+}
+
+/**
+ * Live streaming flow reader for BCM68560_B1:
+ * Streams `/proc/net/nf_conntrack` and `/sys/kernel/debug/bcm6856_rnr/flows` line-by-line
+ * (extracting real elephant flows & active `/24` destinations directly from conntrack/NATC
+ * byte counters) and enriches with `/sys/kernel/bcm6856_rnr/dpi_audit` domain/SNI records.
+ */
+export function read_dpi_flows(max_flows, opts) {
+	let o = opts || {};
+	let lim = max_flows || 512;
+	let ct_path = o.ct_path || NF_CONNTRACK_PROC;
+	let natc_path = o.natc_path || RNR_NATC_FLOWS_DBG;
+	let audit_path = o.audit_path || RNR_DPI_AUDIT_SYS;
+	let flow_map = {};
+
+	let cfd = open(ct_path, 'r');
+	if (cfd) {
+		let line;
+		let scanned = 0;
+		while ((line = cfd.read('line')) != null && scanned < 8192) {
+			acc_conntrack_learn_line(flow_map, line);
+			scanned++;
+		}
+		cfd.close();
+	}
+
+	let nfd = open(natc_path, 'r');
+	if (nfd) {
+		let line;
+		let scanned = 0;
+		while ((line = nfd.read('line')) != null && scanned < 8192) {
+			acc_natc_learn_line(flow_map, line);
+			scanned++;
+		}
+		nfd.close();
+	}
+
+	let audit_raw = access(audit_path, 'r') ? readfile(audit_path) : null;
+	let amap = parse_rnr_dpi_audit_map(audit_raw);
+	return finalize_merged_flows(flow_map, amap, lim);
 }
 
 function build_rule_index(raw_cfg, catalog) {
@@ -498,6 +813,131 @@ function prune_old_map(obj, now, max_age) {
 		if (now - (obj[k].ts || 0) > max_age)
 			delete obj[k];
 	}
+}
+
+function cap_map_by_ts(obj, max_len, get_ts) {
+	let ks = keys(obj);
+	if (length(ks) <= max_len)
+		return;
+	let pairs = [];
+	for (let k in ks)
+		push(pairs, { k: k, ts: get_ts(obj[k]) || 0 });
+	sort(pairs, (a, b) => a.ts - b.ts);
+	let drop = length(pairs) - max_len;
+	for (let i = 0; i < drop; i++)
+		delete obj[pairs[i].k];
+}
+
+function max_nested_ts(rec_map) {
+	let mx = 0;
+	for (let rk in keys(rec_map || {})) {
+		let v = rec_map[rk];
+		let t = (type(v) == 'object') ? (v.ts || 0) : int(v || 0);
+		if (t > mx)
+			mx = t;
+	}
+	return mx;
+}
+
+/**
+ * Periodic global expiry sweep + hard memory caps for long-running trackd daemon.
+ */
+export function sweep_learn_memory(mem, now, force) {
+	if (!mem)
+		return;
+	let hit_cap = length(keys(mem.ip_hosts || {})) > MAX_IP_HOSTS ||
+		length(keys(mem.slash24_hosts || {})) > MAX_SLASH24_HOSTS ||
+		length(keys(mem.affinity_cand || {})) > MAX_AFFINITY_CAND ||
+		length(keys(mem.affinity_active || {})) > MAX_AFFINITY_ACTIVE;
+	if (!force && !hit_cap && mem.last_sweep_ts && (now - mem.last_sweep_ts) < SWEEP_INTERVAL_SEC)
+		return;
+	mem.last_sweep_ts = now;
+
+	/* 1. ip_hosts expiry + 4096 cap */
+	for (let dst in keys(mem.ip_hosts || {})) {
+		let rm = mem.ip_hosts[dst];
+		let rem = 0;
+		for (let rk in keys(rm || {})) {
+			let rec = rm[rk];
+			let rts = (type(rec) == 'object') ? (rec.ts || 0) : int(rec || 0);
+			if (now - rts > SHARED_CDN_WINDOW_SEC)
+				delete rm[rk];
+			else
+				rem++;
+		}
+		if (rem == 0)
+			delete mem.ip_hosts[dst];
+	}
+	cap_map_by_ts(mem.ip_hosts, MAX_IP_HOSTS, max_nested_ts);
+
+	/* 2. slash24_hosts expiry + 1024 cap */
+	for (let p24 in keys(mem.slash24_hosts || {})) {
+		let rm = mem.slash24_hosts[p24];
+		let rem = 0;
+		for (let rk in keys(rm || {})) {
+			let rec = rm[rk];
+			let rts = (type(rec) == 'object') ? (rec.ts || 0) : int(rec || 0);
+			if (now - rts > SHARED_CDN_WINDOW_SEC)
+				delete rm[rk];
+			else
+				rem++;
+		}
+		if (rem == 0)
+			delete mem.slash24_hosts[p24];
+	}
+	cap_map_by_ts(mem.slash24_hosts, MAX_SLASH24_HOSTS, max_nested_ts);
+
+	/* 3. slash24_hits expiry + 1024 total (rid, p24) bucket cap */
+	let s24_buckets = [];
+	for (let rid in keys(mem.slash24_hits || {})) {
+		let pmap = mem.slash24_hits[rid];
+		let p_rem = 0;
+		for (let p24 in keys(pmap || {})) {
+			let dmap = pmap[p24];
+			let d_rem = 0;
+			let mx = 0;
+			for (let dip in keys(dmap || {})) {
+				let t = dmap[dip] || 0;
+				if (now - t > SLASH24_WINDOW_SEC)
+					delete dmap[dip];
+				else {
+					d_rem++;
+					if (t > mx) mx = t;
+				}
+			}
+			if (d_rem == 0)
+				delete pmap[p24];
+			else {
+				p_rem++;
+				push(s24_buckets, { rid: rid, p24: p24, ts: mx });
+			}
+		}
+		if (p_rem == 0)
+			delete mem.slash24_hits[rid];
+	}
+	if (length(s24_buckets) > MAX_SLASH24_HITS) {
+		sort(s24_buckets, (a, b) => a.ts - b.ts);
+		let drop = length(s24_buckets) - MAX_SLASH24_HITS;
+		for (let i = 0; i < drop; i++) {
+			let b = s24_buckets[i];
+			if (mem.slash24_hits[b.rid]) {
+				delete mem.slash24_hits[b.rid][b.p24];
+				if (length(keys(mem.slash24_hits[b.rid])) == 0)
+					delete mem.slash24_hits[b.rid];
+			}
+		}
+	}
+
+	/* 4. affinity_cand expiry + 2048 cap */
+	prune_old_map(mem.affinity_cand || {}, now, SHARED_CDN_WINDOW_SEC);
+	cap_map_by_ts(mem.affinity_cand || {}, MAX_AFFINITY_CAND, x => x.ts || 0);
+
+	/* 5. affinity_active expiry + 2048 cap */
+	for (let p24 in keys(mem.affinity_active || {})) {
+		if (now >= (mem.affinity_active[p24].expires || 0))
+			delete mem.affinity_active[p24];
+	}
+	cap_map_by_ts(mem.affinity_active || {}, MAX_AFFINITY_ACTIVE, x => x.ts || 0);
 }
 
 function same_rule_set(a, b) {
@@ -626,12 +1066,12 @@ export function evaluate_dpi_learning(mem, events, flows, compiled, raw_cfg, cat
 						rules: sort(keys(all_rids_map)),
 						ts: now
 					};
-					/* Retract any previously promoted /24 containing this Shared CDN IP immediately! */
+					/* Retract any previously promoted /24 containing this Shared CDN IP immediately (idempotent destroy)! */
 					if (p24) {
 						for (let pk in keys(mem.promoted_24)) {
 							let pr = mem.promoted_24[pk];
 							if (pr.slash24 == p24) {
-								add_nft_cmd(sprintf('delete element inet %s mwan_dom24_%s_v4 { %s }',
+								add_nft_cmd(sprintf('destroy element inet %s mwan_dom24_%s_v4 { %s }',
 									nft.NFT_TABLE_NAME, pr.rule_id, p24));
 								delete mem.promoted_24[pk];
 								delete mem.ledger['s24:' + pk];
@@ -821,6 +1261,9 @@ export function evaluate_dpi_learning(mem, events, flows, compiled, raw_cfg, cat
 		}
 	}
 
+	/* Enforce periodic global expiry sweeps and hard caps across all long-lived learning maps */
+	sweep_learn_memory(mem, now, false);
+
 	return {
 		nft_cmds: nft_cmds,
 		shared_cdn_count: length(keys(mem.shared_cdn_ips)),
@@ -919,6 +1362,8 @@ export function evaluate_affinity_probe(mem, slash24, wan_rtts, now_ts) {
 		second_ms: second.rtt,
 		ts: now
 	};
+	if (length(keys(mem.affinity_cand)) > MAX_AFFINITY_CAND)
+		cap_map_by_ts(mem.affinity_cand, MAX_AFFINITY_CAND, x => x.ts || 0);
 
 	if (streak >= AFFINITY_CONFIRM_NEED) {
 		let cmd = sprintf('add element inet %s mwan_affinity_%s_v4 { %s timeout %ds }',
@@ -930,6 +1375,8 @@ export function evaluate_affinity_probe(mem, slash24, wan_rtts, now_ts) {
 			ts: now,
 			expires: now + AFFINITY_TTL_SEC
 		};
+		if (length(keys(mem.affinity_active)) > MAX_AFFINITY_ACTIVE)
+			cap_map_by_ts(mem.affinity_active, MAX_AFFINITY_ACTIVE, x => x.ts || 0);
 		mem.ledger['aff:' + slash24] = {
 			kind: 'affinity',
 			rule_id: 'affinity',
@@ -981,9 +1428,10 @@ export function build_tcn_stdin(wan_seqs, wan_base_weights) {
 		let seq = wan_seqs[sid];
 		if (!seq || length(seq) == 0)
 			continue;
+		let n = length(seq);
 		let bw = (wan_base_weights && wan_base_weights[sid]) ? wan_base_weights[sid] : 1;
-		let cur = seq[length(seq) - 1];
-		let has_lbl = (length(seq) >= 6) ? 1 : 0;
+		let cur = seq[n - 1];
+		let has_lbl = (n >= 6) ? 1 : 0;
 		let lbl_c = 0.0, lbl_s = 1.0;
 		if (has_lbl) {
 			let max_u = cur[0] > cur[1] ? cur[0] : cur[1];
@@ -992,7 +1440,12 @@ export function build_tcn_stdin(wan_seqs, wan_base_weights) {
 			if (lbl_c > 1.0) lbl_c = 1.0;
 			if (lbl_s < 0.0) lbl_s = 0.0;
 		}
-		let win = slice(seq, length(seq) > 16 ? (length(seq) - 16) : 0);
+		/* Pair 6s-lagged feature window ending at seq[n - 4] with real current outcome
+		 * when self-supervised label is present, preventing current-feature leakage.
+		 */
+		let end_idx = has_lbl ? (n - 3) : n;
+		let start_idx = end_idx > 16 ? (end_idx - 16) : 0;
+		let win = slice(seq, start_idx, end_idx);
 		push(lines, sprintf('WAN %s %d %d %.4f %.4f %d', sid, bw, has_lbl, lbl_c, lbl_s, length(win)));
 		for (let f in win)
 			push(lines, sprintf('%.4f %.4f %.4f %.4f %.4f', f[0], f[1], f[2], f[3], f[4]));

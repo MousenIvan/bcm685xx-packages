@@ -540,6 +540,7 @@ txq_cnpl_wait:
 	cbz.0	r9, txq_cnpl_rslt
 	subi	r25, r25, 1
 	cbnz.0	r25, txq_cnpl_wait
+	jmp.0	txq_pace_start			/* CNPL timeout -> fail-open GREEN */
 
 txq_cnpl_rslt:
 	movi	r8, MB_DMA_SCR2
@@ -570,6 +571,19 @@ txq_cnpl_yellow:
 
 txq_cnpl_red_drop:
 	/* Hardware RED drop: release SBPM or enqueue FPM token to TX_RED_RING (0 leaks!) */
+	bset.0	r13, 30, txq_red_free_sbpm
+
+	/* FPM token drop: verify TX_RED_RING[prod] is empty before pushing (no overwrite!) */
+	ld.w	r25, [TX_RED_PROD]
+	movi	r26, TX_RED_RING
+	shli	r27, r25, 3			/* prod * 8 */
+	add	r26, r26, r27
+	nop
+	nop
+	ld.w	r9,  [r26 + 0]
+	nop
+	cbnz.0	r9,  txq_defer_queue
+
 	ld.w	r8, [MB_STAT6]
 	ld.w	r9, [MB_FAULTS]
 	addi	r8, r8, 1
@@ -577,12 +591,6 @@ txq_cnpl_red_drop:
 	st.w	r8, [MB_STAT6]
 	st.w	r9, [MB_FAULTS]
 
-	bset.0	r13, 30, txq_red_free_sbpm
-	/* FPM token drop: push (0x80000000 | fpm_idx, len) into TX_RED_RING */
-	ld.w	r25, [TX_RED_PROD]
-	movi	r26, TX_RED_RING
-	shli	r27, r25, 3			/* prod * 8 */
-	add	r26, r26, r27
 	movi.hi.z r8, 0x8000
 	ins	r8, r13, 16, 0, 0
 	addi	r25, r25, 1
@@ -593,6 +601,12 @@ txq_cnpl_red_drop:
 	jmp.0	txq_slot_advance
 
 txq_red_free_sbpm:
+	ld.w	r8, [MB_STAT6]
+	ld.w	r9, [MB_FAULTS]
+	addi	r8, r8, 1
+	addi	r9, r9, 1
+	st.w	r8, [MB_STAT6]
+	st.w	r9, [MB_FAULTS]
 	/* SBPM buffer drop: free immediately via BB_ID_SBPM cmd=0x06 */
 	ext	r29, r13, 14, 0, 0
 	movi	r8, BB_ID_DISPATCHER_REORDER
@@ -2454,6 +2468,13 @@ dos_poll_ring:
 	st.w	r8, [MB_PKTS]
 	st.w	r9, [MB_OPS]
 
+	/* Compute available L3+L4 bytes = pkt_len - (14 + in_ext) in r14 */
+	ext	r14, r21, 16, 16, 0		/* in_ext */
+	addi	r14, r14, 14			/* l2_len */
+	cmp	r23, r14
+	blo.0	dos_slot_done
+	sub	r14, r23, r14			/* r14 = l3_avail */
+
 	/* Dispatch IPv4 (0x0800) vs IPv6 (0x86dd) */
 	movi	r8, 0x0800
 	cmp	r24, r8
@@ -2462,12 +2483,17 @@ dos_poll_ring:
 	cmp	r24, r8
 	bne.0	dos_slot_done
 
-	/* IPv6 Anomaly Check: Hop-Limit == 0 or Routing Header Type 0 (nexthdr=43, type=0) */
+	/* IPv6 Anomaly Check: require >=40B L3, check Hop-Limit == 0 or RH0 */
+	cmpi	r14, 40
+	blo.0	dos_slot_done
 	ld.b	r8, [r22 + 6]			/* nexthdr */
 	ld.b	r9, [r22 + 7]			/* hop_limit */
+	nop					/* 1-cycle SRAM load-use delay for r9 */
 	cbz.0	r9, dos_v6_hit
 	cmpi	r8, 43				/* IPv6 Routing Header */
 	bne.0	dos_slot_done
+	cmpi	r14, 43
+	blo.0	dos_slot_done
 	ld.b	r10, [r22 + 42]			/* routing_type */
 	nop
 	cbnz.0	r10, dos_slot_done
@@ -2483,6 +2509,8 @@ dos_v6_hit:
 	jmp.0	dos_slot_done
 
 dos_ipv4:
+	cmpi	r14, 20
+	blo.0	dos_slot_done
 	ld.b	r8,  [r22 + 0]			/* ver_ihl */
 	ld.h	r9,  [r22 + 2]			/* ip_tot_len */
 	ld.h	r10, [r22 + 6]			/* flags_frag */
@@ -2490,11 +2518,12 @@ dos_ipv4:
 	ld.w	r26, [r22 + 12]			/* saddr4 */
 	ld.w	r27, [r22 + 16]			/* daddr4 */
 
-	/* Check 1: Bad IHL (<5) or truncated IPv4 tot_len (<20) */
+	/* Check 1: Bad IHL (<5) or truncated IPv4 tot_len (<20 or <ihl*4) */
 	andi	r11, r8, 0x0f
 	cmpi	r11, 5
 	blo.0	dos_bad_frag
-	cmpi	r9, 20
+	shli	r15, r11, 2			/* r15 = ihl_bytes (20..60) */
+	cmp	r9, r15
 	blo.0	dos_bad_frag
 
 	/* Check 2: Tiny / overlapping fragment (frag_off == 1 or MF && ip_len < 60) */
@@ -2566,11 +2595,21 @@ dos_chk_proto:
 	jmp.0	dos_slot_done
 
 dos_tcp:
-	/* Only parse L4 on non-fragmented (frag_off == 0) */
+	/* Only parse L4 on non-fragmented (frag_off == 0) with full TCP flags in 56B snapshot */
 	cbnz.0	r13, dos_slot_done
-	ld.h	r28, [r22 + 20]			/* sport */
-	ld.h	r29, [r22 + 22]			/* dport */
-	ld.b	r30, [r22 + 33]			/* tcp_flags */
+	addi	r8, r15, 14			/* ihl_bytes + 14B (covers TCP flags @ +13) */
+	cmpi	r8, 57
+	bhs.0	dos_slot_done
+	cmp	r9, r8
+	blo.0	dos_slot_done
+	cmp	r14, r8
+	blo.0	dos_slot_done
+	add	r8, r22, r15			/* l4_ptr = r22 + ihl*4 (exact 0x30 [rB]) */
+	addi	r12, r8, 2			/* dport ptr */
+	addi	r30, r8, 13			/* tcp_flags ptr */
+	ld.h	r28, [r8]			/* sport */
+	ld.h	r29, [r12]			/* dport */
+	ld.b	r30, [r30]			/* tcp_flags */
 	nop
 
 	/* Check 5: Blat Attack (sport == dport && sport < 1024) */
@@ -2702,11 +2741,11 @@ dos_syn_illegal:
 	jmp.0	dos_slot_done
 
 dos_icmp:
-	/* Check 10: ICMP Fragment OR Ping-of-Death (ip_tot_len > 1472) */
+	/* Check 10: ICMP Fragment OR Ping-of-Death (ip_tot_len > 1500) */
 	movi	r8, 0x3fff
 	and	r8, r10, r8
 	cbnz.0	r8, dos_icmp_hit
-	movi	r8, 1472
+	movi	r8, 1500
 	cmp	r8, r9
 	blo.0	dos_icmp_hit
 	/* Check 11: Smurf Directed Broadcast ICMP (daddr & 0xff == 0xff) */
@@ -2740,8 +2779,18 @@ dos_icmp_hit:
 
 dos_udp:
 	cbnz.0	r13, dos_slot_done
-	ld.h	r28, [r22 + 20]			/* sport */
-	ld.h	r29, [r22 + 22]			/* dport */
+	addi	r8, r15, 8			/* ihl_bytes + 8B UDP hdr */
+	cmpi	r8, 57
+	bhs.0	dos_slot_done
+	cmp	r9, r8
+	blo.0	dos_slot_done
+	cmp	r14, r8
+	blo.0	dos_slot_done
+	add	r8, r22, r15			/* l4_ptr = r22 + ihl*4 (exact 0x30 [rB]) */
+	addi	r12, r8, 2			/* dport ptr */
+	nop
+	ld.h	r28, [r8]			/* sport */
+	ld.h	r29, [r12]			/* dport */
 	nop
 	/* Check 12: UDP Fraggle (broadcast echo/chargen port 7/19) */
 	andi	r8, r27, 0xff
@@ -2826,8 +2875,21 @@ m2u_chk_v4:
 	cmp	r24, r8
 	bne.0	m2u_slot_done
 
+	ext	r14, r21, 16, 16, 0		/* in_ext */
+	addi	r14, r14, 14			/* l2_len */
+	cmp	r23, r14
+	blo.0	m2u_slot_done
+	sub	r14, r23, r14			/* r14 = l3_avail */
+	cmpi	r14, 20
+	blo.0	m2u_slot_done
+
+	ld.b	r15, [r22 + 0]			/* ver_ihl */
 	ld.b	r26, [r22 + 9]			/* IPv4 proto */
 	ld.w	r27, [r22 + 16]			/* daddr4 */
+	andi	r15, r15, 0x0f			/* ihl words */
+	cmpi	r15, 5
+	blo.0	m2u_slot_done
+	shli	r15, r15, 2			/* r15 = ihl_bytes */
 	st.w	r26, [M2U_LAST_INFO + 8]
 	st.w	r25, [M2U_LAST_INFO + 12]
 
@@ -2868,12 +2930,21 @@ m2u_chk_6in4:
 m2u_chk_udp:
 	cmpi	r26, 17
 	bne.0	m2u_chk_mcast_ip
-	ld.h	r28, [r22 + 22]			/* UDP dport */
+	addi	r8, r15, 16			/* ihl_bytes + 8B UDP + 8B VXLAN hdr */
+	cmpi	r8, 57
+	bhs.0	m2u_chk_mcast_ip
+	cmp	r14, r8
+	blo.0	m2u_chk_mcast_ip
+	add	r10, r22, r15			/* l4_ptr = r22 + ihl*4 */
+	addi	r12, r10, 2			/* UDP dport ptr */
+	addi	r13, r10, 12			/* VXLAN VNI ptr (UDP+8 + VXLAN+4) */
+	nop
+	ld.h	r28, [r12]			/* UDP dport */
 	movi	r8, 4789			/* VXLAN */
 	cmp	r28, r8
 	bne.0	m2u_chk_mcast_ip
-	/* Extract 24-bit VXLAN VNI at L3 + 20(IP) + 8(UDP) + 4 = +32 */
-	ld.w	r29, [r22 + 32]
+	/* Extract 24-bit VXLAN VNI at L3 + ihl*4 + 12 */
+	ld.w	r29, [r13]
 	ld.w	r8, [MB_STAT3]
 	ld.w	r9, [MB_OPS]
 	ext	r29, r29, 24, 8, 0		/* VNI[23:0] */

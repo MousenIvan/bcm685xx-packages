@@ -696,6 +696,7 @@ export function render_dnsmasq_nftset_conf(compiled, raw_cfg, catalog, split_dns
 	let svc_by_id = {};
 	for (let s in (compiled.services || []))
 		svc_by_id[s.id] = s;
+	let ipsets = (compiled && compiled.ipsets) ? compiled.ipsets : {};
 	let sby = (split_dns_info && split_dns_info.by_svc) ? split_dns_info.by_svc : {};
 
 	/* Map each domain -> ordered unique list of nftset target specs so multi-rule overlaps work cleanly. */
@@ -716,11 +717,15 @@ export function render_dnsmasq_nftset_conf(compiled, raw_cfg, catalog, split_dns
 			continue;
 
 		let fam = r.family || 'ipv4';
+		let v4_only = topo.rule_has_v4_only_filter(r, ipsets);
+		let v6_only = topo.rule_has_v6_only_filter(r, ipsets);
 		let targets = [];
-		if (fam != 'ipv6')
+		if (fam != 'ipv6' && !v6_only)
 			push(targets, sprintf('4#inet#bcm685xx_mwan#mwan_dom_%s_v4', rid));
-		if (fam != 'ipv4')
+		if (fam != 'ipv4' && !v4_only)
 			push(targets, sprintf('6#inet#bcm685xx_mwan#mwan_dom_%s_v6', rid));
+		if (length(targets) == 0)
+			continue;
 
 		for (let d in rm.domains) {
 			if (!exists(dom_to_sets, d))

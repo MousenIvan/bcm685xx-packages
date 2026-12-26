@@ -60,7 +60,6 @@ var callHostClearCountersRpc = decl('host_clear_counters', ['mac']);
 var callSetQosEnabledRpc = decl('set_qos_enabled', ['enabled']);
 var callSetCnplPolicerRpc = decl('set_cnpl_policer', ['port', 'cir_kbps', 'pir_kbps', 'burst_kb', 'clear']);
 var callRunCnplSelftestRpc = decl('run_cnpl_selftest');
-var callSetRnrTuningRpc = decl('set_rnr_tuning', ['action', 'enabled', 'cc']);
 
 var callHostHintsRpc = rpc.declare({
 	object: 'luci-rpc',
@@ -113,7 +112,7 @@ var ROUTES = {
 };
 
 var CATALOG_CACHE_KEY = 'bcm_qos_app_catalog_v1';
-var CSS_VER = '20261227f1';
+var CSS_VER = '20261227f2';
 var _catalogMemCache = null;
 
 function invalidateAppCatalogCache() {
@@ -694,10 +693,26 @@ function setupLivePage(title, subtitle, liveMount, onData, formNode, opts) {
 		return refresh(true);
 	}
 
+	var cleaned = false;
+	var pollFn = null;
+	var onVisChange = null;
+
+	function cleanup() {
+		if (cleaned)
+			return;
+		cleaned = true;
+		if (pollFn)
+			poll.remove(pollFn);
+		if (onVisChange && typeof document !== 'undefined' && document.removeEventListener)
+			document.removeEventListener('visibilitychange', onVisChange);
+		if (typeof window !== 'undefined' && window.removeEventListener)
+			window.removeEventListener('pagehide', cleanup);
+	}
+
 	if (typeof document !== 'undefined' && document.addEventListener) {
-		var onVisChange = function() {
+		onVisChange = function() {
 			if (!liveMount.isConnected) {
-				document.removeEventListener('visibilitychange', onVisChange);
+				cleanup();
 				return;
 			}
 			if (!document.hidden && !paused)
@@ -705,6 +720,8 @@ function setupLivePage(title, subtitle, liveMount, onData, formNode, opts) {
 		};
 		document.addEventListener('visibilitychange', onVisChange);
 	}
+	if (typeof window !== 'undefined' && window.addEventListener)
+		window.addEventListener('pagehide', cleanup);
 
 	var toggleBtn = E('button', {
 		type: 'button',
@@ -712,8 +729,8 @@ function setupLivePage(title, subtitle, liveMount, onData, formNode, opts) {
 		click: function() {
 			paused = !paused;
 			toggleBtn.textContent = paused ? _('Resume refresh') : _('Pause refresh');
-			if (paused) poll.stop();
-			else { poll.start(); refresh(true); }
+			if (!paused)
+				refresh(true);
 		}
 	}, [_('Pause refresh')]);
 
@@ -747,7 +764,14 @@ function setupLivePage(title, subtitle, liveMount, onData, formNode, opts) {
 		}
 	}
 
-	poll.add(function() { return refresh(false); }, interval);
+	pollFn = function() {
+		if (!liveMount.isConnected) {
+			cleanup();
+			return Promise.resolve();
+		}
+		return refresh(false);
+	};
+	poll.add(pollFn, interval);
 	if (opts.skipInitialFetch) {
 		var t0 = new Date();
 		updatedEl.textContent = _('Updated at %s').format(t0.toTimeString().slice(0, 8));
@@ -816,7 +840,6 @@ return baseclass.extend({
 	callSetQosEnabled: callSetQosEnabledRpc,
 	callSetCnplPolicer: callSetCnplPolicerRpc,
 	callRunCnplSelftest: callRunCnplSelftestRpc,
-	callSetRnrTuning: callSetRnrTuningRpc,
 	callRnrTcamStatus: callRnrTcamStatusRpc,
 	callRnrTcamSetEnabled: callRnrTcamSetEnabledRpc,
 	callRnrTcamAddRule: callRnrTcamAddRuleRpc,

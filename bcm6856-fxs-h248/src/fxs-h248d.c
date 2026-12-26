@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /*
  * fxs-h248d: Lightweight pure-C11 H.248.1 / MEGACO (RFC 3525) Media Gateway
- * daemon for Airoha EN7581 native FXS ports (/dev/fxs0).
+ * daemon for Broadcom BCM68560_B1 native FXS ports (/dev/fxs0).
  *
  * Zero Python3 / heavy runtime dependencies; runs directly on /dev/fxs0
  * (8 kHz S16_LE PCM + ioctl) and /sys/class/fxs/fxs0 with strict MGC/RTP

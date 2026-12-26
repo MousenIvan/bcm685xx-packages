@@ -3,7 +3,7 @@
 // RPCD ucode plugin exposing luci.bcm685xx-multiwan status, topology preview, apply, rollback & failover controls.
 'use strict';
 
-import { access, mkdir, popen, readfile, readlink, rename, writefile } from 'fs';
+import { access, mkdir, popen, readfile, readlink, rename, unlink, writefile } from 'fs';
 import { cursor } from 'uci';
 import * as topo from 'bcm685xx.multiwan_topo';
 import * as nft from 'bcm685xx.multiwan_nft';
@@ -82,7 +82,7 @@ function build_preview_inproc(u) {
 		ok: compiled.ok,
 		errors: compiled.errors,
 		warnings: compiled.warnings,
-		plan: compiled.plan,
+		plan: topo.redact_plan_secrets(compiled.plan),
 		service_meta: compiled.service_meta,
 		ip_rules: ip_rules,
 		nft_preview: nft_text,
@@ -90,6 +90,53 @@ function build_preview_inproc(u) {
 		split_dns_rules: dm.split_dns_rules,
 		split_dns_info: sd_info
 	};
+}
+
+function write_text_atomic(path, content) {
+	let pid = readlink('/proc/self') || ('' + time());
+	let tmp = sprintf('%s.tmp.%s', path, pid);
+	let w = writefile(tmp, content);
+	if (w == null || w != length(content)) {
+		unlink(tmp);
+		return false;
+	}
+	if (!rename(tmp, path)) {
+		unlink(tmp);
+		return false;
+	}
+	return true;
+}
+
+function read_isp_update_status() {
+	if (!access(topo.ISP_UPDATE_STATE_PATH, 'r'))
+		return null;
+	let raw = readfile(topo.ISP_UPDATE_STATE_PATH);
+	if (!raw || trim(raw) == '')
+		return null;
+	try {
+		let obj = json(raw);
+		if (type(obj) == 'object') {
+			if (obj.running && (time() - (obj.updated || obj.started_at || 0)) > 180) {
+				obj.running = false;
+				obj.timed_out = true;
+			}
+			return obj;
+		}
+	} catch (e) {}
+	return null;
+}
+
+function check_uci_section_type(u, sid, expected_type) {
+	if (!sid || sid == 'global')
+		return { ok: false, error: 'Reserved section ID: global' };
+	let cur_type = u.get('bcm685xx_multiwan', sid);
+	if (cur_type != null && cur_type != expected_type) {
+		return {
+			ok: false,
+			error: sprintf('Section "%s" already exists as type "%s" (expected "%s")', sid, cur_type, expected_type)
+		};
+	}
+	return { ok: true };
 }
 
 function spawn_bg(cmd) {
@@ -113,12 +160,14 @@ function run_json(args) {
 
 function reload_network_stack(reload_net, reload_fw) {
 	let cmds = [];
-	if (reload_net && access('/etc/init.d/network', 'x'))
+	if (reload_net && access('/etc/init.d/network', 'x')) {
 		push(cmds, '/etc/init.d/network reload');
+		push(cmds, 'sleep 1');
+	}
 	if (reload_fw !== false && access('/etc/init.d/firewall', 'x'))
 		push(cmds, '/etc/init.d/firewall reload');
 	if (access('/etc/init.d/bcm685xx-multiwan', 'x'))
-		push(cmds, '/etc/init.d/bcm685xx-multiwan restart');
+		push(cmds, '/etc/init.d/bcm685xx-multiwan reload');
 	if (length(cmds) > 0) {
 		let body = join('; ', cmds);
 		if (access('/usr/bin/flock', 'x'))
@@ -152,6 +201,7 @@ function build_status(u) {
 		present_ports: topo.present_lan_ports(),
 		iptv_v2: iptv_info,
 		qos_v2: qos_syn,
+		pon_bridge: topo.inspect_pon_bridge(u),
 		unmanaged_network: topo.inspect_unmanaged_network(u),
 		existing_wans: existing_wans.by_iface,
 		netdevs: hw.read_existing_netdevs(),
@@ -240,9 +290,19 @@ function build_status(u) {
 	let split_dns_info = catalog_mod.resolve_wan_split_dns(compiled, netifd, trackd.wans || {});
 	let app_cat = catalog_mod.load_app_catalog();
 
+	/* Redact plaintext PPPoE passwords from read-only status payload while signaling presence. */
+	let safe_services = [];
+	for (let svc in (cfg.services || [])) {
+		let sc = { ...svc };
+		sc.has_password = !!(svc.password && length(svc.password) > 0);
+		sc.password = '';
+		push(safe_services, sc);
+	}
+	let safe_cfg = { ...cfg, services: safe_services };
+
 	return {
 		ok: true,
-		config: cfg,
+		config: safe_cfg,
 		validation: {
 			ok: compiled.ok,
 			errors: compiled.errors,
@@ -255,6 +315,9 @@ function build_status(u) {
 		fe_budget: compiled.plan.fe_budget,
 		fe: fe_tel,
 		pon: pon_tel,
+		pon_bridge: env.pon_bridge,
+		accel_ui_installed: !!(access('/usr/share/luci/menu.d/luci-app-bcm6856-rnr.json', 'r') ||
+			access('/usr/share/luci/menu.d/luci-app-bcm6856-accel.json', 'r')),
 		qos_synergy: qos_syn,
 		proxy_compat: hw.detect_transparent_proxies(),
 		split_dns: split_dns_info,
@@ -289,27 +352,40 @@ function resolve_sim_dst(raw_dst, fam) {
 		return { ip: s, resolved_from: null };
 	if (fam != 'ipv6' && topo.valid_ipv4(s))
 		return { ip: s, resolved_from: null };
-	/* Safely resolve a valid hostname via nslookup without shell injection. */
+	/* Safely resolve a valid hostname via bounded nslookup (2s cap) without shell injection. */
 	let vdom = catalog_mod.valid_domain(s);
 	if (vdom && match(vdom, /^[A-Za-z0-9.-]+$/) && substr(vdom, 0, 1) != '-') {
-		let p = popen(['/usr/bin/nslookup', vdom], 'r');
-		if (p) {
-			let out = p.read('all') || '';
-			p.close();
-			let seen_name = false;
-			for (let line in split(out, '\n')) {
-				if (index(line, 'Name:') >= 0) {
-					seen_name = true;
-					continue;
+		let ns_bin = access('/usr/bin/nslookup', 'x') ? '/usr/bin/nslookup'
+			: (access('/bin/nslookup', 'x') ? '/bin/nslookup' : null);
+		if (ns_bin) {
+			let argv = access('/usr/bin/timeout', 'x') ? ['/usr/bin/timeout', '2', ns_bin, vdom]
+				: (access('/bin/timeout', 'x') ? ['/bin/timeout', '2', ns_bin, vdom] : [ns_bin, vdom]);
+			let p = popen(argv, 'r');
+			if (p) {
+				let seen_name = false;
+				let found = null;
+				let line;
+				while ((line = p.read('line')) != null) {
+					if (index(line, 'Name:') >= 0) {
+						seen_name = true;
+						continue;
+					}
+					if (!seen_name)
+						continue;
+					let m4 = match(line, /Address[^:]*:[ \t]*([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)/);
+					if (fam != 'ipv6' && m4 && topo.valid_ipv4(m4[1])) {
+						found = m4[1];
+						break;
+					}
+					let m6 = match(line, /Address[^:]*:[ \t]*([0-9a-fA-F:]+:[0-9a-fA-F:]+)/);
+					if (fam == 'ipv6' && m6 && topo.valid_ipv6(m6[1])) {
+						found = m6[1];
+						break;
+					}
 				}
-				if (!seen_name)
-					continue;
-				let m4 = match(line, /Address[^:]*:[ \t]*([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)/);
-				if (fam != 'ipv6' && m4 && topo.valid_ipv4(m4[1]))
-					return { ip: m4[1], resolved_from: s };
-				let m6 = match(line, /Address[^:]*:[ \t]*([0-9a-fA-F:]+:[0-9a-fA-F:]+)/);
-				if (fam == 'ipv6' && m6 && topo.valid_ipv6(m6[1]))
-					return { ip: m6[1], resolved_from: s };
+				p.close();
+				if (found)
+					return { ip: found, resolved_from: s };
 			}
 		}
 	}
@@ -319,6 +395,8 @@ function resolve_sim_dst(raw_dst, fam) {
 function build_telemetry_fallback(u) {
 	let cfg = topo.load_config(u);
 	let fe = hw.read_fe_telemetry();
+	let tcam_cnt = (fe.tcam && fe.tcam.mwan_count) || 0;
+	let fp_bypass = (fe.tcam && fe.tcam.fp_bypass) || 0;
 	if (!cfg.global.enabled) {
 		return {
 			ok: true,
@@ -335,6 +413,8 @@ function build_telemetry_fallback(u) {
 				fe_flows_total: (fe.flows && fe.flows.total) || 0,
 				fe_flows_v4: (fe.flows && fe.flows.ipv4) || 0,
 				fe_flows_v6: (fe.flows && fe.flows.ipv6) || 0,
+				tcam_mwan_slots: tcam_cnt,
+				fp_bypass: fp_bypass,
 				sticky_total: 0,
 				dom_set_total: 0,
 				p2p_packets: 0,
@@ -351,6 +431,8 @@ function build_telemetry_fallback(u) {
 	let compiled = topo.compile_topology(cfg, build_lite_env(u, cfg, netifd));
 	let trk = hw.read_trackd_state();
 	let nft_tel = hw.read_nft_telemetry({ include_entries: false });
+	let fe_flows = hw.read_fe_flows_fast();
+	let corr = hw.correlate_wan_flows(fe_flows, compiled, netifd);
 	let wans = {};
 	let online = 0, total = 0, down_sum = 0, up_sum = 0;
 
@@ -361,6 +443,7 @@ function build_telemetry_fallback(u) {
 		let nif = meta.iface ? netifd[meta.iface] : null;
 		let l3_dev = (nif && nif.l3_device) || (nif && nif.device) || meta.l3_device || meta.device || '';
 		let bc = hw.read_iface_bytes(l3_dev);
+		let wcorr = (corr.by_svc && corr.by_svc[s.id]) ? corr.by_svc[s.id] : null;
 		let wst = (trk.wans && trk.wans[s.id]) ? trk.wans[s.id] : { status: (nif && nif.up) ? 'online' : 'offline', latency_ms: null, loss_pct: 0 };
 		total++;
 		if (wst.status != 'offline' && nif && nif.up)
@@ -377,6 +460,9 @@ function build_telemetry_fallback(u) {
 			tx_bps: 0,
 			rx_bytes: bc ? bc.rx_bytes : 0,
 			tx_bytes: bc ? bc.tx_bytes : 0,
+			hw_rx_bytes: wcorr ? wcorr.hw_rx_bytes : 0,
+			hw_tx_bytes: wcorr ? wcorr.hw_tx_bytes : 0,
+			hw_bytes: wcorr ? wcorr.hw_bytes : 0,
 			down_mbps: s.down_mbps || 0,
 			up_mbps: s.up_mbps || 0,
 			rx_util_pct: null,
@@ -384,8 +470,9 @@ function build_telemetry_fallback(u) {
 			latency_ms: wst.latency_ms,
 			ewma_latency_ms: wst.ewma_latency_ms,
 			loss_pct: wst.loss_pct || 0,
-			hw_flows: ((fe.flows && fe.flows.by_out && fe.flows.by_out[l3_dev]) || 0) +
-				((fe.flows && fe.flows.by_in && fe.flows.by_in[l3_dev]) || 0)
+			hw_flows: wcorr ? wcorr.flows : 0,
+			hw_flows_v4: wcorr ? wcorr.v4_flows : 0,
+			hw_flows_v6: wcorr ? wcorr.v6_flows : 0
 		};
 	}
 
@@ -404,6 +491,8 @@ function build_telemetry_fallback(u) {
 			fe_flows_total: (fe.flows && fe.flows.total) || 0,
 			fe_flows_v4: (fe.flows && fe.flows.ipv4) || 0,
 			fe_flows_v6: (fe.flows && fe.flows.ipv6) || 0,
+			tcam_mwan_slots: tcam_cnt,
+			fp_bypass: fp_bypass,
 			sticky_total: nft_tel.sticky_total || 0,
 			dom_set_total: nft_tel.dom_set_total || 0,
 			p2p_packets: nft_tel.p2p_counters ? nft_tel.p2p_counters.packets : 0,
@@ -557,6 +646,7 @@ return {
 				let lim = topo.clamp_int(req.args.limit, 1, 1000, 200);
 				let nt = hw.read_nft_telemetry({
 					include_entries: true,
+					include_dom_ips: false,
 					pool_id: pid,
 					limit: lim
 				});
@@ -587,19 +677,31 @@ return {
 				let netifd = hw.read_netifd_interfaces();
 				let compiled = topo.compile_topology(cfg, build_lite_env(u, cfg, netifd));
 				let trk = hw.read_trackd_state();
-				let nt = hw.read_nft_telemetry({ include_entries: true, limit: 2048 });
 				let fam = (req.args.family == 'ipv6') ? 'ipv6' : 'ipv4';
 				let raw_dst = trim('' + (req.args.dst_ip ?? ''));
 				let resolved = resolve_sim_dst(raw_dst, fam);
+				let dst_ip_valid = (topo.valid_ipv4(resolved.ip) || topo.valid_ipv6(resolved.ip)) ? resolved.ip : '';
 				let dst_domain = resolved.resolved_from || (catalog_mod.valid_domain(raw_dst) || '');
-				let app_cat = catalog_mod.load_app_catalog();
+				let nt = hw.read_nft_telemetry({
+					include_entries: true,
+					include_dom_ips: dst_ip_valid != '',
+					limit: 2048
+				});
+				let need_cat = false;
+				for (let r in (cfg.rules || [])) {
+					if (topo.is_truthy(r.enabled ?? '1') && (length(topo.as_list(r.match_app_cat)) > 0 || length(topo.as_list(r.match_apps)) > 0)) {
+						need_cat = true;
+						break;
+					}
+				}
+				let app_cat = need_cat ? catalog_mod.load_app_catalog() : null;
 				let sd_info = catalog_mod.resolve_wan_split_dns(compiled, netifd, trk.wans || {});
 				let res = nft.simulate_route_decision(compiled, cfg, trk.wans || {}, trk.pools || {}, nt.sticky_index || {}, {
 					family: fam,
 					in_port: req.args.in_port,
 					src_ip: req.args.src_ip,
 					src_mac: req.args.src_mac,
-					dst_ip: (topo.valid_ipv4(resolved.ip) || topo.valid_ipv6(resolved.ip)) ? resolved.ip : '',
+					dst_ip: dst_ip_valid,
 					dst_domain: dst_domain,
 					proto: req.args.proto,
 					dst_port: req.args.dst_port,
@@ -609,7 +711,7 @@ return {
 					dom_set_ips: nt.dom_set_ips || {},
 					split_dns_info: sd_info
 				});
-				res.dst_ip = (topo.valid_ipv4(resolved.ip) || topo.valid_ipv6(resolved.ip)) ? resolved.ip : '';
+				res.dst_ip = dst_ip_valid;
 				res.dst_domain = dst_domain;
 				res.resolved_from = resolved.resolved_from;
 				return res;
@@ -670,11 +772,14 @@ return {
 			call: function(req) {
 				let s = (type(req.args.service) == 'object') ? req.args.service : {};
 				let sid = topo.valid_id(s.id);
-				if (!sid)
+				if (!sid || sid == 'global')
 					return { ok: false, error: 'Invalid service ID (use lowercase letters, digits, underscore)' };
 
 				let u = cursor();
 				u.load('bcm685xx_multiwan');
+				let chk = check_uci_section_type(u, sid, 'service');
+				if (!chk.ok)
+					return chk;
 				u.set('bcm685xx_multiwan', sid, 'service');
 				let fields = [
 					'enabled', 'name', 'type', 'mode', 'bind_iface', 'replace_iface', 'uplink_dev', 'vid', 'pcp', 'macaddr',
@@ -744,7 +849,12 @@ return {
 					return { ok: false, error: sprintf('Interface "%s" (proto=%s) only supports Zero-Drop Bind mode', raw_if, ew.proto) };
 
 				/* Pick a clean valid service ID (prefer interface name itself, e.g. wan). */
-				let used = {};
+				let used = { global: true };
+				u.load('bcm685xx_multiwan');
+				u.foreach('bcm685xx_multiwan', null, function(sec) {
+					if (sec['.name'])
+						used[sec['.name']] = true;
+				});
 				for (let es in (cfg.services || []))
 					used[es.id] = true;
 				let cand = topo.valid_id(req.args.service_id) || topo.valid_id(lc(replace(raw_if, /[^a-zA-Z0-9_]/g, '_'))) || 'wan_ext';
@@ -976,10 +1086,13 @@ return {
 			args: { id: '' },
 			call: function(req) {
 				let sid = topo.valid_id(req.args.id);
-				if (!sid)
+				if (!sid || sid == 'global')
 					return { ok: false, error: 'Invalid service ID' };
 				let u = cursor();
 				u.load('bcm685xx_multiwan');
+				let chk = check_uci_section_type(u, sid, 'service');
+				if (!chk.ok)
+					return chk;
 				u.delete('bcm685xx_multiwan', sid);
 				u.commit('bcm685xx_multiwan');
 				invalidate_ro_caches();
@@ -993,6 +1106,14 @@ return {
 				let list = (type(req.args.port_binds) == 'array') ? req.args.port_binds : [];
 				let u = cursor();
 				u.load('bcm685xx_multiwan');
+				for (let pb in list) {
+					let port = topo.valid_iface_name(pb && pb.port);
+					if (!port || !topo.is_physical_lan_port(port))
+						return { ok: false, error: 'Invalid physical LAN port: ' + ('' + (pb ? pb.port : '')) };
+					let chk = check_uci_section_type(u, port, 'port_bind');
+					if (!chk.ok)
+						return chk;
+				}
 				let old = [];
 				u.foreach('bcm685xx_multiwan', 'port_bind', function(s) {
 					push(old, s['.name']);
@@ -1002,7 +1123,7 @@ return {
 
 				for (let pb in list) {
 					let port = topo.valid_iface_name(pb.port);
-					if (!port)
+					if (!port || !topo.is_physical_lan_port(port))
 						continue;
 					u.set('bcm685xx_multiwan', port, 'port_bind');
 					u.set('bcm685xx_multiwan', port, 'port', port);
@@ -1012,6 +1133,7 @@ return {
 						u.set('bcm685xx_multiwan', port, 'tagged', tlist);
 				}
 				u.commit('bcm685xx_multiwan');
+				invalidate_ro_caches();
 				return { ok: true };
 			}
 		},
@@ -1021,10 +1143,13 @@ return {
 			call: function(req) {
 				let p = (type(req.args.pool) == 'object') ? req.args.pool : {};
 				let pid = topo.valid_id(p.id);
-				if (!pid)
+				if (!pid || pid == 'global')
 					return { ok: false, error: 'Invalid pool ID' };
 				let u = cursor();
 				u.load('bcm685xx_multiwan');
+				let chk = check_uci_section_type(u, pid, 'pool');
+				if (!chk.ok)
+					return chk;
 				u.set('bcm685xx_multiwan', pid, 'pool');
 				for (let f in ['enabled', 'name', 'policy', 'fallback', 'sticky_timeout', 'overflow_pct', 'overflow_dir', 'latency_hysteresis_ms']) {
 					if (exists(p, f))
@@ -1051,10 +1176,13 @@ return {
 			args: { id: '' },
 			call: function(req) {
 				let pid = topo.valid_id(req.args.id);
-				if (!pid)
+				if (!pid || pid == 'global')
 					return { ok: false, error: 'Invalid pool ID' };
 				let u = cursor();
 				u.load('bcm685xx_multiwan');
+				let chk = check_uci_section_type(u, pid, 'pool');
+				if (!chk.ok)
+					return chk;
 				u.delete('bcm685xx_multiwan', pid);
 				let cur_def = trim('' + (u.get('bcm685xx_multiwan', 'global', 'default_pool') || ''));
 				if (cur_def == pid)
@@ -1069,7 +1197,7 @@ return {
 			call: function(req) {
 				let r = (type(req.args.rule) == 'object') ? req.args.rule : {};
 				let rid = topo.valid_id(r.id);
-				if (!rid)
+				if (!rid || rid == 'global')
 					return { ok: false, error: 'Invalid rule ID' };
 				if (exists(r, 'in_port')) {
 					let raw_in = trim('' + (r.in_port ?? ''));
@@ -1103,6 +1231,9 @@ return {
 				}
 				let u = cursor();
 				u.load('bcm685xx_multiwan');
+				let chk = check_uci_section_type(u, rid, 'rule');
+				if (!chk.ok)
+					return chk;
 				u.set('bcm685xx_multiwan', rid, 'rule');
 				let fields = [
 					'enabled', 'name', 'family', 'in_port', 'src_ip', 'src_mac',
@@ -1137,10 +1268,13 @@ return {
 			args: { id: '' },
 			call: function(req) {
 				let rid = topo.valid_id(req.args.id);
-				if (!rid)
+				if (!rid || rid == 'global')
 					return { ok: false, error: 'Invalid rule ID' };
 				let u = cursor();
 				u.load('bcm685xx_multiwan');
+				let chk = check_uci_section_type(u, rid, 'rule');
+				if (!chk.ok)
+					return chk;
 				u.delete('bcm685xx_multiwan', rid);
 				u.commit('bcm685xx_multiwan');
 				return { ok: true, id: rid };
@@ -1152,10 +1286,13 @@ return {
 			call: function(req) {
 				let iset = (type(req.args.ipset) == 'object') ? req.args.ipset : {};
 				let isid = topo.valid_id(iset.id);
-				if (!isid)
+				if (!isid || isid == 'global')
 					return { ok: false, error: 'Invalid IP-set ID' };
 				let u = cursor();
 				u.load('bcm685xx_multiwan');
+				let chk = check_uci_section_type(u, isid, 'ipset');
+				if (!chk.ok)
+					return chk;
 				u.set('bcm685xx_multiwan', isid, 'ipset');
 				for (let f in ['enabled', 'name', 'family']) {
 					if (exists(iset, f))
@@ -1175,10 +1312,13 @@ return {
 			args: { id: '' },
 			call: function(req) {
 				let isid = topo.valid_id(req.args.id);
-				if (!isid)
+				if (!isid || isid == 'global')
 					return { ok: false, error: 'Invalid IP-set ID' };
 				let u = cursor();
 				u.load('bcm685xx_multiwan');
+				let chk = check_uci_section_type(u, isid, 'ipset');
+				if (!chk.ok)
+					return chk;
 				u.delete('bcm685xx_multiwan', isid);
 				u.commit('bcm685xx_multiwan');
 				return { ok: true, id: isid };
@@ -1292,7 +1432,8 @@ return {
 			call: function() {
 				return {
 					ok: true,
-					isps: catalog_mod.inspect_isp_db()
+					isps: catalog_mod.inspect_isp_db(),
+					update_status: read_isp_update_status()
 				};
 			}
 		},
@@ -1303,7 +1444,41 @@ return {
 				let isp = lc(trim('' + (req.args.isp || 'all')));
 				if (isp != 'all' && !catalog_mod.valid_isp_id(isp))
 					return { ok: false, error: 'Invalid ISP ID' };
-				return run_json([APPLY_BIN, 'update_isp', isp]);
+				let prev = read_isp_update_status();
+				if (prev && prev.running) {
+					return {
+						ok: true,
+						started: false,
+						running: true,
+						isp: prev.target || isp,
+						update_status: prev
+					};
+				}
+				if (!access(topo.STATE_DIR, 'r'))
+					mkdir(topo.STATE_DIR, 0755);
+				let init_st = {
+					ok: true,
+					running: true,
+					target: isp,
+					done: 0,
+					total: (isp == 'all') ? length(catalog_mod.VALID_ISPS) : 1,
+					started_at: time(),
+					updated: time(),
+					results: {}
+				};
+				write_text_atomic(topo.ISP_UPDATE_STATE_PATH, sprintf('%J\n', init_st));
+				let cmd = APPLY_BIN + ' update_isp ' + isp;
+				if (access('/usr/bin/flock', 'x'))
+					spawn_bg('/usr/bin/flock -n ' + topo.STATE_DIR + '/isp_update.lock ' + cmd);
+				else
+					spawn_bg(cmd);
+				return {
+					ok: true,
+					started: true,
+					running: true,
+					isp: isp,
+					update_status: init_st
+				};
 			}
 		},
 
@@ -1332,14 +1507,13 @@ return {
 					mkdir(catalog_mod.ISP_CUSTOM_DIR, 0755);
 				let meta = catalog_mod.ISP_META[isp];
 				let dst = catalog_mod.ISP_CUSTOM_DIR + '/' + meta.file;
-				let pid = readlink('/proc/self') || ('' + time());
-				let tmp = sprintf('%s.%s.tmp', dst, pid);
 				let header = [
 					sprintf('# %s custom IPv4 CIDRs (%d prefixes)', meta.name, length(parsed.entries)),
 					sprintf('# Imported via LuCI at %d', time())
 				];
-				writefile(tmp, join('\n', [...header, ...parsed.entries]) + '\n');
-				rename(tmp, dst);
+				let content = join('\n', [...header, ...parsed.entries]) + '\n';
+				if (!write_text_atomic(dst, content))
+					return { ok: false, error: 'Failed to save custom ISP CIDR file' };
 				let u = cursor();
 				let cfg = topo.load_config(u);
 				if (cfg.global.enabled)
@@ -1373,8 +1547,7 @@ return {
 				let compiled = topo.compile_topology(cfg, build_lite_env(u, cfg, netifd));
 				let app_cat = catalog_mod.load_app_catalog();
 				let mem = learn.make_learn_memory();
-				let raw_flows = access(learn.DPI_FLOWS_PROC, 'r') ? readfile(learn.DPI_FLOWS_PROC) : null;
-				let flows = learn.parse_dpi_flows(raw_flows, 256);
+				let flows = learn.read_dpi_flows(256);
 				let delta = learn.read_audit_log_delta_file(learn.DPI_AUDIT_LOG, 0, 120);
 				mem.recent_events = delta.events;
 				let snap = learn.build_discovery_snapshot(mem, flows, compiled, cfg, app_cat, null, now);
@@ -1407,6 +1580,9 @@ return {
 
 				let u = cursor();
 				u.load('bcm685xx_multiwan');
+				let chk = check_uci_section_type(u, rid, 'rule');
+				if (!chk.ok)
+					return chk;
 				u.set('bcm685xx_multiwan', rid, 'rule');
 				u.set('bcm685xx_multiwan', rid, 'enabled', '1');
 				u.set('bcm685xx_multiwan', rid, 'name', trim('' + (req.args.name || ('Pin ' + (dom || dip)))));
@@ -1484,9 +1660,16 @@ return {
 
 		probe_now: {
 			call: function() {
-				/* Signal trackd via trigger file or SIGHUP/USR1 if running. */
-				writefile(topo.STATE_DIR + '/probe.trigger', sprintf('%d\n', time()));
-				system(['/usr/bin/killall', '-USR1', 'bcm685xx-multiwan-trackd']);
+				/* Signal trackd via trigger file and PID file (killall fails because /proc/<pid>/comm is ucode). */
+				if (!access(topo.STATE_DIR, 'r'))
+					mkdir(topo.STATE_DIR, 0755);
+				write_text_atomic(topo.STATE_DIR + '/probe.trigger', sprintf('%d\n', time()));
+				let pid_raw = access(topo.TRACKD_PID_PATH, 'r') ? trim(readfile(topo.TRACKD_PID_PATH) || '') : '';
+				if (match(pid_raw, /^[0-9]+$/) && int(pid_raw) > 1) {
+					let kill_bin = access('/bin/kill', 'x') ? '/bin/kill'
+						: (access('/usr/bin/kill', 'x') ? '/usr/bin/kill' : 'kill');
+					system([kill_bin, '-USR1', pid_raw]);
+				}
 				return { ok: true };
 			}
 		},
@@ -1517,8 +1700,7 @@ return {
 					seeded_ro = true;
 					ap = autopilot.make_autopilot_state(now, cfg.global.autopilot_trial_hours);
 					let app_cat = catalog_mod.load_app_catalog();
-					let raw_flows = access(learn.DPI_FLOWS_PROC, 'r') ? readfile(learn.DPI_FLOWS_PROC) : null;
-					let flows = learn.parse_dpi_flows(raw_flows, 128);
+					let flows = learn.read_dpi_flows(128);
 					let delta = learn.read_audit_log_delta_file(learn.DPI_AUDIT_LOG, 0, 120);
 					autopilot.ingest_dpi_candidates(ap, delta.events, flows, app_cat, cfg, {}, now);
 				}
@@ -1539,56 +1721,63 @@ return {
 				let netifd = hw.read_netifd_interfaces();
 				let compiled = topo.compile_topology(cfg, build_lite_env(u, cfg, netifd));
 				let now = time();
-				let ap = autopilot.load_autopilot_state() || autopilot.make_autopilot_state(now, cfg.global.autopilot_trial_hours);
-				let app_cat = catalog_mod.load_app_catalog();
-				let raw_flows = access(learn.DPI_FLOWS_PROC, 'r') ? readfile(learn.DPI_FLOWS_PROC) : null;
-				autopilot.ingest_dpi_candidates(ap, learn.read_audit_log_delta_file(learn.DPI_AUDIT_LOG, 0, 120).events,
-					learn.parse_dpi_flows(raw_flows, 256), app_cat, cfg, {}, now);
-
-				let wan_specs = [];
-				let online_wids = [];
-				for (let s in (compiled.services || [])) {
-					if (!s.enabled || !topo.is_route_mode(s.mode) || s.defaultroute === false)
-						continue;
-					let meta = compiled.service_meta[s.id] || {};
-					let nif = meta.iface ? netifd[meta.iface] : null;
-					if (!nif || !nif.up)
-						continue;
-					let dev = nif.l3_device || nif.device || meta.l3_device || meta.device || '';
-					if (dev == '')
-						continue;
-					push(online_wids, s.id);
-					push(wan_specs, { id: s.id, dev: dev, src_ip: nif.ip4_addr || '', mark_hex: meta.mark_hex || '' });
-				}
-				if (length(online_wids) < 2)
-					return { ok: false, error: 'At least 2 online routed WANs are required for multi-WAN trial probing' };
-
-				let req_key = trim('' + (req.args.key ?? ''));
-				let targets = [];
-				if (req_key != '' && exists(ap.candidates, req_key)) {
-					let c = ap.candidates[req_key];
-					push(targets, { key: req_key, sample_ip: c.sample_ip, sample_port: c.sample_port || 443 });
-				} else {
-					ap.probe_budget = [];
-					targets = slice(autopilot.pick_autopilot_probe_targets(ap, cfg, online_wids, now), 0, 2);
-				}
-
 				let probed = 0;
 				let changed = false;
-				for (let t in targets) {
-					if (!t.sample_ip)
-						continue;
-					let pres = run_ap_tcp_probe_once(t.sample_ip, t.sample_port, wan_specs);
-					let rres = autopilot.record_autopilot_probe(ap, t.key, pres, cfg, now);
-					probed++;
-					if (rres.changed)
-						changed = true;
-				}
-				autopilot.save_autopilot_state(ap, topo.AUTOPILOT_PERSIST_PATH);
-				notify_ap_reload();
+				let snap = null;
+				let ap_err = null;
+				autopilot.with_autopilot_lock(function() {
+					let ap = autopilot.load_autopilot_state() || autopilot.make_autopilot_state(now, cfg.global.autopilot_trial_hours);
+					let app_cat = catalog_mod.load_app_catalog();
+					autopilot.ingest_dpi_candidates(ap, learn.read_audit_log_delta_file(learn.DPI_AUDIT_LOG, 0, 120).events,
+						learn.read_dpi_flows(256), app_cat, cfg, {}, now);
+
+					let wan_specs = [];
+					let online_wids = [];
+					for (let s in (compiled.services || [])) {
+						if (!s.enabled || !topo.is_route_mode(s.mode) || s.defaultroute === false)
+							continue;
+						let meta = compiled.service_meta[s.id] || {};
+						let nif = meta.iface ? netifd[meta.iface] : null;
+						if (!nif || !nif.up)
+							continue;
+						let dev = nif.l3_device || nif.device || meta.l3_device || meta.device || '';
+						if (dev == '')
+							continue;
+						push(online_wids, s.id);
+						push(wan_specs, { id: s.id, dev: dev, src_ip: nif.ip4_addr || '', mark_hex: meta.mark_hex || '' });
+					}
+					if (length(online_wids) < 2) {
+						ap_err = 'At least 2 online routed WANs are required for multi-WAN trial probing';
+						return;
+					}
+
+					let req_key = trim('' + (req.args.key ?? ''));
+					let targets = [];
+					if (req_key != '' && exists(ap.candidates, req_key)) {
+						let c = ap.candidates[req_key];
+						push(targets, { key: req_key, sample_ip: c.sample_ip, sample_port: c.sample_port || 443 });
+					} else {
+						ap.probe_budget = [];
+						targets = slice(autopilot.pick_autopilot_probe_targets(ap, cfg, online_wids, now), 0, 2);
+					}
+
+					for (let t in targets) {
+						if (!t.sample_ip)
+							continue;
+						let pres = run_ap_tcp_probe_once(t.sample_ip, t.sample_port, wan_specs);
+						let rres = autopilot.record_autopilot_probe(ap, t.key, pres, cfg, now);
+						probed++;
+						if (rres.changed)
+							changed = true;
+					}
+					autopilot.save_autopilot_state(ap, topo.AUTOPILOT_PERSIST_PATH);
+					notify_ap_reload();
+					snap = autopilot.build_autopilot_snapshot(ap, cfg, compiled, trk.wans || {}, now);
+				});
+				if (ap_err)
+					return { ok: false, error: ap_err };
 				if (changed && cfg.global.enabled && cfg.global.autopilot_enabled && (cfg.global.autopilot_mode || 'auto') == 'auto')
 					run_json([APPLY_BIN, 'reload_rules']);
-				let snap = autopilot.build_autopilot_snapshot(ap, cfg, compiled, trk.wans || {}, now);
 				snap.probed = probed;
 				return snap;
 			}
@@ -1599,37 +1788,49 @@ return {
 			call: function(req) {
 				let u = cursor();
 				let cfg = topo.load_config(u);
-				let ap = autopilot.load_autopilot_state();
-				if (!ap || !ap.candidates)
-					return { ok: false, error: 'No Auto-Pilot trial data available yet' };
-
 				let want = trim('' + (req.args.key || 'all'));
-				let used_ids = {};
-				for (let er in (cfg.rules || []))
-					used_ids[er.id] = true;
-
 				let created = [];
-				u.load('bcm685xx_multiwan');
-				for (let k in keys(ap.candidates)) {
-					if (want != 'all' && k != want)
-						continue;
-					let c = ap.candidates[k];
-					if (!c || (c.status != 'classified' && c.status != 'suggested' && want == 'all'))
-						continue;
-					let r = autopilot.candidate_to_rule(c, used_ids);
-					if (!r)
-						continue;
-					write_rule_to_uci(u, r);
-					c.status = 'pinned_override';
-					c.override_rule = r.id;
-					push(created, r.id);
-				}
-				if (length(created) == 0)
-					return { ok: false, error: 'No classified or suggested entries to promote' };
+				let err_msg = null;
 
-				u.commit('bcm685xx_multiwan');
-				autopilot.save_autopilot_state(ap, topo.AUTOPILOT_PERSIST_PATH);
-				notify_ap_reload();
+				autopilot.with_autopilot_lock(function() {
+					let ap = autopilot.load_autopilot_state();
+					if (!ap || !ap.candidates) {
+						err_msg = 'No Auto-Pilot trial data available yet';
+						return;
+					}
+					let used_ids = { global: true };
+					u.load('bcm685xx_multiwan');
+					u.foreach('bcm685xx_multiwan', null, function(sec) {
+						if (sec['.name'])
+							used_ids[sec['.name']] = true;
+					});
+					for (let er in (cfg.rules || []))
+						used_ids[er.id] = true;
+
+					for (let k in keys(ap.candidates)) {
+						if (want != 'all' && k != want)
+							continue;
+						let c = ap.candidates[k];
+						if (!c || (c.status != 'classified' && c.status != 'suggested' && want == 'all'))
+							continue;
+						let r = autopilot.candidate_to_rule(c, used_ids);
+						if (!r)
+							continue;
+						write_rule_to_uci(u, r);
+						c.status = 'pinned_override';
+						c.override_rule = r.id;
+						push(created, r.id);
+					}
+					if (length(created) == 0) {
+						err_msg = 'No classified or suggested entries to promote';
+						return;
+					}
+					u.commit('bcm685xx_multiwan');
+					autopilot.save_autopilot_state(ap, topo.AUTOPILOT_PERSIST_PATH);
+					notify_ap_reload();
+				});
+				if (err_msg)
+					return { ok: false, error: err_msg };
 				if (cfg.global.enabled)
 					run_json([APPLY_BIN, 'reload_rules']);
 				return { ok: true, created: created, count: length(created) };
@@ -1725,6 +1926,23 @@ return {
 					return parsed;
 
 				u.load('bcm685xx_multiwan');
+				if (mode == 'replace_policy') {
+					for (let p in parsed.pools) {
+						let chk = check_uci_section_type(u, p.id, 'pool');
+						if (!chk.ok)
+							return { ok: false, errors: [chk.error], warnings: parsed.warnings };
+					}
+					for (let is in parsed.ipsets) {
+						let chk = check_uci_section_type(u, is.id, 'ipset');
+						if (!chk.ok)
+							return { ok: false, errors: [chk.error], warnings: parsed.warnings };
+					}
+				}
+				for (let r in parsed.rules) {
+					let chk = check_uci_section_type(u, r.id, 'rule');
+					if (!chk.ok)
+						return { ok: false, errors: [chk.error], warnings: parsed.warnings };
+				}
 				if (mode == 'replace_policy') {
 					let del_p = [], del_r = [], del_is = [];
 					u.foreach('bcm685xx_multiwan', 'pool', s => push(del_p, s['.name']));

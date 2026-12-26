@@ -6,7 +6,7 @@
 'require ui';
 
 var SVG_NS = 'http://www.w3.org/2000/svg';
-var CSS_VER = '20261227e';
+var CSS_VER = '20261227g';
 var svgIdSeq = 0;
 
 /* Shared RPC declarations */
@@ -21,6 +21,7 @@ var callCoreAction = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'core_act
 var callSleepIdleCores = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'sleep_idle_cores', params: [] });
 var callSetBpcmGate = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'set_bpcm_gate', params: ['domain', 'on'] });
 var callSetSlicReset = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'set_slic_reset', params: ['hold'] });
+var callSetCpuFreq = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'set_cpu_freq', params: ['mhz'] });
 var callSetFpPolicy = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'set_fp_policy', params: ['flag', 'enabled'] });
 var callSetProfile = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'set_profile', params: ['profile'] });
 var callRunBench = rpc.declare({ object: 'luci.bcm6856-rnr', method: 'run_bench', params: ['core'] });
@@ -480,24 +481,71 @@ function confirmModal(title, body, opts) {
 	opts = opts || {};
 	return new Promise(function (resolve) {
 		var settled = false;
+		var obs = null;
+		var overlay = null;
+		var content = null;
+
+		function cleanup() {
+			if (obs) {
+				try { obs.disconnect(); } catch (e) {}
+				obs = null;
+			}
+			if (typeof document !== 'undefined' && document.removeEventListener)
+				document.removeEventListener('keydown', onKeyDown, true);
+			if (overlay && overlay.removeEventListener)
+				overlay.removeEventListener('click', onBackdropClick);
+		}
+
 		function done(val) {
 			if (settled) return;
 			settled = true;
-			ui.hideModal();
+			cleanup();
+			if (!content || content.isConnected)
+				ui.hideModal();
 			resolve(val);
 		}
+
+		function onKeyDown(ev) {
+			if (ev && (ev.key === 'Escape' || ev.keyCode === 27))
+				done(false);
+		}
+
+		function onBackdropClick(ev) {
+			if (ev && ev.target === overlay)
+				done(false);
+		}
+
 		var cancelBtn = button(opts.cancelLabel || _('Cancel'), { onClick: function () { done(false); } });
 		var okBtn = button(opts.confirmLabel || _('Confirm'), {
 			kind: opts.danger ? 'danger' : 'primary',
 			onClick: function () { done(true); }
 		});
-		var content = E('div', { 'class': 'ah-modal-body' }, [
+		content = E('div', { 'class': 'rnr-modal-body' }, [
 			typeof body === 'string'
 				? E('p', { style: 'margin:0;font-size:13px;color:var(--rnr-text-2);line-height:1.5' }, [body])
 				: body,
-			E('div', { 'class': 'ah-modal-actions' }, [cancelBtn, okBtn])
+			E('div', { 'class': 'rnr-modal-actions' }, [cancelBtn, okBtn])
 		]);
 		ui.showModal(title, [content]);
+
+		if (typeof document !== 'undefined') {
+			if (document.addEventListener)
+				document.addEventListener('keydown', onKeyDown, true);
+			overlay = document.getElementById('modal_overlay');
+			if (overlay && overlay.addEventListener)
+				overlay.addEventListener('click', onBackdropClick);
+			if (typeof MutationObserver !== 'undefined') {
+				var watchRoot = overlay || document.body;
+				if (watchRoot) {
+					obs = new MutationObserver(function () {
+						if (!content.isConnected ||
+							(overlay && document.body && !document.body.classList.contains('modal-overlay-active')))
+							done(false);
+					});
+					obs.observe(watchRoot, { childList: true, subtree: true });
+				}
+			}
+		}
 	});
 }
 
@@ -557,6 +605,7 @@ return baseclass.extend({
 	callSleepIdleCores: callSleepIdleCores,
 	callSetBpcmGate: callSetBpcmGate,
 	callSetSlicReset: callSetSlicReset,
+	callSetCpuFreq: callSetCpuFreq,
 	callSetFpPolicy: callSetFpPolicy,
 	callSetProfile: callSetProfile,
 	callRunBench: callRunBench,

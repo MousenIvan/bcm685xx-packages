@@ -98,11 +98,12 @@ return view.extend({
 		}
 
 		function doFlush() {
+			if (busy) return;
 			rui.confirmModal(_('Flush NATC Flow Table'),
 				_('Clear all active hardware-offloaded entries from NATC DDR table 0? Active connections will smoothly re-learn via TC_SETUP_FT.'),
 				{ confirmLabel: _('Flush'), danger: true }
 			).then(function (ok) {
-				if (!ok) return;
+				if (!ok || busy) return;
 				busy = true;
 				rui.callSafe(rui.callFlush).then(function (r) {
 					busy = false;

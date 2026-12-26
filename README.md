@@ -9,7 +9,7 @@ gateways running mainline **Linux 6.18+**.
 
 - **Zero proprietary firmware blobs**: Every Runner microcode, PON transceiver /
   OMCI / CTC OAM stack, and Si32192 FXS SLIC backend (`JMPEN=0` silicon ROM DSP)
-  is built strictly from clean-room GPL-2.0 source code.
+  is built strictly from clean-room `GPL-2.0-or-later` source code.
 - **Native Linux 6.18 interfaces**: Standard `netdev` / `nf_flow_table`, `hwmon`
   & thermal zones, `leds-triggers`, `/dev/fxs0` character device, `ubus`/`rpcd`
   ucode backends, and pure-DOM bilingual (`zh_Hans` / `en`) LuCI views compatible
@@ -19,9 +19,9 @@ gateways running mainline **Linux 6.18+**.
 
 | Package | Contents |
 | --- | --- |
-| `bcm6856-sys/` | `kmod-bcm6856-sys`: PMC/PVT die temperature & voltage rails, CCI-400 coherency, BPCM domain power gating, HW LAN LED offload, Dying Gasp IRQ, and SLIC reset coordination |
-| `bcm6856-rnr-offload/` | `kmod-bcm6856-rnr-offload`, `bcm6856-rnr-offload`, `luci-app-bcm6856-rnr`: 8-core Runner GEN4 v41 clean-room ISA microcode + assembler (`rnr-asm.py`), dual-stack IPv4/IPv6 NATC flow offload, Fake-IP/QUIC transparent proxy guard, CNPL QoS, L2 FDB hash, L7 DPI, DoS shield, M2U, and RFC 2544 pktgen |
-| `bcm6856-pon/` | `kmod-bcm6856-pon`, `bcm6856-pon`: pure-source 10G PON (`GPON` / `XGPON` / `EPON` / `10G-EPON`) SerDes/MAC + BOSA I2C telemetry, NVMEM calibration, OMCI (`bcm6856-omcid`), CTC OAM (`bcm6856-oamd`), and PON/LOS LED controller |
+| `bcm6856-sys/` | `kmod-bcm6856-sys`: PMC v3.1 / PVT die temperature & 7 voltage rails, glitch-free `BIU_PLL (0x0026)` Ch0 CPU frequency scaling (`1500/1000/750/500 MHz`) + auto thermal throttle (`95 °C / 102 °C`), Maestro PMC & `SWREG 0 (1.0D)` AVS telemetry, CCI-400 coherency, 19-domain BPCM power gating, HW LAN LED offload, Dying Gasp IRQ, and SLIC reset coordination |
+| `bcm6856-rnr-offload/` | `kmod-bcm6856-rnr-offload`, `bcm6856-rnr-offload`, `luci-app-bcm6856-rnr`: 8-core Runner GEN4 v41 clean-room ISA microcode + assembler (`rnr-asm.py`), dual-stack IPv4/IPv6 NATC flow offload, 512×256-bit Hardware TCAM classifier (`0x82e00000`, Op `0x44`), Fake-IP/QUIC transparent proxy guard, Core 1 CNPL trTCM QoS, Core 2 L7 DPI, Core 3/7 dual-CPU RSS RX DMA (`GIC_SPI 128/129`), Core 4 L2 HASH FDB, Core 5 DoS shield, and Core 6 M2U |
+| `bcm6856-pon/` | `kmod-bcm6856-pon`, `bcm6856-pon`: pure-source 10G PON (`GPON` / `XGPON` / `EPON` / `10G-EPON`) SerDes/MAC + BOSA I2C telemetry, NVMEM calibration, unified OMCI + CTC OAM daemon (`bcm6856-omcid`), and PON/LOS LED controller |
 | `luci-app-bcm6856-pon/` | Bilingual LuCI ONU cockpit (optical status, hardware identity, line/LOID/SN authentication, MIB & diagnostics) |
 | `bcm6856-fxs/` | `kmod-bcm6856-fxs`, `bcm6856-fxs-tools`: zero-blob BCM6856 PCM/NCO/ISI/IUDMA (`GIC_SPI 114`, HSSPI CS7) + Silicon Labs Si32192-FM1 ROM DSP driver, `/dev/fxs0`, `/sys/class/fxs/fxs0/*`, Bell 202 Type-I CID, `fxs0` LED trigger, and `bcm6856-fxs-ctl` diagnostic CLI |
 | `bcm6856-fxs-sip/` | Pure-C11 SIP/UDP user agent (`fxs-sipd`) with Digest MD5, 100rel/PRACK, RFC 4733 & Goertzel DTMF, 256-tap Q15 NLMS echo canceller, sequence-aware jitter buffer + PLC, and G.711 PCMA/PCMU RTP |
@@ -30,9 +30,9 @@ gateways running mainline **Linux 6.18+**.
 | `luci-lib-bcm685xx-ui/` | Shared multi-theme LuCI design system (`.bcm-*` / `--bcm-*` tokens, Vantage/Argon/Bootstrap Light & Dark, monochrome SVG icons, charts, tabular KPIs) |
 | `bcm685xx-toys/` | 4 zero-dependency pure-C11 helpers: `bcm685xx-iptv-msd` (Multicast/FCC/RTSP→HTTP hub), `bcm685xx-iptv-m2u-joiner` (IGMPv2/v3 keeper), `bcm685xx-mwan-tcn` (362-param 1D-TCN + CBF shield), `bcm685xx-fault-logd` (PON/Runner/XRDP/thermal JSONL blackbox) |
 | `luci-app-bcm685xx-iptv/` | Full IPTV suite (routed/bridge/single-wire, Error-1302 anti-MAC-flap, DHCP Option 60/61/121/249, 4 unicast proxy engines, M3U converter, Runner Core 6 `m2u_tunnel` hardware M2U offload) |
-| `luci-app-bcm685xx-pon-bridge/` | One-click PON L2 bridge & multi-service (Internet/IPTV/VoIP/TR069) wizard wired to `bcm6856-pon`, Runner `natc_l2b` & Core 4 `hash_l2_fdb`, with safe snapshot rollback |
-| `luci-app-bcm685xx-qos/` | Smart SQM v2 & L7 DPI Audit suite (12 views: Runner Core 1 CNPL trTCM policers + 160 QM queues, Core 2 L7 DPI + 378-app catalog, CAKE/ETS/FQ-CoDel/IFB + autorate, DoS shield, port mirroring, NAS/Syslog behavior audit) |
-| `luci-app-bcm685xx-multiwan/` | Multi-WAN load balancer & service orchestrator (7 pool algorithms, zero-rehash sticky sessions, same-VLAN macvlan multi-dial, 5-ISP CIDR + 378-app split routing, 1D-TCN forecasting, Auto-Pilot, and Runner NATC failover flow flush) |
+| `luci-app-bcm685xx-pon-bridge/` | One-click PON L2 bridge & multi-service (Internet/IPTV/VoIP/TR069) wizard wired to `bcm6856-pon` & Runner Core 4 `hash_l2_fdb`, with dynamic `eth0`/`pon0` uplink detection and atomic snapshot rollback |
+| `luci-app-bcm685xx-qos/` | Hardware Smart QoS, Network Security & Network Behavior Audit suite (11 views across 3 dedicated Network menus: Core 0 TCAM `#32–#63`, Core 1 CNPL trTCM + 4-Queue TX QoS, Core 2 L7 DPI + 378-app catalog, Core 4 HASH FDB anti-spoof lock, Core 5 14-item DoS shield, CAKE/ETS/FQ-CoDel + autorate, NAS/Syslog behavior audit) |
+| `luci-app-bcm685xx-multiwan/` | Multi-WAN load balancer & service orchestrator (7 pool algorithms, zero-rehash sticky sessions, same-VLAN macvlan multi-dial, 5-ISP CIDR + 378-app split routing, 1D-TCN forecasting, Auto-Pilot, Core 0 TCAM `#24–#31` `proxy_bypass`, and dual-stack NATC failover flow correlation & flush) |
 | `luci-app-bcm685xx-client-stats/` | Per-client IPv4/IPv6 live RX/TX rate, session total, active flow, and NATC hardware-offload telemetry (Status Overview widget + dedicated Client Traffic dashboard) |
 | `luci-app-bcm685xx-status-temp/` | Compact inline LuCI Status Overview temperature row reading BCM6856 SoC PVT die temp and GN28L97B optical transceiver BOSA temp |
 
@@ -55,7 +55,8 @@ Update and install:
 
 ## Silicon Verification Highlights (`BCM68560_B1`)
 
-- **XRDP + 8-Core Runner GEN4 v41**: 2.5G `YT8821C` + 3×1G EGPHY verified live (`SBPM GL_BAC=0x60`, 32 MiB FPM DDR TX pool, `fpm_errors=0`, NATC IPv4/IPv6 dual-stack offload + BPCM per-core gating).
+- **XRDP + 8-Core Runner GEN4 v41**: 2.5G `YT8821C` + 3×1G EGPHY verified live (`SBPM GL_BAC=0x60`, 32 MiB FPM DDR TX pool, `fpm_errors=0`, dual-stack NATC IPv4/IPv6 offload, 512×256b Hardware TCAM `0x82e00000`, Core 3/7 dual-CPU RSS RX DMA, and BPCM per-core gating).
+- **Brahma-B53 CPU Clock & PMC v3.1 AVS**: Live-verified glitch-free `BIU_PLL (0x0026)` Ch0 scaling (`1500 / 1000 / 750 / 500 MHz`, `PMCCNTR_EL0` verified <0.001% error) with VCO (`3000 MHz`), CCI-400 (`750 MHz`), Runner (`1400 MHz`), and Maestro PMC closed-loop `1.0D` AVS (`0.9188 V`) untouched.
 - **10G PON + BOSA**: Verified `GN28L97B` NVMEM calibration, live optical telemetry, WAN_TOP SerDes/PMI, and OMCI/OAM daemon stack.
 - **Zero-Blob FXS (`Si32192-FM1`)**: Verified HSSPI CS7 ISI (`ID=0xaa`, `JMPEN=0x00`), LCCB DC-DC `-59 V` regulation / `>70 V` 25 Hz ring boost / safe discharge to `<5 V`, `200 Hz` `GIC_SPI 114` IUDMA interrupts (`dma_errors=0`), and 100% bit-exact 1 kHz 16-bit PCM loopback (`peak=16384`, `RESULT: PASS`).
 

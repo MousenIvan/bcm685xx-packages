@@ -38,9 +38,9 @@ int bcm6856_pon_pmi_read(struct bcm6856_pon_dev *pon, u32 addr, u16 *val_out)
 	writel(addr, pon->wan_top + WAN_TOP_PMI_LP_1);
 	writel(WAN_PMI_CMD_READ, pon->wan_top + WAN_TOP_PMI_LP_0);
 
-	ret = readl_poll_timeout_atomic(pon->wan_top + WAN_TOP_PMI_LP_3,
-					sts, (sts & WAN_PMI_LP_3_ACK),
-					5, 10000);
+	ret = readl_poll_timeout(pon->wan_top + WAN_TOP_PMI_LP_3,
+				 sts, (sts & WAN_PMI_LP_3_ACK),
+				 10, 10000);
 	writel(WAN_PMI_CMD_IDLE, pon->wan_top + WAN_TOP_PMI_LP_0);
 
 	mutex_unlock(&pon->serdes_lock);
@@ -70,9 +70,9 @@ int bcm6856_pon_pmi_write(struct bcm6856_pon_dev *pon, u32 addr,
 	writel(((u32)val << 16) | (u32)mask, pon->wan_top + WAN_TOP_PMI_LP_2);
 	writel(WAN_PMI_CMD_WRITE, pon->wan_top + WAN_TOP_PMI_LP_0);
 
-	ret = readl_poll_timeout_atomic(pon->wan_top + WAN_TOP_PMI_LP_3,
-					sts, (sts & WAN_PMI_LP_3_ACK),
-					5, 10000);
+	ret = readl_poll_timeout(pon->wan_top + WAN_TOP_PMI_LP_3,
+				 sts, (sts & WAN_PMI_LP_3_ACK),
+				 10, 10000);
 	writel(WAN_PMI_CMD_IDLE, pon->wan_top + WAN_TOP_PMI_LP_0);
 
 	mutex_unlock(&pon->serdes_lock);

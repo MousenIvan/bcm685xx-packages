@@ -3,7 +3,6 @@
 'require baseclass';
 'require dom';
 'require rpc';
-'require bcm685xx-ui.ui as ui';
 
 var callRnrStatus = rpc.declare({
 	object: 'luci.bcm6856-rnr',
@@ -42,7 +41,7 @@ var CORE_ROLES = [
 	{ id: 4, key: 'hash', label: 'Core 4 · HASH / L2 FDB' },
 	{ id: 5, key: 'dos', label: 'Core 5 · DoS Shield' },
 	{ id: 6, key: 'm2u', label: 'Core 6 · M2U & Tunnels' },
-	{ id: 7, key: 'pktgen', label: 'Core 7 · PktGen Bench' }
+	{ id: 7, key: 'rx_dma_rss', label: 'Core 7 · RSS RX Q1 (CPU1)' }
 ];
 
 var ROLE_ALIAS = {
@@ -53,7 +52,7 @@ var ROLE_ALIAS = {
 	hash: 4, fdb: 4,
 	dos: 5, shield: 5,
 	m2u: 6, mcast: 6, tunnel: 6, tunnel_decap: 6, vpn: 6,
-	pktgen: 7, bench: 7
+	rx_dma_rss: 7, rss: 7
 };
 
 function badge(text, tone) {
@@ -92,15 +91,16 @@ return baseclass.extend({
 
 				var summaryText = wanted.map(function(w) {
 					var live = coreById[w.id];
-					var pkts = live && live.pkts != null ? (' (' + Number(live.pkts).toLocaleString() + ' pkts)') : '';
+					var pktsVal = live ? (live.pkts != null ? live.pkts : live.heartbeat) : null;
+					var pkts = pktsVal != null ? (' (' + Number(pktsVal).toLocaleString() + ' pkts)') : '';
 					return _(w.label) + pkts;
 				}).join(' + ');
 
 				var extraText = null;
 				if (showSummary) {
-					var activeCnt = cores.filter(function(c) { return c && c.active; }).length;
+					var activeCnt = cores.filter(function(c) { return c && c.online && c.clock_on; }).length;
 					extraText = E('div', { class: 'bcm-qos-note', style: 'margin:4px 0 0' }, [
-						_('BCM68560_B1 XRDP Runner · %d / 8 cores active · NATC + CNPL + QM + L7 DPI + DoS Shield').format(activeCnt || (enabled ? 7 : 0))
+						_('BCM68560_B1 XRDP Runner · %d / 8 cores active · NATC + CNPL + QM + L7 DPI + DoS Shield').format(activeCnt)
 					]);
 				}
 

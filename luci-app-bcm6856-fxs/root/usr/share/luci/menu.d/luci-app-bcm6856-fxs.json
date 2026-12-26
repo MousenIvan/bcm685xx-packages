@@ -1,4 +1,11 @@
 {
+	"admin/onu": {
+		"title": "ONU",
+		"order": 25,
+		"action": {
+			"type": "firstchild"
+		}
+	},
 	"admin/onu/fxs": {
 		"title": "FXS Telephony",
 		"order": 55,

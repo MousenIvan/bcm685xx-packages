@@ -1681,6 +1681,7 @@ static int append_record_to_flash(struct daemon_state *st,
 	}
 	lines[cnt++] = new_json;
 	total_bytes += strlen(new_json) + 1;
+	new_json = NULL;
 
 	/* Trim oldest entries to stay within both entry count and flash byte cap. */
 	size_t start_idx = 0;
@@ -1732,10 +1733,11 @@ static int append_record_to_flash(struct daemon_state *st,
 	st->last_event_epoch = time(NULL);
 	st->last_event_cat = cat;
 	if (out_json_line)
-		*out_json_line = strdup(new_json);
+		*out_json_line = strdup(lines[cnt - 1]);
 	ret = 0;
 
 out_free:
+	free(new_json);
 	for (size_t i = 0; i < cnt; i++)
 		free(lines[i]);
 	free(lines);
@@ -1801,7 +1803,7 @@ static void flush_pending_incident(struct daemon_state *st, bool force_write)
 	write_status_file(st, true);
 }
 
-static void drain_kmsg(struct daemon_state *st, int kfd, bool initial_replay)
+static int drain_kmsg(struct daemon_state *st, int kfd, bool initial_replay)
 {
 	char raw[1024];
 
@@ -1809,13 +1811,13 @@ static void drain_kmsg(struct daemon_state *st, int kfd, bool initial_replay)
 		ssize_t n = read(kfd, raw, sizeof(raw) - 1);
 		if (n < 0) {
 			if (errno == EAGAIN || errno == EWOULDBLOCK)
-				break;
-			if (errno == EPIPE)
-				continue; /* ring wrapped; kernel advances to oldest */
-			break;
+				return 0;
+			if (errno == EPIPE || errno == EINTR)
+				continue; /* ring wrapped or signal; keep draining */
+			return -1;
 		}
 		if (n == 0)
-			break;
+			return 0;
 		raw[n] = '\0';
 
 		char *semi = strchr(raw, ';');
@@ -1848,6 +1850,7 @@ static void drain_kmsg(struct daemon_state *st, int kfd, bool initial_replay)
 			pending_raise(st, cat, sev, trig, clean);
 		}
 	}
+	return 0;
 }
 
 static void poll_sysfs_anomalies(struct daemon_state *st, bool baseline_only)
@@ -2297,8 +2300,19 @@ static int run_daemon(struct daemon_state *st)
 		if (kfd >= 0) {
 			struct pollfd pfd = { .fd = kfd, .events = POLLIN };
 			int prc = poll(&pfd, 1, timeout_ms);
-			if (prc > 0 && (pfd.revents & POLLIN))
-				drain_kmsg(st, kfd, false);
+			if (prc > 0) {
+				bool kfd_bad = (pfd.revents & (POLLHUP | POLLNVAL)) != 0;
+				if (pfd.revents & POLLIN) {
+					if (drain_kmsg(st, kfd, false) < 0)
+						kfd_bad = true;
+				} else if (pfd.revents & POLLERR) {
+					kfd_bad = true;
+				}
+				if (kfd_bad) {
+					close(kfd);
+					kfd = -1;
+				}
+			}
 		} else {
 			struct timespec ts = {
 				.tv_sec = timeout_ms / 1000,

@@ -501,10 +501,15 @@ function renderFlowPipeline(model, vpState) {
 			applyTransform();
 		}, { passive: false });
 
-		document.addEventListener('keydown', function(ev) {
+		function onKeyDown(ev) {
+			if (!shell.isConnected) {
+				document.removeEventListener('keydown', onKeyDown);
+				return;
+			}
 			if (ev.key === 'Escape' && st.fullscreen)
 				setFullscreen(false);
-		});
+		}
+		document.addEventListener('keydown', onKeyDown);
 
 		fullBtn = E('button', {
 			'type': 'button',
@@ -532,6 +537,9 @@ function renderFlowPipeline(model, vpState) {
 
 		st._widget = {
 			el: shell,
+			destroy: function() {
+				document.removeEventListener('keydown', onKeyDown);
+			},
 			update: function(m) {
 				var sources = (m && m.sources) || [];
 				var pools = (m && m.pools) || [];
@@ -818,10 +826,15 @@ function renderTcnConvGraph(model, vpState) {
 			applyTransform();
 		}, { passive: false });
 
-		document.addEventListener('keydown', function(ev) {
+		function onKeyDown(ev) {
+			if (!shell.isConnected) {
+				document.removeEventListener('keydown', onKeyDown);
+				return;
+			}
 			if (ev.key === 'Escape' && st.fullscreen)
 				setFullscreen(false);
-		});
+		}
+		document.addEventListener('keydown', onKeyDown);
 
 		fullBtn = E('button', {
 			'type': 'button',
@@ -1546,6 +1559,9 @@ function renderTcnConvGraph(model, vpState) {
 
 		st._widget = {
 			el: shell,
+			destroy: function() {
+				document.removeEventListener('keydown', onKeyDown);
+			},
 			update: redraw
 		};
 	}

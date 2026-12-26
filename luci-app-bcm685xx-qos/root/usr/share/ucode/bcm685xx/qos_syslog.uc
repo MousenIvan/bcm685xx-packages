@@ -146,8 +146,8 @@ export function message(cfg, router, e, names) {
 	return length(msg) <= 1024 ? msg : null;
 };
 
-// Supports both BCM6856 Runner Core 2 sysfs (/sys/kernel/bcm6856_rnr/dpi_audit)
-// and optional TSV procfs ring (/proc/bcm685xx_dpi/audit_log).
+// Supports BCM6856 Runner Core 2 sysfs (/sys/kernel/bcm6856_rnr/dpi_audit)
+// and optional TSV override files (e.g. unit test fixtures).
 export function read_delta(path, last) {
 	if (path && path != RNR_DPI_SYSFS && access(path, 'r')) {
 		let fd = open(path, 'r');

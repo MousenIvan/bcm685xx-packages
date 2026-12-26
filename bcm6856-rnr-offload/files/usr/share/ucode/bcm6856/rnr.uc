@@ -13,15 +13,11 @@ const DBG_XRDP = '/sys/kernel/debug/xrdp';
 const SYS_NET = '/sys/class/net';
 const SYS_MDIO = '/sys/bus/mdio_bus/devices';
 const SYS_SFP_DBG = '/sys/kernel/debug/sfp';
-const SYS_I2C = '/sys/bus/i2c/devices';
 const BOB_CAL_PATH = '/etc/bcm6856/bob/GN2XL95_datas';
 const VOICE_DT_PATH = '/proc/device-tree/bus@ff800000/spi@1000/fxs@7';
 const SYS_FXS = '/sys/class/fxs/fxs0';
-const PREV_SAMPLE_PATH = '/tmp/.bcm6856_rnr_core0_sample.json';
-const WORKER_ROLES = [
-	'idle', 'tx_qos_engine', 'l7_dpi', 'rx_dma_engine',
-	'hash_l2_fdb', 'dos_shield', 'm2u_tunnel', 'rx_dma_rss'
-];
+const RUN_DIR = '/var/run/bcm6856-rnr';
+const PREV_SAMPLE_PATH = RUN_DIR + '/core0_sample.json';
 const CORE_BOUND_ROLE = {
 	'1': 'tx_qos_engine',
 	'2': 'l7_dpi',
@@ -284,16 +280,33 @@ export function fastpath_status() {
 	};
 };
 
-export function proxy_status(fp_in, natc_kv_in) {
+function find_xrdp_irq_affinity() {
+	let intr = read_str('/proc/interrupts');
+	if (intr) {
+		for (let line in split(intr, /\n/)) {
+			let m = match(line, /^[ \t]*([0-9]+):.*(bcm6856[_-]xrdp|xrdp)/);
+			if (m) {
+				let aff = read_str('/proc/irq/' + m[1] + '/smp_affinity_list');
+				if (aff)
+					return aff;
+			}
+		}
+	}
+	return '0-1';
+}
+
+export function proxy_status(fp_in, natc_kv_in, cpuinfo_in) {
 	let fp = fp_in || fastpath_status();
 	let natc_kv = natc_kv_in || (is_dir(SYS_ROOT) ? parse_kv(read_str(SYS_ROOT + '/natc_status')) : {});
 	let mods = read_str('/proc/modules') || '';
-	let cpuinfo = read_str('/proc/cpuinfo') || '';
+	let cpuinfo = (cpuinfo_in != null) ? cpuinfo_in : (read_str('/proc/cpuinfo') || '');
 	let cc = read_str('/proc/sys/net/ipv4/tcp_congestion_control') || 'cubic';
 	let rmem = int(read_str('/proc/sys/net/core/rmem_max') || 0);
-	let irq_aff = read_str('/proc/irq/18/smp_affinity_list') || '0-1';
-	let tproxy_ready = index(mods, 'nft_tproxy') >= 0 || !!fs.stat('/lib/modules/6.18.64/nft_tproxy.ko');
-	let socket_ready = index(mods, 'nft_socket') >= 0 || !!fs.stat('/lib/modules/6.18.64/nft_socket.ko');
+	let irq_aff = find_xrdp_irq_affinity();
+	let krel = read_str('/proc/sys/kernel/osrelease') || '';
+	let mod_dir = length(krel) ? ('/lib/modules/' + krel) : null;
+	let tproxy_ready = index(mods, 'nft_tproxy') >= 0 || (mod_dir != null && !!fs.stat(mod_dir + '/nft_tproxy.ko'));
+	let socket_ready = index(mods, 'nft_socket') >= 0 || (mod_dir != null && !!fs.stat(mod_dir + '/nft_socket.ko'));
 	let aes_ce = index(cpuinfo, 'aes') >= 0 && index(cpuinfo, 'pmull') >= 0;
 	let mihomo_bin = !!fs.stat('/usr/bin/mihomo') || !!fs.stat('/usr/sbin/mihomo');
 	let direct_pkts = (fp.hits || 0) + (fp.v6_hits || 0);
@@ -350,7 +363,10 @@ export function voice_status() {
 	};
 };
 
-export function optical_status() {
+let i2c_optical_cache = null;
+let i2c_optical_ts = 0;
+
+export function optical_status(pon_opt_in, allow_i2c_fallback) {
 	let bob = {
 		part: 'GN28L97B (28L97B_XXPON)',
 		i2c_bus: 'i2c0 (0xff802100)',
@@ -377,7 +393,7 @@ export function optical_status() {
 	};
 
 	/* Fast-path: read kernel sysfs /sys/kernel/bcm6856_pon/optical when available (no fork) */
-	let pon_opt = read_str(SYS_PON + '/optical');
+	let pon_opt = (pon_opt_in != null) ? pon_opt_in : read_str(SYS_PON + '/optical');
 	if (pon_opt) {
 		let okv = parse_kv(pon_opt);
 		if (int(okv.present || 0) == 1) {
@@ -406,55 +422,82 @@ export function optical_status() {
 		}
 	}
 
-	/* Fallback: Read live SFF-8472 A2h DDM block (0x60..0x6f) directly from /dev/i2c-0 0x51 */
-	if (!bob.present && fs.stat('/dev/i2c-0')) {
-		let p = fs.popen('i2cdump -y -f -r 0x60-0x6f 0 0x51 b 2>/dev/null', 'r');
-		if (p) {
-			let out = p.read('all') || '';
-			let rc = p.close();
-			if (rc == 0) {
-				for (let line in split(out, '\n')) {
-					if (substr(line, 0, 3) != '60:')
-						continue;
-					let hexpart = trim(substr(line, 3, 48));
-					let toks = split(hexpart, /[ \t]+/);
-					if (length(toks) < 16)
-						break;
-					let valid = true;
-					let b = [];
-					for (let i = 0; i < 16; i++) {
-						if (!match(toks[i], /^[0-9a-fA-F]{2}$/)) {
-							valid = false;
+	/* Fallback: Read live SFF-8472 A2h DDM block (0x60..0x6f) directly from /dev/i2c-0 0x51.
+	 * Avoid spawning i2cdump on every poll when bcm6856_pon sysfs is absent by caching for 60s. */
+	if (!bob.present && allow_i2c_fallback !== false && fs.stat('/dev/i2c-0')) {
+		let now = time();
+		if (i2c_optical_ts > 0 && (now - i2c_optical_ts) < 60) {
+			if (i2c_optical_cache) {
+				for (let k in keys(i2c_optical_cache))
+					bob[k] = i2c_optical_cache[k];
+			}
+		} else {
+			i2c_optical_ts = now;
+			i2c_optical_cache = null;
+			let p = fs.popen('i2cdump -y -f -r 0x60-0x6f 0 0x51 b 2>/dev/null', 'r');
+			if (p) {
+				let out = p.read('all') || '';
+				let rc = p.close();
+				if (rc == 0) {
+					for (let line in split(out, '\n')) {
+						if (substr(line, 0, 3) != '60:')
+							continue;
+						let hexpart = trim(substr(line, 3, 48));
+						let toks = split(hexpart, /[ \t]+/);
+						if (length(toks) < 16)
 							break;
+						let valid = true;
+						let b = [];
+						for (let i = 0; i < 16; i++) {
+							if (!match(toks[i], /^[0-9a-fA-F]{2}$/)) {
+								valid = false;
+								break;
+							}
+							push(b, hex('0x' + toks[i]));
 						}
-						push(b, hex('0x' + toks[i]));
-					}
-					if (!valid)
-						break;
-					let t_raw = (b[0] << 8) | b[1];
-					if (t_raw >= 32768)
-						t_raw -= 65536;
-					let vcc_raw = (b[2] << 8) | b[3];
-					let bias_raw = (b[4] << 8) | b[5];
-					let tx_raw = (b[6] << 8) | b[7];
-					let rx_raw = (b[8] << 8) | b[9];
-					let st = b[14];
+						if (!valid)
+							break;
+						let t_raw = (b[0] << 8) | b[1];
+						if (t_raw >= 32768)
+							t_raw -= 65536;
+						let vcc_raw = (b[2] << 8) | b[3];
+						let bias_raw = (b[4] << 8) | b[5];
+						let tx_raw = (b[6] << 8) | b[7];
+						let rx_raw = (b[8] << 8) | b[9];
+						let st = b[14];
 
-					bob.present = true;
-					bob.source = 'i2c0:0x51';
-					bob.temperature_c = int((t_raw * 100.0) / 256.0 + (t_raw >= 0 ? 0.5 : -0.5)) / 100.0;
-					bob.vcc_v = int(vcc_raw / 10.0 + 0.5) / 1000.0;
-					bob.bias_ma = int(bias_raw * 2.0 + 0.5) / 1000.0;
-					bob.tx_power_mw = tx_raw / 10000.0;
-					bob.tx_power_dbm = mw_to_dbm(bob.tx_power_mw);
-					bob.rx_power_mw = rx_raw / 10000.0;
-					bob.rx_power_dbm = mw_to_dbm(bob.rx_power_mw);
-					bob.reg_6e = sprintf('0x%02x', st);
-					bob.soft_tx_disable = !!(st & 0x40);
-					bob.tx_disabled = !!(st & 0xc0);
-					bob.tx_fault = !!(st & 0x04);
-					bob.los = !!(st & 0x02);
-					break;
+						bob.present = true;
+						bob.source = 'i2c0:0x51';
+						bob.temperature_c = int((t_raw * 100.0) / 256.0 + (t_raw >= 0 ? 0.5 : -0.5)) / 100.0;
+						bob.vcc_v = int(vcc_raw / 10.0 + 0.5) / 1000.0;
+						bob.bias_ma = int(bias_raw * 2.0 + 0.5) / 1000.0;
+						bob.tx_power_mw = tx_raw / 10000.0;
+						bob.tx_power_dbm = mw_to_dbm(bob.tx_power_mw);
+						bob.rx_power_mw = rx_raw / 10000.0;
+						bob.rx_power_dbm = mw_to_dbm(bob.rx_power_mw);
+						bob.reg_6e = sprintf('0x%02x', st);
+						bob.soft_tx_disable = !!(st & 0x40);
+						bob.tx_disabled = !!(st & 0xc0);
+						bob.tx_fault = !!(st & 0x04);
+						bob.los = !!(st & 0x02);
+						i2c_optical_cache = {
+							present: bob.present,
+							source: bob.source,
+							temperature_c: bob.temperature_c,
+							vcc_v: bob.vcc_v,
+							bias_ma: bob.bias_ma,
+							tx_power_mw: bob.tx_power_mw,
+							tx_power_dbm: bob.tx_power_dbm,
+							rx_power_mw: bob.rx_power_mw,
+							rx_power_dbm: bob.rx_power_dbm,
+							reg_6e: bob.reg_6e,
+							soft_tx_disable: bob.soft_tx_disable,
+							tx_disabled: bob.tx_disabled,
+							tx_fault: bob.tx_fault,
+							los: bob.los
+						};
+						break;
+					}
 				}
 			}
 		}
@@ -488,6 +531,18 @@ export function block_status(name) {
 	};
 };
 
+function ensure_run_dir() {
+	let st = fs.lstat(RUN_DIR);
+	if (st == null) {
+		fs.mkdir(RUN_DIR, 0700);
+		st = fs.lstat(RUN_DIR);
+	}
+	if (!st || st.type != 'directory')
+		return false;
+	fs.chmod(RUN_DIR, 0700);
+	return true;
+}
+
 function compute_core0_util(en, total_pkts) {
 	if (!en)
 		return 0.0;
@@ -504,7 +559,7 @@ function compute_core0_util(en, total_pkts) {
 				if (dt > 0.1 && dp >= 0) {
 					let pps = dp / dt;
 					/* 2.5G + 1G Runner line-rate budget ~1.5 Mpps -> smooth real load % */
-					let pct = (pps / 15000.0) * 100.0;
+					let pct = (pps / 1500000.0) * 100.0;
 					if (pct < 0.2) pct = 0.2;
 					if (pct > 99.9) pct = 99.9;
 					util = int(pct * 10.0 + 0.5) / 10.0;
@@ -512,7 +567,23 @@ function compute_core0_util(en, total_pkts) {
 			}
 		} catch (e) {}
 	}
-	fs.writefile(PREV_SAMPLE_PATH, sprintf('{"ts":%.3f,"pkts":%d}\n', now_sec, total_pkts));
+	if (ensure_run_dir()) {
+		let pid = fs.readlink('/proc/self') || ('' + time());
+		let tmp = PREV_SAMPLE_PATH + '.tmp.' + pid;
+		let payload = sprintf('{"ts":%.3f,"pkts":%d}\n', now_sec, total_pkts);
+		let fd = fs.open(tmp, 'w', 0600);
+		if (fd) {
+			let n = fd.write(payload);
+			fd.close();
+			if (n == length(payload)) {
+				fs.chmod(tmp, 0600);
+				if (!fs.rename(tmp, PREV_SAMPLE_PATH))
+					fs.unlink(tmp);
+			} else {
+				fs.unlink(tmp);
+			}
+		}
+	}
 	return util;
 }
 
@@ -913,12 +984,22 @@ export function qos_status() {
 };
 
 export function set_qos_policer(port, cir_kbps, pir_kbps, burst_kb) {
+	if (port == null || !match('' + port, /^[0-9]+$/))
+		return { ok: false, error: 'port out of range (0..5)' };
 	let pid = int(port);
 	let cir = int(cir_kbps || 0);
 	let pir = int(pir_kbps || 0);
 	let burst = int(burst_kb || 0);
 	if (pid < 0 || pid >= 6)
 		return { ok: false, error: 'port out of range (0..5)' };
+	if (cir < 0 || cir > 10000000)
+		return { ok: false, error: 'cir_kbps out of range (0..10000000)' };
+	if (pir < 0 || pir > 10000000)
+		return { ok: false, error: 'pir_kbps out of range (0..10000000)' };
+	if (pir > 0 && cir > 0 && pir < cir)
+		return { ok: false, error: 'pir_kbps must be >= cir_kbps' };
+	if (burst < 0 || burst > 65535)
+		return { ok: false, error: 'burst_kb out of range (0..65535)' };
 	if (!fs.stat(SYS_ROOT + '/qos_policer'))
 		return { ok: false, error: 'qos_policer sysfs unavailable' };
 	let cmd = sprintf('%d %d %d %d', pid, cir, pir, burst);
@@ -998,10 +1079,10 @@ export function flush() {
 	return { ok };
 };
 
-export function host_path_status() {
+export function host_path_status(fpm_raw_in) {
 	let ports_raw = read_str(DBG_XRDP + '/ports_status') || '';
 	let rnr_raw = read_str(DBG_XRDP + '/runner_status') || '';
-	let fpm_raw = read_debug('fpm_status') || '';
+	let fpm_raw = (fpm_raw_in != null) ? fpm_raw_in : (read_debug('fpm_status') || '');
 	let sbpm_raw = read_str(DBG_XRDP + '/sbpm_status') || '';
 
 	let hp = {
@@ -1077,7 +1158,7 @@ export function host_path_status() {
 	return hp;
 };
 
-export function sys_status() {
+export function sys_status(cpuinfo_in, pon_opt_in) {
 	let sys_ok = is_dir(SYS_PLAT);
 	let pvt_raw = sys_ok ? (read_str(SYS_PLAT + '/pvt_status') || '') : '';
 	let bpcm_raw = sys_ok ? (read_str(SYS_PLAT + '/bpcm_status') || '') : '';
@@ -1086,6 +1167,7 @@ export function sys_status() {
 	let dg_raw = sys_ok ? (read_str(SYS_PLAT + '/dying_gasp') || '') : '';
 	let slic_raw = sys_ok ? read_str(SYS_PLAT + '/slic_reset') : null;
 	let led_raw = sys_ok ? (read_str(SYS_PLAT + '/hw_lan_leds') || '') : '';
+	let clk_raw = sys_ok ? (read_str(SYS_PLAT + '/cpu_clk_status') || '') : '';
 
 	/* 1. Thermals & voltage rails */
 	let die_mc = null;
@@ -1134,7 +1216,7 @@ export function sys_status() {
 
 	/* Optical BOSA temperature from fast bcm6856_pon sysfs */
 	let bosa_mc = null;
-	let pon_opt = read_str(SYS_PON + '/optical');
+	let pon_opt = (pon_opt_in != null) ? pon_opt_in : read_str(SYS_PON + '/optical');
 	if (pon_opt) {
 		let okv = parse_kv(pon_opt);
 		if (int(okv.present || 0) == 1 && okv.temperature_mc != null) {
@@ -1196,13 +1278,71 @@ export function sys_status() {
 	let hwrng_name = read_str('/sys/class/misc/hw_random/rng_current') || '';
 	let urngd_present = !!fs.stat('/sbin/urngd');
 	let crypto_raw = read_str('/proc/crypto') || '';
-	let cpu_raw = read_str('/proc/cpuinfo') || '';
+	let cpu_raw = (cpuinfo_in != null) ? cpuinfo_in : (read_str('/proc/cpuinfo') || '');
 	let has_chacha = index(crypto_raw, 'chacha20poly1305') >= 0 ||
 		index(crypto_raw, 'chacha20') >= 0 ||
 		!!fs.stat('/sys/module/libchacha20poly1305');
 	let has_aes_ce = index(cpu_raw, 'aes') >= 0 && index(cpu_raw, 'pmull') >= 0;
 	let has_wdt0 = !!fs.stat('/dev/watchdog0');
 	let has_wdt1 = !!fs.stat('/dev/watchdog1');
+
+	/* 4. CPU BIU_PLL (0x0026), PMCCNTR_EL0 measured clock, Maestro PMC v3.1 & SWREG 0 (1.0D) AVS */
+	let cpu_clock = {
+		available: false,
+		measured_khz: null,
+		vco_khz: null,
+		ch0_khz: null,
+		ch0_mdiv: null,
+		ch2_khz: null,
+		ch2_mdiv: null,
+		lock: false,
+		bypass: false,
+		active_mhz: 1500,
+		user_mhz: 1500,
+		therm_throttled: false,
+		avail_mhz: [ 1500, 1000, 750, 500 ],
+		maestro_enabled: false,
+		maestro_state: 0,
+		maestro_alive: false,
+		swreg_1p0d_dac: null,
+		swreg_1p0d_mv: null,
+		biucfg_perm: null
+	};
+	if (length(clk_raw) > 0) {
+		cpu_clock.available = true;
+		for (let line in split(clk_raw, /\n/)) {
+			let m;
+			if ((m = match(line, /^measured_cpu_khz=([0-9]+)/))) {
+				cpu_clock.measured_khz = int(m[1]);
+			} else if ((m = match(line, /^biu_pll id=.*lock=([01])\s+byp=([01])/))) {
+				cpu_clock.lock = (m[1] == '1');
+				cpu_clock.bypass = (m[2] == '1');
+			} else if ((m = match(line, /^biu_pll vco_khz=([0-9]+)/))) {
+				cpu_clock.vco_khz = int(m[1]);
+			} else if ((m = match(line, /^biu_pll_ch0 en=[01]\s+mdiv=([0-9]+)\s+freq_khz=([0-9]+)/))) {
+				cpu_clock.ch0_mdiv = int(m[1]);
+				cpu_clock.ch0_khz = int(m[2]);
+				cpu_clock.active_mhz = int(int(m[2]) / 1000);
+			} else if ((m = match(line, /^biu_pll_ch2 en=[01]\s+mdiv=([0-9]+)\s+freq_khz=([0-9]+)/))) {
+				cpu_clock.ch2_mdiv = int(m[1]);
+				cpu_clock.ch2_khz = int(m[2]);
+			} else if ((m = match(line, /^biucfg_aux perm=(0x[0-9a-fA-F]+)/))) {
+				cpu_clock.biucfg_perm = m[1];
+			} else if ((m = match(line, /^pmc_maestro core_en=(0x[0-9a-fA-F]+).*state=([0-9]+)/))) {
+				cpu_clock.maestro_enabled = (parse_num(m[1]) != 0);
+				cpu_clock.maestro_state = int(m[2]);
+				cpu_clock.maestro_alive = cpu_clock.maestro_enabled && (cpu_clock.maestro_state == 6);
+			} else if ((m = match(line, /^swreg0_1\.0D .*dac=([0-9]+)\s+\(0x[0-9a-fA-F]+\)\s+target_mv=([0-9]+)\.([0-9]+)/))) {
+				cpu_clock.swreg_1p0d_dac = int(m[1]);
+				cpu_clock.swreg_1p0d_mv = int(m[2]) + int(substr(m[3] + '000', 0, 3)) / 1000.0;
+			} else if ((m = match(line, /^cpu_freq_ctrl user_mdiv0=([0-9]+)\s+active_mdiv0=([0-9]+)\s+therm_throttled=([01])/))) {
+				let um = int(m[1]);
+				if (um > 0 && cpu_clock.vco_khz)
+					cpu_clock.user_mhz = int(cpu_clock.vco_khz / (um * 1000));
+				cpu_clock.therm_throttled = (m[3] == '1');
+			}
+		}
+	}
 
 	return {
 		ok: true,
@@ -1274,7 +1414,8 @@ export function sys_status() {
 			wdt0: has_wdt0,
 			wdt1: has_wdt1,
 			count: (has_wdt0 ? 1 : 0) + (has_wdt1 ? 1 : 0)
-		}
+		},
+		cpu_clock
 	};
 };
 
@@ -1306,6 +1447,23 @@ export function set_slic_reset(hold) {
 	let flag = (hold === true || hold == '1' || hold == 'true');
 	let ok = write_str(SYS_PLAT + '/slic_reset', flag ? '1' : '0');
 	return { ok, held_reset: flag };
+};
+
+export function set_cpu_freq(mhz) {
+	let f = int(mhz);
+	if (index([ 1500, 1000, 750, 500 ], f) < 0)
+		return { ok: false, error: 'unsupported CPU frequency (allowed: 1500, 1000, 750, 500 MHz)' };
+	if (!fs.stat(SYS_PLAT + '/cpu_freq_mhz'))
+		return { ok: false, error: 'bcm6856_sys cpu_freq_mhz sysfs unavailable' };
+	let ok = write_str(SYS_PLAT + '/cpu_freq_mhz', '' + f);
+	if (!ok)
+		return { ok: false, mhz: f, error: 'kernel rejected CPU clock change (possibly thermally throttled)' };
+	let cur = uci.cursor();
+	if (!cur.get('bcm6856_rnr', 'sys'))
+		cur.set('bcm6856_rnr', 'sys', 'sys');
+	cur.set('bcm6856_rnr', 'sys', 'cpu_freq_mhz', '' + f);
+	cur.commit('bcm6856_rnr');
+	return { ok: true, mhz: f };
 };
 
 export function bench_status() {
@@ -1577,8 +1735,17 @@ export function set_m2u_ctrl(cmd) {
 	let c = trim('' + (cmd || ''));
 	if (!fs.stat(SYS_ROOT + '/m2u_status'))
 		return { ok: false, error: 'm2u_status sysfs unavailable' };
-	if (c != 'clear' && !match(c, /^add\s+[0-5]\s+[0-9.]+\s+[0-9a-fA-F:]+$/))
-		return { ok: false, error: 'invalid M2U command' };
+	if (c != 'clear') {
+		let m = match(c, /^add[ \t]+([0-5])[ \t]+([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})[ \t]+([0-9a-fA-F]{2}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2})$/);
+		if (!m)
+			return { ok: false, error: 'invalid M2U command' };
+		for (let i = 2; i <= 5; i++) {
+			let oct = int(m[i]);
+			if (oct < 0 || oct > 255)
+				return { ok: false, error: 'invalid IPv4 address in M2U command' };
+		}
+		c = sprintf('add %d %d.%d.%d.%d %s', int(m[1]), int(m[2]), int(m[3]), int(m[4]), int(m[5]), lc(m[6]));
+	}
 	let ok = write_str(SYS_ROOT + '/m2u_status', c);
 	return { ok, m2u: m2u_status() };
 };
@@ -1682,12 +1849,25 @@ export function tcam_add_rule(rule) {
 		return { ok: false, error: 'tcam_rules sysfs unavailable' };
 	if (!rule || type(rule) != 'object')
 		return { ok: false, error: 'missing rule payload' };
+	let act = sanitize_tcam_token(rule.action || 'qos_classify');
+	if (index([ 'hw_drop', 'proxy_bypass', 'direct_fastpath', 'qos_classify' ], act) < 0)
+		return { ok: false, error: 'invalid TCAM action: ' + act };
+	let q_val = (rule.q != null && rule.q !== '') ? int(rule.q) : 0;
+	if (q_val < 0 || q_val > 3)
+		return { ok: false, error: 'q out of range (0..3)' };
+	let dscp_rmk_val = (rule.dscp_rmk != null && rule.dscp_rmk !== '') ? int(rule.dscp_rmk) : -1;
+	if (dscp_rmk_val < -1 || dscp_rmk_val > 63)
+		return { ok: false, error: 'dscp_rmk out of range (-1..63)' };
+	let slot = -1;
+	if (rule.slot != null && rule.slot !== '' && int(rule.slot) != -1) {
+		slot = int(rule.slot);
+		if (slot < 0 || slot >= 64)
+			return { ok: false, error: 'slot out of range (0..63)' };
+	}
 	let before = tcam_status();
 	let used = {};
 	for (let r in before.rules)
 		used['' + r.slot] = true;
-	let slot = (rule.slot != null && rule.slot !== '' && int(rule.slot) >= 0 && int(rule.slot) < 64)
-		? int(rule.slot) : -1;
 	if (slot < 0) {
 		for (let i = 0; i < 64; i++) {
 			if (!used['' + i]) {
@@ -1701,9 +1881,9 @@ export function tcam_add_rule(rule) {
 	let rcopy = {
 		slot,
 		enabled: rule.enabled == null ? true : (rule.enabled === true || rule.enabled == '1' || rule.enabled == 'true'),
-		action: rule.action || 'qos_classify',
-		q: rule.q != null ? int(rule.q) : 0,
-		dscp_rmk: (rule.dscp_rmk != null && rule.dscp_rmk !== '') ? int(rule.dscp_rmk) : -1,
+		action: act,
+		q: q_val,
+		dscp_rmk: dscp_rmk_val,
 		port: rule.port ?? '',
 		vlan: rule.vlan ?? '',
 		et: rule.et ?? '',
@@ -1932,6 +2112,11 @@ export function status() {
 	let fw_stat = fs.stat('/lib/firmware/bcm6856/' + fw_name);
 	let fw_bytes = (fw_stat && fw_stat.size) ? fw_stat.size : 4976;
 
+	/* Deduplicate shared reads across status sub-collectors */
+	let cpuinfo_shared = read_str('/proc/cpuinfo') || '';
+	let pon_opt_shared = read_str(SYS_PON + '/optical');
+	let fpm_st = block_status('fpm_status');
+
 	return {
 		ok: true,
 		driver_loaded: sys_present,
@@ -1980,10 +2165,10 @@ export function status() {
 		natc_ctrs_parsed: ctrs,
 		natc_ctrs_tbl0: length(ctrs) ? ctrs[0] : null,
 		natc_ctrs_tbl1: length(ctrs) > 1 ? ctrs[1] : null,
-		proxy: proxy_status(fp, natc_kv),
+		proxy: proxy_status(fp, natc_kv, cpuinfo_shared),
 		runner: rnr_st,
 		qm: block_status('qm_status'),
-		fpm: block_status('fpm_status'),
+		fpm: fpm_st,
 		cnpl: block_status('cnpl_status'),
 		qos: qos_status(),
 		hash: hash_status(),
@@ -1993,10 +2178,10 @@ export function status() {
 		flows_parsed: parse_flows(flows_raw),
 		unimac: unimac_status(),
 		phy: phy_status(),
-		optical: optical_status(),
+		optical: optical_status(pon_opt_shared, pon_opt_shared != null),
 		voice: voice_status(),
-		host_path: host_path_status(),
-		sys: sys_status()
+		host_path: host_path_status(fpm_st.raw),
+		sys: sys_status(cpuinfo_shared, pon_opt_shared)
 	};
 };
 
@@ -2071,6 +2256,13 @@ export function apply() {
 			let cmd = build_tcam_add_cmd(s);
 			write_str(SYS_ROOT + '/tcam_rules', cmd);
 		});
+	}
+
+	/* Restore persisted CPU BIU_PLL Ch0 clock target */
+	if (fs.stat(SYS_PLAT + '/cpu_freq_mhz')) {
+		let f_cfg = int(cur.get('bcm6856_rnr', 'sys', 'cpu_freq_mhz') || 0);
+		if (index([ 1500, 1000, 750, 500 ], f_cfg) >= 0)
+			write_str(SYS_PLAT + '/cpu_freq_mhz', '' + f_cfg);
 	}
 
 	return { ok: true, enabled: en, fastpath_enabled: fp_want && fp_ok, feature_mask: sprintf('0x%08x', mask) };

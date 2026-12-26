@@ -15,8 +15,8 @@ var DOMAIN_DESC = {
 	periph:      _('UART / GPIO / SPI / NAND / I2C peripherals'),
 	memc:        _('512 MiB DDR3 memory controller'),
 	chip_clkrst: _('SoC master clock & reset fabric'),
-	usb30:       _('USB 3.0 controller (unpopulated on TEWA-1108V PCB)'),
-	syspll:      _('System PLL (1500 MHz Brahma-B53)'),
+	usb30:       _('USB 3.0 controller (unpopulated on board PCB)'),
+	syspll:      _('System / Periph / HS-SPI PLL (200 / 400 MHz)'),
 	rdppll:      _('XRDP / Runner 1400 MHz PLL'),
 	pcie0:       _('PCIe Gen2 port 0 (unpopulated on PCB)'),
 	pcie1:       _('PCIe Gen2 port 1 (unpopulated on PCB)'),
@@ -46,6 +46,7 @@ return view.extend({
 		var alertSlot = E('div');
 		var msgSlot = E('div');
 		var kpiSlot = E('div');
+		var clkSlot = E('div');
 		var infraSlot = E('div');
 		var bpcmSlot = E('div');
 
@@ -98,16 +99,34 @@ return view.extend({
 			});
 		}
 
+		function setCpuFreq(mhz) {
+			if (busy) return;
+			busy = true;
+			flashMsg(_('Switching Brahma-B53 CPU clock to %d MHz…').format(mhz), '');
+			rui.callSafe(function () { return rui.callSetCpuFreq(mhz); }).then(function (r) {
+				busy = false;
+				if (!r || r.__rpcError || r.ok === false) {
+					flashMsg(_('CPU clock change failed') + ((r && (r.error || r.__rpcError)) ? (': ' + (r.error || r.__rpcError)) : ''), 'err');
+				} else {
+					flashMsg(_('Brahma-B53 CPU clock switched glitch-free to %d MHz (Runner 1400 MHz & CCI-400 750 MHz untouched)').format(mhz), 'ok');
+				}
+				return refresh();
+			});
+		}
+
 		function renderHeader(sys) {
 			var th = (sys && sys.thermals) || {};
 			var bp = (sys && sys.bpcm_summary) || {};
 			var dg = (sys && sys.dying_gasp) || {};
+			var ck = (sys && sys.cpu_clock) || {};
 			var dieStr = th.die_temp_c != null ? (th.die_temp_c.toFixed(1) + ' °C') : '—';
+			var cpuStr = ck.active_mhz ? (ck.active_mhz + ' MHz') : '1500 MHz';
 
 			dom.content(headerSlot, rui.header(_('Thermal & Power Gating'), {
 				icon: 'thermometer',
-				subtitle: _('BCM68560_B1 PMC v3.1 / PVT sensor telemetry, 19-domain BPCM hardware power gating, CCI-400 S3 & Dying Gasp'),
+				subtitle: _('BCM68560_B1 PMC v3.1 / PVT sensor telemetry, BIU_PLL CPU frequency scaling, 19-domain BPCM power gating, CCI-400 S3 & Dying Gasp'),
 				badges: [
+					rui.pill(_('CPU %s').format(cpuStr), ck.therm_throttled ? 'warn' : 'accent'),
 					rui.pill(_('SoC Die') + ' ' + dieStr, rui.tempTone(th.die_temp_c)),
 					rui.pill(_('BPCM Off %d/%d').format(bp.gateable_off || 0, bp.gateable_total || 11), (bp.gateable_off || 0) > 0 ? 'ok' : ''),
 					rui.pill(dg.armed ? _('Dying Gasp Armed') : _('Dying Gasp Off'), dg.armed ? 'ok' : 'warn')
@@ -179,6 +198,63 @@ return view.extend({
 					delta: cci.s3_ctrl || '0x0'
 				})
 			], 4));
+		}
+
+		function renderCpuClock(sys) {
+			var ck = (sys && sys.cpu_clock) || {};
+			if (!ck.available) {
+				dom.content(clkSlot, '');
+				return;
+			}
+			var activeMhz = ck.active_mhz || 1500;
+			var measMhz = ck.measured_khz != null ? (ck.measured_khz / 1000).toFixed(2) + ' MHz' : '—';
+			var vcoMhz = ck.vco_khz != null ? Math.round(ck.vco_khz / 1000) + ' MHz' : '3000 MHz';
+			var ch2Mhz = ck.ch2_khz != null ? Math.round(ck.ch2_khz / 1000) + ' MHz' : '750 MHz';
+			var dacHex = ck.swreg_1p0d_dac != null ? ('0x' + ck.swreg_1p0d_dac.toString(16).padStart(2, '0')) : '—';
+			var dacMv = ck.swreg_1p0d_mv != null ? (ck.swreg_1p0d_mv.toFixed(1) + ' mV') : '—';
+
+			var presets = [
+				{ mhz: 1500, label: '1500 MHz', sub: _('Full Performance (mdiv 2)') },
+				{ mhz: 1000, label: '1000 MHz', sub: _('Balanced Cool (mdiv 3)') },
+				{ mhz: 750,  label: '750 MHz',  sub: _('Eco Quiet (mdiv 4)') },
+				{ mhz: 500,  label: '500 MHz',  sub: _('Ultra-Cool Idle (mdiv 6)') }
+			];
+
+			var btnRow = E('div', { 'class': 'rnr-row', style: 'flex-wrap:wrap;gap:8px;margin-top:4px' }, presets.map(function (p) {
+				var isCur = activeMhz === p.mhz;
+				return rui.button(p.label + ' · ' + p.sub, {
+					kind: isCur ? 'primary' : 'secondary',
+					small: true,
+					disabled: busy || isCur,
+					onClick: function () { setCpuFreq(p.mhz); }
+				});
+			}));
+
+			var detailGrid = E('div', { 'class': 'rnr-grid rnr-grid-2', style: 'margin-bottom:10px' }, [
+				rui.kvList([
+					[_('Measured CPU Clock (PMCCNTR)'), E('span', { 'class': 'rnr-mono', style: 'font-weight:600' }, [measMhz])],
+					[_('BIU_PLL (0x0026) VCO / Ch0'), E('span', { 'class': 'rnr-mono' }, ['%s / %d MHz (mdiv0=%s · %s)'.format(vcoMhz, activeMhz, ck.ch0_mdiv != null ? String(ck.ch0_mdiv) : '2', ck.lock ? _('Locked') : _('Unlocked'))])],
+					[_('BIU_PLL Ch2 (CCI-400 / BIU Bus)'), E('span', { 'class': 'rnr-mono' }, ['%s (mdiv2=%s · %s)'.format(ch2Mhz, ck.ch2_mdiv != null ? String(ck.ch2_mdiv) : '4', _('Isolated'))])]
+				]),
+				rui.kvList([
+					[_('Maestro PMC v3.1 Closed-Loop AVS'), rui.pill(ck.maestro_alive ? _('Active (Main Loop · State 6)') : _('Inactive (State %d)').format(ck.maestro_state || 0), ck.maestro_alive ? 'ok' : 'warn')],
+					[_('On-Chip SWREG 0 (1.0D Vcore)'), E('span', { 'class': 'rnr-mono' }, ['DAC %s (%s) · %s'.format(dacHex, dacMv, _('AVS Auto-Undervolted'))])],
+					[_('Auto Thermal Throttle Guard'), rui.pill(ck.therm_throttled ? _('Throttled Active') : _('Armed (95°C -> 750 · 102°C -> 500 MHz)'), ck.therm_throttled ? 'warn' : 'ok')]
+				])
+			]);
+
+			dom.content(clkSlot, rui.card(_('Brahma-B53 CPU Clock Scaling & PMC v3.1 AVS'), [
+				detailGrid,
+				E('div', { style: 'font-size:12px;color:var(--rnr-text-2);margin-bottom:6px' }, [
+					_('Glitch-free BIU_PLL Ch0 post-divider scaling keeps VCO (3000 MHz), CCI-400 (750 MHz), all 8 Runner cores (1400 MHz RDPPLL), and PMC v3.1 AVS completely untouched — zero packet drop and zero PLL unlock.')
+				]),
+				btnRow
+			], {
+				compact: true,
+				icon: 'cpu',
+				badge: rui.pill(ck.therm_throttled ? _('Thermal Throttled · %d MHz').format(activeMhz) : _('BIU_PLL 0x0026 · %d MHz').format(activeMhz), ck.therm_throttled ? 'warn' : 'ok'),
+				subtitle: _('Real-time ARMv8 PMUv3 clock verification, glitch-free Ch0 divider switching, and on-chip 1.0D SWREG AVS telemetry')
+			}));
 		}
 
 		function renderInfra(sys) {
@@ -294,6 +370,7 @@ return view.extend({
 			dom.content(alertSlot, sys.available ? '' : rui.notice(_('bcm6856_sys kernel module is not loaded. Install kmod-bcm6856-sys to enable PVT/BPCM/CCI/Dying Gasp.'), 'warn'));
 			renderHeader(sys);
 			renderKpis(sys);
+			renderCpuClock(sys);
 			renderInfra(sys);
 			renderBpcm(sys);
 		}
@@ -308,7 +385,7 @@ return view.extend({
 		}
 
 		var pageRoot = E('div', { 'class': 'bcm-rnr-page' }, [
-			headerSlot, alertSlot, msgSlot, kpiSlot, infraSlot, bpcmSlot
+			headerSlot, alertSlot, msgSlot, kpiSlot, clkSlot, infraSlot, bpcmSlot
 		]);
 
 		renderHeader({});

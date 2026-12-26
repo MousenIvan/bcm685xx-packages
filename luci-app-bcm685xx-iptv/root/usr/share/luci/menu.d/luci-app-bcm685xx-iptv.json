@@ -36,8 +36,6 @@
 		}
 	},
 	"admin/onu/iptv": {
-		"title": "IPTV",
-		"order": 50,
 		"action": {
 			"type": "alias",
 			"path": "admin/network/bcm685xx_iptv"

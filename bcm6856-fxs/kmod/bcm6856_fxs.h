@@ -194,7 +194,7 @@ int si3219x_set_ring(struct bcm6856_fxs *fxs, u32 ring_mode);
 int si3219x_set_ring_cid(struct bcm6856_fxs *fxs, const struct fxs_cid *cid);
 int si3219x_set_ring_preset(struct bcm6856_fxs *fxs, u32 preset);
 int si3219x_set_ac_profile(struct bcm6856_fxs *fxs, u32 profile);
-int si3219x_set_gains(struct bcm6856_fxs *fxs, s32 tx_db, s32 rx_db);
+int si3219x_set_gains_locked(struct bcm6856_fxs *fxs, s32 tx_db, s32 rx_db);
 int si3219x_set_highpass(struct bcm6856_fxs *fxs, bool enable);
 int si3219x_set_loopback(struct bcm6856_fxs *fxs, bool enable);
 int si3219x_read_vbat_mv(struct bcm6856_fxs *fxs, s32 *vbat_mv);

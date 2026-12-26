@@ -1,7 +1,7 @@
 {
 	"admin/network/bcm685xx_multiwan": {
 		"title": "Multi-WAN & Services",
-		"order": 24,
+		"order": 55,
 		"action": {
 			"type": "firstchild"
 		},
@@ -57,6 +57,9 @@
 		"action": {
 			"type": "alias",
 			"path": "admin/network/bcm685xx_multiwan/cockpit"
+		},
+		"depends": {
+			"acl": [ "luci-app-bcm685xx-multiwan" ]
 		}
 	}
 }

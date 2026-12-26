@@ -8,7 +8,7 @@
 		},
 		"write": {
 			"ubus": {
-				"luci.bcm685xx-pon-bridge": [ "save_config", "apply", "rollback", "apply_sysfs", "set_natc_l2b", "set_fdb_core" ]
+				"luci.bcm685xx-pon-bridge": [ "save_config", "apply", "rollback", "apply_sysfs", "set_fdb_core" ]
 			}
 		}
 	}

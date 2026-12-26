@@ -13,7 +13,7 @@ PKG_MAINTAINER:=Broadcom BCM685xx Open SoC Enablement Stack
 
 LUCI_TITLE:=LuCI BCM685xx Smart Hardware SQM, L7 DPI & Live Cockpit
 LUCI_DESCRIPTION:=Broadcom BCM685xx (BCM68560) Smart Hardware SQM & L7 DPI cockpit integrating Runner Core 1 (tx_qos_engine + 96 CNPL trTCM policers + 160 QM queues), Runner Core 2 (l7_dpi SNI/HTTP/DNS/QUIC/SSH/P2P + 378-app catalog & OpenAppFilter), Runner Core 0 (NATC IPv4/IPv6 fastpath + Fake-IP guard), Runner Core 5 (DoS Shield) & Core 6 (M2U/Tunnel), Linux CAKE/ETS/FQ-CoDel/IFB shaping, RTT autorate, per-device & per-app policies, and RAM-spooled WebDAV NAS / Syslog behavior audit exporters.
-LUCI_DEPENDS:=@TARGET_bcmbca +luci-base +luci-lib-bcm685xx-ui +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus +ucode-mod-socket +bcm6856-rnr-offload +tc-tiny +kmod-sched-cake +kmod-sched-core +kmod-sched-ets +kmod-sched-flower +kmod-sched-act-police +kmod-ifb +nftables-json +curl +ethtool
+LUCI_DEPENDS:=@TARGET_bcmbca +luci-base +luci-lib-bcm685xx-ui +luci-app-bcm6856-rnr +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus +ucode-mod-socket +bcm6856-rnr-offload +tc-tiny +kmod-sched-cake +kmod-sched-core +kmod-sched-ets +kmod-sched-flower +kmod-sched-act-police +kmod-ifb +kmod-nft-bridge +nftables-json +curl +ethtool
 LUCI_PKGARCH:=all
 LUCI_MAINTAINER:=Broadcom BCM685xx Open SoC Enablement Stack
 
@@ -24,12 +24,11 @@ define Package/luci-app-bcm685xx-qos/conffiles
 /etc/config/bcm685xx_qos
 /etc/config/bcm685xx_audit_syslog
 /etc/config/bcm685xx_audit_nas
-/etc/bcm685xx-qos/custom_oaf.cfg
-/etc/bcm685xx-qos/app_signatures.json
 endef
 
 define Package/luci-app-bcm685xx-qos/postinst
 #!/bin/sh
+[ -f "$${IPKG_INSTROOT}/etc/config/bcm685xx_audit_nas" ] && chmod 0600 "$${IPKG_INSTROOT}/etc/config/bcm685xx_audit_nas"
 if [ -z "$${IPKG_INSTROOT}" ]; then
 	for f in /usr/bin/bcm685xx-qos-probe \
 		 /usr/share/rpcd/ucode/luci.bcm685xx-qos \
@@ -48,7 +47,6 @@ if [ -z "$${IPKG_INSTROOT}" ]; then
 		 /etc/hotplug.d/firewall/90-bcm685xx-qos; do
 		[ -f "$$f" ] && chmod 0755 "$$f"
 	done
-	[ -f /etc/config/bcm685xx_audit_nas ] && chmod 0600 /etc/config/bcm685xx_audit_nas
 	for f in qos.uc qos_hw.uc qos_probe.uc audit_event.uc qos_syslog.uc qos_nas.uc; do
 		[ -f "/usr/share/ucode/bcm685xx/$$f" ] && chmod 0644 "/usr/share/ucode/bcm685xx/$$f"
 	done
@@ -65,12 +63,14 @@ endef
 
 define Package/luci-app-bcm685xx-qos/prerm
 #!/bin/sh
-if [ -z "$${IPKG_INSTROOT}" ] && [ "$${PKG_UPGRADE}" != 1 ]; then
-	/etc/init.d/bcm685xx-qos stop 2>/dev/null || true
-	rm -f /etc/nftables.d/90-bcm685xx-qos.nft
-	uci -q delete firewall.bcm685xx_qos && uci commit firewall 2>/dev/null || true
-	/etc/init.d/firewall reload 2>/dev/null || true
+[ -z "$${IPKG_INSTROOT}" ] || exit 0
+if [ "$${PKG_UPGRADE}" = "1" ] || [ "$$1" = "upgrade" ]; then
+	exit 0
 fi
+/etc/init.d/bcm685xx-qos stop 2>/dev/null || true
+rm -f /etc/nftables.d/90-bcm685xx-qos.nft
+uci -q delete firewall.bcm685xx_qos && uci commit firewall 2>/dev/null || true
+/etc/init.d/firewall reload 2>/dev/null || true
 exit 0
 endef
 

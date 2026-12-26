@@ -12,7 +12,7 @@ include $(INCLUDE_DIR)/package.mk
 define KernelPackage/bcm6856-fxs
   SUBMENU:=Voice over IP
   TITLE:=Broadcom BCM68560_B1 / Si32192-FM1 zero-blob FXS/POTS driver
-  DEPENDS:=@TARGET_bcmbca||@TARGET_bcm6856||@arm64
+  DEPENDS:=@TARGET_bcmbca
   FILES:=$(PKG_BUILD_DIR)/kmod/bcm6856-fxs.ko
   AUTOLOAD:=$(call AutoProbe,bcm6856-fxs)
 endef
@@ -20,8 +20,8 @@ endef
 define KernelPackage/bcm6856-fxs/description
   Pure-source GPL-2.0-or-later, zero-binary-blob Linux 6.18 driver for the Broadcom
   BCM68560_B1 PCM/NCO/ISI/IUDMA engine (0xff860000, GIC_SPI 114, HSSPI CS7) and
-  Skyworks/Silicon Labs Si32192-FM1 FXS SLIC (built-in ROM DSP mode) on Tianyi
-  TEWA-1108V. Exposes /dev/fxs0 (8 kHz S16_LE PCM + FXS_IOC_* ioctls),
+  Skyworks/Silicon Labs Si32192-FM1 FXS SLIC (built-in ROM DSP mode) on Broadcom
+  BCM685xx platforms. Exposes /dev/fxs0 (8 kHz S16_LE PCM + FXS_IOC_* ioctls),
   /sys/class/fxs/fxs0/ controls (including Bell 202 Type-I Caller ID), and the
   "fxs0" LED trigger for front-panel VoIP1.
 endef
@@ -31,7 +31,7 @@ define Package/bcm6856-fxs-tools
   CATEGORY:=Utilities
   SUBMENU:=Telephony
   TITLE:=Userspace diagnostic CLI for BCM6856 FXS driver
-  DEPENDS:=@TARGET_bcmbca||@TARGET_bcm6856||@arm64 +kmod-bcm6856-fxs
+  DEPENDS:=@TARGET_bcmbca +kmod-bcm6856-fxs
 endef
 
 define Package/bcm6856-fxs-tools/description

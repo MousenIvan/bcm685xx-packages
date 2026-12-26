@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
 chmod 755 /usr/sbin/bcm6856-omcid 2>/dev/null || true
 chmod 755 /usr/sbin/bcm6856-pon-ctl 2>/dev/null || true
 chmod 755 /usr/share/ucode/bcm6856/pon-leds.uc 2>/dev/null || true

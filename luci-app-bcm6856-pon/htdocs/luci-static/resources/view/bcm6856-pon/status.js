@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 'use strict';
 'require view';
 'require poll';
@@ -509,7 +510,7 @@ return view.extend({
 			]
 		);
 
-		var footerModel = board.model || 'Tianyi TEWA-1108V (2.5G)';
+		var footerModel = board.model || 'Broadcom BCM685xx';
 		var footerRel = (board.release && board.release.description) || _('Firmware info not provided');
 
 		return E('div', {}, [
@@ -541,10 +542,11 @@ return view.extend({
 
 	render: function(initial) {
 		var self = this;
+		pon.ensureCss();
 		self.stopPolling();
 
 		var last = initial ? new Date() : null;
-		var boardModel = (initial && initial.board && initial.board.model) || 'Tianyi TEWA-1108V (2.5G)';
+		var boardModel = (initial && initial.board && initial.board.model) || 'Broadcom BCM685xx';
 		var updatedEl = E('span', { class: 'tyf-updated' });
 		var warningEl = E('p', { class: 'alert-message warning', role: 'status', hidden: !!(initial && initial.pon) },
 			[ _('Failed to read status; no live data yet.') ]);
@@ -626,16 +628,19 @@ return view.extend({
 		refreshBtn = header.querySelector('.tyf-refresh-controls .cbi-button');
 
 		var root = E('div', { class: 'tyf-pon cbi-map' }, [
-			pon.style(),
 			header,
 			warningEl,
 			liveEl
 		]);
 
 		self._pollFn = function() {
-			if (!document.body.contains(root)) {
-				self.stopPolling();
-				return Promise.resolve();
+			if (typeof document !== 'undefined') {
+				if (document.hidden)
+					return Promise.resolve();
+				if (document.body && !document.body.contains(root)) {
+					self.stopPolling();
+					return Promise.resolve();
+				}
 			}
 			return refresh();
 		};

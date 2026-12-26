@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
 'use strict';
 'require view';
 'require form';
@@ -219,6 +220,7 @@ return view.extend({
 
 	render: function(data) {
 		var self = this;
+		pon.ensureCss();
 		var facRes = data[1] || {};
 		var stRes = data[2] || null;
 		var board = data[3] || {};
@@ -436,14 +438,14 @@ return view.extend({
 		o = s.taboption('omci', form.Value, 'oam_model', _('OAM Model ID'));
 		o.validate = byteLimit(16);
 		pon.bindFactoryField(o, 'oam_model', fac, defs, {
-			placeholder: 'TEWA-1108V',
+			placeholder: 'BCM685xx',
 			extraDesc: _('EPON CTC OAM Model identifier (up to 16 bytes).')
 		});
 
 		o = s.taboption('omci', form.Value, 'equipment_id', _('Equipment ID'));
 		o.validate = byteLimit(20);
 		pon.bindFactoryField(o, 'equipment_id', fac, defs, {
-			placeholder: 'TEWA-1108V',
+			placeholder: 'BCM685xx',
 			extraDesc: _('Up to 20 bytes reported in OMCI ONU2-G (ME 257).')
 		});
 
@@ -620,7 +622,7 @@ return view.extend({
 		});
 
 		return m.render().then(function(formEl) {
-			var boardModel = board.model || 'Tianyi TEWA-1108V (2.5G)';
+			var boardModel = board.model || 'Broadcom BCM685xx';
 			var updatedEl = E('span', { class: 'tyf-updated' }, [
 				_('Updated %s').format(new Date().toLocaleTimeString())
 			]);
@@ -637,7 +639,6 @@ return view.extend({
 				liveHost.appendChild(pon.ponLinkPanel(stRes, null, { onRefresh: refreshBanner }));
 
 			return E('div', { class: 'tyf-pon cbi-map' }, [
-				pon.style(),
 				pon.pageHeader(
 					boardModel,
 					_('Line & Authentication'),

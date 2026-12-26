@@ -4,7 +4,6 @@
 'require dom';
 'require rpc';
 'require ui as luciUi';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-qos.common as q';
 
 function hDecl(method, params) {
@@ -788,10 +787,6 @@ return view.extend({
 				]
 			}
 		);
-		var cssLink = document.getElementById('bcm685xx-qos-css');
-		var wantHref = L.resource('bcm685xx-qos/common.css') + '?v=' + (q.CSS_VER || '20261222b');
-		if (cssLink && cssLink.getAttribute('href') !== wantHref)
-			cssLink.setAttribute('href', wantHref);
 		return pageEl;
 	}
 });

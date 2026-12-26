@@ -26,8 +26,6 @@
  * ------------------------------------------------------------------------- */
 #define BCM6856_QM_BASE			0x82100000UL
 #define BCM6856_QM_SIZE			0x00020000UL
-#define BCM6856_DQM_BASE		0x82180000UL
-#define BCM6856_DQM_SIZE		0x00001000UL
 #define BCM6856_FPM_BASE		0x82a00000UL
 #define BCM6856_FPM_SIZE		0x00001000UL
 #define BCM6856_RNR_WORKERS_BASE	0x82c20000UL	/* Cores 1..7 only (Core 0 strictly excluded!) */
@@ -75,16 +73,6 @@
 #define BCM6856_DPI_RING_BYTES		(BCM6856_DPI_RING_SLOTS * 256U)	/* 8 KiB */
 #define BCM6856_RXD_BUF_SLOTS		128U
 #define BCM6856_RXD_BUF_BYTES		(BCM6856_RXD_BUF_SLOTS * 2048U)	/* 256 KiB */
-
-/* Read-only Core 0 stats window (0x82c00100..0x82c001ff) for Core 1 flow_telemetry */
-#define BCM6856_RNR0_STATS_PHYS		0x82c00100UL
-#define BCM6856_RNR0_STATS_SIZE		0x00000100UL
-#define RNR0_STAT_V6_HITS_REL		0x0018U		/* 0x0118 - 0x0100 */
-#define RNR0_STAT_V6_MISS_REL		0x001cU
-#define RNR0_STAT_FAKEIP_REL		0x0020U
-#define RNR0_STAT_QUIC_DROP_REL		0x0024U
-#define RNR0_STAT_V4_HITS_REL		0x00a0U		/* 0x01a0 - 0x0100 */
-#define RNR0_STAT_V4_MISS_REL		0x00a4U
 
 #define BCM6856_RNR_REGS_BASE		0x82d00000UL
 #define BCM6856_RNR_REGS_STRIDE		0x00001000UL
@@ -424,7 +412,6 @@
 #define HASH_CAM_CTX_BASE		0x0400U
 #define HASH_FDB_TBL_ID			1U
 #define HASH_CAM_SELFTEST_SLOT		63U
-#define HASH_CAM_AUDIT_SLOTS		4U
 
 #define TCAM_CONTEXT_RAM(w)		(0x0000U + (w) * 4U)
 #define TCAM_BANK_EN			0x4000U
@@ -560,6 +547,7 @@ struct bcm6856_natc_stats {
 
 struct bcm6856_flow_entry {
 	struct rhash_head node;
+	struct rcu_head rcu;
 	unsigned long cookie;
 	u8 tbl_idx;
 	u32 hash_idx;
@@ -590,12 +578,6 @@ struct bcm6856_flow_entry {
 	__be16 new_dport;
 	struct bcm6856_natc_key key;
 	struct bcm6856_natc_stats last_stats;
-};
-
-struct bcm6856_xrdp_ops {
-	int (*port_to_vport)(struct net_device *dev, u8 *vport_out);
-	void (*notify_flow_change)(void *priv, bool active);
-	void *priv;
 };
 
 enum bcm6856_worker_role {
@@ -638,18 +620,10 @@ struct bcm6856_port_policer {
 	u64 red_pkts;
 };
 
-struct bcm6856_hash_cam_slot {
-	bool valid;
-	u8 mac[ETH_ALEN];
-	u16 vid;
-	u8 port;
-};
-
 struct bcm6856_core_state {
 	bool present;
 	bool fw_loaded;
 	u8 role;
-	u32 last_exec_us;
 	u32 util_permille;
 	u32 hw_util_pm;
 	u32 hw_idle_cnt;
@@ -694,7 +668,6 @@ struct bcm6856_rnr_dev {
 	void __iomem *rnr_quad;
 	void __iomem *rnr_regs;
 	void __iomem *rnr_workers;	/* Cores 1..7 SRAM/IMEM/CNTXT (NEVER Core 0) */
-	void __iomem *rnr0_stats;	/* Read-only Core 0 stats 0x82c00100..0x82c001ff */
 
 	struct kobject *sysfs_kobj;
 	struct dentry *debugfs_dir;
@@ -716,10 +689,6 @@ struct bcm6856_rnr_dev {
 	u32 cnpl_policer_mask;
 	struct bcm6856_port_policer policers[CNPL_PL_NUM_PORTS];
 	bool hash_ready;
-	u32 hash_cam_used;
-	u64 hash_verify_hits;
-	u64 hash_verify_miss;
-	struct bcm6856_hash_cam_slot hash_cam[HASH_CAM_AUDIT_SLOTS];
 	struct delayed_work prof_work;
 	bool prof_armed;
 	bool prof_logged;
@@ -753,12 +722,9 @@ struct bcm6856_rnr_dev {
 	u32 ft_bindings;
 	u32 ft_bound_mask;
 	u32 ft_port_refs[8];
-	const struct bcm6856_xrdp_ops *xrdp_ops;
 };
 
 /* Exported API for binding with bcm6856_xrdp netdev driver */
-int bcm6856_rnr_register_xrdp(const struct bcm6856_xrdp_ops *ops);
-void bcm6856_rnr_unregister_xrdp(const struct bcm6856_xrdp_ops *ops);
 int bcm6856_rnr_setup_tc_ft(struct net_device *dev, enum tc_setup_type type,
 			    void *type_data);
 

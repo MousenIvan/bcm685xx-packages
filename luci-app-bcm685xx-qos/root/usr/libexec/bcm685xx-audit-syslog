@@ -8,7 +8,7 @@ import * as net from 'socket';
 import * as log from 'bcm685xx.qos_syslog';
 
 const QOS = 'bcm685xx_qos';
-const RING = getenv('BCM685XX_AUDIT_RING') || (access('/proc/bcm685xx_dpi/audit_log', 'r') ? '/proc/bcm685xx_dpi/audit_log' : '/sys/kernel/bcm6856_rnr/dpi_audit');
+const RING = getenv('BCM685XX_AUDIT_RING') || '/sys/kernel/bcm6856_rnr/dpi_audit';
 const TOKEN = log.RUN_DIR + '/syslog.active';
 const PID = readlink('/proc/self') || 'host';
 const MAX_EVENTS = 1024, MAX_BYTES = 524288;

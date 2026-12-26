@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Pure topology compiler, validator & BCM6856 PON / Runner NATC L2B / Core 4 HASH FDB
+// Pure topology compiler, validator & BCM6856 PON / Runner Core 4 HASH L2 FDB / NATC
 // telemetry parser for Broadcom BCM685xx PON L2 Bridge.
 'use strict';
 
@@ -12,10 +12,10 @@ export const SNAPSHOT_PATH       = '/etc/bcm685xx-pon-bridge/snapshot.json';
 export const BRIDGE_PPPOE_SYSCTL = '/proc/sys/net/bridge/bridge-nf-filter-pppoe-tagged';
 export const SYS_PON             = '/sys/kernel/bcm6856_pon';
 export const SYS_RNR             = '/sys/kernel/bcm6856_rnr';
+export const SYS_PLAT            = '/sys/kernel/bcm6856_sys';
 export const DBG_RNR             = '/sys/kernel/debug/bcm6856_rnr';
 
 export const NATC_FEAT_L3_BIT    = 0;
-export const NATC_FEAT_L2B_BIT   = 1;
 export const NATC_FEAT_VLAN_BIT  = 3;
 export const NATC_FEAT_PPPOE_BIT = 4;
 
@@ -107,7 +107,7 @@ export function apply_bridge_sysctl(enable) {
 
 /**
  * Derive a deterministic, distinct locally-administered unicast MAC for a
- * bridged pon0.<vid> 802.1Q interface so BCM6856 NATC L2B binds cleanly.
+ * bridged pon0.<vid> 802.1Q interface so Runner Core 4 HASH L2 FDB isolates entries cleanly.
  */
 export function derive_vlan_mac(base_mac, vid) {
 	let b = [0x02, 0xbc, 0x68, 0x56, 0x00, 0x00];
@@ -363,11 +363,11 @@ export function parse_pon_status_raw(status_raw, optical_raw, active_mode_raw) {
 }
 
 /**
- * Parse BCM6856 Runner/NATC offload state from sysfs files:
+ * Parse BCM6856 Runner/NATC offload & Core 4 HASH L2 FDB state from sysfs files:
  *  - /sys/kernel/bcm6856_rnr/enable
- *  - /sys/kernel/bcm6856_rnr/features (bit 1 = natc_l2b, bit 3 = vlan_rewrite, bit 4 = pppoe_offload)
+ *  - /sys/kernel/bcm6856_rnr/features (bit 0 = natc_l3, bit 3 = vlan_rewrite, bit 4 = pppoe_offload)
  *  - /sys/kernel/bcm6856_rnr/natc_status
- *  - /sys/kernel/bcm6856_rnr/cores_detail (Core 4 = hash_l2_fdb)
+ *  - /sys/kernel/bcm6856_rnr/cores_detail (Core 4 = hash_l2_fdb, driving /sys/kernel/bcm6856_rnr/fdb_table)
  */
 export function parse_rnr_state(enable_raw, features_raw, natc_raw, cores_raw) {
 	let nkv = parse_kv(natc_raw);
@@ -401,7 +401,6 @@ export function parse_rnr_state(enable_raw, features_raw, natc_raw, cores_raw) {
 		enabled: en,
 		feature_mask: sprintf('0x%08x', fmask),
 		natc_l3: !!(fmask & (1 << NATC_FEAT_L3_BIT)),
-		natc_l2b: !!(fmask & (1 << NATC_FEAT_L2B_BIT)),
 		vlan_rewrite: !!(fmask & (1 << NATC_FEAT_VLAN_BIT)),
 		pppoe_offload: !!(fmask & (1 << NATC_FEAT_PPPOE_BIT)),
 		ft_bindings: int(nkv.ft_bindings ?? 0),
@@ -550,10 +549,11 @@ export function parse_flowtables(json_raw, rnr_state, text_raw) {
 
 /**
  * Verify all kernel/Runner prerequisites for BCM6856 L2 bridge hardware fastpath on a bridge rule:
- *  - BCM6856 Runner NATC engine enabled + natc_l2b feature bit (bit 1) enabled
+ *  - BCM6856 Runner NATC engine enabled
  *  - firewall4 hardware flowtable active (or NATC FT bindings active)
  *  - PON link up when pon0 is involved
  *  - Physical ports enrolled in hardware flowtable / NATC FT mask
+ *  - Also reports live Runner Core 4 HASH L2 FDB state (hash_fdb_active)
  */
 export function detect_bridge_hw_offload(rnr_state, ft, meta, pon_state) {
 	let req_ports = [];
@@ -573,7 +573,6 @@ export function detect_bridge_hw_offload(rnr_state, ft, meta, pon_state) {
 			add_phys(m);
 	}
 
-	let natc_l2b = !!(rnr_state && rnr_state.natc_l2b);
 	let hash_fdb_active = !!(rnr_state && rnr_state.core4_active);
 
 	if (rnr_state && rnr_state.available && !rnr_state.enabled) {
@@ -582,17 +581,6 @@ export function detect_bridge_hw_offload(rnr_state, ft, meta, pon_state) {
 			reason: 'rnr_disabled',
 			required_ports: req_ports,
 			missing_ports: req_ports,
-			natc_l2b: natc_l2b,
-			hash_fdb_active: hash_fdb_active
-		};
-	}
-	if (rnr_state && rnr_state.available && !rnr_state.natc_l2b) {
-		return {
-			supported: false,
-			reason: 'natc_l2b_disabled',
-			required_ports: req_ports,
-			missing_ports: req_ports,
-			natc_l2b: false,
 			hash_fdb_active: hash_fdb_active
 		};
 	}
@@ -603,7 +591,6 @@ export function detect_bridge_hw_offload(rnr_state, ft, meta, pon_state) {
 			reason: 'hw_flowtable_inactive',
 			required_ports: req_ports,
 			missing_ports: req_ports,
-			natc_l2b: natc_l2b,
 			hash_fdb_active: hash_fdb_active
 		};
 	}
@@ -613,7 +600,6 @@ export function detect_bridge_hw_offload(rnr_state, ft, meta, pon_state) {
 			reason: 'pon_link_down',
 			required_ports: req_ports,
 			missing_ports: ['pon0'],
-			natc_l2b: natc_l2b,
 			hash_fdb_active: hash_fdb_active
 		};
 	}
@@ -635,7 +621,6 @@ export function detect_bridge_hw_offload(rnr_state, ft, meta, pon_state) {
 			reason: 'ports_not_in_flowtable',
 			required_ports: req_ports,
 			missing_ports: missing,
-			natc_l2b: natc_l2b,
 			hash_fdb_active: hash_fdb_active
 		};
 	}
@@ -644,7 +629,6 @@ export function detect_bridge_hw_offload(rnr_state, ft, meta, pon_state) {
 		reason: 'flowtable_bound',
 		required_ports: req_ports,
 		missing_ports: [],
-		natc_l2b: natc_l2b,
 		hash_fdb_active: hash_fdb_active
 	};
 }
@@ -652,13 +636,13 @@ export function detect_bridge_hw_offload(rnr_state, ft, meta, pon_state) {
 /**
  * Load /etc/config/bcm685xx_pon_bridge via UCI cursor.
  */
-export function load_config(u) {
+export function load_config(u, default_uplink) {
+	let def_up = valid_iface_name(default_uplink) || 'pon0';
 	let cfg = {
 		global: {
 			enabled: false,
 			manage_firewall: true,
 			ensure_hw_offload: true,
-			ensure_natc_l2b: true,
 			disable_native_wan: true,
 			allow_lan_lockout: false
 		},
@@ -671,24 +655,20 @@ export function load_config(u) {
 	cfg.global.enabled = is_truthy(g.enabled ?? '0');
 	cfg.global.manage_firewall = is_truthy(g.manage_firewall ?? '1');
 	cfg.global.ensure_hw_offload = is_truthy(g.ensure_hw_offload ?? '1');
-	cfg.global.ensure_natc_l2b = is_truthy(g.ensure_natc_l2b ?? '1');
 	cfg.global.disable_native_wan = is_truthy(g.disable_native_wan ?? '1');
 	cfg.global.allow_lan_lockout = is_truthy(g.allow_lan_lockout ?? '0');
 
-	let has_active_br = false;
 	u.foreach('bcm685xx_pon_bridge', 'bridge', function(s) {
 		let id = s['.name'] || '';
 		if (id == '')
 			return;
 		let b_en = is_truthy(s.enabled ?? '1');
-		if (b_en)
-			has_active_br = true;
 		push(cfg.bridges, {
 			id: id,
 			enabled: b_en,
 			name: trim('' + (s.name || id)),
 			service_type: valid_service_type(s.service_type || (trim('' + (s.vid ?? '')) == '' ? 'transparent' : 'custom')),
-			uplink_dev: trim('' + (s.uplink_dev || 'pon0')),
+			uplink_dev: trim('' + (s.uplink_dev || def_up)),
 			vid: trim('' + (s.vid ?? '')),
 			pcp: trim('' + (s.pcp ?? '')),
 			untagged_ports: as_list(s.untagged_ports),
@@ -697,8 +677,6 @@ export function load_config(u) {
 			igmp_snooping: is_truthy(s.igmp_snooping ?? '0')
 		});
 	});
-	if (cfg.global.enabled && has_active_br)
-		apply_bridge_sysctl(true);
 	return cfg;
 }
 
@@ -721,8 +699,8 @@ export function inspect_iptv(u) {
 	let up = u.get_all('bcm685xx_iptv', 'uplink') || {};
 	let mode = trim('' + (g.mode || 'off'));
 	res.active = is_truthy(g.enabled ?? '0') && mode != 'off';
-	res.upstream_vid = valid_vid(g.service_vlan ?? up.upstream_vid);
-	res.mcast_vid = valid_vid(g.mcast_vlan ?? up.mcast_vid);
+	res.upstream_vid = valid_vid(g.service_vlan) ?? valid_vid(up.upstream_vid);
+	res.mcast_vid = valid_vid(g.mcast_vlan) ?? valid_vid(up.mcast_vid);
 	let ports = [];
 	for (let p in [g.service_port, g.mcast_port]) {
 		let ps = trim('' + (p ?? ''));
@@ -738,13 +716,15 @@ export function inspect_iptv(u) {
 	return res;
 }
 
-export function inspect_network(u) {
+export function inspect_network(u, default_uplink) {
+	let def_up = valid_iface_name(default_uplink) || 'pon0';
 	let res = {
 		br_lan_section: null,
 		br_lan_ports: [],
 		bridged_ports: {},
 		vlan_by_key: {},
 		managed_bridges: {},
+		managed_bridge_ports: [],
 		native_wans: [],
 		pon_vlans: [],
 		pon_vlan_items: []
@@ -752,13 +732,18 @@ export function inspect_network(u) {
 	let seen_pon_vid = {};
 	let dev_pon_vlans = [];
 	function record_pon_vid(dev, iface) {
-		let m = match(trim('' + (dev || '')), /^pon0\.([0-9]+)$/);
-		if (m) {
-			let v = valid_vid(m[1]);
-			if (v != null && !exists(seen_pon_vid, '' + v)) {
-				seen_pon_vid['' + v] = true;
-				push(res.pon_vlans, v);
-				push(res.pon_vlan_items, { vid: v, source: 'uci_iface', iface: iface || '' });
+		let s = trim('' + (dev || ''));
+		let dot = rindex(s, '.');
+		if (dot > 0) {
+			let parent = substr(s, 0, dot);
+			let vstr = substr(s, dot + 1);
+			if (parent == 'pon0' || parent == def_up) {
+				let v = valid_vid(vstr);
+				if (v != null && !exists(seen_pon_vid, '' + v)) {
+					seen_pon_vid['' + v] = true;
+					push(res.pon_vlans, v);
+					push(res.pon_vlan_items, { vid: v, source: 'uci_iface', iface: iface || '' });
+				}
 			}
 		}
 	}
@@ -770,8 +755,14 @@ export function inspect_network(u) {
 		let is_managed = (s[MANAGED_TAG] == '1' || substr(sec, 0, length(MANAGED_PREFIX)) == MANAGED_PREFIX);
 		let dname = trim('' + (s.name || ''));
 		if (is_managed) {
-			if (s.type == 'bridge' && dname != '')
+			if (s.type == 'bridge' && dname != '') {
 				res.managed_bridges[dname] = true;
+				for (let p in as_list(s.ports)) {
+					let phys = replace(trim('' + p), /(\.[0-9]+)+$/, '');
+					if (is_lan_port(phys) && index(res.managed_bridge_ports, phys) < 0)
+						push(res.managed_bridge_ports, phys);
+				}
+			}
 			return;
 		}
 		if (s.type == 'bridge' && dname == 'br-lan') {
@@ -793,7 +784,7 @@ export function inspect_network(u) {
 		} else if (s.type == '8021q' && dname != '') {
 			let parent = trim('' + (s.ifname || ''));
 			let vid = valid_vid(s.vid);
-			if (parent == 'pon0' && vid != null)
+			if ((parent == 'pon0' || parent == def_up) && vid != null)
 				push(dev_pon_vlans, vid);
 			if (parent != '' && vid != null) {
 				let canon = sprintf('%s.%d', parent, vid);
@@ -859,7 +850,7 @@ export function inspect_firewall(u) {
 }
 
 /**
- * Compile validated UCI device / interface / firewall / Runner NATC L2B / sysfs plan
+ * Compile validated UCI device / interface / firewall / sysfs plan
  * from config + environment.
  */
 export function compile_plan(raw_cfg, env) {
@@ -869,22 +860,21 @@ export function compile_plan(raw_cfg, env) {
 	let enabled = is_truthy(g.enabled ?? '0');
 	let manage_fw = is_truthy(g.manage_firewall ?? '1');
 	let ensure_hw = is_truthy(g.ensure_hw_offload ?? '1');
-	let ensure_natc_l2b = is_truthy(g.ensure_natc_l2b ?? '1');
 	let disable_native = is_truthy(g.disable_native_wan ?? '1');
 	let allow_lockout = is_truthy(g.allow_lan_lockout ?? '0');
 
 	let e = env || {};
+	let default_uplink = valid_iface_name(e.default_uplink) || 'pon0';
 	let present_ports = e.present_ports || ['eth0', 'eth1', 'eth2', 'eth3'];
 	let net_info = e.network || { br_lan_ports: [], bridged_ports: {}, vlan_by_key: {}, managed_bridges: {}, native_wans: [] };
 	let fw_info = e.firewall || { available: true, flow_offloading: true, flow_offloading_hw: true };
-	let rnr_info = e.rnr_state || null;
 	let mwan_info = e.multiwan || { installed: false, enabled: false };
 	let iptv_info = e.iptv || { installed: false, active: false, upstream_vid: null, mcast_vid: null, downstream_ports: [] };
 
 	if (enabled && mwan_info.enabled) {
 		push(errors, {
 			code: 'MULTIWAN_ACTIVE',
-			message: 'luci-app-bcm685xx-multiwan is currently enabled; disable Multi-WAN or configure L2 bridging inside Multi-WAN to avoid conflicting br-lan / pon0 management'
+			message: 'luci-app-bcm685xx-multiwan is currently enabled; disable Multi-WAN or configure L2 bridging inside Multi-WAN to avoid conflicting br-lan / uplink management'
 		});
 	}
 
@@ -903,6 +893,7 @@ export function compile_plan(raw_cfg, env) {
 	let tagged_uplinks = {};
 	let claimed_untagged = {};
 	let claimed_tagged = {};
+	let claimed_uplink_phys = {};
 	let active_bridges = 0;
 	let need_mcast_hw = false;
 
@@ -937,11 +928,13 @@ export function compile_plan(raw_cfg, env) {
 			continue;
 		active_bridges++;
 
-		let uplink = valid_iface_name(raw_b.uplink_dev || 'pon0');
+		let uplink = valid_iface_name(raw_b.uplink_dev || default_uplink);
 		if (!uplink) {
 			push(errors, { code: 'BAD_UPLINK', bridge: bid, message: sprintf('Bridge %s has invalid uplink device', bid) });
 			continue;
 		}
+		if (is_lan_port(uplink))
+			claimed_uplink_phys[uplink] = bid;
 		let raw_vid = trim('' + (raw_b.vid ?? ''));
 		let vid = (raw_vid == '') ? null : valid_vid(raw_vid);
 		if (raw_vid != '' && vid == null) {
@@ -1052,6 +1045,10 @@ export function compile_plan(raw_cfg, env) {
 			let p = trim('' + raw_p);
 			if (p == '')
 				continue;
+			if (p == uplink) {
+				push(errors, { code: 'UPLINK_PORT_CONFLICT', bridge: bid, port: p, message: sprintf('Bridge %s cannot use uplink %s as a downstream LAN port', bid, p) });
+				continue;
+			}
 			if (index(present_ports, p) < 0) {
 				push(errors, { code: 'BAD_PORT', bridge: bid, port: p, message: sprintf('Bridge %s references unavailable LAN port "%s"', bid, p) });
 				continue;
@@ -1094,6 +1091,10 @@ export function compile_plan(raw_cfg, env) {
 			}
 			if (parsed.vid == null) {
 				push(errors, { code: 'TAGGED_NEEDS_VID', bridge: bid, port: parsed.port, message: sprintf('Bridge %s tagged port %s requires an explicit VLAN ID when uplink is transparent', bid, parsed.port) });
+				continue;
+			}
+			if (parsed.port == uplink && (vid == null || parsed.vid == vid)) {
+				push(errors, { code: 'UPLINK_PORT_CONFLICT', bridge: bid, port: parsed.port, message: sprintf('Bridge %s cannot use uplink %s as a downstream LAN port', bid, parsed.port) });
 				continue;
 			}
 			if (index(present_ports, parsed.port) < 0) {
@@ -1210,9 +1211,25 @@ export function compile_plan(raw_cfg, env) {
 		}
 	}
 
+	let orig_br_lan = {};
+	for (let bp in (net_info.br_lan_ports || [])) {
+		let pn = trim('' + bp);
+		if (is_lan_port(pn))
+			orig_br_lan[pn] = true;
+	}
+	let unmanaged_wan_phys = {};
+	for (let nw in (net_info.native_wans || [])) {
+		let phys = replace(trim('' + (nw.device || '')), /(\.[0-9]+)+$/, '');
+		if (is_lan_port(phys) && !exists(orig_br_lan, phys))
+			unmanaged_wan_phys[phys] = true;
+	}
+
 	let lan_ports = [];
 	for (let p in present_ports) {
-		if (!exists(claimed_untagged, p) && !(net_info.bridged_ports && exists(net_info.bridged_ports, p)))
+		if (!exists(claimed_untagged, p)
+			&& !exists(claimed_uplink_phys, p)
+			&& !exists(unmanaged_wan_phys, p)
+			&& !(net_info.bridged_ports && exists(net_info.bridged_ports, p)))
 			push(lan_ports, p);
 	}
 
@@ -1244,13 +1261,6 @@ export function compile_plan(raw_cfg, env) {
 		});
 	}
 
-	if (enabled && active_bridges > 0 && !ensure_natc_l2b && rnr_info && rnr_info.available && !rnr_info.natc_l2b) {
-		push(warnings, {
-			code: 'NATC_L2B_DISABLED',
-			message: 'BCM6856 Runner NATC L2 Bridge Fastpath (natc_l2b) is disabled; enable it in Hardware Acceleration or check "Auto-enable Runner NATC L2B Fastpath"'
-		});
-	}
-
 	return {
 		ok: length(errors) == 0,
 		errors: errors,
@@ -1267,8 +1277,7 @@ export function compile_plan(raw_cfg, env) {
 			need_mcast_hw: need_mcast_hw,
 			bridge_nf_filter_pppoe_tagged: (enabled && active_bridges > 0) ? '1' : '0',
 			manage_firewall: manage_fw,
-			ensure_hw_offload: ensure_hw,
-			ensure_natc_l2b: ensure_natc_l2b
+			ensure_hw_offload: ensure_hw
 		}
 	};
 }

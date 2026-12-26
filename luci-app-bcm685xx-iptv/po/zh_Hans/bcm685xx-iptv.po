@@ -12,11 +12,11 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid " isolated"
-msgstr "（隔离表）"
+msgid "Opt121/249 · Isolated"
+msgstr "Opt121/249 · 隔离表"
 
-msgid " synced to main"
-msgstr "（同步主表）"
+msgid "Opt121/249 · Synced to main"
+msgstr "Opt121/249 · 同步主表"
 
 msgid "%d ch · %d clients"
 msgstr "%d 频道 · %d 客户端"
@@ -29,6 +29,9 @@ msgstr "%d 条有效组播"
 
 msgid "2.5G HSGMII (eth0)"
 msgstr "2.5G HSGMII（eth0）"
+
+msgid "2.5G HSGMII · %s"
+msgstr "2.5G HSGMII · %s"
 
 msgid "Access token (optional)"
 msgstr "访问令牌（可选）"
@@ -297,6 +300,9 @@ msgstr "Error-1302 已开启"
 msgid "Error-1302 anti-MAC-flap guard"
 msgstr "Error-1302 防 MAC 漂移防护"
 
+msgid "Ethernet uplink active"
+msgstr "以太网上行就绪"
+
 msgid "FCC alias URL copied to clipboard"
 msgstr "FCC 别名地址已复制到剪贴板"
 
@@ -500,6 +506,9 @@ msgstr "租约 IP"
 
 msgid "Lightweight UDP-to-HTTP relay (/udp/<group>:<port>) with low RAM usage."
 msgstr "轻量级 UDP 转 HTTP 转发器（/udp/<group>:<port>），内存占用极低。"
+
+msgid "Link down"
+msgstr "链路断开"
 
 msgid "Linux Bridge"
 msgstr "Linux 网桥"
@@ -750,6 +759,9 @@ msgstr "路由模式"
 msgid "Runner Core 6"
 msgstr "Runner 核心 6"
 
+msgid "Runner Core 6 (m2u_tunnel) boots BPCM power-gated OFF in the default balanced profile. Click Wake Core 6 or toggle below to power on hardware M2U offload."
+msgstr "默认均衡（balanced）模式下，Runner 核心 6（m2u_tunnel）开机处于 BPCM 断电门控状态。点击下方「唤醒核心 6」或切换开关即可上电启用硬件 M2U 卸载。"
+
 msgid "Runner Core 6 M2U"
 msgstr "Runner 核心 6 M2U"
 
@@ -797,6 +809,9 @@ msgstr "单频道地址生成器"
 
 msgid "Single-Wire"
 msgstr "单线复用"
+
+msgid "Sleep Core 6 (BPCM Off)"
+msgstr "休眠核心 6（BPCM 断电）"
 
 msgid "Source"
 msgstr "源地址"
@@ -927,14 +942,23 @@ msgstr "利用率 %.1f%% · 故障 %s · PC %s"
 msgid "VLANs, DHCP Options & Guard Controls"
 msgstr "VLAN、DHCP 选项与防护控制"
 
+msgid "WAN Uplink"
+msgstr "WAN 上行"
+
 msgid "Waiting"
 msgstr "等待中"
+
+msgid "Wake Core 6 (m2u_tunnel)"
+msgstr "唤醒核心 6（m2u_tunnel）"
 
 msgid "XRDP / NATC & Runner Dataplane Health"
 msgstr "XRDP / NATC 与 Runner 数据面健康"
 
 msgid "bcm6856_natc kernel driver is not loaded. Hardware Runner Core 6 telemetry is unavailable; the userspace group keeper can still hold IGMP memberships."
 msgstr "未加载 bcm6856_natc 内核驱动，Runner 核心 6 硬件遥测不可用；用户态组成员保持器仍可维持 IGMP 成员关系。"
+
+msgid "bcm685xx-iptv-m2u-joiner · Max 32 IPv4 multicast groups"
+msgstr "bcm685xx-iptv-m2u-joiner · 最多 32 个 IPv4 组播组"
 
 msgid "default"
 msgstr "默认"

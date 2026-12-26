@@ -8,6 +8,7 @@
 #define _BCM6856_FXS_DSP_H_
 
 #ifdef __KERNEL__
+#include <linux/compiler.h>
 #include <linux/string.h>
 #include <linux/types.h>
 #include <linux/bcm6856_fxs.h>
@@ -35,13 +36,22 @@ struct bcm6856_fxs_fifo {
 
 static inline void bcm6856_fxs_fifo_reset(struct bcm6856_fxs_fifo *f)
 {
+#ifdef __KERNEL__
+	WRITE_ONCE(f->head, 0);
+	WRITE_ONCE(f->tail, 0);
+#else
 	f->head = 0;
 	f->tail = 0;
+#endif
 }
 
 static inline __u32 bcm6856_fxs_fifo_count(const struct bcm6856_fxs_fifo *f)
 {
+#ifdef __KERNEL__
+	return READ_ONCE(f->head) - READ_ONCE(f->tail);
+#else
 	return f->head - f->tail;
+#endif
 }
 
 static inline __u32 bcm6856_fxs_fifo_space(const struct bcm6856_fxs_fifo *f)
@@ -68,7 +78,11 @@ static inline __u32 bcm6856_fxs_fifo_push(struct bcm6856_fxs_fifo *f,
 	if (to_write > first)
 		memcpy(&f->buf[0], src + first, (to_write - first) * sizeof(__s16));
 
+#ifdef __KERNEL__
+	WRITE_ONCE(f->head, f->head + to_write);
+#else
 	f->head += to_write;
+#endif
 	return to_write;
 }
 
@@ -91,7 +105,11 @@ static inline __u32 bcm6856_fxs_fifo_pop(struct bcm6856_fxs_fifo *f,
 	if (to_read > first)
 		memcpy(dst + first, &f->buf[0], (to_read - first) * sizeof(__s16));
 
+#ifdef __KERNEL__
+	WRITE_ONCE(f->tail, f->tail + to_read);
+#else
 	f->tail += to_read;
+#endif
 	return to_read;
 }
 

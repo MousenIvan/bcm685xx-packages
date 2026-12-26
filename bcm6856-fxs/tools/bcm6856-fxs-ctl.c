@@ -91,6 +91,9 @@ static int parse_keyword(const char *s, const char * const *table, size_t n)
 	char *end = NULL;
 	long v;
 
+	if (!s || !*s)
+		return -1;
+
 	for (i = 0; i < n; i++) {
 		if (strcmp(s, table[i]) == 0)
 			return (int)i;
@@ -98,7 +101,7 @@ static int parse_keyword(const char *s, const char * const *table, size_t n)
 
 	errno = 0;
 	v = strtol(s, &end, 0);
-	if (errno == 0 && end && *end == '\0' && v >= 0 && (size_t)v < n)
+	if (errno == 0 && end && end != s && *end == '\0' && v >= 0 && (size_t)v < n)
 		return (int)v;
 
 	return -1;
@@ -125,7 +128,7 @@ static int open_fxs(const char *dev_path, int flags)
 
 static int cmd_info(const char *dev_path)
 {
-	struct airoha_fxs_info info;
+	struct bcm6856_fxs_info info;
 	int fd = open_fxs(dev_path, O_RDONLY);
 
 	if (fd < 0)
@@ -257,14 +260,29 @@ static int cmd_echo(const char *dev_path, int seconds)
 			perror("poll");
 			break;
 		}
-		if (pr == 0 || !(pfd.revents & POLLIN))
+		if (pr == 0)
+			continue;
+		if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+			fprintf(stderr, "error: device closed or faulted during echo\n");
+			break;
+		}
+		if (!(pfd.revents & POLLIN))
 			continue;
 
 		ssize_t r = read(fd, buf, sizeof(buf));
 		if (r > 0) {
 			ssize_t w = write(fd, buf, (size_t)r);
+			if (w < 0) {
+				if (errno == EAGAIN || errno == EINTR)
+					continue;
+				perror("write");
+				break;
+			}
 			if (w > 0)
 				frames++;
+		} else if (r < 0 && errno != EAGAIN && errno != EINTR) {
+			perror("read");
+			break;
 		}
 	}
 
@@ -326,31 +344,47 @@ static int cmd_loopback_test(const char *dev_path, int total_frames)
 
 	install_sig_handlers();
 
-	while (!g_stop && tx_sent < total_frames) {
-		struct pollfd pfd = { .fd = fd, .events = POLLIN | POLLOUT };
-		int pr = poll(&pfd, 1, 200);
+	{
+		uint64_t tx_deadline = monotonic_ms() + (uint64_t)total_frames * 20ULL + 2000ULL;
 
-		if (pr < 0) {
-			if (errno == EINTR)
-				continue;
-			break;
-		}
-		if (pr == 0)
-			break;
+		while (!g_stop && tx_sent < total_frames && monotonic_ms() < tx_deadline) {
+			struct pollfd pfd = { .fd = fd, .events = POLLIN | POLLOUT };
+			int pr = poll(&pfd, 1, 200);
 
-		if (pfd.revents & POLLOUT) {
-			ssize_t w = write(fd, tx_frame, sizeof(tx_frame));
-			if (w == FRAME_BYTES)
-				tx_sent++;
-		}
-		if (pfd.revents & POLLIN) {
-			ssize_t r = read(fd, rx_frame, sizeof(rx_frame));
-			if (r > 0) {
-				int ns = (int)(r / (ssize_t)sizeof(int16_t));
-				if (rx_samples + ns <= rx_cap_samples) {
-					memcpy(rx_all + rx_samples, rx_frame,
-					       (size_t)ns * sizeof(int16_t));
-					rx_samples += ns;
+			if (pr < 0) {
+				if (errno == EINTR)
+					continue;
+				perror("poll");
+				break;
+			}
+			if (pr == 0)
+				break;
+			if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+				fprintf(stderr, "error: device faulted during loopback TX\n");
+				break;
+			}
+
+			if (pfd.revents & POLLOUT) {
+				ssize_t w = write(fd, tx_frame, sizeof(tx_frame));
+				if (w == FRAME_BYTES) {
+					tx_sent++;
+				} else if (w < 0 && errno != EAGAIN && errno != EINTR) {
+					perror("write");
+					break;
+				}
+			}
+			if (pfd.revents & POLLIN) {
+				ssize_t r = read(fd, rx_frame, sizeof(rx_frame));
+				if (r > 0) {
+					int ns = (int)(r / (ssize_t)sizeof(int16_t));
+					if (rx_samples + ns <= rx_cap_samples) {
+						memcpy(rx_all + rx_samples, rx_frame,
+						       (size_t)ns * sizeof(int16_t));
+						rx_samples += ns;
+					}
+				} else if (r < 0 && errno != EAGAIN && errno != EINTR) {
+					perror("read");
+					break;
 				}
 			}
 		}
@@ -370,7 +404,17 @@ static int cmd_loopback_test(const char *dev_path, int total_frames)
 
 		while (!g_stop && rx_samples < target_rx && monotonic_ms() < drain_end) {
 			struct pollfd pfd = { .fd = fd, .events = POLLIN };
-			if (poll(&pfd, 1, 20) > 0 && (pfd.revents & POLLIN)) {
+			int pr = poll(&pfd, 1, 20);
+			if (pr < 0) {
+				if (errno == EINTR)
+					continue;
+				break;
+			}
+			if (pr == 0)
+				continue;
+			if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL))
+				break;
+			if (pfd.revents & POLLIN) {
 				ssize_t r = read(fd, rx_frame, sizeof(rx_frame));
 				if (r > 0) {
 					int ns = (int)(r / (ssize_t)sizeof(int16_t));
@@ -379,6 +423,8 @@ static int cmd_loopback_test(const char *dev_path, int total_frames)
 						       (size_t)ns * sizeof(int16_t));
 						rx_samples += ns;
 					}
+				} else if (r < 0 && errno != EAGAIN && errno != EINTR) {
+					break;
 				}
 			}
 		}
@@ -441,7 +487,7 @@ cleanup:
 static int cmd_monitor(const char *dev_path)
 {
 	int fd = open_fxs(dev_path, O_RDONLY);
-	struct airoha_fxs_info info;
+	struct bcm6856_fxs_info info;
 	int hook = 0;
 
 	if (fd < 0)
@@ -467,7 +513,7 @@ static int cmd_monitor(const char *dev_path)
 		if (pr == 0)
 			continue;
 
-		if (pfd.revents & (POLLERR | POLLHUP)) {
+		if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
 			fprintf(stderr, "device closed/removed\n");
 			break;
 		}

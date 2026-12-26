@@ -176,12 +176,10 @@ int main(int argc, char **argv)
 		if (ret == 0 && rejoin_sec > 0) {
 			unsigned int cur_idx = if_nametoindex(ifname);
 			if (cur_idx != 0) {
-				if (cur_idx != ifindex) {
+				if (cur_idx != ifindex)
 					ifindex = cur_idx;
-				} else {
-					(void)apply_membership(fd, IP_DROP_MEMBERSHIP,
-							       ifindex, groups, ngroups);
-				}
+				/* Re-issue IP_ADD_MEMBERSHIP without dropping membership first,
+				 * avoiding disruptive IGMP Leave packets to the upstream OLT. */
 				(void)apply_membership(fd, IP_ADD_MEMBERSHIP,
 						       ifindex, groups, ngroups);
 			}

@@ -73,7 +73,7 @@ MODULE_PARM_DESC(ring_preset,
 		 "Initial ringing preset (0=CN 25 Hz, 1=US 20 Hz)");
 
 static bool swap_bytes = true;
-module_param(swap_bytes, bool, 0644);
+module_param(swap_bytes, bool, 0444);
 MODULE_PARM_DESC(swap_bytes,
 		 "Byte-swap 16-bit PCM DMA samples (big-endian on wire, default true)");
 
@@ -457,21 +457,21 @@ static long bcm6856_fxs_ioctl(struct file *filp, unsigned int cmd,
 	case FXS_IOC_SET_STATE:
 		if (get_user(val, (int __user *)arg))
 			return -EFAULT;
-		if (val < 0 || val >= FXS_STATE_MAX)
+		if (val < 0 || val >= (int)FXS_STATE_MAX)
 			return -EINVAL;
 		return si3219x_set_state(fxs, (u32)val);
 
 	case FXS_IOC_SET_RING:
 		if (get_user(val, (int __user *)arg))
 			return -EFAULT;
-		if (val < 0 || val >= FXS_RING_MAX)
+		if (val < 0 || val >= (int)FXS_RING_MAX)
 			return -EINVAL;
 		return si3219x_set_ring(fxs, (u32)val);
 
 	case FXS_IOC_SET_TONE:
 		if (get_user(val, (int __user *)arg))
 			return -EFAULT;
-		if (val < 0 || val >= FXS_TONE_MAX)
+		if (val < 0 || val >= (int)FXS_TONE_MAX)
 			return -EINVAL;
 		bcm6856_pcm_set_tone(fxs, (u32)val);
 		return 0;
@@ -486,7 +486,7 @@ static long bcm6856_fxs_ioctl(struct file *filp, unsigned int cmd,
 	case FXS_IOC_SET_AC_PROFILE:
 		if (get_user(val, (int __user *)arg))
 			return -EFAULT;
-		if (val < 0 || val >= FXS_AC_PROFILE_MAX)
+		if (val < 0 || val >= (int)FXS_AC_PROFILE_MAX)
 			return -EINVAL;
 		return si3219x_set_ac_profile(fxs, (u32)val);
 
@@ -930,16 +930,15 @@ static ssize_t tx_gain_db_store(struct device *dev, struct device_attribute *att
 				const char *buf, size_t count)
 {
 	struct bcm6856_fxs *fxs = dev_get_drvdata(dev);
-	s32 db, cur_rx;
+	s32 db;
 	int ret;
 
 	ret = kstrtos32(buf, 10, &db);
 	if (ret)
 		return ret;
 	mutex_lock(&fxs->slic_lock);
-	cur_rx = fxs->rx_gain_db;
+	ret = si3219x_set_gains_locked(fxs, db, fxs->rx_gain_db);
 	mutex_unlock(&fxs->slic_lock);
-	ret = si3219x_set_gains(fxs, db, cur_rx);
 	return ret ? ret : count;
 }
 static DEVICE_ATTR_RW(tx_gain_db);
@@ -959,16 +958,15 @@ static ssize_t rx_gain_db_store(struct device *dev, struct device_attribute *att
 				const char *buf, size_t count)
 {
 	struct bcm6856_fxs *fxs = dev_get_drvdata(dev);
-	s32 db, cur_tx;
+	s32 db;
 	int ret;
 
 	ret = kstrtos32(buf, 10, &db);
 	if (ret)
 		return ret;
 	mutex_lock(&fxs->slic_lock);
-	cur_tx = fxs->tx_gain_db;
+	ret = si3219x_set_gains_locked(fxs, fxs->tx_gain_db, db);
 	mutex_unlock(&fxs->slic_lock);
-	ret = si3219x_set_gains(fxs, cur_tx, db);
 	return ret ? ret : count;
 }
 static DEVICE_ATTR_RW(rx_gain_db);
@@ -1282,9 +1280,9 @@ static void bcm6856_fxs_parse_config(struct bcm6856_fxs *fxs)
 				  SI3219X_GAIN_DB_MIN, SI3219X_GAIN_DB_MAX);
 	fxs->rx_gain_db = clamp_t(s32, rx_gain_db,
 				  SI3219X_GAIN_DB_MIN, SI3219X_GAIN_DB_MAX);
-	fxs->ac_profile = (ac_profile >= 0 && ac_profile < FXS_AC_PROFILE_MAX) ?
+	fxs->ac_profile = (ac_profile >= 0 && ac_profile < (int)FXS_AC_PROFILE_MAX) ?
 			  (u32)ac_profile : FXS_AC_PROFILE_CN;
-	fxs->ring_preset = (ring_preset >= 0 && ring_preset < FXS_RING_PRESET_MAX) ?
+	fxs->ring_preset = (ring_preset >= 0 && ring_preset < (int)FXS_RING_PRESET_MAX) ?
 			   (u32)ring_preset : FXS_RING_PRESET_CN_25HZ;
 	fxs->swap_bytes = swap_bytes;
 	fxs->auto_mode = auto_mode;
@@ -1481,8 +1479,6 @@ static void bcm6856_fxs_remove(struct spi_device *spi)
 	}
 #endif
 
-	bcm6856_fxs_alsa_exit(fxs);
-
 	if (fxs->fxs_dev) {
 		device_destroy(fxs->fxs_class, fxs->devt);
 		fxs->fxs_dev = NULL;
@@ -1494,7 +1490,9 @@ static void bcm6856_fxs_remove(struct spi_device *spi)
 	cdev_del(&fxs->cdev);
 	unregister_chrdev_region(fxs->devt, 1);
 
+	/* Stop PCM DMA, synchronize IRQ, and discharge SLIC BEFORE ALSA/ring teardown */
 	si3219x_power_down(fxs);
+	bcm6856_fxs_alsa_exit(fxs);
 	bcm6856_pcm_free_rings(fxs);
 }
 
@@ -1539,5 +1537,5 @@ static struct spi_driver bcm6856_fxs_driver = {
 module_spi_driver(bcm6856_fxs_driver);
 
 MODULE_LICENSE("GPL");
-MODULE_AUTHOR("TEWA-1108V Open Source Contributors");
-MODULE_DESCRIPTION("Broadcom BCM68560_B1 / Si32192-FM1 zero-blob FXS/POTS driver");
+MODULE_AUTHOR("Broadcom BCM685xx OpenWrt Contributors");
+MODULE_DESCRIPTION("Broadcom BCM685xx / Si32192-FM1 zero-blob FXS/POTS driver");

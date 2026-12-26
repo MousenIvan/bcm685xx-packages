@@ -4,7 +4,6 @@
 'require rpc';
 'require ui as luciUi';
 'require view';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-qos.common as qos';
 
 /* Resilient RPC fallbacks so a stale browser-cached common.js after sysupgrade never breaks the page. */
@@ -1190,11 +1189,6 @@ return view.extend({
 				]
 			}
 		);
-		/* Ensure latest common.css cache-buster even if browser held an older common.js */
-		var cssLink = document.getElementById('bcm685xx-qos-css');
-		var wantHref = L.resource('bcm685xx-qos/common.css') + '?v=' + (qos.CSS_VER || '20261222b');
-		if (cssLink && cssLink.getAttribute('href') !== wantHref)
-			cssLink.setAttribute('href', wantHref);
 		return pageEl;
 	}
 });

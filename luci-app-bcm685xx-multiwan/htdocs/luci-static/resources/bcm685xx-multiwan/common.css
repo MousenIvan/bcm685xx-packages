@@ -52,6 +52,8 @@ html[data-argon-mode] .bcmmw {
 
 @media (prefers-color-scheme: dark) {
 	html[data-argon-mode="normal"] .bcmmw,
+	html[data-darkmode="auto"] .bcmmw,
+	html[data-theme="auto"] .bcmmw,
 	html[data-vt-look-theme]:not([data-darkmode="false"]) .bcmmw {
 		--mw-border: var(--bcm-line, var(--v-line, var(--border-color, #3c3c3c)));
 		--mw-border-2: var(--bcm-line-strong, var(--v-line-2, var(--control-border, #515151)));
@@ -64,8 +66,12 @@ html[data-argon-mode] .bcmmw {
 	}
 }
 
-:root[data-darkmode="true"] .bcmmw,
-:root[data-argon-mode="dark"] .bcmmw {
+html[data-darkmode="true"] .bcmmw,
+html[data-argon-mode="dark"] .bcmmw,
+html[data-theme="dark"] .bcmmw,
+body.dark .bcmmw,
+body[data-darkmode="true"] .bcmmw,
+body[data-theme="dark"] .bcmmw {
 	--mw-border: var(--bcm-line, var(--v-line, var(--border-color, #3c3c3c)));
 	--mw-border-2: var(--bcm-line-strong, var(--v-line-2, var(--control-border, #515151)));
 	--mw-muted: var(--bcm-text-3, var(--v-text-3, var(--muted-text, #adb5bd)));
@@ -388,8 +394,16 @@ html[data-argon-mode] .bcmmw {
 	font-size: 13px;
 }
 
-.bcmmw .mw-field select {
+.bcmmw .mw-field select,
+.bcmmw select {
+	-webkit-appearance: none !important;
+	-moz-appearance: none !important;
+	appearance: none !important;
 	padding-right: 28px;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238892a8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") !important;
+	background-repeat: no-repeat !important;
+	background-position: right 10px center !important;
+	background-size: 12px 12px !important;
 }
 
 .bcmmw .mw-field textarea {

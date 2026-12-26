@@ -99,10 +99,6 @@ start_service() {
 		logger -t bcm6856-fxs-sip "Refusing to start: fxs-h248d is currently active on /dev/fxs0"
 		return 1
 	fi
-	if pidof fxs-v90d >/dev/null 2>&1; then
-		logger -t bcm6856-fxs-sip "Refusing to start: fxs-v90d is currently active on /dev/fxs0"
-		return 1
-	fi
 
 	if [ ! -c /dev/fxs0 ] && [ -d /sys/bus/spi/drivers/bcm6856-fxs ]; then
 		local _i=0
@@ -164,7 +160,7 @@ start_service() {
 
 stop_service() {
 	rm -f "$RUN_DIR/sip_status.json" "$RUN_DIR/sip_status.json.tmp" "$RUNTIME_CONF"
-	if [ -d /sys/class/fxs/fxs0 ] && ! pidof fxs-h248d >/dev/null 2>&1 && ! pidof fxs-v90d >/dev/null 2>&1; then
+	if [ -d /sys/class/fxs/fxs0 ] && ! pidof fxs-h248d >/dev/null 2>&1; then
 		echo 0 > /sys/class/fxs/fxs0/ring 2>/dev/null || true
 		echo off > /sys/class/fxs/fxs0/tone 2>/dev/null || true
 		echo standby > /sys/class/fxs/fxs0/state 2>/dev/null || true

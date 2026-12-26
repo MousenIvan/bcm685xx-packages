@@ -1418,7 +1418,10 @@ static int bcm6856_pon_reboot_cb(struct notifier_block *nb,
 	WRITE_ONCE(pon->stopping, true);
 	wake_up_all(&pon->omci_rx_wait);
 	wake_up_all(&pon->oam_rx_wait);
+	cancel_delayed_work_sync(&pon->watchdog_work);
+	mutex_lock(&pon->lock);
 	bcm6856_pon_bob_force_laser_off(pon);
+	mutex_unlock(&pon->lock);
 	dev_info(pon->dev, "reboot notifier (%lu): laser forced OFF\n", action);
 	return NOTIFY_DONE;
 }
@@ -1451,7 +1454,12 @@ static int read_nvmem_string(struct device *dev, const char *name,
 			dst[out++] = (char)buf[i];
 	}
 	dst[out] = '\0';
-	strim(dst);
+	{
+		char *trimmed = strim(dst);
+
+		if (trimmed != dst)
+			memmove(dst, trimmed, strlen(trimmed) + 1);
+	}
 	kfree(buf);
 	return 0;
 }
@@ -1550,10 +1558,14 @@ static ssize_t enabled_show(struct kobject *kobj,
 			    struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "%u\n", pon->enabled ? 1U : 0U);
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "%u\n", pon->enabled ? 1U : 0U);
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t enabled_store(struct kobject *kobj, struct kobj_attribute *attr,
@@ -1593,10 +1605,14 @@ static ssize_t mode_show(struct kobject *kobj,
 			 struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "%s\n", bcm6856_pon_mode_str(pon->mode));
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "%s\n", bcm6856_pon_mode_str(pon->mode));
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t mode_store(struct kobject *kobj, struct kobj_attribute *attr,
@@ -1654,12 +1670,17 @@ static ssize_t active_mode_show(struct kobject *kobj,
 				struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
+	mutex_lock(&pon->lock);
 	if (pon->active_mode == BCM6856_PON_MODE_OFF)
-		return sysfs_emit(buf, "none\n");
-	return sysfs_emit(buf, "%s\n", bcm6856_pon_mode_str(pon->active_mode));
+		n = sysfs_emit(buf, "none\n");
+	else
+		n = sysfs_emit(buf, "%s\n", bcm6856_pon_mode_str(pon->active_mode));
+	mutex_unlock(&pon->lock);
+	return n;
 }
 static struct kobj_attribute attr_active_mode = __ATTR_RO(active_mode);
 
@@ -1667,11 +1688,15 @@ static ssize_t laser_tx_allow_show(struct kobject *kobj,
 				   struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "%u\n",
-			  (pon->laser_tx_allow && pon->bob.laser_tx_enabled) ? 1U : 0U);
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "%u\n",
+		       (pon->laser_tx_allow && pon->bob.laser_tx_enabled) ? 1U : 0U);
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t laser_tx_allow_store(struct kobject *kobj,
@@ -1699,10 +1724,14 @@ static ssize_t serial_number_show(struct kobject *kobj,
 				  struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "%s\n", pon->serial_number);
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "%s\n", pon->serial_number);
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t serial_number_store(struct kobject *kobj,
@@ -1777,10 +1806,14 @@ static ssize_t ploam_password_show(struct kobject *kobj,
 				   struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "%s\n", pon->ploam_password);
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "%s\n", pon->ploam_password);
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t ploam_password_store(struct kobject *kobj,
@@ -1826,10 +1859,14 @@ static ssize_t registration_id_show(struct kobject *kobj,
 				    struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "%s\n", pon->registration_id);
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "%s\n", pon->registration_id);
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t registration_id_store(struct kobject *kobj,
@@ -1875,10 +1912,14 @@ static ssize_t epon_mac_show(struct kobject *kobj,
 			     struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "%pM\n", pon->epon_mac);
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "%pM\n", pon->epon_mac);
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t epon_mac_store(struct kobject *kobj,
@@ -1910,10 +1951,14 @@ static ssize_t loid_show(struct kobject *kobj,
 			 struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "%s\n", pon->loid);
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "%s\n", pon->loid);
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t loid_store(struct kobject *kobj, struct kobj_attribute *attr,
@@ -1951,10 +1996,14 @@ static ssize_t loid_password_show(struct kobject *kobj,
 				  struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "%s\n", pon->loid_password);
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "%s\n", pon->loid_password);
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t loid_password_store(struct kobject *kobj,
@@ -1993,10 +2042,14 @@ static ssize_t omcc_version_show(struct kobject *kobj,
 				 struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "0x%02x\n", pon->omcc_version);
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "0x%02x\n", pon->omcc_version);
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t omcc_version_store(struct kobject *kobj,
@@ -2082,10 +2135,14 @@ static ssize_t vendor_id_show(struct kobject *kobj,
 			      struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "%s\n", pon->vendor_id);
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "%s\n", pon->vendor_id);
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t vendor_id_store(struct kobject *kobj,
@@ -2133,10 +2190,14 @@ static ssize_t equipment_id_show(struct kobject *kobj,
 				 struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "%s\n", pon->equipment_id);
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "%s\n", pon->equipment_id);
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t equipment_id_store(struct kobject *kobj,
@@ -2180,10 +2241,14 @@ static ssize_t oam_model_show(struct kobject *kobj,
 			      struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "%s\n", pon->oam_model);
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "%s\n", pon->oam_model);
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t oam_model_store(struct kobject *kobj,
@@ -2222,10 +2287,14 @@ static ssize_t llid_count_show(struct kobject *kobj,
 			       struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "%u\n", pon->llid_count);
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "%u\n", pon->llid_count);
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t llid_count_store(struct kobject *kobj,
@@ -2253,10 +2322,14 @@ static ssize_t service_ready_show(struct kobject *kobj,
 				  struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
 
 	if (!pon)
 		return -ENODEV;
-	return sysfs_emit(buf, "%u\n", pon->service_ready ? 1U : 0U);
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf, "%u\n", pon->service_ready ? 1U : 0U);
+	mutex_unlock(&pon->lock);
+	return n;
 }
 
 static ssize_t service_ready_store(struct kobject *kobj,
@@ -2364,24 +2437,24 @@ static ssize_t datapath_ctl_store(struct kobject *kobj,
 			goto out_unlock;
 		}
 
-		alloc_id = (u16)(alloc_raw & 0x3fffU);
+		/* Deallocate on 0xFFFF / 0x3FFF sentinel */
+		if (alloc_raw == 0xffffU || alloc_raw == 0x3fffU) {
+			memset(&pon->tconts[idx], 0, sizeof(pon->tconts[idx]));
+			goto out_unlock;
+		}
+
+		/* Reject out-of-range or reserved Alloc-ID 0 (valid 14-bit range: 1..0x3FFE) */
+		if (alloc_raw == 0 || alloc_raw > 0x3ffeU) {
+			ret = -EINVAL;
+			goto out_unlock;
+		}
+
+		alloc_id = (u16)alloc_raw;
 
 		/* Accept default alloc_id == onu_id idempotently without duplicating T-CONT 0 */
 		if (pon->onu_id != 0xffffU &&
 		    alloc_id == (pon->onu_id & 0x3fffU)) {
 			pon_resolve_pending_gems_locked(pon, alloc_id);
-			goto out_unlock;
-		}
-
-		/* Deallocate on 0xFFFF / 0x3FFF sentinel */
-		if (alloc_raw == 0xffffU || alloc_id == 0x3fffU) {
-			memset(&pon->tconts[idx], 0, sizeof(pon->tconts[idx]));
-			goto out_unlock;
-		}
-
-		/* Protect reserved Alloc-ID 0 */
-		if (alloc_id == 0) {
-			ret = -EINVAL;
 			goto out_unlock;
 		}
 
@@ -2402,14 +2475,14 @@ static ssize_t datapath_ctl_store(struct kobject *kobj,
 			goto out_unlock;
 		}
 
-		alloc_id = (u16)(alloc_raw & 0x3fffU);
-
-		/* OMCC protection: NEVER allow gem_id == 0 or alloc_id == 0 */
-		if (gem_raw == 0 || gem_raw > 0xffffU || alloc_id == 0 ||
+		/* OMCC protection & range check: valid 14-bit Alloc-ID 1..0x3FFE, GEM 1..0xFFFF */
+		if (gem_raw == 0 || gem_raw > 0xffffU ||
+		    alloc_raw == 0 || alloc_raw > 0x3ffeU ||
 		    dir < 1 || dir > 3 || enc > 1 || mcast > 1) {
 			ret = -EINVAL;
 			goto out_unlock;
 		}
+		alloc_id = (u16)alloc_raw;
 		gem_id = (u16)gem_raw;
 
 		/* Search dynamic GEM slots 1..127 (NEVER slot 0!) */
@@ -3405,6 +3478,22 @@ static void __iomem *pon_map_named(struct platform_device *pdev,
 	return devm_ioremap(&pdev->dev, res->start, sz);
 }
 
+static void bcm6856_pon_kvfree_action(void *ptr)
+{
+	kvfree(ptr);
+}
+
+static void *bcm6856_pon_devm_kvzalloc(struct device *dev, size_t size)
+{
+	void *ptr = kvzalloc(size, GFP_KERNEL);
+
+	if (!ptr)
+		return NULL;
+	if (devm_add_action_or_reset(dev, bcm6856_pon_kvfree_action, ptr))
+		return NULL;
+	return ptr;
+}
+
 static int bcm6856_pon_probe(struct platform_device *pdev)
 {
 	struct bcm6856_pon_dev *pon;
@@ -3483,14 +3572,14 @@ static int bcm6856_pon_probe(struct platform_device *pdev)
 		return ret;
 	}
 
-	/* 5. Allocate OMCI & OAM RX rings and register /dev/bcm6856_omci & /dev/bcm6856_oam */
-	pon->omci_rx = devm_kzalloc(&pdev->dev, sizeof(*pon->omci_rx), GFP_KERNEL);
+	/* 5. Allocate OMCI & OAM RX rings (vmalloc-backed on fragmentation) and register chardevs */
+	pon->omci_rx = bcm6856_pon_devm_kvzalloc(&pdev->dev, sizeof(*pon->omci_rx));
 	if (!pon->omci_rx) {
 		bcm6856_pon_bob_remove(pon);
 		return -ENOMEM;
 	}
 
-	pon->oam_rx_ring = devm_kzalloc(&pdev->dev, sizeof(*pon->oam_rx_ring), GFP_KERNEL);
+	pon->oam_rx_ring = bcm6856_pon_devm_kvzalloc(&pdev->dev, sizeof(*pon->oam_rx_ring));
 	if (!pon->oam_rx_ring) {
 		bcm6856_pon_bob_remove(pon);
 		return -ENOMEM;
@@ -3533,8 +3622,11 @@ static int bcm6856_pon_probe(struct platform_device *pdev)
 	pon->sysfs_kobj = kobject_create_and_add("bcm6856_pon", kernel_kobj);
 	if (pon->sysfs_kobj) {
 		ret = sysfs_create_group(pon->sysfs_kobj, &bcm6856_pon_attr_group);
-		if (ret)
+		if (ret) {
 			dev_warn(&pdev->dev, "sysfs group creation failed: %d\n", ret);
+			kobject_put(pon->sysfs_kobj);
+			pon->sysfs_kobj = NULL;
+		}
 	}
 
 	/* 8. Create /sys/kernel/debug/bcm6856_pon/ */
@@ -3569,26 +3661,30 @@ static void bcm6856_pon_remove(struct platform_device *pdev)
 {
 	struct bcm6856_pon_dev *pon = platform_get_drvdata(pdev);
 
+	/* 1. Remove sysfs & debugfs FIRST so userspace cannot re-arm laser during teardown */
+	debugfs_remove_recursive(pon->debugfs_dir);
+	pon->debugfs_dir = NULL;
+	if (pon->sysfs_kobj) {
+		sysfs_remove_group(pon->sysfs_kobj, &bcm6856_pon_attr_group);
+		kobject_put(pon->sysfs_kobj);
+		pon->sysfs_kobj = NULL;
+	}
+	if (g_pon_dev == pon)
+		g_pon_dev = NULL;
+
+	/* 2. Stop watchdog & reboot notifier, then force laser strictly OFF under pon->lock */
 	WRITE_ONCE(pon->stopping, true);
 	wake_up_all(&pon->omci_rx_wait);
 	wake_up_all(&pon->oam_rx_wait);
 
-	cancel_delayed_work_sync(&pon->watchdog_work);
 	unregister_reboot_notifier(&pon->reboot_nb);
+	cancel_delayed_work_sync(&pon->watchdog_work);
 
 	mutex_lock(&pon->lock);
 	bcm6856_pon_bob_force_laser_off(pon);
 	mutex_unlock(&pon->lock);
 
-	debugfs_remove_recursive(pon->debugfs_dir);
-	if (pon->sysfs_kobj) {
-		sysfs_remove_group(pon->sysfs_kobj, &bcm6856_pon_attr_group);
-		kobject_put(pon->sysfs_kobj);
-	}
-
-	if (g_pon_dev == pon)
-		g_pon_dev = NULL;
-
+	/* 3. Deregister chardevs and release BoB I2C adapter */
 	if (pon->oam_registered) {
 		misc_deregister(&pon->oam_misc);
 		pon->oam_registered = false;
@@ -3632,14 +3728,15 @@ static struct platform_driver bcm6856_pon_driver = {
 	.remove		= bcm6856_pon_remove,
 	.shutdown	= bcm6856_pon_shutdown,
 	.driver	= {
-		.name		= BCM6856_PON_DRV_NAME,
-		.of_match_table	= bcm6856_pon_of_match,
+		.name			= BCM6856_PON_DRV_NAME,
+		.of_match_table		= bcm6856_pon_of_match,
+		.suppress_bind_attrs	= true,
 	},
 };
 
 module_platform_driver(bcm6856_pon_driver);
 
 MODULE_LICENSE("GPL");
-MODULE_AUTHOR("TEWA-1108V OpenWrt Pure-Source Contributors");
-MODULE_DESCRIPTION("Broadcom BCM68560_B1 Pure-Source 10G PON, WAN SerDes, GN28L97B BoB & OMCI Driver");
+MODULE_AUTHOR("Broadcom BCM685xx OpenWrt Contributors");
+MODULE_DESCRIPTION("Broadcom BCM685xx Pure-Source 10G PON, WAN SerDes, GN28L97B BoB & OMCI Driver");
 MODULE_VERSION(BCM6856_PON_DRV_VERSION);

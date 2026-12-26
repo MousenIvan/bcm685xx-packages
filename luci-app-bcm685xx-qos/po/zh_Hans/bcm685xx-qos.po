@@ -50,9 +50,6 @@ msgstr "%d / %d 条（RAM 缓冲）"
 msgid "%d / %d in ring"
 msgstr "%d / %d 条（内存环）"
 
-msgid "%d / %d on · %s"
-msgstr "%d / %d 已开启 · %s"
-
 msgid "%d / %d ports enabled"
 msgstr "%d / %d 口已开启"
 
@@ -94,9 +91,6 @@ msgstr "已缓存 %d 条 IPv4 · %d 条 IPv6"
 
 msgid "%d Mbps"
 msgstr "%d Mbps"
-
-msgid "%d PPE flows"
-msgstr "%d 条 PPE 流"
 
 msgid "%d Runner NATC · %d DPI"
 msgstr "%d 条 Runner NATC · %d 条 DPI"
@@ -302,9 +296,6 @@ msgstr "%s B / %d 段"
 msgid "%s NATC flows"
 msgstr "%s 条 NATC 硬件流"
 
-msgid "%s active flows"
-msgstr "%s 条活跃硬件流"
-
 msgid "%s alerts / %s checks"
 msgstr "%s 次告警 / %s 次检测"
 
@@ -449,17 +440,11 @@ msgstr "1. 这里集中管理 Broadcom BCM685xx 网卡与硬件转发引擎的�
 msgid "1. Click \"Add\" under \"Per-Device Rate Limiting Rules\" below and select your phone, PC, or TV from the \"Device MAC Address\" dropdown."
 msgstr "1. 在下方“单设备限速规则列表”点击“添加”，在“设备 MAC 地址”下拉框中直接选择您的手机、电脑或电视。"
 
-msgid "1. Displays live read-only telemetry from Broadcom BCM685xx PPE1/Runner NATC flow tables (%s SRAM / %s DRAM entries), fw4 flowtable flags, and SRCMAC offload entries."
-msgstr "1. 实时展示 Broadcom BCM685xx PPE1/Runner NATC 流表（%s SRAM / %s DRAM 表项）、fw4 流表开关与 SRCMAC 卸载表项。"
-
 msgid "1. During port scans, SYN/ICMP floods, or malformed packet attacks, software firewalls on traditional routers can max out the CPU and drop connectivity. With this master switch enabled, the Broadcom BCM685xx inspects and drops all 16 attack types at the physical port front-end with 0% CPU usage."
 msgstr "1. 当遭遇恶意端口扫描、SYN/Ping 洪水攻击或畸形数据包时，传统路由器靠 CPU 软件防火墙拦截容易占满 CPU 导致断网；开启本页总开关后，Broadcom BCM685xx 芯片会在网口最前端直接识别并丢弃以下 16 类攻击包，CPU 占用始终为 0%。"
 
 msgid "1. Hardware Rate Limit / Monitor: Click \"+ Add Device Rate Limit\" to cap a LAN MAC's upload/download speed in the Broadcom BCM685xx at 0% CPU (set 0/0 for unlimited traffic monitoring only)."
 msgstr "1. 硬件限速 / 监控：点击「+ 添加设备限速」通过 Broadcom BCM685xx 零 CPU 限制指定 MAC 的上传/下载速率（设为 0/0 可仅统计流量不限速）。"
-
-msgid "1. In Global Mode, all hardware-offloaded flows are mirrored to the selected LAN port; in Selective (Per-Flow) Mode, only flows marked with MRR_EN (or matched by an L3 CLS TCAM mirror=1 rule) are mirrored."
-msgstr "1. 在全局模式下，所有进入硬件流表的转发流量都会镜像到目标 LAN 口；在选择性（单流）模式下，仅镜像标记了 MRR_EN（或命中 L3 CLS TCAM mirror=1 规则）的流。"
 
 msgid "1. Manage the BCM685xx forwarding engine's per-flow policer channels (0–159) and multi-flow shared policer groups (0–63) for precise hardware rate limiting and burst control."
 msgstr "1. 本页管理 Broadcom BCM685xx 硬件转发引擎中的“单连接限速通道 (0 ~ 159)”和“多连接共享限速组 (0 ~ 63)”，用于在硬件层对特定连接或共享分组做精确限速与突发缓冲控制。"
@@ -472,9 +457,6 @@ msgstr "1. 通过 Linux tc clsact + matchall mirred 规则，将选定的 BCM685
 
 msgid "1. Mirrors traffic from selected switch ports (lan1–lan4) to a single target monitor port using BCM6856 UNIMAC hardware-offloaded tc mirred rules (in_hw)."
 msgstr "1. 使用 BCM6856 UNIMAC 硬件卸载的 tc mirred（in_hw）规则，将所选交换机端口（lan1–lan4）的流量镜像至单个监控端口。"
-
-msgid "1. Monitors Broadcom BCM6856 Runner Core 0 NATC hardware flow offload alongside Linux fw4 flowtable and NIC ethtool flags."
-msgstr "1. 实时监测博通 BCM6856 Runner Core 0 NATC 硬件流卸载、Linux fw4 流表以及网卡 ethtool 硬件特性标志。"
 
 msgid "1. Monitors the Broadcom BCM685xx forwarding pipeline directly: Runner NATC SRAM/DRAM flow capacity, Runner QM/CNPL 8-queue packet counters, and active per-channel hardware shapers."
 msgstr "1. 直接监控 Broadcom BCM685xx 转发流水线：Runner NATC SRAM/DRAM 流表容量、Runner QM/CNPL 8 队列包计数及活跃通道硬件整形器。"
@@ -539,17 +521,8 @@ msgstr "2. 博通 iproc-rng200 硬件真随机数发生器协同 urngd 为内核
 msgid "2. Click Configure on any port to program live CIR/PIR/Burst hardware policing, or run CNPL Selftest to verify token-bucket marking."
 msgstr "2. 点击任意端口的“配置”即可在线下发 CIR/PIR/突发缓冲，或点击“运行 CNPL 硬件自检”验证硬件着色与丢弃逻辑。"
 
-msgid "2. Descriptor pool health reports live free descriptors on Runner QM/CNPL0 and Runner QM/CNPL1 (out of 16,384) along with FE input queue counts and GDMA2 RX drops."
-msgstr "2. 描述符池健康度展示 Runner QM/CNPL0 与 Runner QM/CNPL1 的实时空闲描述符（各 16,384 个），以及 FE 输入队列计数与 GDMA2 接收丢包。"
-
-msgid "2. Fake-IP Protection Lock prevents proxy 198.18.0.0/15 and DNS flows from bypassing software proxy rules while accelerating normal WAN traffic."
-msgstr "2. Fake-IP 防护锁确保代理 198.18.0.0/15 网段与 DNS 控制流保留在 CPU 路径不被硬件快转绕过，同时全速硬件加速常规 WAN 流量。"
-
 msgid "2. For per-device rate limiting, use Per-Device Rate Limiting (which has 96 dedicated reserved hardware channels); the 160 channels and 64 shared groups here are for fine-grained flow-level policing."
 msgstr "2. 按设备固定 IP 限速请前往【单设备限速】（芯片额外为其专属保留了 96 个底层通道）；本页的 160 个通道与 64 个共享组主要用于连接级精细限速。"
-
-msgid "2. If a tunnel negotiates MPPE encryption, CCP compression, VJ compression, or IPsec encapsulation, the kernel safely falls back to software processing without affecting connectivity."
-msgstr "2. 若隧道协商了 MPPE 加密、CCP 压缩、VJ 压缩或 IPsec 封装，内核会自动安全回退到软件处理，不会影响正常连通性。"
 
 msgid "2. Malformed scan and fragment checks drop matching packets immediately; SYN, FIN, and ICMP flood checks enforce configurable packet-rate thresholds."
 msgstr "2. 畸形扫描与分片规则命中即丢弃；SYN、FIN、ICMP 洪水规则按可配置的包速率阈值限流丢弃。"
@@ -581,17 +554,11 @@ msgstr "2. Switch MIRE 提供 4 组独立二层入/出向端口镜像会话（0.
 msgid "2. The target monitor port is automatically excluded from source ports to prevent loopback storms."
 msgstr "2. 目标监控端口会自动从源端口集合中排除，防止产生镜像环路风暴。"
 
-msgid "2.5G 2.5G 802.1Qbb PFC (Priority Flow Control)"
-msgstr "2.5G 2.5G 802.1Qbb PFC（优先级流控）"
-
 msgid "20000 (~20 Mbps)"
 msgstr "20000 (约 20 Mbps)"
 
 msgid "200000 (~200 Mbps)"
 msgstr "200000 (约 200 Mbps)"
-
-msgid "256-Entry L3 CLS TCAM (HW ACL / PBR / CIDR / BCM6856 Runner Redirect)"
-msgstr "256 条 L3 CLS TCAM 硬件引擎（ACL / 策略路由 / CIDR / BCM6856 Runner 牵引）"
 
 msgid "3 SP (Q7-Q5)"
 msgstr "3 SP（Q7-Q5 严格优先）"
@@ -610,9 +577,6 @@ msgstr "3. 抓包完成后请关闭镜像或点击「清除镜像规则」，以
 
 msgid "3. Hardware DoS Protection and Hardware Traffic Mirroring are now separate pages:"
 msgstr "3. 原“硬件级网络攻击防护”和“硬件流量镜像抓包”已拆分至独立页面："
-
-msgid "3. Hardware LRO, Runner QM/CNPL packet-aging AQM, WRED, and TCP BBR controls talk directly to the BCM6856 kernel dataplane without CPU qdisc overhead."
-msgstr "3. 硬件 LRO、Runner QM/CNPL 包老化 AQM、WRED 与 TCP BBR 直接下发至 BCM6856 内核数据面，无需额外软件 qdisc CPU 开销。"
 
 msgid "3. Hardware subsystems (QM 160 queues, FPM, SBPM, TCAM, HASH) are read directly from /sys/kernel/debug/bcm6856_rnr/."
 msgstr "3. QM 160 队列、FPM、SBPM、TCAM、HASH 均直接读取自内核 debugfs (/sys/kernel/debug/bcm6856_rnr/)。"
@@ -640,9 +604,6 @@ msgstr "3. Runner Core 6 (m2u_tunnel) 负责统计与卸载 VXLAN、GRE、MAP-T/
 
 msgid "3. Scheduled Windows: Both rate limits and silent-block rules support weekly schedules (including overnight ranges like 22:00–07:00). Outside the scheduled window, access/speed is restored automatically."
 msgstr "3. 定时时段：设备限速与静默拉黑均支持按星期 + 时间段定时（支持 22:00–07:00 跨夜时段）；非生效时段自动恢复正常联网与带宽。"
-
-msgid "3. TCP BBR / CUBIC switching adjusts host-terminated TCP congestion control live without interrupting active Runner flows."
-msgstr "3. 实时切换 TCP BBR / CUBIC 拥塞控制算法，调整本机 TCP 发送行为且不中断现有 Runner 硬件加速流。"
 
 msgid "3. The on-chip crypto engine 1fb70000.crypto supports zero-copy scatter-gather DMA, NIST-KAT-guarded runtime clock scaling (div_crypto_clk 50–400 MHz), and exclusive BCM6856 Runner handover (ATU[7]) for zero-CPU BCM6856 Runner IPsec ESP offload."
 msgstr "3. 片上密码引擎 1fb70000.crypto 支持零拷贝分散聚合 DMA（dma_map_sg）、带 NIST KAT 自动回滚保护的实时调频（div_crypto_clk 50–400 MHz），以及供 BCM6856 Runner 独占接管（ATU[7]）的零 CPU 硬件 IPsec ESP 卸载。"
@@ -749,9 +710,6 @@ msgstr "ARMv8 AES-CE 硬件引擎"
 msgid "ARMv8 AES-CE Hardware Crypto Engine (1fb70000.crypto)"
 msgstr "ARMv8 AES-CE 硬件加解密引擎 (1fb70000.crypto)"
 
-msgid "ARMv8 Crypto & VPN"
-msgstr "ARMv8 硬件加解密与 VPN"
-
 msgid "ARMv8 Crypto CE"
 msgstr "ARMv8 硬件 CE"
 
@@ -787,9 +745,6 @@ msgstr "ASIX USB 网卡"
 
 msgid "ASUS Device"
 msgstr "ASUS 设备"
-
-msgid "Accelerates native IPv6 routed flows through Runner Core 0 NATC hardware hash tables."
-msgstr "通过 Runner Core 0 NATC 硬件哈希表加速原生 IPv6 路由转发。"
 
 msgid "Accessed Apps & Top Domains"
 msgstr "访问过的应用与热门域名"
@@ -938,9 +893,6 @@ msgstr "添加局域网设备后，可分别设置它的最高上传速度和下
 msgid "Add Per-Device Hardware Rate Limit"
 msgstr "添加单设备硬件限速"
 
-msgid "Add to HostPol for HW bytes ↗"
-msgstr "加入单设备统计以查看硬件字节 ↗"
-
 msgid "Add, edit, delete, apply to queues, batch import, or export JSON."
 msgstr "支持新增、编辑、删除、一键套用到队列、批量导入与导出 JSON。"
 
@@ -952,12 +904,6 @@ msgstr "已从 %d 条命中事件（%d 条内存环形缓冲）按设备聚合�
 
 msgid "Aggregates recent accessed apps and domains per LAN client MAC/IP, paired with automatic 63-device BCM6856 Runner QM/CNPL 64-bit hardware ACNT_G2 byte counters (falling back to host limiter counters when HW accounting is unavailable). Names resolve automatically via custom alias → DHCP hostname → domain fingerprint → MAC vendor, and can be renamed with one click."
 msgstr "按局域网终端 MAC/IP 汇总近期访问的应用与域名，自动联动 63 台设备的 BCM6856 Runner QM/CNPL 64 位硬件 ACNT_G2 字节计数（硬件统计不可用时回退至终端限速计数）。设备名按自定义别名 → DHCP 主机名 → 域名指纹 → MAC 厂商自动解析，支持一键重命名。"
-
-msgid "Aggregates recent accessed apps and domains per LAN client MAC/IP, paired with per-device ASIC HostPol byte counters when configured."
-msgstr "按局域网终端 MAC/IP 聚合最近访问的高频应用与域名，已加入单设备观察/限速的设备自动关联显示芯片真实字节统计。"
-
-msgid "Aggregates recent accessed apps and domains per LAN client MAC/IP, paired with per-device ASIC HostPol byte counters when configured. Names resolve automatically via custom alias → DHCP hostname → domain fingerprint → MAC vendor, and can be renamed with one click."
-msgstr "按局域网终端 MAC/IP 聚合近期访问的应用与高频域名，并关联 ASIC HostPol 硬件流量统计。终端名称按「自定义备注 → DHCP 主机名 → 域名指纹 → MAC 厂商」自动识别，支持一键重命名。"
 
 msgid "Aggregates recent accessed apps and domains per LAN client MAC/IP, paired with per-device BCM6856 Runner Core 2 L7 DPI host byte counters when configured. Names resolve automatically via custom alias → DHCP hostname → domain fingerprint → MAC vendor, and can be renamed with one click."
 msgstr "按局域网终端 MAC/IP 汇总近期访问的应用与域名，配置终端限速后可联动显示 BCM6856 Runner Core 2 L7 DPI 字节计数；设备名按自定义别名 → DHCP 主机名 → 域名指纹 → MAC 厂商自动解析，支持一键重命名。"
@@ -1130,26 +1076,8 @@ msgstr "已套用「%s」→ Q%d，并同步至内核 DPI 与 dnsmasq/nftables�
 msgid "Applied %d catalog categories (%d apps) to kernel DPI & dnsmasq/nftables. Reloading…"
 msgstr "已套用 %d 个特征库分类（共 %d 款应用）至内核 DPI 与 dnsmasq/nftables，正在刷新…"
 
-msgid "Applied 15 ms PIE target latency across all 16 VoQs."
-msgstr "已为全部 16 个 PIE VoQ 应用 15 ms 目标排队延迟。"
-
-msgid "Applied 5 ms low-latency PIE target across all 16 VoQs."
-msgstr "已为全部 16 个 PIE VoQ 应用 5 ms 电竞低延迟目标。"
-
-msgid "Applied BCM6856 Runner tuning: %s"
-msgstr "已应用 BCM6856 Runner 硬件调优：%s"
-
-msgid "Applied L2 CLE_IGR TCAM rule."
-msgstr "已下发 L2 CLE_IGR 二层 TCAM 规则。"
-
-msgid "Applied L3 CLS TCAM rule."
-msgstr "已下发 L3 CLS TCAM 硬件规则。"
-
 msgid "Applied special-packet / ARP hardware rule."
 msgstr "已应用特殊报文 / ARP 硬件规则。"
-
-msgid "Applied storm control policer."
-msgstr "已应用硬件风暴抑制限速器。"
 
 msgid "Applies a shared hardware cap to all apps in this category without consuming any of the 14 custom app/domain slots."
 msgstr "对该大类下所有应用共享同一芯片带宽上限，不占用 14 个自定义应用/域名专属通道。"
@@ -1364,9 +1292,6 @@ msgstr "BCM6856 Runner 硬件引擎 IPsec ESP / SRv6 / 直通收包卸载"
 msgid "BCM6856 Runner Core"
 msgstr "BCM6856 Runner 核心"
 
-msgid "BCM6856 Runner Core 0 NATC & fw4 Flow Offload"
-msgstr "BCM6856 Runner Core 0 NATC 与 fw4 流卸载"
-
 msgid "BCM6856 Runner Core 1 CNPL & XRDP Hardware Pipeline"
 msgstr "BCM6856 Runner Core 1 CNPL 与 XRDP 硬件流水线说明"
 
@@ -1432,12 +1357,6 @@ msgstr "BCM6856 UNIMAC 交换机硬件端口镜像"
 
 msgid "BCM6856 UNIMAC supports one monitor port. Packets copied from source ports are transmitted out of this port and it is automatically excluded from sources."
 msgstr "BCM6856 UNIMAC 仅支持一个监控端口；来自源端口的镜像报文从此端口发出，且该端口会自动从源端口中排除。"
-
-msgid "BCM6856 XRDP 8-Core Runner Summary"
-msgstr "BCM6856 XRDP 8 核 Runner 运行概览"
-
-msgid "BCM68560_B1 Hardware Offload & XRDP Fastpath"
-msgstr "BCM68560_B1 硬件卸载与 XRDP 极速转发说明"
 
 msgid "BCM68560_B1 XRDP Runner · %d / 8 cores active · NATC + CNPL + QM + L7 DPI + DoS Shield"
 msgstr "BCM68560_B1 XRDP Runner · %d / 8 核活跃 · NATC + CNPL + QM + L7 DPI + DoS 防护"
@@ -1535,9 +1454,6 @@ msgstr "已拉黑"
 msgid "Blocked by App / Domain Blacklist (dropped by fw4 / Runner L7 DPI)"
 msgstr "已被应用 / 域名黑名单阻断（由 fw4 / Runner L7 DPI 丢弃）"
 
-msgid "Blocked by App / Domain Blacklist (dropped by kernel DPI)"
-msgstr "已被应用/域名黑名单拦截（内核 DPI 直接丢弃）"
-
 msgid "Bridge Software Forwarding"
 msgstr "纯网桥转发"
 
@@ -1612,9 +1528,6 @@ msgstr "CIR %s / PIR %s (红包:%d)"
 
 msgid "CIR (kbps)"
 msgstr "承诺速率 CIR (kbps)"
-
-msgid "CNPL & QM Pipeline"
-msgstr "CNPL 与 QM 流水线"
 
 msgid "CNPL (Counter/Policer)"
 msgstr "CNPL（硬件计数器与限速器）"
@@ -1724,9 +1637,6 @@ msgstr "分类 / 应用分组"
 msgid "Category: %s"
 msgstr "分类: %s"
 
-msgid "Centrally manage Broadcom BCM685xx L2TPv2 / PPTP ASIC tunnel offload, dialer stack diagnostics, and on-chip crypto engine status."
-msgstr "集中管理 Broadcom BCM685xx 的 L2TPv2 / PPTP ASIC 隧道硬件卸载、拨号工具栈自检及片内加解密引擎状态。"
-
 msgid "Channel"
 msgstr "通道"
 
@@ -1786,9 +1696,6 @@ msgstr "已清除 BCM6856 UNIMAC 硬件镜像规则。"
 
 msgid "Cleared BCM6856 port mirror rules."
 msgstr "已清除 BCM6856 端口镜像规则。"
-
-msgid "Cleared all L2 CLE_IGR TCAM rules."
-msgstr "已清空所有 L2 CLE_IGR 二层 TCAM 规则。"
 
 msgid "Cleared all hardware CNPL port policers."
 msgstr "已清除所有端口的硬件 CNPL 限速器。"
@@ -1931,9 +1838,6 @@ msgstr "已配置的硬件整形器（%d）"
 msgid "Configured L2TP / PPTP Interfaces"
 msgstr "已配置的 L2TP / PPTP 接口"
 
-msgid "Configured PIE service/peak rate (1000 / 2500 Mbps)."
-msgstr "已配置 PIE 服务/峰值速率（1000 / 2500 Mbps）。"
-
 msgid "Configured VPN Dialer Interfaces"
 msgstr "已配置 VPN 拨号接口"
 
@@ -2021,17 +1925,11 @@ msgstr "Core 5 · 硬件 DoS 防护盾"
 msgid "Core 6 · M2U & Tunnels"
 msgstr "Core 6 · M2U 组播与隧道"
 
-msgid "Core 7 · PktGen Bench"
-msgstr "Core 7 · PktGen 压测引擎"
-
 msgid "Could not resolve NAS host."
 msgstr "无法解析 NAS 主机名。"
 
 msgid "Counter reset requested."
 msgstr "已请求重置外发计数器。"
-
-msgid "Counts 100% of hardware-offloaded upload & download bytes directly inside the BCM685xx Runner QM/CNPL ASIC across 31 bidirectional category/app buckets (slots 1..31), completely orthogonal to per-device HostPol speed limits. Click any row to inspect matching domains and devices."
-msgstr "由 Broadcom BCM685xx Runner QM/CNPL 硬件芯片在 31 个双向分类/应用槽位（1..31）中直接统计 100% 硬件卸载上下行真实字节数，与单设备 HostPol 限速完全正交独立。点击任意行可下钻查看对应域名与终端日志。"
 
 msgid "Create New App (enter name on right)"
 msgstr "新建应用（在右侧填名称）"
@@ -2240,9 +2138,6 @@ msgstr "默认调度"
 msgid "Default policy:"
 msgstr "默认策略："
 
-msgid "Default qdisc: %s"
-msgstr "默认队列规则：%s"
-
 msgid "Delay Hardware Flow Offload Until Classified"
 msgstr "识别完成前延迟硬件流表卸载"
 
@@ -2348,12 +2243,6 @@ msgstr "ASIC 硬件直通收包环路 (L3QM EPP_FIFO 4/5)"
 msgid "Direct PON optical WAN (pon0):"
 msgstr "光纤直连 PON 口（pon0）做 WAN："
 
-msgid "Direct PSE→GDMA All (mode 3)"
-msgstr "PSE 直通 GDMA 全部（模式 3）"
-
-msgid "Direct PSE→GDMA L2 (mode 2)"
-msgstr "PSE 直通 GDMA 二层（模式 2）"
-
 msgid "Direction"
 msgstr "方向"
 
@@ -2363,17 +2252,11 @@ msgstr "关闭"
 msgid "Disable 6RD DIP-Remap"
 msgstr "关闭 6RD DIP 重映射"
 
-msgid "Disable BCM6856 Runner Offload"
-msgstr "关闭 BCM6856 Runner 卸载"
-
 msgid "Disable ECN Decap Check"
 msgstr "关闭隧道解封 ECN 检查"
 
 msgid "Disable Force"
 msgstr "关闭强制"
-
-msgid "Disable Hardware PIE"
-msgstr "关闭硬件 PIE AQM"
 
 msgid "Disable Master Smart SQM service? All hardware rate limits and silent-block rules will pause."
 msgstr "确定关闭 Smart SQM 总开关？关闭后所有硬件限速与静默拉黑规则都将暂停。"
@@ -2389,9 +2272,6 @@ msgstr "已关闭（软件转发）"
 
 msgid "Disabled / Standby"
 msgstr "未启用 / 待机"
-
-msgid "Disabled Runner QM/CNPL Hardware PIE AQM."
-msgstr "已关闭 Runner QM/CNPL 硬件 PIE AQM。"
 
 msgid "Disabled Switch MIRE session #%d."
 msgstr "已关闭 Switch MIRE 会话 #%d。"
@@ -2618,9 +2498,6 @@ msgstr "启用"
 msgid "Enable 6RD DIP-Remap (/32)"
 msgstr "启用 6RD DIP 重映射 (/32)"
 
-msgid "Enable BCM6856 Runner Offload"
-msgstr "启用 BCM6856 Runner 卸载"
-
 msgid "Enable BCM6856 UNIMAC Hardware Port Mirroring"
 msgstr "启用 BCM6856 UNIMAC 硬件端口镜像"
 
@@ -2642,9 +2519,6 @@ msgstr "启用硬件行为审计引擎"
 msgid "Enable Hardware Flow Traffic Mirroring"
 msgstr "启用硬件加速连接流量镜像抓包"
 
-msgid "Enable Hardware PIE AQM"
-msgstr "启用硬件 PIE AQM"
-
 msgid "Enable Hardware QoS & Rate Limiting Service"
 msgstr "启用硬件流控与限速服务"
 
@@ -2662,9 +2536,6 @@ msgstr "启用 IPv6 硬件 NAT66 地址转换加速"
 
 msgid "Enable Kernel First-Packet DPI"
 msgstr "启用内核首包七层 DPI"
-
-msgid "Enable L2TPv2 / PPTP ASIC Tunnel Hardware Offload"
-msgstr "启用 L2TPv2 / PPTP 芯片硬件隧道卸载"
 
 msgid "Enable Master QoS"
 msgstr "启用 QoS 总开关"
@@ -2930,9 +2801,6 @@ msgstr "操作失败：%s"
 msgid "Fair All-Queue"
 msgstr "全队列公平"
 
-msgid "Fake-IP & DNS Protection Lock (198.18.0.0/15 Bypass)"
-msgstr "Fake-IP 与 DNS 防护锁（198.18.0.0/15 自动旁路）"
-
 msgid "Fallback WAN Device"
 msgstr "回退 WAN 端口设备"
 
@@ -2941,9 +2809,6 @@ msgstr "地址族"
 
 msgid "Fast-Path Smart Protections (nftables + ASIC)"
 msgstr "快路径智能保护（nftables + 硬件队列）"
-
-msgid "Fastpath QUIC (UDP/443) Drop / Downgrade Guard"
-msgstr "快转 QUIC (UDP/443) 丢弃/降级保护"
 
 msgid "Fault (%d)"
 msgstr "故障 (%d)"
@@ -3014,12 +2879,6 @@ msgstr "已关联硬件限速的单条连接数：%d 条（另外芯片已为【
 msgid "Flush All"
 msgstr "清空全部"
 
-msgid "Flush NATC Flow Table"
-msgstr "清空 NATC 硬件流表"
-
-msgid "Flushed all user L3 CLS TCAM rules."
-msgstr "已清空所有用户 L3 CLS TCAM 规则。"
-
 msgid "For new group, e.g., Intranet"
 msgstr "仅新建时生效，如：公司内网"
 
@@ -3056,18 +2915,6 @@ msgstr "全天时段：仅在所选星期全天 24 小时生效，其余日期�
 msgid "G %s · Y %s · R %s"
 msgstr "绿 %s · 黄 %s · 红 %s"
 
-msgid "GDMA2 RX Drop"
-msgstr "GDMA2 接收丢包"
-
-msgid "GDMA2 RX OK"
-msgstr "GDMA2 接收正常"
-
-msgid "GDMA2 RX OK / Drop"
-msgstr "GDMA2 接收正常 / 丢包"
-
-msgid "GDMA2 RX drops %d · IQ p2/total %d/%d"
-msgstr "GDMA2 接收丢包 %d · IQ p2/总计 %d/%d"
-
 msgid "Game"
 msgstr "游戏加速"
 
@@ -3098,14 +2945,8 @@ msgstr "常规上网流量"
 msgid "Generic Receive Offload"
 msgstr "通用接收聚合 (GRO)"
 
-msgid "Generic Receive Offload (GRO)"
-msgstr "通用接收合并卸载 (GRO)"
-
 msgid "Generic Segmentation Offload"
 msgstr "通用分段卸载 (GSO)"
-
-msgid "Generic Segmentation Offload (GSO)"
-msgstr "通用发送分段卸载 (GSO)"
 
 msgid "Global (mirror all hardware-offloaded flows)"
 msgstr "全局模式（镜像全部硬件流表流量）"
@@ -3236,9 +3077,6 @@ msgstr "硬件转发包数"
 msgid "HW IRQ (DMA SG)"
 msgstr "硬件中断 (零拷贝 SG)"
 
-msgid "HW LRO Active"
-msgstr "硬件 LRO 已激活"
-
 msgid "HW Offload"
 msgstr "硬件卸载"
 
@@ -3265,12 +3103,6 @@ msgstr "硬件规则 %d/16 · 命中 %d · FakeIP %d · 审计序号 %d"
 
 msgid "HW Shaper %s (burst %s)"
 msgstr "硬件端口整形 %s（突发 %s）"
-
-msgid "HW dropped: %d pkts (↑%d / ↓%d)"
-msgstr "硬件限速丢包：%d 包（↑%d / ↓%d）"
-
-msgid "HW limits: %d groups (%d dropped pkts)"
-msgstr "硬件应用限速：%d 组生效（限流丢包 %d 包）"
 
 msgid "Haier Appliance"
 msgstr "海尔家电"
@@ -3326,9 +3158,6 @@ msgstr "硬件引擎就绪"
 msgid "Hardware IPsec ESP Offload (BCM6856 Runner + 0x1fb70000)"
 msgstr "BCM6856 Runner 硬件 IPsec ESP 卸载 (0x1fb70000)"
 
-msgid "Hardware LRO debugfs (/sys/kernel/debug/ppe/lro) unavailable."
-msgstr "硬件 LRO debugfs（/sys/kernel/debug/ppe/lro）不可用。"
-
 msgid "Hardware MAC Rate Limit (Host Policing)"
 msgstr "整机 MAC 硬件限速弹窗"
 
@@ -3347,17 +3176,11 @@ msgstr "硬件卸载与 NATC 加速"
 msgid "Hardware Offload & Silicon Acceleration Settings"
 msgstr "硬件加速与芯片卸载设置"
 
-msgid "Hardware Offload & XRDP NATC Fastpath"
-msgstr "硬件卸载与 XRDP NATC 极速转发"
-
 msgid "Hardware Offload Active"
 msgstr "硬件卸载运行中"
 
 msgid "Hardware Only (No DPI)"
 msgstr "纯硬件模式（无 DPI）"
-
-msgid "Hardware PIE AQM Active"
-msgstr "硬件 PIE AQM 生效中"
 
 msgid "Hardware Pipeline"
 msgstr "硬件流水线"
@@ -3470,9 +3293,6 @@ msgstr "纯硬件模式：下发规则后将联动 dnsmasq nftset 与 nftables �
 msgid "Hardware-forwarded traffic is not mirrored; zero extra port or CPU overhead."
 msgstr "当前不复制硬件转发流量，网口与 CPU 零额外镜像开销。"
 
-msgid "Hash AQM Flow-Size Classifier: set=%s · mid=%d B · big=%d B · Mapped VoQs: %d"
-msgstr "Hash AQM 流大小分类器: set=%s · 中流阈值=%d B · 大流阈值=%d B · 已映射 VoQ=%d"
-
 msgid "Healthy"
 msgstr "健康"
 
@@ -3520,12 +3340,6 @@ msgstr "本机发包加速 (DMA LSO)"
 
 msgid "Host limits: %d/%d · DPI rules: %d · IFC VIP/User: %d/%d"
 msgstr "终端限速：%d/%d · DPI 规则：%d · IFC VIP/用户：%d/%d"
-
-msgid "HostPol HW"
-msgstr "HostPol 硬件统计"
-
-msgid "HostPol active: %d / %d devices"
-msgstr "HostPol 硬件生效：%d / %d 台设备"
 
 msgid "Hosts exempt from Elephant Flow & PPS Guard demotion (e.g. 192.168.2.88 192.168.2.99/32)."
 msgstr "配置不参与大象流与超包率降级的主机 IP 或 CIDR（如 192.168.2.88）。"
@@ -3848,12 +3662,6 @@ msgstr "KAT：%s · %s · 超时：%s"
 msgid "Keep unchanged"
 msgstr "留空不改写"
 
-msgid "Keeps proxy Fake-IP and DNS control flows on CPU so Mihomo/Clash/Sing-box never break under NATC fastpath."
-msgstr "将代理 Fake-IP 网段与 DNS 控制流保留在 CPU 路径，防止 Mihomo/Clash/Sing-box 在 NATC 硬件快转下断流或污染。"
-
-msgid "Keeps the device associated on Wi-Fi/Ethernet with its DHCP lease intact and never sends TCP RST or ICMP Reject. All upload and download data packets (IPv4/IPv6, DNS, transparent proxy, and existing hardware-offloaded flows) are silently dropped in both directions without consuming host rate-limiter slots. Caution: do not block your own management device."
-msgstr "保持设备 Wi-Fi/有线连接与 DHCP 租约不断开，且不发送 TCP RST 或 ICMP 拒绝报文；双向静默丢弃全部数据包（IPv4/IPv6、DNS、透明代理与既有卸载流），不占用终端限速槽位。请勿拉黑当前管理设备。"
-
 msgid "Kernel Crypto Priority Table (/proc/crypto)"
 msgstr "内核加密算法优先级表 (/proc/crypto)"
 
@@ -3896,23 +3704,11 @@ msgstr "关键词：%s ×"
 msgid "L2 Bridging Protection"
 msgstr "二层桥接防护"
 
-msgid "L2 CLE_IGR:"
-msgstr "二层 CLE_IGR:"
-
-msgid "L2/L3 Hardware Storm Control & Drop Counters"
-msgstr "L2/L3 硬件广播/未知单播风暴抑制与丢包统计"
-
 msgid "L2TP / PPTP ASIC Offload"
 msgstr "L2TP / PPTP 芯片卸载"
 
-msgid "L2TP slots: %d · PPTP slots: %d · EIF active flow refs: %d · Clear on free: %s"
-msgstr "L2TP 槽位: %d · PPTP 槽位: %d · EIF 活跃引用流: %d · 释放清表: %s"
-
 msgid "L3 %d / %d · L2 %d / %d"
 msgstr "三层 %d / %d · 二层 %d / %d"
-
-msgid "L3 CLS TCAM:"
-msgstr "L3 CLS TCAM:"
 
 msgid "L3 Routing Protection"
 msgstr "三层路由防护"
@@ -4058,17 +3854,8 @@ msgstr "实时 BCM6856 UNIMAC 端口队列、CAKE 与 CNPL 硬件限速状态"
 msgid "Live Broadcom BCM6856 ARMv8 AES-CE/PMULL/SHA2, ChaCha20-Poly1305 NEON, iproc-rng200 TRNG, Runner Core 6 VXLAN/GRE/MAP-T/M2U, and VPN interfaces."
 msgstr "实时查看博通 BCM6856 ARMv8 AES-CE/PMULL/SHA2、ChaCha20-Poly1305 NEON、iproc-rng200 真随机数、Runner Core 6 隧道与 VPN 接口状态。"
 
-msgid "Live Broadcom BCM6856 Runner Core 0 NATC offload, Fake-IP protection lock, fw4 flowtable, NIC ethtool features, TCP BBR, and RPS/XPS steering."
-msgstr "实时查看博通 BCM6856 Runner Core 0 NATC 卸载、Fake-IP 保护锁、fw4 流表、网卡 ethtool 特性、TCP BBR 与 RPS/XPS 多核分发。"
-
 msgid "Live Broadcom BCM68560_B1 Runner Core 1 tx_qos_engine, 96-slot CNPL trTCM hardware policers, 160-queue QM, FPM, SBPM, TCAM, and HASH telemetry."
 msgstr "实时监控博通 BCM68560_B1 Runner Core 1 tx_qos_engine、96 槽位 CNPL trTCM 硬件限速器、160 队列 QM、FPM、SBPM、TCAM 与 HASH 子系统。"
-
-msgid "Live Broadcom BCM685xx PPE1/Runner NATC flow table, ethtool NIC offload features, 10G/2.5G PCS link, FE/Runner QM/CNPL descriptor waterline, and RX IRQ steering telemetry."
-msgstr "实时查看 Broadcom BCM685xx PPE1/Runner NATC 流表、ethtool 网卡卸载特性、10G/2.5G PCS 链路、FE/Runner QM/CNPL 描述符水位与 RX IRQ 亲和性遥测。"
-
-msgid "Live Broadcom BCM685xx PPE1/Runner NATC flow table, ethtool NIC offload features, 32 KiB HW LRO, Runner QM/CNPL aging AQM, BBR, 10G/2.5G PCS link, and RX IRQ steering."
-msgstr "实时展示 Broadcom BCM685xx PPE1/Runner NATC 流表、NIC 卸载特性、32 KiB 硬件 LRO、Runner QM/CNPL 包老化 AQM、BBR、10G/2.5G PCS 链路及 RX 中断亲和。"
 
 msgid "Live Check"
 msgstr "实时检测"
@@ -4099,9 +3886,6 @@ msgstr "分组实时吞吐曲线"
 
 msgid "Live NI Hardware Port Queueing & Shaping"
 msgstr "NI 物理端口实时队列调度与整形状态"
-
-msgid "Live NIC Offload Features (ethtool -k)"
-msgstr "实时网卡卸载特性 (ethtool -k)"
 
 msgid "Live Netfilter DoS Rules (8 Rules)"
 msgstr "实时 Netfilter DoS 规则状态（8 条）"
@@ -4217,9 +4001,6 @@ msgstr "异常记录"
 msgid "Manage & apply the %d-app signature catalog (TLS SNI + dnsmasq nftset + ports), live OpenAppFilter byte-offset rules, dynamic anti-bufferbloat protections, and custom IPv6-suffix rules."
 msgstr "维护并一键套用 %d 款应用特征库（TLS SNI + dnsmasq 集合 + 端口）、在线编辑 OpenAppFilter 字节偏移规则、动态防膨胀保护及 IPv6 后缀自定义分级规则。"
 
-msgid "Manage Broadcom BCM685xx 16-type hardware DoS blocking, 256-entry L3 CLS TCAM ACL/PBR/CIDR rules, L2/L3 storm control, special-packet guard, and L2 CLE_IGR TCAM."
-msgstr "管理 Broadcom BCM685xx 16 类硬件防攻击拦截、256 条 L3 CLS TCAM 硬件防火墙/策略路由、L2/L3 风暴抑制、特殊控制报文防护及二层 CLE_IGR TCAM。"
-
 msgid "Manage NIC DMA LSO TX offload, VPN hardware offload entry, IPTV hardware multicast replication, and experimental ASIC acceleration switches."
 msgstr "统一管理网卡 DMA LSO 发包加速、VPN 硬件卸载入口、IPTV 硬件组播复制及芯片底层实验性加速开关。"
 
@@ -4282,9 +4063,6 @@ msgstr "命中应用 / 连接"
 
 msgid "Matched Hardware-Offloaded Flows"
 msgstr "已命中硬件加速连接"
-
-msgid "Matched connections (TLS SNI, QUIC (HTTP/3) SNI, HTTP Host, port/byte signatures, or dynamic BT/Elephant) are dropped immediately in kernel DPI (DoH-proof), existing offloaded sessions are cut off on apply, and none of the 14 custom group meter slots are consumed."
-msgstr "命中 TLS SNI、QUIC (HTTP/3) SNI、HTTP Host、端口/特征字节或动态 BT/大象流的连接会在内核 DPI 首包直接丢弃（无视 DoH），应用时切断既有卸载会话，且不占用 14 个自定义分组槽位。"
 
 msgid "Matched first by custom_oaf.cfg rule sharing overlapping domains"
 msgstr "由 custom_oaf.cfg 中存在重叠域名的规则优先命中"
@@ -4409,17 +4187,11 @@ msgstr "移动终端"
 msgid "Mobile Games"
 msgstr "热门手游"
 
-msgid "Mode: %s (min %d B, Q=%d, prio %d) · SG/Bounce: %d/%d · CPU Small/Overflow/NPU-FB: %d/%d/%d · KAT: %s (%d us) · kTLS: %s (TX %d / RX %d)"
-msgstr "模式：%s（门槛 %d B，队列 %d，优先级 %d）· SG/中转：%d/%d · CPU 小包/溢流/PE回退：%d/%d/%d · KAT：%s（%d µs）· kTLS：%s（TX %d / RX %d）"
-
 msgid "Mode: %s · 96 hardware token-bucket policers across 6 UNIMAC/PON ports."
 msgstr "模式：%s · 横跨 6 个 UNIMAC/PON 端口的 96 个硬件令牌桶限速器。"
 
 msgid "Mode: %s · ECN: %s"
 msgstr "模式: %s · ECN: %s"
-
-msgid "Mode: %s · Marked flows: %d · Use L3 CLS TCAM mirror=1 or flow <hidx> 1 in selective mode."
-msgstr "模式: %s · 已标记流数: %d · 选择性模式下可配合 L3 CLS TCAM mirror=1 或单流 MRR_EN 精准镜像。"
 
 msgid "Module params: CSUM %s · TSO %s · TSO6 %s"
 msgstr "模块参数: CSUM %s · TSO %s · TSO6 %s"
@@ -4501,12 +4273,6 @@ msgstr "NATC 命中 %s · FakeIP 锁 %s · 设备限速 %d/%d"
 
 msgid "NATC Hits: %s · Misses: %s · Policy: FakeIP=%s IPv6=%s"
 msgstr "NATC 命中：%s · 未命中：%s · 策略：FakeIP=%s IPv6=%s"
-
-msgid "NATC Hits: %s · Misses: %s · XRDP Fastpath: %s · Features: %s"
-msgstr "NATC 命中：%s · 未命中：%s · XRDP 快转：%s · 特性位：%s"
-
-msgid "NATC IPv6 Hardware Fastpath"
-msgstr "NATC IPv6 硬件快转"
 
 msgid "NATC Offload & Tuning"
 msgstr "NATC 硬件卸载与调优"
@@ -4613,9 +4379,6 @@ msgstr "尚未在 /etc/config/network 中配置 L2TP 或 PPTP 接口。"
 msgid "No L2TP or PPTP interfaces configured in /etc/config/network yet. Go to Network → Interfaces to add one with the L2TP or PPTP protocol."
 msgstr "尚未在 /etc/config/network 中配置 L2TP 或 PPTP 接口。请前往【网络 → 接口】添加新接口并选择 L2TP 或 PPTP 协议。"
 
-msgid "No L3 CLS TCAM rules active (rows 0..15 & 128..143 reserved for tunnels)."
-msgstr "当前无生效的 L3 CLS TCAM 规则（0..15 与 128..143 行保留给隧道引擎）。"
-
 msgid "No L7 DPI or nftables classification hits yet. Open a game, video, or website to watch real-time per-app hits appear here."
 msgstr "暂未捕获到七层 DPI 或分级规则命中；打开游戏、视频或网页后，这里将实时滚动展示各应用命中胶囊。"
 
@@ -4634,9 +4397,6 @@ msgstr "未连接"
 msgid "No PCS ports reported."
 msgstr "未检测到 PCS 端口数据。"
 
-msgid "No RPS/XPS device queues reported."
-msgstr "未检测到 RPS/XPS 设备队列。"
-
 msgid "No RX steering interfaces reported."
 msgstr "未检测到 RX 分流接口数据。"
 
@@ -4651,12 +4411,6 @@ msgstr "当前未安装任何 BCM6856 UNIMAC tc mirred 镜像规则。"
 
 msgid "No active IFC slots match the current filter."
 msgstr "当前筛选条件下无活跃 IFC 槽位。"
-
-msgid "No active L2 CLE_IGR rules (slot 0 reserved by kernel)."
-msgstr "当前无生效的 L2 CLE_IGR 规则（0 号槽位由内核保留）。"
-
-msgid "No active L2TP / PPTP hardware offload slots. Once a plaintext L2TPv2 or PPTP tunnel connects and forwards traffic, allocated Control / Content / EIF slots appear here in real time."
-msgstr "当前没有活跃的 L2TP / PPTP 硬件卸载槽位。建立明文 L2TPv2 或 PPTP 隧道并产生转发流量后，此处会实时显示分配的控制表 / 头模板 / EIF 槽位。"
 
 msgid "No active WireGuard, TUN/TAP, L2TP, PPTP, GRE, or VXLAN interfaces detected."
 msgstr "当前未检测到活跃的 WireGuard、TUN/TAP、L2TP、PPTP、GRE 或 VXLAN 隧道接口。"
@@ -4949,9 +4703,6 @@ msgstr "操作失败"
 msgid "Optional"
 msgstr "可选"
 
-msgid "Optional Runner QM/CNPL0 single-queue hardware TRTCM pacing (0% CPU, preserves PPE offload). Leave empty when using a large-buffer switch with 802.3x PAUSE (e.g. Zyxel XS1930). Useful when a shallow-buffer switch shares a 10G port between 10G wired peers (Queue 0, unlimited) and a 2.5G AP/VLAN routed to another queue (e.g. Queue 1 at 2500000 kbps)."
-msgstr "可选的 Runner QM/CNPL0 单队列硬件 TRTCM 整形（0 CPU 占用，保持 PPE 硬件卸载）。若下联大缓存且支持规范 802.3x 流控的交换机（如合勤 XS1930）请留空。仅在浅缓存交换机共享 10G 口时使用：有线 10G 设备走队列 0 不限速，外置 2.5G AP/VLAN 流量分到队列 1 做 2500000 kbps 线速平滑。"
-
 msgid "Optional WebDAV password"
 msgstr "可选 WebDAV 密码"
 
@@ -4966,9 +4717,6 @@ msgstr "可选：补充该应用的其他 CDN / PCDN 域名并入同一硬件限
 
 msgid "Optional: add extra domains to block together with the selected apps"
 msgstr "可选：补充需要一并拉黑拦截的自定义域名"
-
-msgid "Optionally drops QUIC UDP/443 in fastpath to force TLS/TCP fallback for strict proxy or L7 DPI inspection."
-msgstr "可选在硬件快转中丢弃 QUIC UDP/443 迫使回落至 TLS/TCP，以便严格代理或 L7 DPI 审查。"
 
 msgid "Optionally logs deduplicated LAN DNS domain lookups into the behavior ring (useful for non-TLS/DoH clients)."
 msgstr "可选将局域网终端的明文 DNS 解析按 60 秒去重后记入审计日志环。"
@@ -5000,38 +4748,11 @@ msgstr "PCS 端口"
 msgid "PCS link telemetry is not available on this kernel."
 msgstr "当前内核未提供 PCS 链路遥测数据。"
 
-msgid "PFC Enabled"
-msgstr "PFC 已启用"
-
-msgid "PFC Off"
-msgstr "关闭 PFC"
-
-msgid "PFC On (TX+RX)"
-msgstr "开启 PFC (收+发)"
-
-msgid "PFC command failed: %s"
-msgstr "PFC 指令失败: %s"
-
-msgid "PIE Active (cm_sel=1)"
-msgstr "PIE 生效中 (cm_sel=1)"
-
-msgid "PIE VoQ"
-msgstr "PIE 队列"
-
-msgid "PIE command failed: %s"
-msgstr "PIE 指令失败: %s"
-
 msgid "PIR"
 msgstr "PIR 峰值速率"
 
 msgid "PIR (kbps)"
 msgstr "峰值速率 PIR (kbps)"
-
-msgid "PPE1 / Runner NATC Active"
-msgstr "PPE1 / Runner NATC 运行中"
-
-msgid "PPE1: %s · Runner NATC: %s · SRAM %s / %s · DRAM %s / %s"
-msgstr "PPE1：%s · Runner NATC：%s · SRAM %s / %s · DRAM %s / %s"
 
 msgid "PPS Guard"
 msgstr "包率护栏"
@@ -5233,9 +4954,6 @@ msgstr "限速器 %d"
 
 msgid "Policy Action"
 msgstr "策略动作"
-
-msgid "Policy Control"
-msgstr "策略控制项"
 
 msgid "Port"
 msgstr "端口"
@@ -5504,17 +5222,11 @@ msgstr "系统内存：共 %d MiB · 当前可用 %d MiB · 安全推荐 ≤ %d 
 msgid "RFC 3164 · Text"
 msgstr "RFC 3164 · 文本"
 
-msgid "RFS %s"
-msgstr "RFS %s"
-
 msgid "RFS Off"
 msgstr "RFS 关闭"
 
 msgid "RPC failed"
 msgstr "RPC 调用失败"
-
-msgid "RPS CPUs Mask"
-msgstr "RPS CPU 掩码"
 
 msgid "RPS Flow Count"
 msgstr "RPS 流表数"
@@ -5542,9 +5254,6 @@ msgstr "接收 / 发送"
 
 msgid "RX / TX Volume"
 msgstr "接收 / 发送流量"
-
-msgid "RX Checksum Offload"
-msgstr "接收校验和卸载 (RX CSUM)"
 
 msgid "RX IRQ Affinity & RPS / RFS Steering"
 msgstr "RX IRQ 亲和性与 RPS / RFS 分流"
@@ -5687,9 +5396,6 @@ msgstr "确认删除拉黑规则「%s」并恢复访问吗？"
 msgid "Remove silent-block rule for \"%s\" (%s) and restore network access?"
 msgstr "确定删除设备「%s」（%s）的静默拉黑规则并恢复联网？"
 
-msgid "Removed L3 CLS TCAM rule."
-msgstr "已删除 L3 CLS TCAM 硬件规则。"
-
 msgid "Removed block rule \"%s\" and restored access."
 msgstr "已移除拉黑规则「%s」并恢复连接访问。"
 
@@ -5755,9 +5461,6 @@ msgstr "清零 LRO 计数"
 
 msgid "Reset Now"
 msgstr "立即重置"
-
-msgid "Reset Runner QM/CNPL PIE hardware defaults."
-msgstr "已恢复 Runner QM/CNPL PIE 硬件默认参数。"
 
 msgid "Reset Time Slice"
 msgstr "还原时段缩放"
@@ -6002,9 +5705,6 @@ msgstr "SBPM（片上 SRAM 缓冲池）"
 msgid "SG %s · Bounce %s"
 msgstr "SG %s · 缓冲拷贝 %s"
 
-msgid "SMP Packet Steering (RPS / XPS on Cortex-A53)"
-msgstr "Cortex-A53 多核数据包分发 (RPS / XPS)"
-
 msgid "SNI"
 msgstr "SNI"
 
@@ -6119,9 +5819,6 @@ msgstr "保存中…"
 msgid "Scaled crypto clock to %d MHz (10x NIST KAT verified)."
 msgstr "已将密码引擎主频调整至 %d MHz（已通过 10 次 NIST KAT 校验）。"
 
-msgid "Scatter-Gather"
-msgstr "分散聚集 (SG)"
-
 msgid "Scenario \"%s\" applied to DPI, nftables, and 8-VoQ Runner QM/CNPL/ETS scheduler."
 msgstr "场景预设“%s”已下发至 DPI、nftables 及 8 队列 Runner QM/CNPL/ETS 调度器。"
 
@@ -6187,9 +5884,6 @@ msgstr "所选设备近期明细（联动预览）"
 
 msgid "Selected path is not a valid writable USB mount"
 msgstr "所选路径不是有效的可写 USB 挂载点"
-
-msgid "Selective (per-flow MRR_EN & L3 CLS TCAM mirror=1 only)"
-msgstr "选择性模式（仅镜像单流 MRR_EN 或 L3 CLS TCAM mirror=1 命中流）"
 
 msgid "Selective Per-Flow (%d flows marked)"
 msgstr "单流精准镜像（已标记 %d 条流）"
@@ -6380,9 +6074,6 @@ msgstr "待镜像源端口"
 msgid "Source: %s"
 msgstr "识别来源：%s"
 
-msgid "SpecPkt / ARP:"
-msgstr "特殊报文 / ARP:"
-
 msgid "Special-Packet Guard & Hardware ARP Filter"
 msgstr "特殊控制报文防护与硬件 ARP 过滤"
 
@@ -6419,9 +6110,6 @@ msgstr "行情交易与网银支付"
 msgid "Stopped"
 msgstr "已停止"
 
-msgid "Storm Control:"
-msgstr "风暴抑制:"
-
 msgid "Strict BT / WebRTC / UDP P2P Auto-Demotion"
 msgstr "严格防 BT / WebRTC / UDP P2P 自动降级"
 
@@ -6442,9 +6130,6 @@ msgstr "监控调度"
 
 msgid "Supports up to 32 LAN devices with independent rate limits or traffic counters (each device gets dedicated hardware upload and download accounting channels)."
 msgstr "最多同时支持 32 台局域网设备独立限速或统计流量（每台设备自动分配独立的上传与下载硬件统计通道）。"
-
-msgid "Switch CLE_IGR Hardware TCAM (Slots 1 ~ 31)"
-msgstr "Switch CLE_IGR 二层硬件 TCAM（槽位 1 ~ 31）"
 
 msgid "Switch MIRE Hardware Port Mirror Sessions (0 ~ 3)"
 msgstr "Switch MIRE 二层硬件端口镜像会话（0 ~ 3）"
@@ -6484,9 +6169,6 @@ msgstr "TCP（指定端口 / 端口段）"
 
 msgid "TCP + UDP (Specific Ports / Ranges)"
 msgstr "TCP + UDP（指定端口 / 端口段）"
-
-msgid "TCP Congestion Control:"
-msgstr "TCP 拥塞控制："
 
 msgid "TCP FIN Flood (forged connection teardown packets)"
 msgstr "TCP FIN 洪水攻击（大量伪造断开连接请求）"
@@ -6539,9 +6221,6 @@ msgstr "IPv4 TCP 分段卸载 (TSO)"
 msgid "TCP Segmentation Offload (IPv6)"
 msgstr "IPv6 TCP 分段卸载 (TSO6)"
 
-msgid "TCP Segmentation Offload (TSO)"
-msgstr "TCP 发送分段卸载 (TSO)"
-
 msgid "TCP Short Header (corrupted header < 20 bytes)"
 msgstr "TCP 头部过短畸形包（不足 20 字节的损坏包）"
 
@@ -6580,9 +6259,6 @@ msgstr "TR-471 测速"
 
 msgid "TX %s · RX %s · 802.3x Pause %s/%s"
 msgstr "发送 %s · 接收 %s · 802.3x Pause %s/%s"
-
-msgid "TX Checksum Offload"
-msgstr "发送校验和卸载 (TX CSUM)"
 
 msgid "TX Only"
 msgstr "仅发送 (TX)"
@@ -6683,9 +6359,6 @@ msgstr "时间线图"
 msgid "Timestamps ▸"
 msgstr "查看时间点 ▸"
 
-msgid "Tip: Clicking Q6 / Q2 / Q0 writes the upper ct->mark bits in BCM6856 Runner Core 2 L7 DPI and seamlessly re-installs the flow into Runner NATC hardware with the new queue. Hardware-offloaded flows show cumulative conntrack counters synced periodically; live rate reflects conntrack byte deltas."
-msgstr "提示：点击 Q6 / Q2 / Q0 会实时改写内核 ct->mark 高位并无缝重新下发到 Runner NATC 硬件流表。已进入硬件卸载的连接按周期同步累计计数，实时速率由相邻两次刷新字节差值计算。"
-
 msgid "Tip: Pure hardware QoS mode (BCM6856 Runner Core 2 L7 DPI not loaded). Use Game boost or Limit for hardware console UDP priority and ASIC MAC Host Policing."
 msgstr "提示：当前为纯硬件流控模式（未加载 BCM6856 Runner Core 2 L7 DPI）。可直接使用「游戏」一键主机 UDP 加速或「限速」配置 ASIC 硬件 MAC 限速。"
 
@@ -6722,17 +6395,11 @@ msgstr "当前主力：%s（%s）"
 msgid "Top: %s (%d)"
 msgstr "最活跃：%s (%d)"
 
-msgid "Total / Dropped Pkts"
-msgstr "总报文 / 硬件丢包"
-
 msgid "Total ASIC"
 msgstr "芯片总流量"
 
 msgid "Total DL"
 msgstr "累计下行"
-
-msgid "Total Dropped Packets"
-msgstr "累计丢弃包数"
 
 msgid "Total FE Input Queue Count"
 msgstr "FE 总输入队列计数"
@@ -6763,12 +6430,6 @@ msgstr "共 %d 条事件（命中应用 %d 条）"
 
 msgid "Total: %s"
 msgstr "合计：%s"
-
-msgid "Tracks full wire-speed upload & download bytes via BCM6856 Runner QM/CNPL0/Runner QM/CNPL1 64-bit hardware accounting (ACNT_G0) merged with first-packet DPI across 31 bidirectional category/app buckets (groups 1..31), at 0% steady-state CPU."
-msgstr "通过 BCM6856 Runner QM/CNPL0/Runner QM/CNPL1 64 位硬件统计（ACNT_G0）与首包 DPI 融合，在稳态 0% CPU 下按 31 个双向分类/应用分组（1..31）追踪线速上下行全量字节。"
-
-msgid "Tracks upload & download bytes via BCM6856 Runner Core 2 L7 DPI group meters across 31 bidirectional category/app buckets (groups 1..31), independent of per-device host limits. Click any row to inspect matching domains and devices."
-msgstr "通过 BCM6856 Runner Core 2 L7 DPI 在 31 个双向分类/应用分组（1..31）中统计上下行字节，独立于终端限速；点击任意行可查看匹配域名与设备。"
 
 msgid "Traffic"
 msgstr "流量"
@@ -6887,17 +6548,11 @@ msgstr "未命名设备"
 msgid "Unsupported"
 msgstr "不支持"
 
-msgid "Unused WAN IPTV Multicast Dropped in Runner NATC"
-msgstr "未使用 WAN IPTV 组播已在 Runner NATC 硬件丢弃"
-
 msgid "Up"
 msgstr "已连接"
 
 msgid "Updated %s"
 msgstr "更新于 %s"
-
-msgid "Updated 2.5G 802.1Qbb PFC mode: %s"
-msgstr "已更新 2.5G 802.1Qbb PFC 模式: %s"
 
 msgid "Updated 6RD DIP-Remap hardware config."
 msgstr "已更新 6RD 目的 IP 硬件重映射配置。"
@@ -7034,17 +6689,11 @@ msgstr "外网 DSCP 清洗"
 msgid "WAN Device (auto / eth0 / pppoe-wan)"
 msgstr "WAN 网卡（auto / eth0 / pppoe-wan）"
 
-msgid "WAN Multicast Dropped (HW)"
-msgstr "WAN 组播已硬件丢弃"
-
 msgid "WAN Not in Flowtable"
 msgstr "WAN 未加入流表"
 
 msgid "WRED"
 msgstr "WRED"
-
-msgid "WRED Only"
-msgstr "仅 WRED 生效"
 
 msgid "Waiting"
 msgstr "等待流量"
@@ -7120,12 +6769,6 @@ msgstr "Wi-Fi 发送加速 (WFO)"
 
 msgid "Windows PC"
 msgstr "Windows 电脑"
-
-msgid "XPS CPUs Mask"
-msgstr "XPS 发送核掩码"
-
-msgid "XRDP Fastpath Policy & TCP Congestion Control (BBR)"
-msgstr "XRDP 快转策略与 TCP 拥塞控制 (BBR)"
 
 msgid "XRDP Hardware Subsystems (QM / FPM / SBPM / TCAM / HASH)"
 msgstr "XRDP 硬件子系统 (QM / FPM / SBPM / TCAM / HASH)"
@@ -7289,15 +6932,6 @@ msgstr "金融与证券"
 msgid "fnOS NAS"
 msgstr "飞牛 NAS"
 
-msgid "fw4 flowtable: %s · SW offload: %s · HW offload: %s · FullCone: %s · WAN: %s"
-msgstr "fw4 流表：%s · 软件卸载：%s · 硬件卸载：%s · FullCone：%s · WAN：%s"
-
-msgid "fw4 ft: %s · bridge fb: %s · FullCone: %s · Unbind age: %s · SRCMAC: %s"
-msgstr "fw4 ft：%s · bridge fb：%s · FullCone：%s · 解绑老化：%s · SRCMAC：%s"
-
-msgid "fw4 ft: %s · fb: %s · srcmac: %s"
-msgstr "fw4 ft：%s · fb：%s · srcmac：%s"
-
 msgid "hits"
 msgstr "次"
 
@@ -7421,12 +7055,8 @@ msgstr "↑ 上行：%s"
 msgid "↓ Download: %s"
 msgstr "↓ 下行：%s"
 
-msgid "Forwarding & Runner Offload"
-msgstr "硬件转发与 Runner 卸载"
-
 msgid "Hardware Pipeline (CNPL/QM)"
 msgstr "硬件流水线 (CNPL / QM)"
-
 
 # BCM68560_B1 hardware QoS / Security / Behavior Audit alignment
 
@@ -8659,3 +8289,21 @@ msgstr "nftables 应用计量计数器当前不可用"
 
 msgid "tc clsact / mirred"
 msgstr "tc clsact / mirred 软件镜像"
+
+msgid "Core 7 · RSS RX Q1 (CPU1)"
+msgstr "Core 7 · RSS 接收队列 Q1 (CPU1)"
+
+msgid "Testing NAS…"
+msgstr "正在测试 NAS 连接…"
+
+msgid "Timed out waiting for WebDAV NAS test."
+msgstr "等待 WebDAV NAS 连接测试超时。"
+
+msgid "Failed to start WebDAV NAS connection test."
+msgstr "无法启动 WebDAV NAS 连接测试。"
+
+msgid "Not supported on BCM6856 hardware NATC"
+msgstr "BCM6856 硬件 NATC 不支持此操作"
+
+msgid "Audit or NAS configuration unavailable."
+msgstr "审计或 NAS 配置不可用。"

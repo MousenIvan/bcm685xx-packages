@@ -14,7 +14,7 @@ define Package/bcm6856-fxs-h248
   CATEGORY:=Network
   SUBMENU:=Telephony
   TITLE:=Lightweight pure-C H.248/MEGACO voice gateway daemon for BCM6856 FXS
-  DEPENDS:=@TARGET_bcmbca||@TARGET_bcm6856||@arm64 +kmod-bcm6856-fxs
+  DEPENDS:=@TARGET_bcmbca +kmod-bcm6856-fxs
 endef
 
 define Package/bcm6856-fxs-h248/description
@@ -60,7 +60,7 @@ define Package/bcm6856-fxs-h248/install
 	$(INSTALL_BIN) ./files/etc/init.d/bcm6856-fxs-h248 $(1)/etc/init.d/bcm6856-fxs-h248
 
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/iface
-	$(INSTALL_DATA) ./files/etc/hotplug.d/iface/90-bcm6856-fxs-h248 $(1)/etc/hotplug.d/iface/90-bcm6856-fxs-h248
+	$(INSTALL_BIN) ./files/etc/hotplug.d/iface/90-bcm6856-fxs-h248 $(1)/etc/hotplug.d/iface/90-bcm6856-fxs-h248
 
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 	$(INSTALL_DATA) ./files/lib/upgrade/keep.d/bcm6856-fxs-h248 $(1)/lib/upgrade/keep.d/bcm6856-fxs-h248

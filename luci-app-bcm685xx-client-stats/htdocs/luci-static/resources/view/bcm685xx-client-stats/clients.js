@@ -80,6 +80,23 @@ return view.extend({
 		var hwOnly = false;
 		var rxHistory = [0, 0];
 		var txHistory = [0, 0];
+		var inFlight = false;
+
+		function recordHistorySample(statsObj) {
+			var hosts = (statsObj && statsObj.hosts) || {};
+			var sumRxBps = 0;
+			var sumTxBps = 0;
+			Object.keys(hosts).forEach(function (m) {
+				var st = hosts[m];
+				if (!st) return;
+				sumRxBps += (Number(st.rx_rate) || 0) * 8;
+				sumTxBps += (Number(st.tx_rate) || 0) * 8;
+			});
+			rxHistory.push(sumRxBps);
+			txHistory.push(sumTxBps);
+			if (rxHistory.length > 24) rxHistory.shift();
+			if (txHistory.length > 24) txHistory.shift();
+		}
 
 		var kpiSlot = E('div', {});
 		var tableSlot = E('div', {});
@@ -170,11 +187,6 @@ return view.extend({
 					hwOffload: hwOffload
 				});
 			});
-
-			rxHistory.push(sumRxBps);
-			txHistory.push(sumTxBps);
-			if (rxHistory.length > 24) rxHistory.shift();
-			if (txHistory.length > 24) txHistory.shift();
 
 			var filtered = clients.filter(function (c) {
 				if (hwOnly && !c.hwOffload)
@@ -302,18 +314,28 @@ return view.extend({
 			dom.content(tableSlot, contentKids);
 		}
 
-		function refresh() {
+		function refresh(force) {
+			if (inFlight)
+				return Promise.resolve();
+			if (!force && typeof document !== 'undefined' && document.hidden)
+				return Promise.resolve();
+			inFlight = true;
 			return Promise.all([
 				callStats().catch(function () { return {}; }),
 				callHostHints().catch(function () { return {}; })
 			]).then(function (res) {
+				inFlight = false;
 				curData.stats = res[0] || {};
 				curData.hints = res[1] || {};
+				recordHistorySample(curData.stats);
 				draw();
+			}).catch(function () {
+				inFlight = false;
 			});
 		}
 
-		var btnReset = ui.button(_('Reset Counters'), {
+		var canWrite = L.hasViewPermission();
+		var btnReset = canWrite ? ui.button(_('Reset Counters'), {
 			icon: 'refresh',
 			small: true,
 			onClick: function () {
@@ -321,19 +343,19 @@ return view.extend({
 					rxHistory = [0, 0];
 					txHistory = [0, 0];
 					luciUi.addNotification(null, E('p', _('Session client traffic counters reset.')), 'info');
-					return refresh();
+					return refresh(true);
 				}, function (err) {
 					luciUi.addNotification(null, E('p', String(err && err.message ? err.message : err)), 'error');
 				});
 			}
-		});
+		}) : null;
 
 		var root = ui.page([
 			ui.header(_('Client Traffic & Hardware Offload'), {
 				icon: 'activity',
 				subtitle: _('Real-time per-client throughput, session traffic, active flows, and Broadcom BCM6856 NATC hardware offload status.'),
 				badges: [badgeSlot],
-				actions: [btnReset]
+				actions: btnReset ? [btnReset] : []
 			}),
 			kpiSlot,
 			ui.card(_('Active Clients'), [
@@ -345,9 +367,31 @@ return view.extend({
 			], { icon: 'network' })
 		]);
 
+		var cleaned = false;
+		var pollFn = null;
+		function cleanup() {
+			if (cleaned)
+				return;
+			cleaned = true;
+			if (pollFn)
+				poll.remove(pollFn);
+			if (typeof window !== 'undefined' && window.removeEventListener)
+				window.removeEventListener('pagehide', cleanup);
+		}
+		if (typeof window !== 'undefined' && window.addEventListener)
+			window.addEventListener('pagehide', cleanup);
+
+		recordHistorySample(curData.stats);
 		draw();
-		poll.add(refresh, 3);
-		ui.onVisible(root, refresh);
+		pollFn = function () {
+			if (!root.isConnected) {
+				cleanup();
+				return Promise.resolve();
+			}
+			return refresh(false);
+		};
+		poll.add(pollFn, 3);
+		ui.onVisible(root, function () { refresh(true); });
 
 		return root;
 	},

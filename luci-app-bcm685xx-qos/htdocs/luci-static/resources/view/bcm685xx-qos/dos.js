@@ -5,7 +5,6 @@
 'require form';
 'require ui as luciUi';
 'require uci';
-'require bcm685xx-ui.ui as ui';
 'require bcm685xx-qos.common as q';
 'require bcm685xx-qos.rnr_hook as rnrHook';
 
@@ -750,7 +749,7 @@ return view.extend({
 				var bytes = Number(live.bytes || 0);
 				return E('tr', {}, [
 					E('td', { class: 'bcm-qos-mono' }, [meta.id]),
-					E('td', {}, [live.label ? _(live.label) : meta.label]),
+					E('td', {}, [meta.label]),
 					E('td', {}, [statusBadge]),
 					E('td', { class: 'bcm-qos-mono', style: drops > 0 ? 'color:var(--bcm-qos-warn);font-weight:600' : '' }, [fmtNum(drops)]),
 					E('td', { class: 'bcm-qos-mono' }, [q.formatBytes(bytes)])

@@ -11,7 +11,7 @@ MSD_STATE_DIR="/var/run/bcm685xx-iptv-msd"
 STATE_DIR="/var/run/bcm685xx-iptv"
 
 start_proxy_instance() {
-	local args_file="$STATE_DIR/.proxy_args" arg cmd_bin=""
+	local args_file="$STATE_DIR/.proxy_args.$$" arg cmd_bin=""
 	mkdir -p "$MSD_STATE_DIR" "$STATE_DIR"
 	"$APPLY_BIN" proxy_args > "$args_file" 2>/dev/null || true
 	if [ ! -s "$args_file" ]; then
@@ -28,13 +28,16 @@ start_proxy_instance() {
 
 	procd_open_instance "iptv_proxy"
 	procd_set_param command "$cmd_bin"
-	sed -n '2,$p' "$args_file" | while IFS= read -r arg; do
-		[ -n "$arg" ] && printf '%s\n' "$arg"
-	done > "$args_file.tail"
+	sed -n '2,$p' "$args_file" > "$args_file.tail"
 	while IFS= read -r arg; do
 		[ -n "$arg" ] && procd_append_param command "$arg"
 	done < "$args_file.tail"
 	rm -f "$args_file" "$args_file.tail"
+	case "$cmd_bin" in
+		*/msd_lite)
+			[ -f "$STATE_DIR/msd_lite.conf" ] && procd_set_param file "$STATE_DIR/msd_lite.conf"
+			;;
+	esac
 	procd_set_param limits nofile="65535 65535"
 	procd_set_param respawn 3600 3 5
 	procd_set_param stdout 0
@@ -76,7 +79,6 @@ stop_service() {
 }
 
 reload_service() {
-	stop
 	start
 }
 

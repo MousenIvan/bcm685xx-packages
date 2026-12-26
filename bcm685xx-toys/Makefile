@@ -113,10 +113,11 @@ define Package/bcm685xx-mwan-tcn/install
 endef
 
 define Package/bcm685xx-fault-logd/install
-	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config $(1)/etc/bcm685xx
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config $(1)/etc/bcm685xx $(1)/lib/upgrade/keep.d
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/bcm685xx-fault-logd $(1)/usr/sbin/bcm685xx-fault-logd
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/files/bcm685xx-fault-logd.init $(1)/etc/init.d/bcm685xx-fault-logd
 	$(INSTALL_CONF) $(PKG_BUILD_DIR)/files/bcm685xx_fault_log.config $(1)/etc/config/bcm685xx_fault_log
+	$(INSTALL_DATA) $(PKG_BUILD_DIR)/files/lib/upgrade/keep.d/bcm685xx-fault-logd $(1)/lib/upgrade/keep.d/bcm685xx-fault-logd
 endef
 
 $(eval $(call BuildPackage,bcm685xx-iptv-msd))

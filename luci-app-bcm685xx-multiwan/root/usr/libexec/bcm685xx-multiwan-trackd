@@ -4,7 +4,7 @@
 // & fake-up hardware flow eviction daemon for BCM6856 Multi-WAN v2.0.
 'use strict';
 
-import { access, mkdir, popen, readfile, readlink, rename, stat, unlink, writefile } from 'fs';
+import { access, chmod, mkdir, open, popen, readfile, readlink, rename, stat, unlink, writefile } from 'fs';
 import { cursor } from 'uci';
 import * as topo from 'bcm685xx.multiwan_topo';
 import * as hw from 'bcm685xx.multiwan_hw';
@@ -17,6 +17,88 @@ const APPLY_BIN = '/usr/libexec/bcm685xx-multiwan-apply';
 const TRIGGER_PATH = topo.STATE_DIR + '/probe.trigger';
 const AP_RELOAD_PATH = topo.STATE_DIR + '/autopilot.reload';
 const MY_PID = readlink('/proc/self') || ('' + time());
+
+let sig_force_probe = false;
+let sig_reload_cfg = false;
+let sig_terminate = false;
+
+signal('SIGUSR1', function() {
+	sig_force_probe = true;
+});
+signal('SIGHUP', function() {
+	sig_reload_cfg = true;
+	sig_force_probe = true;
+});
+signal('SIGTERM', function() {
+	sig_terminate = true;
+});
+signal('SIGINT', function() {
+	sig_terminate = true;
+});
+
+function resolve_tcn_bin() {
+	if (access(learn.TCN_BIN, 'x'))
+		return learn.TCN_BIN;
+	if (access('/usr/bin/bcm685xx-mwan-tcn', 'x'))
+		return '/usr/bin/bcm685xx-mwan-tcn';
+	return null;
+}
+
+let dns_v4_cache = {};
+
+function resolve_host_ipv4(host, timeout_sec) {
+	let h = trim('' + (host ?? ''));
+	if (h == '')
+		return null;
+	if (topo.valid_ipv4(h))
+		return h;
+	let now = time();
+	let cached = dns_v4_cache[h];
+	if (cached && (now - cached.ts) < 300)
+		return cached.ip;
+	let vdom = catalog_mod.valid_domain(h);
+	if (!vdom || !match(vdom, /^[A-Za-z0-9.-]+$/) || substr(vdom, 0, 1) == '-')
+		return null;
+	let ns_bin = access('/usr/bin/nslookup', 'x') ? '/usr/bin/nslookup'
+		: (access('/bin/nslookup', 'x') ? '/bin/nslookup' : null);
+	if (!ns_bin)
+		return null;
+	let tmo = '' + topo.clamp_int(timeout_sec || 2, 1, 5, 2);
+	let argv = access('/usr/bin/timeout', 'x') ? ['/usr/bin/timeout', tmo, ns_bin, vdom]
+		: (access('/bin/timeout', 'x') ? ['/bin/timeout', tmo, ns_bin, vdom] : [ns_bin, vdom]);
+	let p = popen(argv, 'r');
+	if (!p)
+		return null;
+	let seen_name = false;
+	let found = null;
+	let line;
+	while ((line = p.read('line')) != null) {
+		if (index(line, 'Name:') >= 0) {
+			seen_name = true;
+			continue;
+		}
+		if (!seen_name)
+			continue;
+		let m4 = match(line, /Address[^:]*:[ \t]*([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)/);
+		if (m4 && topo.valid_ipv4(m4[1])) {
+			found = m4[1];
+			break;
+		}
+	}
+	p.close();
+	if (found)
+		dns_v4_cache[h] = { ip: found, ts: now };
+	return found;
+}
+
+function interruptible_sleep(total_ms) {
+	let rem = total_ms;
+	while (rem > 0 && !sig_force_probe && !sig_terminate) {
+		let chunk = rem > 250 ? 250 : rem;
+		sleep(chunk);
+		rem -= chunk;
+	}
+}
 
 function ensure_dir(p) {
 	if (!access(p, 'r'))
@@ -44,26 +126,50 @@ function run_ping_probe(dev, target, timeout_sec) {
 	return track.parse_ping_output(out, rc);
 }
 
-function run_tcp_probe(src_ip, target, timeout_sec) {
+function run_tcp_probe(svc_id, dev, src_ip, mark_hex, target, timeout_sec) {
+	let tcn_bin = resolve_tcn_bin();
+	if (!tcn_bin)
+		return { ok: false, latency_ms: null, loss_pct: 100 };
 	let tp = track.parse_tcp_target(target);
-	let t0 = time();
-	let args = ['nc', '-z', '-w', '' + timeout_sec];
-	if (src_ip && src_ip != '') {
-		push(args, '-s');
-		push(args, src_ip);
-	}
-	push(args, tp.host);
-	push(args, '' + tp.port);
-	let rc = system(args);
-	let elapsed = (time() - t0) * 1000;
-	return {
-		ok: rc == 0,
-		latency_ms: rc == 0 ? elapsed : null,
-		loss_pct: rc == 0 ? 0 : 100
-	};
+	let dst_ip = resolve_host_ipv4(tp.host, timeout_sec);
+	if (!dst_ip)
+		return { ok: false, latency_ms: null, loss_pct: 100 };
+	let sip = topo.valid_ipv4(src_ip || '') || '';
+	let tmo_ms = topo.clamp_int((timeout_sec || 2) * 1000, 50, 5000, 2000);
+	let wan_tok = sprintf('%s:%s:%s:%s', svc_id || 'wan', dev || '', sip, mark_hex || '');
+	let p = popen([
+		tcn_bin, 'probe-tcp',
+		'--ip', dst_ip,
+		'--port', '' + tp.port,
+		'--timeout', '' + tmo_ms,
+		'--wan', wan_tok
+	], 'r');
+	if (!p)
+		return { ok: false, latency_ms: null, loss_pct: 100 };
+	let raw = p.read('all');
+	p.close();
+	if (!raw || trim(raw) == '')
+		return { ok: false, latency_ms: null, loss_pct: 100 };
+	try {
+		let parsed = json(raw);
+		if (parsed && parsed.ok && type(parsed.results) == 'array' && length(parsed.results) > 0) {
+			let res = parsed.results[0];
+			for (let r in parsed.results) {
+				if (r.id == svc_id) {
+					res = r;
+					break;
+				}
+			}
+			if (res && res.ok) {
+				let rtt = (res.rtt_ms != null) ? res.rtt_ms : 0.1;
+				return { ok: true, latency_ms: rtt, loss_pct: 0 };
+			}
+		}
+	} catch (e) {}
+	return { ok: false, latency_ms: null, loss_pct: 100 };
 }
 
-function probe_service(svc, nif, timeout_sec) {
+function probe_service(svc, meta, nif, timeout_sec) {
 	if (!nif || !nif.up)
 		return { link_up: false, ok: false, latency_ms: null, loss_pct: 100 };
 
@@ -82,7 +188,7 @@ function probe_service(svc, nif, timeout_sec) {
 	let any_ok = false;
 	for (let tgt in targets) {
 		let r = (svc.probe_method == 'tcp')
-			? run_tcp_probe(nif.ip4_addr, tgt, timeout_sec)
+			? run_tcp_probe(svc.id, l3_dev, nif.ip4_addr || '', (meta && meta.mark_hex) || '', tgt, timeout_sec)
 			: run_ping_probe(l3_dev, tgt, timeout_sec);
 		if (r.ok) {
 			any_ok = true;
@@ -102,13 +208,21 @@ function probe_service(svc, nif, timeout_sec) {
 
 function write_text_atomic(path, text) {
 	ensure_dir(topo.STATE_DIR);
-	let tmp = sprintf('%s.%s.tmp', path, MY_PID);
-	writefile(tmp, text);
-	rename(tmp, path);
+	let tmp = sprintf('%s.tmp.%s', path, MY_PID);
+	let w = writefile(tmp, text);
+	if (w == null || w != length(text)) {
+		unlink(tmp);
+		return false;
+	}
+	if (!rename(tmp, path)) {
+		unlink(tmp);
+		return false;
+	}
+	return true;
 }
 
 function write_json_atomic(path, payload) {
-	write_text_atomic(path, sprintf('%J\n', payload));
+	return write_text_atomic(path, sprintf('%J\n', payload));
 }
 
 function write_state(wans, pools, tcn_factors, events, running) {
@@ -125,9 +239,23 @@ function write_state(wans, pools, tcn_factors, events, running) {
 function apply_nft_batch(cmds) {
 	if (!cmds || length(cmds) == 0)
 		return 0;
+	ensure_dir(topo.STATE_DIR);
+	let lock_fd = open(topo.APPLY_LOCK_PATH, 'w', 0600);
+	if (lock_fd) {
+		chmod(topo.APPLY_LOCK_PATH, 0600);
+		if (!lock_fd.lock('x')) {
+			lock_fd.close();
+			lock_fd = null;
+		}
+	}
 	let batch_path = topo.STATE_DIR + '/learn_batch.nft';
-	write_text_atomic(batch_path, join('\n', cmds) + '\n');
-	let rc = system(['/usr/sbin/nft', '-f', batch_path]);
+	let rc = 1;
+	if (write_text_atomic(batch_path, join('\n', cmds) + '\n'))
+		rc = system(['/usr/sbin/nft', '-f', batch_path]);
+	if (lock_fd) {
+		lock_fd.lock('u');
+		lock_fd.close();
+	}
 	return rc;
 }
 
@@ -135,12 +263,14 @@ function run_tcn_infer(stdin_txt, do_train) {
 	if (!stdin_txt || stdin_txt == '')
 		return null;
 
-	if (!access(learn.TCN_BIN, 'x'))
+	let tcn_bin = resolve_tcn_bin();
+	if (!tcn_bin)
 		return null;
 	let in_path = topo.STATE_DIR + '/tcn.in';
-	write_text_atomic(in_path, stdin_txt);
+	if (!write_text_atomic(in_path, stdin_txt))
+		return null;
 	let cmd = sprintf('%s infer --state %s%s < %s 2>/dev/null',
-		learn.TCN_BIN,
+		tcn_bin,
 		shell_quote(learn.TCN_STATE_PATH),
 		do_train ? ' --train --max-load 0.35' : '',
 		shell_quote(in_path));
@@ -169,9 +299,10 @@ function run_multiwan_tcp_probe(dst_ip, port, wan_specs, timeout_ms) {
 	if (!dst_ip || !wan_specs || length(wan_specs) == 0)
 		return out;
 	let used_tcp = false;
-	if (access(learn.TCN_BIN, 'x')) {
+	let tcn_bin = resolve_tcn_bin();
+	if (tcn_bin) {
 		let argv = [
-			learn.TCN_BIN, 'probe-tcp',
+			tcn_bin, 'probe-tcp',
 			'--ip', '' + dst_ip,
 			'--port', '' + (port || 443),
 			'--timeout', '' + (timeout_ms || 900)
@@ -217,10 +348,13 @@ function run_multiwan_tcp_probe(dst_ip, port, wan_specs, timeout_ms) {
 }
 
 let one_shot = (ARGV[0] == '--once');
+if (!one_shot)
+	write_text_atomic(topo.TRACKD_PID_PATH, MY_PID + '\n');
 let state_wans = {};
 let state_pools = {};
 let state_tcn_factors = {};
 let state_events = [];
+let last_wan_ips = {};
 let prev_bytes = {};
 let prev_sample_ts = 0;
 let history_ring = [];
@@ -236,8 +370,37 @@ let wan_base_rtts = {};
 let last_tcn_info = null;
 let cached_catalog = null;
 let last_heavy_tel_ts = 0;
-let cached_fe_flows = { available: false, total: 0, ipv4: 0, ipv6: 0, bridge: 0, learned: 0, by_out: {}, by_in: {}, by_snat_ip: {} };
+let cached_fe_flows = { available: false, total: 0, ipv4: 0, ipv6: 0, bridge: 0, learned: 0, by_out: {}, by_in: {}, by_snat_ip: {}, entries: [] };
 let cached_ct_off = { total: 0, offload: 0, hw_offload: 0, by_reply_dst: {} };
+let prev_hw_tx_cookies = {};
+let prev_hw_rx_cookies = {};
+let hw_accum_bytes = {};
+
+function update_monotonic_hw_accum(sid, cur_tx_cookies, cur_rx_cookies) {
+	if (!exists(hw_accum_bytes, sid))
+		hw_accum_bytes[sid] = { rx: 0, tx: 0 };
+	let ptx = prev_hw_tx_cookies[sid] || {};
+	let prx = prev_hw_rx_cookies[sid] || {};
+	let ntx = {};
+	let nrx = {};
+	for (let ck in keys(cur_tx_cookies || {})) {
+		let v = cur_tx_cookies[ck] || 0;
+		let pv = exists(ptx, ck) ? ptx[ck] : 0;
+		if (v > pv)
+			hw_accum_bytes[sid].tx += (v - pv);
+		ntx[ck] = v;
+	}
+	for (let ck in keys(cur_rx_cookies || {})) {
+		let v = cur_rx_cookies[ck] || 0;
+		let pv = exists(prx, ck) ? prx[ck] : 0;
+		if (v > pv)
+			hw_accum_bytes[sid].rx += (v - pv);
+		nrx[ck] = v;
+	}
+	prev_hw_tx_cookies[sid] = ntx;
+	prev_hw_rx_cookies[sid] = nrx;
+	return hw_accum_bytes[sid];
+}
 
 /* Preserve existing event log & pool runtime state across daemon reloads. */
 let prev_disk = hw.read_trackd_state();
@@ -253,7 +416,7 @@ let prev_tel = hw.read_telemetry_state();
 if (prev_tel && type(prev_tel.history) == 'array')
 	history_ring = prev_tel.history;
 
-while (true) {
+while (!sig_terminate) {
 	let now = time();
 	let u = cursor();
 	let cfg = topo.load_config(u);
@@ -263,21 +426,29 @@ while (true) {
 		write_state(state_wans, state_pools, state_tcn_factors, state_events, false);
 		if (one_shot)
 			exit(0);
-		sleep(5000);
+		interruptible_sleep(5000);
 		continue;
 	}
 
 	let probe_int = g.probe_interval || 5;
 	let tel_int = g.telemetry_interval || 2;
-	let force_probe = !!access(TRIGGER_PATH, 'r');
-	if (force_probe)
+	if (sig_reload_cfg) {
+		sig_reload_cfg = false;
+		cached_catalog = null;
+		ap_state = autopilot.with_autopilot_lock(() => autopilot.load_autopilot_state()) || ap_state;
+		ap_dirty = false;
+		last_tel_ts = 0;
+	}
+	let force_probe = sig_force_probe || !!access(TRIGGER_PATH, 'r');
+	sig_force_probe = false;
+	if (access(TRIGGER_PATH, 'r'))
 		unlink(TRIGGER_PATH);
 
 	let do_probe = one_shot || force_probe || (last_probe_ts == 0) || ((now - last_probe_ts) >= probe_int);
 	let do_tel = one_shot || (last_tel_ts == 0) || ((now - last_tel_ts) >= tel_int);
 
 	if (!do_probe && !do_tel) {
-		sleep(1000);
+		interruptible_sleep(1000);
 		continue;
 	}
 
@@ -295,6 +466,29 @@ while (true) {
 	let need_reload_rules = false;
 	let evict_list = [];
 
+	/* Remember last-known live IPv4/IPv6 per WAN so failover eviction still catches SNAT flows after ifdown */
+	for (let svc in compiled.services) {
+		if (!svc.enabled || !topo.is_route_mode(svc.mode))
+			continue;
+		let meta = compiled.service_meta[svc.id];
+		if (!meta || !meta.iface)
+			continue;
+		let nif = netifd[meta.iface];
+		let nif6 = meta.iface6 ? netifd[meta.iface6] : null;
+		let cur_rec = last_wan_ips[svc.id] || { ipv4: '', ipv6: '' };
+		if (nif && nif.ip4_addr && nif.ip4_addr != '')
+			cur_rec.ipv4 = nif.ip4_addr;
+		let v6a = (nif && nif.ipv6 != '') ? nif.ipv6 : '';
+		let v6b = (nif6 && nif6.ipv6 != '') ? nif6.ipv6 : '';
+		let raw_v6 = (v6a != '' && substr(lc(v6a), 0, 5) != 'fe80:') ? v6a : (v6b != '' ? v6b : v6a);
+		if (raw_v6 != '') {
+			let ip6 = split(raw_v6, '/')[0];
+			if (ip6 && ip6 != '')
+				cur_rec.ipv6 = ip6;
+		}
+		last_wan_ips[svc.id] = cur_rec;
+	}
+
 	/* 1. Slow cadence: ICMP/TCP health probes + degraded/failover state machine */
 	if (do_probe) {
 		last_probe_ts = now;
@@ -305,7 +499,7 @@ while (true) {
 			if (!meta || !meta.iface)
 				continue;
 
-			let sample = probe_service(svc, netifd[meta.iface], g.probe_timeout);
+			let sample = probe_service(svc, meta, netifd[meta.iface], g.probe_timeout);
 			let res = track.evaluate_wan_sample(state_wans[svc.id], sample, {
 				down_threshold: g.down_threshold,
 				up_threshold: g.up_threshold,
@@ -341,13 +535,17 @@ while (true) {
 		let total_wans = 0;
 
 		let natc_en = access(hw.RNR_SYS_DIR + '/enable', 'r') && trim(readfile(hw.RNR_SYS_DIR + '/enable') || '0') == '1';
-		if ((one_shot || is_ui_active(now)) && (one_shot || last_heavy_tel_ts == 0 || (now - last_heavy_tel_ts) >= 6)) {
+		let tcam_raw = hw.read_tcam_rules_raw();
+		let tcam_info = hw.parse_tcam_rules(tcam_raw);
+		if ((one_shot || is_ui_active(now) || natc_en) && (one_shot || last_heavy_tel_ts == 0 || (now - last_heavy_tel_ts) >= (is_ui_active(now) ? 2 : 6))) {
 			last_heavy_tel_ts = now;
 			cached_fe_flows = hw.read_fe_flows_fast();
-			cached_ct_off = hw.read_conntrack_offload_stream();
+			if (one_shot || is_ui_active(now))
+				cached_ct_off = hw.read_conntrack_offload_stream();
 		}
 		let fe_flows = cached_fe_flows;
 		let ct_off = cached_ct_off;
+		let corr = hw.correlate_wan_flows(fe_flows, compiled, netifd);
 
 		for (let svc in compiled.services) {
 			if (!svc.enabled || !topo.is_route_mode(svc.mode))
@@ -362,20 +560,28 @@ while (true) {
 			if (st.status != 'offline' && nif && nif.up)
 				online_wans++;
 
+			let wcorr = (corr.by_svc && corr.by_svc[svc.id]) ? corr.by_svc[svc.id] : null;
+			let hw_acc = wcorr ? update_monotonic_hw_accum(svc.id, wcorr.tx_cookies, wcorr.rx_cookies) : { rx: 0, tx: 0 };
+
 			let bc = hw.read_wan_bytes_with_hw(l3_dev, meta.mark_id, natc_en);
 			let rx_bps = 0;
 			let tx_bps = 0;
-			let rx_total = bc ? bc.rx_bytes : 0;
-			let tx_total = bc ? bc.tx_bytes : 0;
+			/* Physical UNIMAC ports (eth0..eth3) already include NATC fastpath bytes in hardware MIBs;
+			 * logical WANs (eth0.41, pppoe-mwan_*, mv_*) add monotonic per-cookie NATC hardware byte deltas.
+			 */
+			let eff_rx = (bc ? bc.rx_bytes : 0) + ((bc && bc.is_unimac) ? 0 : hw_acc.rx);
+			let eff_tx = (bc ? bc.tx_bytes : 0) + ((bc && bc.is_unimac) ? 0 : hw_acc.tx);
+			let rx_total = eff_rx;
+			let tx_total = eff_tx;
 			if (bc && dt > 0 && exists(prev_bytes, svc.id)) {
 				let pb = prev_bytes[svc.id];
-				if (bc.rx_bytes >= pb.rx_bytes)
-					rx_bps = int(((bc.rx_bytes - pb.rx_bytes) * 8.0) / dt);
-				if (bc.tx_bytes >= pb.tx_bytes)
-					tx_bps = int(((bc.tx_bytes - pb.tx_bytes) * 8.0) / dt);
+				if (eff_rx >= pb.rx_bytes)
+					rx_bps = int(((eff_rx - pb.rx_bytes) * 8.0) / dt);
+				if (eff_tx >= pb.tx_bytes)
+					tx_bps = int(((eff_tx - pb.tx_bytes) * 8.0) / dt);
 			}
 			if (bc)
-				prev_bytes[svc.id] = bc;
+				prev_bytes[svc.id] = { rx_bytes: eff_rx, tx_bytes: eff_tx };
 
 			let rx_util = (svc.down_mbps > 0) ? int((rx_bps * 100.0) / (svc.down_mbps * 1000000.0) + 0.5) : null;
 			let tx_util = (svc.up_mbps > 0) ? int((tx_bps * 100.0) / (svc.up_mbps * 1000000.0) + 0.5) : null;
@@ -391,11 +597,8 @@ while (true) {
 
 			let ct_wan = (nif && nif.ip4_addr && ct_off.by_reply_dst && ct_off.by_reply_dst[nif.ip4_addr])
 				? ct_off.by_reply_dst[nif.ip4_addr].hw_offload : 0;
-			let snat_wan = (nif && nif.ip4_addr && fe_flows.by_snat_ip && fe_flows.by_snat_ip[nif.ip4_addr])
-				? fe_flows.by_snat_ip[nif.ip4_addr] : 0;
-			let hw_out = (fe_flows.by_out && fe_flows.by_out[l3_dev]) ? fe_flows.by_out[l3_dev] : 0;
-			let hw_in = (fe_flows.by_in && fe_flows.by_in[l3_dev]) ? fe_flows.by_in[l3_dev] : 0;
-			let hw_flow_cnt = snat_wan > 0 ? snat_wan : (ct_wan > 0 ? ct_wan : (hw_out + hw_in));
+			let corr_flows = wcorr ? wcorr.flows : 0;
+			let hw_flow_cnt = corr_flows > 0 ? corr_flows : ct_wan;
 
 			wan_tel[svc.id] = {
 				id: svc.id,
@@ -407,6 +610,9 @@ while (true) {
 				tx_bps: tx_bps,
 				rx_bytes: rx_total,
 				tx_bytes: tx_total,
+				hw_rx_bytes: wcorr ? wcorr.hw_rx_bytes : 0,
+				hw_tx_bytes: wcorr ? wcorr.hw_tx_bytes : 0,
+				hw_bytes: wcorr ? wcorr.hw_bytes : 0,
 				hw_acnt: !!(bc && bc.hw_acnt),
 				down_mbps: svc.down_mbps || 0,
 				up_mbps: svc.up_mbps || 0,
@@ -415,7 +621,9 @@ while (true) {
 				latency_ms: st.latency_ms,
 				ewma_latency_ms: st.ewma_latency_ms,
 				loss_pct: st.loss_pct || 0,
-				hw_flows: hw_flow_cnt
+				hw_flows: hw_flow_cnt,
+				hw_flows_v4: wcorr ? wcorr.v4_flows : 0,
+				hw_flows_v6: wcorr ? wcorr.v6_flows : 0
 			};
 			hist_wans[svc.id] = {
 				rx_bps: rx_bps,
@@ -516,9 +724,8 @@ while (true) {
 				cached_catalog = catalog_mod.load_app_catalog();
 
 			let delta = learn.read_audit_log_delta_file(learn.DPI_AUDIT_LOG, learn_mem.last_seq, 512);
-			let raw_flows = access(learn.DPI_FLOWS_PROC, 'r') ? readfile(learn.DPI_FLOWS_PROC) : null;
 			learn_mem.last_seq = delta.max_seq;
-			let dpi_flows = learn.parse_dpi_flows(raw_flows, 512);
+			let dpi_flows = learn.read_dpi_flows(512);
 
 			if (g.learn_enabled) {
 				let lres = learn.evaluate_dpi_learning(learn_mem, delta.events, dpi_flows, compiled, cfg, cached_catalog, { now: now });
@@ -526,7 +733,7 @@ while (true) {
 					apply_nft_batch(lres.nft_cmds);
 
 				/* L3a: Pure-C11 1D-TCN congestion forecaster (/usr/sbin/bcm685xx-mwan-tcn) */
-				if (g.learn_tcn_enabled && access(learn.TCN_BIN, 'x')) {
+				if (g.learn_tcn_enabled && resolve_tcn_bin()) {
 					let online_seqs = {};
 					let base_ws = {};
 					for (let sid in keys(wan_tel)) {
@@ -580,14 +787,14 @@ while (true) {
 			let snap = learn.build_discovery_snapshot(learn_mem, dpi_flows, compiled, cfg, cached_catalog, last_tcn_info, now);
 			snap.learn_enabled = !!g.learn_enabled;
 			snap.tcn_enabled = !!(g.learn_enabled && g.learn_tcn_enabled);
-			snap.tcn_available = !!access(learn.TCN_BIN, 'x');
+			snap.tcn_available = !!resolve_tcn_bin();
 			snap.tcn_factors = state_tcn_factors;
 			write_json_atomic(learn.LEARN_STATE_PATH, snap);
 
 			/* 3b. Stage 3b (v2.3): Auto-Pilot Trial & Auto-Classification (App/Domain TCP RTT) */
 			if (access(AP_RELOAD_PATH, 'r')) {
 				unlink(AP_RELOAD_PATH);
-				ap_state = autopilot.load_autopilot_state() || autopilot.make_autopilot_state(now, g.autopilot_trial_hours);
+				ap_state = autopilot.with_autopilot_lock(() => autopilot.load_autopilot_state()) || autopilot.make_autopilot_state(now, g.autopilot_trial_hours);
 				ap_dirty = false;
 			}
 			if (g.autopilot_enabled) {
@@ -670,6 +877,8 @@ while (true) {
 				fe_flows_total: fe_flows.total || 0,
 				fe_flows_v4: fe_flows.ipv4 || 0,
 				fe_flows_v6: fe_flows.ipv6 || 0,
+				tcam_mwan_slots: tcam_info.mwan_count || 0,
+				fp_bypass: tcam_info.fp_bypass || 0,
 				sticky_total: nft_tel.sticky_total || 0,
 				dom_set_total: nft_tel.dom_set_total || 0,
 				p2p_packets: nft_tel.p2p_counters ? nft_tel.p2p_counters.packets : 0,
@@ -702,15 +911,32 @@ while (true) {
 
 	write_state(state_wans, state_pools, state_tcn_factors, state_events, !one_shot);
 
-	if (need_reload_rules && access(APPLY_BIN, 'x')) {
-		system([APPLY_BIN, 'reload_rules']);
-		for (let sid in evict_list) {
-			system([APPLY_BIN, 'flush_wan', sid]);
-			state_events = track.append_event(state_events, sid, {
-				ts: time(),
-				event: 'flush',
-				detail: 'Evicted conntrack & BCM6856 NATC hardware flows to prevent blackhole'
-			});
+	if ((need_reload_rules || length(evict_list) > 0) && access(APPLY_BIN, 'x')) {
+		if (length(evict_list) > 0) {
+			/* Atomic failover under a SINGLE APPLY_LOCK_PATH acquisition:
+			 *   (1) reload_rules --no-natc FIRST (so no new packet recreates a dead-WAN SNAT conntrack),
+			 *   (2) conntrack -D using mark + live & last-known cached WAN IPv4/IPv6,
+			 *   (3) hw.flush_natc_hw() LAST!
+			 */
+			let argv = [APPLY_BIN, 'failover_evict'];
+			if (!need_reload_rules)
+				push(argv, '--no-reload');
+			if (!g.flush_hw_on_failover)
+				push(argv, '--no-natc');
+			for (let sid in evict_list) {
+				let lip = last_wan_ips[sid] || {};
+				push(argv, sprintf('%s|%s|%s', sid, lip.ipv4 || '', lip.ipv6 || ''));
+			}
+			system(argv);
+			for (let sid in evict_list) {
+				state_events = track.append_event(state_events, sid, {
+					ts: time(),
+					event: 'flush',
+					detail: 'Evicted conntrack & BCM6856 NATC hardware flows to prevent blackhole'
+				});
+			}
+		} else if (need_reload_rules) {
+			system([APPLY_BIN, 'reload_rules']);
 		}
 		write_state(state_wans, state_pools, state_tcn_factors, state_events, !one_shot);
 	}
@@ -718,5 +944,13 @@ while (true) {
 	if (one_shot)
 		exit(0);
 
-	sleep(1000);
+	interruptible_sleep(1000);
 }
+
+/* Clean exit on SIGTERM / SIGINT */
+if (ap_dirty)
+	autopilot.save_autopilot_state(ap_state, topo.AUTOPILOT_PERSIST_PATH);
+write_state(state_wans, state_pools, state_tcn_factors, state_events, false);
+if (!one_shot && access(topo.TRACKD_PID_PATH, 'r') && trim(readfile(topo.TRACKD_PID_PATH) || '') == MY_PID)
+	unlink(topo.TRACKD_PID_PATH);
+exit(0);
