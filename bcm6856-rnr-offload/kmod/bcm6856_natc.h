@@ -56,6 +56,11 @@
 #define RNR_WMB_CFG4			0x0050U
 #define RNR_WMB_PROBE_TAG		0x0054U
 #define RNR_WMB_TX_HOST_CNT		0x0080U
+#define RNR_WMB_TX_Q_PKTS(q)		(0x00c0U + ((q) * 4U))	/* 8 x BE32 Q0..Q7 pkts */
+#define RNR_WMB_TX_Q_QUANTA		0x00f8U			/* 8 x u8 Q0..Q7 SP/WRR quanta */
+#define BCM6856_TX_NUM_QUEUES		8U
+#define BCM6856_TX_Q_SP_BIT		0x80U
+#define BCM6856_TX_Q_QUANTUM_MASK	0x7fU
 #define RNR_WMB_DPI_RULES_TBL		0x0200U		/* 16 x 64B rules */
 #define RNR_WMB_DPI_AUDIT_RING		0x0600U		/* 16 x 64B audit entries */
 #define RNR_WMB_FDB_MIRROR_TBL		0x0200U		/* 48 x 16B learned MAC entries */
@@ -687,6 +692,7 @@ struct bcm6856_rnr_dev {
 	struct bcm6856_tcam_rule tcam_rules[TCAM_USER_SLOTS];
 	bool cnpl_ready;
 	u32 cnpl_policer_mask;
+	u8 tx_quanta[BCM6856_TX_NUM_QUEUES];
 	struct bcm6856_port_policer policers[CNPL_PL_NUM_PORTS];
 	bool hash_ready;
 	struct delayed_work prof_work;

@@ -2479,7 +2479,9 @@ export function parse_rnr_cores_detail(text) {
 			active: false,
 			pkts: 0,
 			drops: 0,
-			q0: 0, q1: 0, q2: 0, q3: 0,
+			q0: 0, q1: 0, q2: 0, q3: 0, q4: 0, q5: 0, q6: 0, q7: 0,
+			quanta: [1, 2, 6, 8, 12, 20, 32, 32],
+			sp_mask: 0xc0,
 			cnpl_green: 0, cnpl_yellow: 0, cnpl_red: 0,
 			tx_bytes: 0
 		}
@@ -2505,7 +2507,10 @@ export function parse_rnr_cores_detail(text) {
 			active: false,
 			pkts: 0,
 			drops: 0,
-			s: [0, 0, 0, 0, 0, 0, 0, 0, 0]
+			s: [0, 0, 0, 0, 0, 0, 0, 0, 0],
+			q: null,
+			quanta: null,
+			sp_mask: null
 		};
 		for (let tok in split(trim(cm[2]), /\s+/)) {
 			let eq = index(tok, '=');
@@ -2520,19 +2525,34 @@ export function parse_rnr_cores_detail(text) {
 			else if (substr(k, 0, 1) == 's' && length(k) == 2) {
 				let si = +substr(k, 1);
 				if (si >= 0 && si <= 8) rec.s[si] = +v;
+			} else if (substr(k, 0, 1) == 'q' && length(k) == 2) {
+				let qi = +substr(k, 1);
+				if (qi >= 0 && qi <= 7) {
+					if (rec.q == null) rec.q = [0, 0, 0, 0, 0, 0, 0, 0];
+					rec.q[qi] = +v;
+				}
+			} else if (k == 'quanta') {
+				let parts = split(v, ',');
+				if (length(parts) == 8) {
+					rec.quanta = [];
+					for (let qv in parts) push(rec.quanta, +qv || 1);
+				}
+			} else if (k == 'sp_mask') {
+				rec.sp_mask = (substr(v, 0, 2) == '0x' || substr(v, 0, 2) == '0X') ? hex(v) : (+v || 0);
 			}
 		}
 		push(out.cores, rec);
 		out.by_id['' + cid] = rec;
 		if (cid == 1) {
+			let qarr = rec.q || [rec.s[3], 0, rec.s[2], 0, 0, rec.s[1], 0, rec.s[0]];
 			out.tx_qos = {
 				active: rec.active,
 				pkts: rec.pkts,
 				drops: rec.drops,
-				q0: rec.s[0],
-				q1: rec.s[1],
-				q2: rec.s[2],
-				q3: rec.s[3],
+				q0: qarr[0], q1: qarr[1], q2: qarr[2], q3: qarr[3],
+				q4: qarr[4], q5: qarr[5], q6: qarr[6], q7: qarr[7],
+				quanta: rec.quanta || [1, 2, 6, 8, 12, 20, 32, 32],
+				sp_mask: rec.sp_mask != null ? rec.sp_mask : 0xc0,
 				cnpl_green: rec.s[4],
 				cnpl_yellow: rec.s[5],
 				cnpl_red: rec.s[6],

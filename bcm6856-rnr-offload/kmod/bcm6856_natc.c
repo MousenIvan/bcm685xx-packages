@@ -2336,6 +2336,8 @@ static int bcm6856_worker_set_role_locked(struct bcm6856_rnr_dev *rnr, u32 core,
 		bcm6856_xrdp_sync_host_tx_cnt(hcnt);
 		for (i = 0; i < 6U; i++)
 			writeb_relaxed(hcnt[i], mem + RNR_WMB_TX_HOST_CNT + i);
+		for (i = 0; i < BCM6856_TX_NUM_QUEUES; i++)
+			writeb_relaxed(rnr->tx_quanta[i], mem + RNR_WMB_TX_Q_QUANTA + i);
 		rnr_wmb_write(rnr, core, RNR_WMB_CFG0, rnr->cnpl_policer_mask);
 		wmb();
 		writel(BCM6856_RNR_CTRL_RUN, rnr_core_regs(rnr, core) + RNR_GLOBAL_CTRL);
@@ -3097,7 +3099,7 @@ static ssize_t cores_detail_show(struct kobject *kobj,
 				     "aux0=%u aux1=%u aux2=0x%08x csum=0x%08x exec_us=%u util_pm=%u "
 				     "hw_util_pm=%u idle_cnt=%u prof_cyc=%u ld_stall=%u acc_stall=%u ldio_stall=%u st_stall=%u jmp_miss=%u "
 				     "pc=0x%04x ret=0x%04x thr=%u tmask=0x%04x idle_nt=%u stalls=%u "
-				     "usec_val=%u sch=%u test_pass=%u test_csum=0x%08x test_us=%u test_hb=%u\n",
+				     "usec_val=%u sch=%u test_pass=%u test_csum=0x%08x test_us=%u test_hb=%u",
 				     i, rnr->cores[i].present ? 1U : 0U,
 				     powered ? 1U : 0U,
 				     powered ? !!(ctrl & RNR_GLOBAL_CTRL_EN) : 0U,
@@ -3128,6 +3130,41 @@ static ssize_t cores_detail_show(struct kobject *kobj,
 				     rnr->cores[i].last_test_csum,
 				     rnr->cores[i].last_test_us,
 				     rnr->cores[i].last_test_hb_delta);
+		if (i == 1U) {
+			u32 qp[BCM6856_TX_NUM_QUEUES] = {};
+			u8 qa[BCM6856_TX_NUM_QUEUES];
+			u32 q, sp_mask = 0;
+
+			memcpy(qa, rnr->tx_quanta, sizeof(qa));
+			if (powered && rnr->rnr_workers && rnr->cores[1].present &&
+			    rnr->cores[1].fw_loaded && rnr->cores[1].role == BCM6856_ROLE_TX_QOS) {
+				void __iomem *c1_mem = rnr_worker_slice(rnr, 1U) + BCM6856_RNR_SLICE_MEM_OFF;
+
+				for (q = 0; q < BCM6856_TX_NUM_QUEUES; q++) {
+					qp[q] = rnr_wmb_read(rnr, 1U, RNR_WMB_TX_Q_PKTS(q));
+					qa[q] = readb_relaxed(c1_mem + RNR_WMB_TX_Q_QUANTA + q);
+				}
+			}
+			for (q = 0; q < BCM6856_TX_NUM_QUEUES; q++) {
+				if (qa[q] & BCM6856_TX_Q_SP_BIT)
+					sp_mask |= BIT(q);
+			}
+			len += sysfs_emit_at(buf, len,
+					     " q0=%u q1=%u q2=%u q3=%u q4=%u q5=%u q6=%u q7=%u "
+					     "quanta=%u,%u,%u,%u,%u,%u,%u,%u sp_mask=0x%02x",
+					     qp[0], qp[1], qp[2], qp[3],
+					     qp[4], qp[5], qp[6], qp[7],
+					     qa[0] & BCM6856_TX_Q_QUANTUM_MASK,
+					     qa[1] & BCM6856_TX_Q_QUANTUM_MASK,
+					     qa[2] & BCM6856_TX_Q_QUANTUM_MASK,
+					     qa[3] & BCM6856_TX_Q_QUANTUM_MASK,
+					     qa[4] & BCM6856_TX_Q_QUANTUM_MASK,
+					     qa[5] & BCM6856_TX_Q_QUANTUM_MASK,
+					     qa[6] & BCM6856_TX_Q_QUANTUM_MASK,
+					     qa[7] & BCM6856_TX_Q_QUANTUM_MASK,
+					     sp_mask);
+		}
+		len += sysfs_emit_at(buf, len, "\n");
 	}
 	mutex_unlock(&rnr->lock);
 	return len;
@@ -3161,6 +3198,58 @@ static ssize_t core_ctrl_store(struct kobject *kobj, struct kobj_attribute *attr
 				rnr->cores[c].fw_loaded = false;
 				bcm6856_worker_set_bpcm_power(c, false);
 			}
+		}
+		mutex_unlock(&rnr->lock);
+		return count;
+	}
+
+	if (!strncmp(p, "tx_quanta ", 10)) {
+		static const u8 default_quanta[BCM6856_TX_NUM_QUEUES] = {
+			1U, 2U, 6U, 8U, 12U, 20U,
+			BCM6856_TX_Q_SP_BIT | 32U, BCM6856_TX_Q_SP_BIT | 32U
+		};
+		u8 parsed[BCM6856_TX_NUM_QUEUES];
+		char *qstr = strim(p + 10);
+		u32 q;
+
+		if (!strcmp(qstr, "default")) {
+			memcpy(parsed, default_quanta, sizeof(parsed));
+		} else {
+			for (q = 0; q < BCM6856_TX_NUM_QUEUES; q++) {
+				char *tok;
+				bool is_sp = false;
+				u32 val = 32U;
+
+				while (qstr && (*qstr == ' ' || *qstr == '\t'))
+					qstr++;
+				tok = strsep(&qstr, " \t,");
+				if (!tok || !*tok)
+					return -EINVAL;
+				if (!strcasecmp(tok, "sp")) {
+					is_sp = true;
+					val = 32U;
+				} else if ((tok[0] == 'S' || tok[0] == 's') && tok[1]) {
+					is_sp = true;
+					if (kstrtou32(tok + 1, 10, &val) || val < 1U || val > 64U)
+						return -EINVAL;
+				} else {
+					if (kstrtou32(tok, 10, &val) || val < 1U || val > 64U)
+						return -EINVAL;
+				}
+				parsed[q] = (u8)(val | (is_sp ? BCM6856_TX_Q_SP_BIT : 0U));
+			}
+		}
+
+		mutex_lock(&rnr->lock);
+		memcpy(rnr->tx_quanta, parsed, sizeof(parsed));
+		if (rnr->rnr_workers && rnr->cores[1].present &&
+		    rnr->cores[1].fw_loaded && rnr->cores[1].role == BCM6856_ROLE_TX_QOS &&
+		    bcm6856_xrdp_rnr_is_powered(1U)) {
+			void __iomem *c1_mem = rnr_worker_slice(rnr, 1U) + BCM6856_RNR_SLICE_MEM_OFF;
+
+			for (q = 0; q < BCM6856_TX_NUM_QUEUES; q++)
+				writeb_relaxed(rnr->tx_quanta[q], c1_mem + RNR_WMB_TX_Q_QUANTA + q);
+			wmb();
 		}
 		mutex_unlock(&rnr->lock);
 		return count;
@@ -4079,7 +4168,7 @@ static void bcm6856_tcam_encode_rule(struct bcm6856_tcam_rule *r)
 	}
 
 	r->ctx[0] = ((u32)r->action << 24) |
-		    ((u32)(r->qos_q & 3U) << 16) |
+		    ((u32)(r->qos_q & 7U) << 16) |
 		    (r->dscp_remark_en ? (BIT(15) | ((u32)(r->dscp_remark_val & 0x3fU) << 8)) : 0U);
 }
 
@@ -4358,7 +4447,7 @@ static ssize_t tcam_rules_store(struct kobject *kobj,
 		nr.valid = true;
 		nr.enabled = true;
 		nr.action = BCM6856_TCAM_ACT_QOS_CLASSIFY;
-		nr.qos_q = 0U;
+		nr.qos_q = 6U;
 
 		while (p && *p) {
 			char *kv = strsep(&p, " \t");
@@ -4402,7 +4491,7 @@ static ssize_t tcam_rules_store(struct kobject *kobj,
 			} else if (!strcmp(k, "q")) {
 				u32 qv;
 
-				if (kstrtou32(v, 0, &qv) || qv > 3U) {
+				if (kstrtou32(v, 0, &qv) || qv > 7U) {
 					ret = -EINVAL;
 					break;
 				}
@@ -5392,6 +5481,14 @@ static int bcm6856_rnr_probe(struct platform_device *pdev)
 	INIT_LIST_HEAD(&rnr->block_cb_list);
 	rnr->dos_syn_thresh = 128U;
 	rnr->fdb_spoof_lock = 1U;
+	rnr->tx_quanta[0] = 1U;
+	rnr->tx_quanta[1] = 2U;
+	rnr->tx_quanta[2] = 6U;
+	rnr->tx_quanta[3] = 8U;
+	rnr->tx_quanta[4] = 12U;
+	rnr->tx_quanta[5] = 20U;
+	rnr->tx_quanta[6] = BCM6856_TX_Q_SP_BIT | 32U;
+	rnr->tx_quanta[7] = BCM6856_TX_Q_SP_BIT | 32U;
 	rnr->features = BCM6856_FEAT_NATC_L3 | BCM6856_FEAT_IPV6_OFFLOAD |
 			BCM6856_FEAT_VLAN_REWRITE | BCM6856_FEAT_PPPOE_OFFLOAD |
 			BCM6856_FEAT_HW_COUNTERS | BCM6856_FEAT_FAKEIP_GUARD;

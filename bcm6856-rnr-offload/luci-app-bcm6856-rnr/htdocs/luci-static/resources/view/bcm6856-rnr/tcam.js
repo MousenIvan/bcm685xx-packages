@@ -27,10 +27,14 @@ var PROTO_LABELS = {
 };
 
 var QOS_LABELS = [
-	_('Q0 · RT'),
-	_('Q1 · Interactive'),
-	_('Q2 · Default'),
-	_('Q3 · Bulk')
+	_('Q0 · BT / P2P / Scavenger'),
+	_('Q1 · Elephant / CDN Bulk'),
+	_('Q2 · Default / Normal'),
+	_('Q3 · Web Balanced'),
+	_('Q4 · Video / Web Fast'),
+	_('Q5 · Interactive / Remote'),
+	_('Q6 · Games / Voice / ACK'),
+	_('Q7 · Control / DNS / ICMP')
 ];
 
 var ACTION_META = {
@@ -43,12 +47,12 @@ var ACTION_META = {
 var PRESETS = [
 	{
 		id: 'game_rt',
-		title: _('Gaming / VoIP RT Q0'),
-		desc: _('Match DSCP EF (46) UDP traffic into hardware Q0 RT queue with EF remark'),
+		title: _('Gaming / VoIP RT Q6'),
+		desc: _('Match DSCP EF (46) UDP traffic into hardware Q6 Games/Voice queue with EF remark'),
 		values: {
-			name: 'game_voip_q0',
+			name: 'game_voip_q6',
 			action: 'qos_classify',
-			q: '0',
+			q: '6',
 			dscp_rmk: '46',
 			proto: '17',
 			dscp: '46'
@@ -72,7 +76,7 @@ var PRESETS = [
 		values: {
 			name: 'client_mihomo',
 			action: 'proxy_bypass',
-			q: '1',
+			q: '5',
 			src: '192.168.1.50/32'
 		}
 	},
@@ -119,7 +123,7 @@ function fmtActionCell(r) {
 	var meta = ACTION_META[r.action] || { label: String(r.action || '—'), tone: '' };
 	var kids = [rui.pill(meta.label, meta.tone, { dot: false })];
 	if (r.action === 'qos_classify' || r.action === 'proxy_bypass') {
-		var qIdx = Math.max(0, Math.min(3, rui.toNum(r.q) || 0));
+		var qIdx = Math.max(0, Math.min(7, rui.toNum(r.q) || 0));
 		kids.push(rui.pill(QOS_LABELS[qIdx], 'accent', { dot: false }));
 	}
 	if (r.action === 'qos_classify' && r.dscp_rmk != null && r.dscp_rmk >= 0) {
@@ -157,7 +161,7 @@ return view.extend({
 
 		/* Persistent form inputs (built ONCE so 3s live poll never loses focus) */
 		var fSlot = E('input', { type: 'number', min: '0', max: '63', placeholder: _('Auto (0–63)'), style: 'width:100%' });
-		var fName = E('input', { type: 'text', maxlength: '30', placeholder: _('e.g. game_q0 / block_iot'), style: 'width:100%' });
+		var fName = E('input', { type: 'text', maxlength: '30', placeholder: _('e.g. game_q6 / block_iot'), style: 'width:100%' });
 		var fAction = E('select', { style: 'width:100%' }, [
 			E('option', { value: 'qos_classify' }, [_('QoS Classify & DSCP Remark')]),
 			E('option', { value: 'hw_drop' }, [_('Wire-Speed HW Drop (0% CPU ACL)')]),
@@ -165,18 +169,25 @@ return view.extend({
 			E('option', { value: 'direct_fastpath' }, [_('Force Direct NATC Fastpath')])
 		]);
 		var fQueue = E('select', { style: 'width:100%' }, [
-			E('option', { value: '0' }, [_('Q0 · Real-Time (Game / VoIP)')]),
-			E('option', { value: '1' }, [_('Q1 · Interactive / Proxy')]),
-			E('option', { value: '2' }, [_('Q2 · Default')]),
-			E('option', { value: '3' }, [_('Q3 · Bulk / Background')])
+			E('option', { value: '7' }, [_('Q7 · Control / DNS / ICMP (Highest)')]),
+			E('option', { value: '6', selected: 'selected' }, [_('Q6 · Games / Voice / ACK')]),
+			E('option', { value: '5' }, [_('Q5 · Interactive / Remote')]),
+			E('option', { value: '4' }, [_('Q4 · Video / Web Fast')]),
+			E('option', { value: '3' }, [_('Q3 · Web Balanced')]),
+			E('option', { value: '2' }, [_('Q2 · Default / Normal')]),
+			E('option', { value: '1' }, [_('Q1 · Elephant / CDN Bulk')]),
+			E('option', { value: '0' }, [_('Q0 · BT / P2P / Scavenger (Lowest)')])
 		]);
 		var fDscpRmk = E('select', { style: 'width:100%' }, [
 			E('option', { value: '-1' }, [_('Keep Original DSCP')]),
-			E('option', { value: '46' }, [_('Remark EF (46) · Real-Time')]),
-			E('option', { value: '34' }, [_('Remark AF41 (34) · Video')]),
-			E('option', { value: '26' }, [_('Remark AF31 (26) · Low-Latency')]),
-			E('option', { value: '8' },  [_('Remark CS1 (8) · Bulk')]),
-			E('option', { value: '0' },  [_('Remark BE (0) · Best Effort')])
+			E('option', { value: '48' }, [_('Remark CS6 (48) · Control / DNS')]),
+			E('option', { value: '46' }, [_('Remark EF (46) · Games / VoIP')]),
+			E('option', { value: '34' }, [_('Remark AF41 (34) · Interactive')]),
+			E('option', { value: '26' }, [_('Remark AF31 (26) · Video / Fast')]),
+			E('option', { value: '18' }, [_('Remark AF21 (18) · Web Balanced')]),
+			E('option', { value: '0' },  [_('Remark BE (0) · Best Effort')]),
+			E('option', { value: '10' }, [_('Remark AF11 (10) · CDN Bulk')]),
+			E('option', { value: '8' },  [_('Remark CS1 (8) · BT / P2P')])
 		]);
 
 		var fPort = E('select', { style: 'width:100%' }, [
@@ -220,7 +231,7 @@ return view.extend({
 			fSlot.value = '';
 			fName.value = '';
 			fAction.value = 'qos_classify';
-			fQueue.value = '0';
+			fQueue.value = '6';
 			fDscpRmk.value = '-1';
 			fPort.value = '';
 			fVlan.value = '';

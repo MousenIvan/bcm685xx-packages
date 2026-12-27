@@ -125,7 +125,7 @@ var ROLE_LABEL_MAP = {
 	host_bridge:    _('Host Bridge Mode'),
 	telemetry:      _('Telemetry Only Mode'),
 	idle:           _('BPCM Power-Gate Sleep'),
-	tx_qos_engine:  _('Burst Pacer & 4Q TX QoS'),
+	tx_qos_engine:  _('Burst Pacer & 8Q TX QoS'),
 	l7_dpi:         _('L7 DPI & Domain Audit'),
 	geoip_dpi:      _('L7 DPI & Domain Audit'),
 	rx_dma_engine:  _('128-Slot RX Q0 (CPU0)'),

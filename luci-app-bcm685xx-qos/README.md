@@ -12,7 +12,7 @@ integrating:
   per-device blackholes, and proxy-bypass rules alongside `fw4` flowtable offload
 - **Runner Core 1 (`tx_qos_engine`) + Hardware CNPL trTCM Policers + 160 QM Queues**
   via `bcm6856-rnr-ctl` (`qos`, `set_qos`, `cnpl_selftest`), `/sys/kernel/bcm6856_rnr/qos_policer`,
-  `/sys/kernel/bcm6856_rnr/cores_detail` (live Q0–Q3 and CNPL Green/Yellow/Red counters), and
+  `/sys/kernel/bcm6856_rnr/cores_detail` (live Q0–Q7 and CNPL Green/Yellow/Red counters), and
   `/sys/kernel/debug/bcm6856_rnr/{qm_status,cnpl_status,fpm_status,sbpm_status,tcam_status}`
 - **Runner Core 2 (`l7_dpi`) Hardware L7 DPI & Audit** via `/sys/kernel/bcm6856_rnr/dpi_audit`
   and `bcm6856-rnr-ctl dpi` (TLS SNI, HTTP Host, DNS, QUIC, SSH, P2P/STUN, 16 SRAM rules, and

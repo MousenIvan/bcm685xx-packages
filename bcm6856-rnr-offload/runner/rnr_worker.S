@@ -6,7 +6,7 @@
  * Every active specialist core is woken directly by real network packets (from
  * Core 0 hardware dma_wr -> CFG_CPU_WAKEUP or Linux xmit/RX packet arrival):
  *
- *   Role 1 (tx_qos_engine): Dedicated Host TX & 4-Queue SP/WRR + HW CNPL trTCM
+ *   Role 1 (tx_qos_engine): Dedicated Host TX & 8-Queue Hybrid SP/WRR + HW CNPL trTCM
  *                           policing engine (0x82e4c300), offloaded off Core 0.
  *   Role 2 (l7_dpi)       : First-packet 240B L7 DPI engine parsing real TLS
  *                           ClientHello SNI, HTTP Host, DNS QNAME, QUIC v1/v2,
@@ -63,13 +63,15 @@
 /* Role 1 (tx_qos_engine + Fastpath 6x32-Slot Burst Pacer) private SRAM map */
 .equ TX_HOST_CNT,     0x0080	/* 8B per-port host TX seq (mirrored to Core 0 0x188) */
 .equ TX_C0_SNAP,      0x0088	/* 24B read from Core 0 0x82c00180 (seq/host/fp) */
-.equ TX_Q_CONS,       0x00a0	/* 4 x BE32 consumer byte offsets for Q0..Q3 */
-.equ TX_RED_PROD,     0x00b0	/* BE32 producer idx 0..31 into TX_RED_FREE_RING */
-.equ TX_CUR_Q,        0x00b4	/* scratch */
-.equ TX_CUR_BUDGET,   0x00b8	/* scratch */
-.equ TX_DID_WORK,     0x00bc	/* scratch */
-.equ TX_HAD_BLOCKED,  0x00c0	/* 1 if any port/queue deferred on busy egress port */
-.equ TX_BLOCK_BUDGET, 0x00c4	/* bounded retry counter for deferred queues/SBPM free */
+.equ TX_Q_CONS,       0x00a0	/* 8 x BE32 consumer byte offsets for Q0..Q7 (0x00a0..0x00bf) */
+.equ TX_Q_PKTS,       0x00c0	/* 8 x BE32 hardware TX packet counters Q0..Q7 (0x00c0..0x00df) */
+.equ TX_RED_PROD,     0x00e0	/* BE32 producer idx 0..31 into TX_RED_FREE_RING */
+.equ TX_CUR_Q,        0x00e4	/* scratch */
+.equ TX_CUR_BUDGET,   0x00e8	/* scratch */
+.equ TX_DID_WORK,     0x00ec	/* scratch */
+.equ TX_HAD_BLOCKED,  0x00f0	/* 1 if any port/queue deferred on busy egress port */
+.equ TX_BLOCK_BUDGET, 0x00f4	/* bounded retry counter for deferred queues/SBPM free */
+.equ TX_Q_QUANTA,     0x00f8	/* 8 x u8 programmable SP/WRR quanta Q0..Q7 (bit7=SP, [6:0]=pkts) */
 .equ FP_C1_HEAD,      0x0100	/* 8B (6B used): per-port consumer idx (0..255) -> C0 0x1110 */
 .equ FP_C1_TX_CNT,    0x0108	/* 8B (6B used): per-port fastpath TX seq -> C0 0x0190 */
 .equ FP_C1_FREE_HEAD, 0x0110	/* 8B (6B used): per-port SBPM free ring head (0..255) */
@@ -79,10 +81,14 @@
 .equ FP_C1_INITED,    0x012c	/* 4B: 1 after initial sync of FP_TX_CNT & FREED from C0 */
 .equ FP_C1_FREE_RING, 0x0200	/* 6 ports x 8 slots x 4B = 192B (0x0200..0x02bf) */
 .equ TX_RED_RING,     0x0600	/* 32 x 8B: [+0]=0x80000000|fpm_idx, [+4]=len */
-.equ TX_Q0_BASE,      0x0800	/* 32 x 16B: RT/Control/DNS */
-.equ TX_Q1_BASE,      0x0a00	/* 32 x 16B: Proxy/Interactive */
-.equ TX_Q2_BASE,      0x0c00	/* 32 x 16B: Default */
-.equ TX_Q3_BASE,      0x0e00	/* 32 x 16B: Bulk */
+.equ TX_Q0_BASE,      0x0800	/* Q0..Q7: 8 x (32 x 16B = 512B) = 4,096B (0x0800..0x17ff) */
+.equ TX_Q1_BASE,      0x0a00	/* Q1: Elephant / CDN Bulk (DSCP AF11=10) */
+.equ TX_Q2_BASE,      0x0c00	/* Q2: Default / Normal (DSCP BE=0) */
+.equ TX_Q3_BASE,      0x0e00	/* Q3: Web Balanced (DSCP AF21=18) */
+.equ TX_Q4_BASE,      0x1000	/* Q4: Video / Web Fast (DSCP AF31=26) */
+.equ TX_Q5_BASE,      0x1200	/* Q5: Interactive / Remote (DSCP AF41=34) */
+.equ TX_Q6_BASE,      0x1400	/* Q6: Games / Voice / ACK (DSCP EF=46) */
+.equ TX_Q7_BASE,      0x1600	/* Q7: Control / DNS / ICMP (DSCP CS6=48, Highest) */
 .equ TX_Q_MASK,       0x01f0	/* 32 slots x 16B = 0x200 mask */
 .equ FP_C1_TXQ_BASE,  0x2000	/* 6 ports x 64 slots x 16B = 6,144B (0x2000..0x37ff) */
 
@@ -201,9 +207,12 @@ worker_yield_helper:
 	.nop	2
 
 /* =========================================================================
- * ROLE 1: tx_qos_engine — Dedicated Host TX + 4-Queue SP/WRR + HW CNPL trTCM
+ * ROLE 1: tx_qos_engine — Dedicated Host TX + 8-Queue Hybrid SP/WRR + HW CNPL trTCM
+ *   Q7 (Highest) -> Q0 (Lowest), 1:1 aligned with 802.1p / Linux tc / QUEUE_ROLES
+ *   TX_Q_PKTS[0..7] (0x00c0..0x00df) = exact per-queue transmitted packets Q0..Q7
+ *   TX_Q_QUANTA[0..7] (0x00f8..0x00ff) = programmable per-queue quanta (bit7=SP, [6:0]=pkts)
  *   MB_CFG0 = CNPL active port bitmask (bits 0..5)
- *   MB_STAT0..3 = Q0..Q3 transmitted packets
+ *   MB_STAT0..3 = 4-tier rollup (Q7+Q6, Q5+Q4, Q3+Q2, Q1+Q0)
  *   MB_STAT4/5/6 = CNPL GREEN / YELLOW / RED-drop packets
  *   MB_STAT7/8 = TX bytes (lo32 / hi32)
  *   MB_STAT9 = max observed BBH_TX in-flight depth
@@ -214,6 +223,19 @@ role_tx_qos:
 	st.w	r24, [MB_MAGIC]
 	movi	r8, 4096
 	st.w	r8, [TX_BLOCK_BUDGET]
+
+	/* Seed default smart_default quanta [1,2,6,8,12,20,SP32,SP32] if host left 0 */
+	ld.w	r8, [TX_Q_QUANTA]
+	ld.w	r9, [TX_Q_QUANTA + 4]
+	or	r8, r8, r9
+	cbnz.0	r8, txq_quanta_ready
+	movi.hi.z r8, 0x0102
+	movi.lo   r8, 0x0608
+	movi.hi.z r9, 0x0c14
+	movi.lo   r9, 0xa0a0
+	st.w	r8, [TX_Q_QUANTA]
+	st.w	r9, [TX_Q_QUANTA + 4]
+txq_quanta_ready:
 
 	/* One-time sync of Core 0 FP_TX_CNT (0x0190) & FP_STAT_FREED (0x0310) */
 	ld.w	r8, [FP_C1_INITED]
@@ -466,12 +488,22 @@ fp_c1_do_sync:
 	nop
 fp_c1_sync_done:
 
-	/* Phase 2: Host TX 4-Queue SP/WRR + HW CNPL trTCM */
-	movi	r18, 0				/* q = 0 (RT/Control) */
-	movi	r19, 16				/* WRR quantum: Q0=16, Q1=8, Q2=4, Q3=2 */
+	/* Phase 2: Host TX 8-Queue Hybrid SP/WRR (Q7 highest -> Q0 lowest) + HW CNPL trTCM */
+	movi	r18, 7				/* start at Q7 (Control/DNS/ICMP) down to Q0 (BT/P2P) */
 
 txq_next_queue:
-	/* Load consumer pointer for queue r18 (0..3) */
+	/* Load programmable hardware quantum from TX_Q_QUANTA[q] (bit7=SP, bits[6:0]=pkts) */
+	movi	r14, TX_Q_QUANTA
+	add	r14, r14, r18
+	nop
+	nop
+	ld.b	r19, [r14]
+	nop
+	andi	r19, r19, 0x7f
+	cbnz.0	r19, txq_q_ok
+	movi	r19, 1				/* safety floor: never 0 */
+txq_q_ok:
+	/* Load consumer pointer for queue r18 (0..7) */
 	shli	r14, r18, 2
 	addi	r14, r14, TX_Q_CONS
 	nop
@@ -657,7 +689,7 @@ txq_chk_room:
 	cmpi	r9, 5
 	blo.0	txq_emit
 
-	cbz.0	r25, txq_defer_queue		/* slow port busy -> serve Q0..Q3 first! */
+	cbz.0	r25, txq_defer_queue		/* slow port busy -> serve Q7..Q0 first! */
 	subi	r25, r25, 1
 	call	worker_yield_helper
 	nop
@@ -695,7 +727,7 @@ txq_emit:
 	movi	r14, 0
 	bb_msg	r12, r10, r14, b14=1, b13=0, cmd=0x01
 
-	/* Update real packet, per-queue & 64-bit byte telemetry */
+	/* Update real packet, exact 8-queue (TX_Q_PKTS), 4-tier rollup & 64-bit byte telemetry */
 	ld.w	r8, [MB_PKTS]
 	ld.w	r9, [MB_OPS]
 	addi	r8, r8, 1
@@ -704,9 +736,9 @@ txq_emit:
 	st.w	r9, [MB_OPS]
 
 	shli	r26, r18, 2
-	addi	r26, r26, MB_STAT0		/* MB_STAT{q} */
-	ld.w	r28, [MB_STAT7]			/* tx_bytes_lo */
-	ld.w	r29, [MB_STAT8]			/* tx_bytes_hi */
+	addi	r26, r26, TX_Q_PKTS		/* TX_Q_PKTS[q] (0x00c0 + q*4) */
+	ld.w	r28, [MB_STAT7]			/* tx_bytes_lo (also AGU delay 1) */
+	ld.w	r29, [MB_STAT8]			/* tx_bytes_hi (also AGU delay 2) */
 	ld.w	r8, [r26]
 	add	r28, r28, r23
 	cmp	r28, r23
@@ -717,6 +749,19 @@ txq_no_carry:
 	st.w	r8, [r26]
 	st.w	r28, [MB_STAT7]
 	st.w	r29, [MB_STAT8]
+
+	/* Maintain 4-tier legacy rollup in MB_STAT0..3 (Q7+Q6, Q5+Q4, Q3+Q2, Q1+Q0) */
+	movi	r26, 7
+	sub	r26, r26, r18
+	lsri	r26, r26, 1
+	shli	r26, r26, 2
+	addi	r26, r26, MB_STAT0
+	nop
+	nop
+	ld.w	r8, [r26]
+	nop
+	addi	r8, r8, 1
+	st.w	r8, [r26]
 
 txq_slot_advance:
 	/* Release slot W1=0 back to ARM64 and advance consumer within 512B ring */
@@ -736,10 +781,11 @@ txq_slot_advance:
 	cbnz.0	r21, txq_slot_loop
 
 txq_queue_done:
-	addi	r18, r18, 1
-	lsri	r19, r19, 1			/* quantum: 16 -> 8 -> 4 -> 2 */
-	cmpi	r18, 4
-	blo.0	txq_next_queue
+	cbz.0	r18, txq_all_queues_done
+	subi	r18, r18, 1
+	jmp.0	txq_next_queue
+
+txq_all_queues_done:
 
 	ld.w	r8, [TX_DID_WORK]
 	nop

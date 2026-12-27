@@ -1914,3 +1914,66 @@ msgstr ""
 
 msgid "v6 Hits %s · Miss %s"
 msgstr ""
+
+msgid "Burst Pacer & 8Q TX QoS"
+msgstr ""
+
+msgid "Gaming / VoIP RT Q6"
+msgstr ""
+
+msgid "Match DSCP EF (46) UDP traffic into hardware Q6 Games/Voice queue with EF remark"
+msgstr ""
+
+msgid "Q0 · BT / P2P / Scavenger"
+msgstr ""
+
+msgid "Q0 · BT / P2P / Scavenger (Lowest)"
+msgstr ""
+
+msgid "Q1 · Elephant / CDN Bulk"
+msgstr ""
+
+msgid "Q2 · Default / Normal"
+msgstr ""
+
+msgid "Q3 · Web Balanced"
+msgstr ""
+
+msgid "Q4 · Video / Web Fast"
+msgstr ""
+
+msgid "Q5 · Interactive / Remote"
+msgstr ""
+
+msgid "Q6 · Games / Voice / ACK"
+msgstr ""
+
+msgid "Q7 · Control / DNS / ICMP"
+msgstr ""
+
+msgid "Q7 · Control / DNS / ICMP (Highest)"
+msgstr ""
+
+msgid "Remark AF11 (10) · CDN Bulk"
+msgstr ""
+
+msgid "Remark AF21 (18) · Web Balanced"
+msgstr ""
+
+msgid "Remark AF31 (26) · Video / Fast"
+msgstr ""
+
+msgid "Remark AF41 (34) · Interactive"
+msgstr ""
+
+msgid "Remark CS1 (8) · BT / P2P"
+msgstr ""
+
+msgid "Remark CS6 (48) · Control / DNS"
+msgstr ""
+
+msgid "Remark EF (46) · Games / VoIP"
+msgstr ""
+
+msgid "e.g. game_q6 / block_iot"
+msgstr ""

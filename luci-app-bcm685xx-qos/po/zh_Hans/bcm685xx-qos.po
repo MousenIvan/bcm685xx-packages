@@ -8307,3 +8307,117 @@ msgstr "BCM6856 硬件 NATC 不支持此操作"
 
 msgid "Audit or NAS configuration unavailable."
 msgstr "审计或 NAS 配置不可用。"
+
+msgid "%s · Active"
+msgstr "%s · 运行中"
+
+msgid "%s · NATC Flows: %s"
+msgstr "%s · NATC 硬件流：%s"
+
+msgid "%s · Standby"
+msgstr "%s · 待机"
+
+msgid "1. Core 0 TCAM (managed slots #32–#63, qos_*) executes wire-speed hw_drop, proxy_bypass, and qos_classify (Q0..Q7 + HW IPv4 DSCP remarking) before NATC fastpath."
+msgstr "1. 核心 0 TCAM（托管槽位 #32–#63，qos_*）在 NATC 快路径之前线速执行 hw_drop、proxy_bypass 与 qos_classify（原生 Q0–Q7 队列 + 硬件 IPv4 DSCP 重标）。"
+
+msgid "2-SP · Core 1 8-Queue + Voice/Remote"
+msgstr "2-SP · 核心 1 八队列 + 语音/远程"
+
+msgid "2. Core 1 (tx_qos_engine) drives native 8-queue hardware Hybrid SP/WRR (Q7 highest → Q0 lowest) and 96 CNPL trTCM port policers across UNIMAC ports 0–5 at 0% CPU. Presets & inline edits persist directly to UCI."
+msgstr "2. 核心 1（tx_qos_engine）以 0% CPU 驱动原生八队列硬件混合 SP/WRR（Q7 最高 → Q0 最低）与 96 路 CNPL trTCM 端口限速器（覆盖 UNIMAC 端口 0–5），预设与在线配置均直接持久化到 UCI。"
+
+msgid "3-SP · Core 1 8-Queue + TCAM + ACK"
+msgstr "3-SP · 核心 1 八队列 + TCAM + ACK"
+
+msgid "8-Queue HW & tc Scheduler Preset:"
+msgstr "八队列硬件与 tc 调度预设："
+
+msgid "8-Queue hardware & Linux tc scheduler preset \"%s\" applied with zero reboot."
+msgstr "八队列硬件与 Linux tc 调度预设「%s」已热生效，无需重启。"
+
+msgid "BCM6856 Core 1 8-Queue Hardware Telemetry"
+msgstr "BCM6856 核心 1 原生八队列硬件遥测"
+
+msgid "Core 0 TCAM auto-offload (#32–#63 Q0..Q7 + HW IPv4 DSCP remarking) + nftables DSCP/CoS marking → Core 1 8-Queue (Q7 Control → Q0 Bulk), paired with Core 2 16-slot HW DPI, %d-app catalog, and dnsmasq nftset."
+msgstr "核心 0 TCAM 自动卸载（#32–#63 槽位 Q0–Q7 + 硬件 IPv4 DSCP 重标）+ nftables DSCP/CoS 标记 → 核心 1 原生八队列（Q7 控制信令 → Q0 后台批量），协同核心 2 16 槽硬件 DPI、%d 项应用特征库与 dnsmasq nftset。"
+
+msgid "Core 1 8-Queue Hardware Breakdown (Q7..Q0)"
+msgstr "核心 1 原生八队列硬件分布（Q7–Q0）"
+
+msgid "Core 1 8-Queue TX QoS"
+msgstr "核心 1 八队列硬件发送 QoS"
+
+msgid "Curated BCM6856 app signature catalog (%d apps · %d ports). Applying rules feeds Runner Core 2 16-slot HW DPI, dnsmasq nftset, and nftables DSCP/CoS marking into Core 1 8-Queue (Q7 Control → Q0 Bulk)."
+msgstr "内置 BCM6856 应用特征库（%d 个应用 · %d 项端口）。应用规则后自动下发至 Runner 核心 2 16 槽硬件 DPI、dnsmasq nftset 与 nftables DSCP/CoS 标记，直驱核心 1 原生八队列（Q7 控制信令 → Q0 后台批量）。"
+
+msgid "Custom app signature catalog (%d apps · %d ports). Applying rules feeds Runner Core 2 16-slot HW DPI, dnsmasq nftset, and nftables DSCP/CoS marking into Core 1 8-Queue."
+msgstr "自定义应用特征库（%d 个应用 · %d 项端口）。应用规则后同步下发至 Runner 核心 2 16 槽硬件 DPI、dnsmasq nftset 及 nftables DSCP/CoS 标记（直驱核心 1 原生八队列）。"
+
+msgid "Eligible IPv4 rules auto-offload to Core 0 TCAM qos_classify (managed slots #32–#63, Q0..Q7 + HW IPv4 DSCP remarking) while IPv6 and negated-port rules run in nftables → Core 1 8-Queue."
+msgstr "符合条件的 IPv4 规则自动卸载至核心 0 TCAM qos_classify（托管槽位 #32–#63，Q0–Q7 + 硬件 IPv4 DSCP 重标），IPv6 与取反端口规则通过 nftables 直驱核心 1 原生八队列。"
+
+msgid "Guarantees smooth voice/remote ports and balanced multi-tab browsing across Core 1 8-Queue + CNPL trTCM + Core 0 TCAM."
+msgstr "通过核心 1 原生八队列 + CNPL trTCM + 核心 0 TCAM 保障语音/远程桌面流畅与多标签网页均衡。"
+
+msgid "HW %d-SP + %d-WRR"
+msgstr "硬件 %d-SP + %d-WRR"
+
+msgid "HW 8-SP"
+msgstr "硬件 8-SP 严格优先"
+
+msgid "HW 8-WRR"
+msgstr "硬件 8-WRR 公平加权"
+
+msgid "Hardware QoS Mode: applying rules feeds dnsmasq nftset, nftables DSCP/CoS marking (Core 1 8-Queue), and Core 0 TCAM auto-offload (%d apps · %d ports)."
+msgstr "硬件流控模式：应用规则后自动下发至 dnsmasq nftset、nftables DSCP/CoS 标记（核心 1 原生八队列）及核心 0 TCAM 自动卸载（%d 个应用 · %d 项端口）。"
+
+msgid "Hardware QoS active: Core 0 TCAM + nftables DSCP/CoS marking → Core 1 8-Queue (Q7 Control → Q0 Bulk) + CNPL trTCM & dnsmasq nftset."
+msgstr "硬件流控运行中：核心 0 TCAM + nftables DSCP/CoS 标记 → 核心 1 原生八队列（Q7 控制信令 → Q0 后台批量）+ CNPL trTCM 与 dnsmasq nftset。"
+
+msgid "Live Broadcom BCM6856 Core 1 8-Queue Hybrid SP/WRR, 96-policer CNPL trTCM (UCI persisted), QM 160-Queue structured KPIs, and Core 0 TCAM managed QoS rules (#32–#63)."
+msgstr "实时呈现博通 BCM6856 核心 1 原生八队列硬件混合 SP/WRR、96 路 CNPL trTCM（UCI 持久化）、QM 160 队列结构化遥测及核心 0 TCAM 流控托管规则（#32–#63）。"
+
+msgid "Prioritizes game/voice ports, dnsmasq app domains, and pure ACKs via Core 1 8-Queue + CNPL trTCM + Core 0 TCAM."
+msgstr "通过核心 1 原生八队列 + CNPL trTCM + 核心 0 TCAM 优先调度游戏/语音端口、dnsmasq 应用域名与纯 ACK 报文。"
+
+msgid "Program Core 0 TCAM Q6 Boost rule (Games/Voice · DSCP EF 46)"
+msgstr "向核心 0 TCAM 下发 Q6 游戏/语音加速规则（DSCP EF 46）"
+
+msgid "Programmed Core 0 TCAM Q6 RT Boost rule %s (EF remark) for %s → %s:%s. "
+msgstr "已为核心 0 TCAM 写入 Q6 实时加速规则 %s（EF 重标）：%s → %s:%s。"
+
+msgid "Programs both Runner Core 1 8-Queue hardware SP/WRR quanta and Linux tc egress port schedulers"
+msgstr "同时下发至 Runner 核心 1 原生八队列硬件 SP/WRR 权重与 Linux tc 出口端口调度器"
+
+msgid "Q0–Q7: %s pkts"
+msgstr "Q0–Q7：%s 包"
+
+msgid "Q7 %d · Q6 %d · Q5–Q4 %d · Q3–Q2 %d · Q1–Q0 %d · TX %s"
+msgstr "Q7 %d · Q6 %d · Q5–Q4 %d · Q3–Q2 %d · Q1–Q0 %d · 发送 %s"
+
+msgid "Real-time BCM6856 Core 1 8-Queue + CNPL trTCM + Core 0 TCAM telemetry, Runner Core 2 L7 DPI, Elephant & PPS Guard protection, and RTT Autorate status with zero steady-state CPU overhead."
+msgstr "实时监控 BCM6856 核心 1 原生八队列 + CNPL trTCM + 核心 0 TCAM 硬件遥测、Runner 核心 2 硬件 L7 DPI、大象流/PPS 护盾与 RTT 自适应调速状态。"
+
+msgid "Runner Core 2 16-slot HW DPI is not loaded. L7 DPI matching is inactive; Core 0 TCAM, Core 1 8-Queue + CNPL trTCM, nftables + dnsmasq nftset, and Port Shaper remain active."
+msgstr "Runner 核心 2 16 槽硬件 DPI 未加载，L7 DPI 匹配暂未运行；核心 0 TCAM、核心 1 原生八队列 + CNPL trTCM、nftables + dnsmasq nftset 与端口整形仍正常运行。"
+
+msgid "SNI %d · QUIC %d · HTTP %d · P2P %d · Active nft: %d → Core 1 8-Queue (Q7 Control → Q0 Bulk)"
+msgstr "SNI %d · QUIC %d · HTTP %d · P2P %d · 生效 nft：%d → 核心 1 原生八队列（Q7 控制信令 → Q0 后台批量）"
+
+msgid "SP · Burst %d · DSCP %s"
+msgstr "SP · 突发 %d · DSCP %s"
+
+msgid "Scenario \"%s\" applied to Core 2 DPI, nftables, Core 0 TCAM, and Core 1 8-Queue / CNPL trTCM scheduler."
+msgstr "场景预设「%s」已应用至核心 2 DPI、nftables、核心 0 TCAM 与核心 1 原生八队列 / CNPL trTCM 调度器。"
+
+msgid "TCAM Q6 Boost"
+msgstr "TCAM Q6 加速"
+
+msgid "Offloads eligible IPv4 classify (qos_cl_*) & console boost (qos_cg_*) to Core 0 TCAM qos_classify (Q0..Q7 + HW IPv4 DSCP remark). Hits %s · Total fp_qos %s · Managed %d/32"
+msgstr "将符合条件的 IPv4 分类（qos_cl_*）与主机加速（qos_cg_*）规则卸载至核心 0 TCAM qos_classify（原生 Q0–Q7 队列 + 硬件 IPv4 DSCP 重标）。命中 %s · 总 fp_qos %s · 托管 %d/32"
+
+msgid "Automatically offloads MAC / IPv4 entries to Core 0 TCAM qos_classify (managed slots #32–#63, Q0..Q7 + HW IPv4 DSCP remarking) alongside nftables DSCP/CoS marking."
+msgstr "自动将 MAC / IPv4 条目卸载至核心 0 TCAM qos_classify（托管槽位 #32–#63，原生 Q0–Q7 队列 + 硬件 IPv4 DSCP 重标），并与 nftables DSCP/CoS 标记协同生效。"
+
+msgid "TX %s · Drops %s · %s · preset: %s"
+msgstr "发送 %s · 丢弃 %s · %s · 预设：%s"

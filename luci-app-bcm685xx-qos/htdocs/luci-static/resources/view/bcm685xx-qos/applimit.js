@@ -825,7 +825,7 @@ return view.extend({
 
 			var noDpiBanner = !dpiAvail ? E('div', { class: 'bcm-qos-cat-result is-error', style: 'margin-bottom:14px' }, [
 				E('strong', {}, [_('Pure Hardware QoS Mode (No Core 2 DPI): ')]),
-				_('Runner Core 2 16-slot HW DPI is not loaded. L7 DPI matching is inactive; Core 0 TCAM, Core 1 4-Queue + CNPL trTCM, nftables + dnsmasq nftset, and Port Shaper remain active.')
+				_('Runner Core 2 16-slot HW DPI is not loaded. L7 DPI matching is inactive; Core 0 TCAM, Core 1 8-Queue + CNPL trTCM, nftables + dnsmasq nftset, and Port Shaper remain active.')
 			]) : null;
 
 			var qosPausedBanner = (d.qos_enabled === false) ? E('div', { class: 'bcm-qos-cat-result is-error', style: 'margin-bottom:14px' }, [

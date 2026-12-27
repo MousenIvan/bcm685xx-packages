@@ -2180,12 +2180,12 @@ tcam_act_drop:
 
 tcam_act_bypass:
 	ld.w	r14, [FP_STAT_TCAM_BYPASS]
-	ext	r30, r13, 2, 16, 0		/* optional qos_q (0..3) */
+	ext	r30, r13, 3, 16, 0		/* optional qos_q (0..7) */
 	addi	r14, r14, 1
 	st.w	r14, [FP_STAT_TCAM_BYPASS]
 	movi	r14, 2				/* action=2 */
 	ins	r14, r29, 9, 0, 9		/* slot[17:9] */
-	ins	r14, r30, 2, 0, 21		/* qos_q[22:21] */
+	ins	r14, r30, 3, 0, 20		/* qos_q[22:20] */
 	ins	r14, r4,  1, 0, 23		/* tcam_hit bit23 */
 	st.w	r14, [FP_TCAM_VERDICT_W2]
 	movi	r12, 2				/* return 2 -> PROXY_BYPASS */
@@ -2202,13 +2202,13 @@ tcam_act_direct:
 
 tcam_act_qos:
 	ld.w	r14, [FP_STAT_TCAM_QOS]
-	ext	r30, r13, 2, 16, 0		/* qos_q (0..3) */
+	ext	r30, r13, 3, 16, 0		/* qos_q (0..7) */
 	addi	r14, r14, 1
 	st.w	r14, [FP_STAT_TCAM_QOS]
 	movi	r14, 4				/* action=4 */
 	ins	r14, r29, 9, 0, 9		/* slot[17:9] */
-	ins	r14, r30, 2, 0, 21		/* qos_q[22:21] */
-	ins	r14, r4,  1, 0, 23		/* tcam_hit bit23 -> Core 1 4Q QoS */
+	ins	r14, r30, 3, 0, 20		/* qos_q[22:20] */
+	ins	r14, r4,  1, 0, 23		/* tcam_hit bit23 -> Core 1 8Q QoS */
 	st.w	r14, [FP_TCAM_VERDICT_W2]
 
 	/* Optional wire-speed IPv4 DSCP remarking (ctx[0] bit15=en, bits[13:8]=dscp) */

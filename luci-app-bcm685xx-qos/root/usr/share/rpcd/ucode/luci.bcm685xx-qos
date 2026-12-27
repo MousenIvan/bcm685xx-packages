@@ -800,20 +800,39 @@ function read_fe_qos_summary(nft_opt, rnr_opt, cores_opt, cnpl_opt) {
 	let tq = cores.tx_qos || {};
 
 	/*
-	 * BCM6856 Core 1 hardware TX QoS has 4 native queues (Q0 highest RT -> Q3 lowest Bulk):
-	 *   Q0 = Real-Time / Control / Games / VoIP (WRR 16, DSCP >= 40)
-	 *   Q1 = Interactive / Proxy / Video        (WRR  8, DSCP >= 24)
-	 *   Q2 = Default / Web                      (WRR  4, DSCP 0)
-	 *   Q3 = Bulk / P2P / Scavenger             (WRR  2, DSCP 8)
-	 * Map Core 1 Q0..Q3 into high-to-low legacy cos slots (7/5/2/0) to eliminate priority inversion
-	 * AND expose native core1_queues[0..3] for BCM6856-aware views.
+	 * BCM6856 Core 1 hardware TX QoS natively implements 8 Hardware Queues (Q7 highest -> Q0 lowest)
+	 * with live-programmable Hybrid SP/WRR quanta, 1:1 aligned with QUEUE_ROLES / COS_DSCP_MAP / 802.1p / Linux tc:
+	 *   Q7: Control / DNS / ICMP  (CS6 = 48)
+	 *   Q6: Games / Voice / ACK   (EF  = 46)
+	 *   Q5: Interactive / Remote  (AF41 = 34)
+	 *   Q4: Video / Web Fast      (AF31 = 26)
+	 *   Q3: Web Balanced          (AF21 = 18)
+	 *   Q2: Default / Normal      (BE  = 0)
+	 *   Q1: Elephant / CDN Bulk   (AF11 = 10)
+	 *   Q0: BT / P2P / Scavenger  (CS1 = 8)
 	 */
-	let core1_queues = [
-		{ q: 0, label: 'Q0 · Real-Time', dscp: 'EF (46) / CS6', wrr: 16, packets: tq.q0 || 0, drops: 0 },
-		{ q: 1, label: 'Q1 · Interactive', dscp: 'AF41 (34) / AF31', wrr: 8, packets: tq.q1 || 0, drops: 0 },
-		{ q: 2, label: 'Q2 · Default', dscp: 'BE (0)', wrr: 4, packets: tq.q2 || 0, drops: 0 },
-		{ q: 3, label: 'Q3 · Bulk', dscp: 'CS1 (8)', wrr: 2, packets: tq.q3 || 0, drops: 0 }
+	let q_dscp_labels = [
+		'CS1 (8)', 'AF11 (10)', 'BE (0)', 'AF21 (18)',
+		'AF31 (26)', 'AF41 (34)', 'EF (46)', 'CS6 (48)'
 	];
+	let q_quanta = (type(tq.quanta) == 'array' && length(tq.quanta) == 8)
+		? tq.quanta : [1, 2, 6, 8, 12, 20, 32, 32];
+	let sp_mask = tq.sp_mask != null ? tq.sp_mask : 0xc0;
+	let core1_queues = [];
+	for (let r in qos.QUEUE_ROLES) {
+		let c = r.cos;
+		push(core1_queues, {
+			q: c,
+			cos: c,
+			tag: r.tag,
+			label: r.name,
+			dscp: q_dscp_labels[c] || 'BE (0)',
+			wrr: q_quanta[c] || 1,
+			sp: ((sp_mask & (1 << c)) != 0),
+			packets: tq['q' + c] || 0,
+			drops: 0
+		});
+	}
 	let queues = [];
 	for (let c = 0; c <= 7; c++) {
 		let nft_pkts = 0, nft_bytes = 0;
@@ -823,13 +842,15 @@ function read_fe_qos_summary(nft_opt, rnr_opt, cores_opt, cnpl_opt) {
 				nft_bytes += v.bytes || 0;
 			}
 		}
-		let rnr_pkts = (c == 7) ? (tq.q0 || 0) : ((c == 5) ? (tq.q1 || 0) : ((c == 2) ? (tq.q2 || 0) : ((c == 0) ? (tq.q3 || 0) : 0)));
+		let rnr_pkts = tq['q' + c] || 0;
 		push(queues, {
 			cos: c,
-			packets: rnr_pkts + nft_pkts,
+			packets: rnr_pkts,
 			bytes: nft_bytes,
 			rnr_pkts,
 			nft_pkts,
+			wrr: q_quanta[c] || 1,
+			sp: ((sp_mask & (1 << c)) != 0),
 			drops: 0
 		});
 	}
@@ -844,6 +865,8 @@ function read_fe_qos_summary(nft_opt, rnr_opt, cores_opt, cnpl_opt) {
 		tx_qos_pkts: tq.pkts || 0,
 		tx_qos_drops: tq.drops || 0,
 		tx_qos_bytes: tq.tx_bytes || 0,
+		tx_quanta: q_quanta,
+		tx_sp_mask: sp_mask,
 		cnpl_green: cnpl.green_total || tq.cnpl_green || 0,
 		cnpl_yellow: cnpl.yellow_total || tq.cnpl_yellow || 0,
 		cnpl_red: cnpl.red_total || tq.cnpl_red || 0,

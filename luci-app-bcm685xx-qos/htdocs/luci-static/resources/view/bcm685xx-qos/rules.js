@@ -2156,11 +2156,11 @@ return view.extend({
 							? (appSetSummary.length
 								? _('Core 2 16-Slot HW DPI + dnsmasq nftset + %d ports · %s').format(catIndex.portTotal || 0, appSetSummary.join(' · '))
 								: (catIndex.custom
-									? _('Custom app signature catalog (%d apps · %d ports). Applying rules feeds Runner Core 2 16-slot HW DPI, dnsmasq nftset, and nftables DSCP marking into Core 1 4-Queue.').format(catIndex.appCount || 302, catIndex.portTotal || 0)
-									: _('Curated BCM6856 app signature catalog (%d apps · %d ports). Applying rules feeds Runner Core 2 16-slot HW DPI, dnsmasq nftset, and nftables DSCP marking into Core 1 4-Queue (Q0 RT / Q1 Interactive / Q2 Default / Q3 Bulk).').format(catIndex.appCount || 302, catIndex.portTotal || 0)))
+									? _('Custom app signature catalog (%d apps · %d ports). Applying rules feeds Runner Core 2 16-slot HW DPI, dnsmasq nftset, and nftables DSCP/CoS marking into Core 1 8-Queue.').format(catIndex.appCount || 302, catIndex.portTotal || 0)
+									: _('Curated BCM6856 app signature catalog (%d apps · %d ports). Applying rules feeds Runner Core 2 16-slot HW DPI, dnsmasq nftset, and nftables DSCP/CoS marking into Core 1 8-Queue (Q7 Control → Q0 Bulk).').format(catIndex.appCount || 302, catIndex.portTotal || 0)))
 							: (appSetSummary.length
 								? _('Hardware QoS Mode: dnsmasq nftset + %d port rules + Core 0 TCAM · %s').format(catIndex.portTotal || 0, appSetSummary.join(' · '))
-								: _('Hardware QoS Mode: applying rules feeds dnsmasq nftset, nftables DSCP marking (Core 1 4-Queue), and Core 0 TCAM auto-offload (%d apps · %d ports).').format(catIndex.appCount || 302, catIndex.portTotal || 0))
+								: _('Hardware QoS Mode: applying rules feeds dnsmasq nftset, nftables DSCP/CoS marking (Core 1 8-Queue), and Core 0 TCAM auto-offload (%d apps · %d ports).').format(catIndex.appCount || 302, catIndex.portTotal || 0))
 					]),
 					E('div', { class: 'bcm-qos-actions-row' }, [
 						E('button', {
@@ -2192,10 +2192,10 @@ return view.extend({
 				]),
 				E('p', { class: 'bcm-qos-note' }, [
 					dpiAvail
-						? _('SNI %d · QUIC %d · HTTP %d · P2P %d · Active nft: %d → Core 1 4-Queue (Q0 RT / Q1 Interactive / Q2 Default / Q3 Bulk)').format(
+						? _('SNI %d · QUIC %d · HTTP %d · P2P %d · Active nft: %d → Core 1 8-Queue (Q7 Control → Q0 Bulk)').format(
 							dpi.sni_hits || 0, dpi.quic_hits || 0, dpi.http_hits || 0, dpi.bt_hits || 0,
 							Object.keys(nft.rules || {}).length)
-						: _('Hardware QoS active: Core 0 TCAM + nftables DSCP marking → Core 1 4-Queue (Q0 RT / Q1 Interactive / Q2 Default / Q3 Bulk) + CNPL trTCM & dnsmasq nftset.')
+						: _('Hardware QoS active: Core 0 TCAM + nftables DSCP/CoS marking → Core 1 8-Queue (Q7 Control → Q0 Bulk) + CNPL trTCM & dnsmasq nftset.')
 				]),
 				E('div', { class: 'bcm-qos-actions-row' }, [
 					dpiAvail ? E('a', { href: L.url(qos.ROUTES.applimit), class: 'btn cbi-button cbi-button-action bcm-qos-btn-sm' }, [_('App & Domain Limits ↗')]) : null,
@@ -2232,7 +2232,7 @@ return view.extend({
 					_('%d classify · %d console').format(clTcamCnt, cgTcamCnt)
 				]),
 				E('p', { class: 'bcm-qos-note' }, [
-					_('Offloads eligible IPv4 classify (qos_cl_*) & console boost (qos_cg_*) to Core 0 TCAM qos_classify (Q0..Q3 + HW IPv4 DSCP remark). Hits %s · Total fp_qos %s · Managed %d/32').format(
+					_('Offloads eligible IPv4 classify (qos_cl_*) & console boost (qos_cg_*) to Core 0 TCAM qos_classify (Q0..Q7 + HW IPv4 DSCP remark). Hits %s · Total fp_qos %s · Managed %d/32').format(
 						tcamClassifyHits.toLocaleString(),
 						Number(rnrTcam.fp_qos || 0).toLocaleString(),
 						tcamManagedCnt
@@ -2336,7 +2336,7 @@ return view.extend({
 
 		/* Section 3: Console Game One-Click Boost */
 		var sCon = m.section(form.GridSection, 'console_game', _('Console & Gaming Host Boost (UDP ≠ 80,443)'),
-			_('Automatically offloads MAC / IPv4 entries to Core 0 TCAM qos_classify (managed slots #32–#63, Q0..Q3 + HW IPv4 DSCP remarking) alongside nftables DSCP marking.'));
+			_('Automatically offloads MAC / IPv4 entries to Core 0 TCAM qos_classify (managed slots #32–#63, Q0..Q7 + HW IPv4 DSCP remarking) alongside nftables DSCP/CoS marking.'));
 		sCon.addremove = true;
 		sCon.anonymous = true;
 		o = sCon.option(form.Flag, 'enabled', _('Enabled')); o.default = '1'; o.editable = true;
@@ -2473,7 +2473,7 @@ return view.extend({
 
 		/* Section 5: Custom Classify Rules (IPv6 Suffix Mask & ≠ Port Exclusion) */
 		var sCls = m.section(form.GridSection, 'classify', _('Custom Classification Rules (Supports IPv6 Suffix Mask & ≠ Port Exclusion)'),
-			_('Eligible IPv4 rules auto-offload to Core 0 TCAM qos_classify (managed slots #32–#63, Q0..Q3 + HW IPv4 DSCP remarking) while IPv6 and negated-port rules run in nftables → Core 1 4-Queue.'));
+			_('Eligible IPv4 rules auto-offload to Core 0 TCAM qos_classify (managed slots #32–#63, Q0..Q7 + HW IPv4 DSCP remarking) while IPv6 and negated-port rules run in nftables → Core 1 8-Queue.'));
 		sCls.addremove = true;
 		sCls.anonymous = true;
 		sCls.sortable = true;
@@ -2499,7 +2499,7 @@ return view.extend({
 				dpiFormWrap.style.display = lastDpiAvail ? '' : 'none';
 			return qos.setupLivePage(
 				_('DPI Engine, App Catalog & Classification Rules'),
-				_('Core 0 TCAM auto-offload (#32–#63 Q0..Q3 + HW IPv4 DSCP remarking) + nftables DSCP marking → Core 1 4-Queue (Q0 RT / Q1 Interactive / Q2 Default / Q3 Bulk), paired with Core 2 16-slot HW DPI, %d-app catalog, and dnsmasq nftset.').format(catIndex.appCount || 302),
+				_('Core 0 TCAM auto-offload (#32–#63 Q0..Q7 + HW IPv4 DSCP remarking) + nftables DSCP/CoS marking → Core 1 8-Queue (Q7 Control → Q0 Bulk), paired with Core 2 16-slot HW DPI, %d-app catalog, and dnsmasq nftset.').format(catIndex.appCount || 302),
 				liveMount,
 				function(next) { renderTopLive(next); refreshNpuBadge(); },
 				formNode,

@@ -729,6 +729,23 @@ export function core_status(fp_in, natc_en_in) {
 			let aux1 = s[1];
 			let aux2 = (d && d.aux2) ? d.aux2 : '0x00000000';
 			let csum = (d && d.csum) ? d.csum : '0x00000000';
+			let tx_queues = null;
+			let tx_quanta = null;
+			let tx_sp_mask = 0;
+			if (rname == 'tx_qos_engine' && d) {
+				if (d.q0 != null || d.q7 != null) {
+					tx_queues = [];
+					for (let q = 0; q < 8; q++)
+						push(tx_queues, int(d['q' + q] || 0));
+				}
+				if (d.quanta != null) {
+					tx_quanta = [];
+					for (let qv in split('' + d.quanta, ','))
+						push(tx_quanta, int(qv || 1));
+				}
+				if (d.sp_mask != null)
+					tx_sp_mask = parse_num(d.sp_mask);
+			}
 			let detail;
 			if (!powered) {
 				detail = 'BPCM power-gated OFF (zero leakage)';
@@ -736,8 +753,15 @@ export function core_status(fp_in, natc_en_in) {
 				detail = sprintf('halted · PC %s · ready for pure-source worker', src.pc || '0x0001');
 			} else if (rname == 'tx_qos_engine') {
 				let tx_bytes = s[7] + s[8] * 4294967296.0;
-				detail = sprintf('Q0 %d · Q1 %d · Q2 %d · Q3 %d · CNPL G:%d Y:%d R:%d · %.1f MB',
-					s[0], s[1], s[2], s[3], s[4], s[5], s[6], tx_bytes / 1048576.0);
+				if (tx_queues) {
+					detail = sprintf('Q7 %d · Q6 %d · Q5 %d · Q4 %d · Q3 %d · Q2 %d · Q1 %d · Q0 %d · CNPL G:%d Y:%d R:%d · %.1f MB',
+						tx_queues[7], tx_queues[6], tx_queues[5], tx_queues[4],
+						tx_queues[3], tx_queues[2], tx_queues[1], tx_queues[0],
+						s[4], s[5], s[6], tx_bytes / 1048576.0);
+				} else {
+					detail = sprintf('Q0 %d · Q1 %d · Q2 %d · Q3 %d · CNPL G:%d Y:%d R:%d · %.1f MB',
+						s[0], s[1], s[2], s[3], s[4], s[5], s[6], tx_bytes / 1048576.0);
+				}
 			} else if (rname == 'l7_dpi' || rname == 'geoip_dpi') {
 				detail = sprintf('SNI %d · HTTP %d · DNS %d · QUIC %d · SSH %d · P2P %d · Rules %d',
 					s[0], s[1], s[2], s[3], s[4], s[5], s[7]);
@@ -789,6 +813,9 @@ export function core_status(fp_in, natc_en_in) {
 				heartbeat: hb,
 				ops,
 				faults,
+				tx_queues,
+				tx_quanta,
+				tx_sp_mask,
 				stalls,
 				stats: s,
 				csum,
@@ -1852,9 +1879,9 @@ export function tcam_add_rule(rule) {
 	let act = sanitize_tcam_token(rule.action || 'qos_classify');
 	if (index([ 'hw_drop', 'proxy_bypass', 'direct_fastpath', 'qos_classify' ], act) < 0)
 		return { ok: false, error: 'invalid TCAM action: ' + act };
-	let q_val = (rule.q != null && rule.q !== '') ? int(rule.q) : 0;
-	if (q_val < 0 || q_val > 3)
-		return { ok: false, error: 'q out of range (0..3)' };
+	let q_val = (rule.q != null && rule.q !== '') ? int(rule.q) : 6;
+	if (q_val < 0 || q_val > 7)
+		return { ok: false, error: 'q out of range (0..7)' };
 	let dscp_rmk_val = (rule.dscp_rmk != null && rule.dscp_rmk !== '') ? int(rule.dscp_rmk) : -1;
 	if (dscp_rmk_val < -1 || dscp_rmk_val > 63)
 		return { ok: false, error: 'dscp_rmk out of range (-1..63)' };

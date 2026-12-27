@@ -74,10 +74,10 @@ return view.extend({
 			var protoNum = Number(flow.proto_num || (flow.proto === 'udp' ? 17 : (flow.proto === 'tcp' ? 6 : 0)));
 			var protoStr = protoNum > 0 ? String(protoNum) : '';
 			var isDrop = action === 'hw_drop';
-			var qVal = 0;
+			var qVal = 6;
 			var dscpRmk = isDrop ? -1 : 46;
 			var dportStr = Number(flow.dport || 0) > 0 ? String(flow.dport) : '';
-			var ruleName = makeTcamRuleName(isDrop ? 'ct_drop_' : 'ct_q0_', flow);
+			var ruleName = makeTcamRuleName(isDrop ? 'ct_drop_' : 'ct_q6_', flow);
 
 			function execRule() {
 				callRnrTcamAddRule(
@@ -91,7 +91,7 @@ return view.extend({
 						luciUi.addNotification(null, E('p', {}, [
 							isDrop
 								? _('Programmed Core 0 TCAM HW Drop rule %s for %s → %s:%s (0% CPU). ').format(slotTxt, flow.src, flow.dst, dportStr || '*')
-								: _('Programmed Core 0 TCAM Q0 RT Boost rule %s (EF remark) for %s → %s:%s. ').format(slotTxt, flow.src, flow.dst, dportStr || '*'),
+								: _('Programmed Core 0 TCAM Q6 RT Boost rule %s (EF remark) for %s → %s:%s. ').format(slotTxt, flow.src, flow.dst, dportStr || '*'),
 							E('a', { href: L.url(qos.ROUTES.accel_tcam) }, [_('Manage in Core 0 TCAM ↗')])
 						]), 'info');
 					} else {
@@ -498,9 +498,9 @@ return view.extend({
 							canTcam ? E('button', {
 								type: 'button',
 								class: 'bcm-qos-btn-xs',
-								title: _('Program Core 0 TCAM Q0 Boost rule (RT / DSCP EF 46)'),
+								title: _('Program Core 0 TCAM Q6 Boost rule (Games/Voice · DSCP EF 46)'),
 								click: function() { doTcamQuickAction(f, 'qos_classify'); }
-							}, [_('TCAM Q0 Boost')]) : null,
+							}, [_('TCAM Q6 Boost')]) : null,
 							canTcam ? E('button', {
 								type: 'button',
 								class: 'bcm-qos-btn-xs',

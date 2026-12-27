@@ -10,6 +10,7 @@ import * as qos from 'bcm685xx.qos';
 const RUN_DIR = getenv('BCM685XX_RUN_DIR') || '/var/run/bcm685xx-qos';
 const MY_PID = readlink('/proc/self') || ('' + time());
 const RNR_QOS_PATH = '/sys/kernel/bcm6856_rnr/qos_policer';
+const RNR_CORE_CTRL_PATH = '/sys/kernel/bcm6856_rnr/core_ctrl';
 const RNR_DPI_PATH = '/sys/kernel/bcm6856_rnr/dpi_audit';
 const RNR_TCAM_PATH = '/sys/kernel/bcm6856_rnr/tcam_rules';
 const RNR_FLUSH_PATH = '/sys/kernel/bcm6856_rnr/flush';
@@ -620,13 +621,66 @@ function apply_cnpl_policers(enabled, port_sections) {
 	return errors;
 }
 
+/* --- 7a. BCM6856 Core 1 Native 8-Queue Hardware SP/WRR Quanta Programming --- */
+function apply_core1_quanta(enabled, global_sec, ports) {
+	if (!getenv('BCM685XX_DRY_RUN') && !access(RNR_CORE_CTRL_PATH, 'w'))
+		return 0;
+	if (!enabled) {
+		let r = write_sysfs(RNR_CORE_CTRL_PATH, 'tx_quanta default\n');
+		return r.ok ? 0 : 1;
+	}
+
+	let pid = (global_sec && global_sec.queue_preset) ? global_sec.queue_preset : 'smart_default';
+	let pdef = qos.QUEUE_PRESETS[pid] || qos.QUEUE_PRESETS.smart_default;
+	let strict_n = pdef.strict_bands;
+	let qvals = [
+		pdef.quanta['0'] || 500,  pdef.quanta['1'] || 1200,
+		pdef.quanta['2'] || 3000, pdef.quanta['3'] || 4000,
+		pdef.quanta['4'] || 6000, pdef.quanta['5'] || 10000,
+		pdef.quanta['6'] || 16000, pdef.quanta['7'] || 16000
+	];
+
+	/* Prefer explicit enabled port ETS/SP parameters if configured */
+	for (let p in (ports || [])) {
+		if (!qos.is_truthy(p.enabled ?? '1')) continue;
+		let mode = lc(trim('' + (p.egress_mode || '')));
+		if (mode == 'sp') {
+			strict_n = 8;
+			break;
+		}
+		if (mode == 'ets' || p.strict_bands != null) {
+			if (p.strict_bands != null && match('' + p.strict_bands, /^[0-8]$/))
+				strict_n = +p.strict_bands;
+			for (let b = 0; b < 8; b++) {
+				let rawq = p['quantum_' + b];
+				if (rawq != null && match('' + rawq, /^[0-9]+$/) && +rawq > 0)
+					qvals[b] = +rawq;
+			}
+			break;
+		}
+	}
+
+	let toks = [];
+	for (let q = 0; q < 8; q++) {
+		if (q >= (8 - strict_n)) {
+			push(toks, 'S32');
+		} else {
+			let hw_q = int((qvals[q] + 250) / 500);
+			if (hw_q < 1) hw_q = 1;
+			if (hw_q > 24) hw_q = 24;
+			push(toks, '' + hw_q);
+		}
+	}
+	let r = write_sysfs(RNR_CORE_CTRL_PATH, 'tx_quanta ' + join(' ', toks) + '\n');
+	return r.ok ? 0 : 1;
+}
+
 /* --- 7b. BCM6856 Core 0 Hardware TCAM QoS/ACL Auto-Offload (Managed Slots 32..63) --- */
 function cos_to_core1_q(cos) {
-	let c = +cos || 0;
-	if (c >= 6) return { q: 0, dscp: 46 };
-	if (c >= 4) return { q: 1, dscp: 34 };
-	if (c >= 2) return { q: 2, dscp: 0 };
-	return { q: 3, dscp: 8 };
+	let c = +cos;
+	if (c == null || c < 0) c = 2;
+	if (c > 7) c = 7;
+	return { q: c, dscp: qos.COS_DSCP_MAP[c] ?? 0 };
 }
 
 function sync_qos_tcam_rules(enabled, hosts, classifies, consoles, app_limits, now_tm) {
@@ -725,7 +779,7 @@ function sync_qos_tcam_rules(enabled, hosts, classifies, consoles, app_limits, n
 		}
 	}
 
-	/* 4. Console Game & Classify rules -> Core 0 TCAM qos_classify (Q0..Q3 + HW IPv4 DSCP remark; IPv6 et=0x86dd Q0..Q3) */
+	/* 4. Console Game & Classify rules -> Core 0 TCAM qos_classify (native 8-Queue Q0..Q7 + HW IPv4 DSCP remark) */
 	for (let cg in (consoles || [])) {
 		if (!qos.is_truthy(cg.enabled ?? '1')) continue;
 		let qm = cos_to_core1_q(cg.cos ?? 6);
@@ -1040,6 +1094,7 @@ if (mode == 'apply') {
 	rc += apply_dos_nft(cfg.enabled, cfg.global_sec);
 	rc += apply_nftables(cfg.enabled, cfg.classifies, cfg.global_sec, cfg.app_rules, cfg.dpi_sec, cfg.audit_sec, cfg.consoles, shared_catalog);
 	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm);
+	rc += apply_core1_quanta(cfg.enabled, cfg.global_sec, cfg.ports);
 	rc += apply_cnpl_policers(cfg.enabled, cfg.ports);
 	rc += apply_ports(cfg.enabled, cfg.ports, null);
 	rc += apply_mirror(cfg.enabled, cfg.global_sec);
@@ -1065,6 +1120,7 @@ if (mode == 'apply') {
 	rc += apply_applimits_and_dpi(cfg.enabled, cfg.app_rules, cfg.app_limits, cfg.dpi_sec, shared_catalog, now_tm);
 	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm);
 } else if (mode == 'ports-only') {
+	rc += apply_core1_quanta(cfg.enabled, cfg.global_sec, cfg.ports);
 	rc += apply_cnpl_policers(cfg.enabled, cfg.ports);
 	rc += apply_ports(cfg.enabled, cfg.ports, null);
 } else if (mode == 'hostpol-only') {
@@ -1082,6 +1138,7 @@ if (mode == 'apply') {
 	rc += apply_dos_nft(false, {});
 	rc += apply_nftables(false, [], {}, [], {}, { enabled: '0' }, [], null);
 	rc += sync_qos_tcam_rules(false, [], [], [], [], now_tm);
+	rc += apply_core1_quanta(false, {}, []);
 	rc += apply_cnpl_policers(false, []);
 	rc += apply_ports(false, [], null);
 	rc += apply_mirror(false, {});

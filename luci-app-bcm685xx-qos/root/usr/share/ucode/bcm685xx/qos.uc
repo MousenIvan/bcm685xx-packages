@@ -1523,7 +1523,7 @@ export function build_nft_rules(enabled, classify_sections, global_sec, app_sect
 					continue;
 				}
 				if (!has_v4 && !has_v6 && index(s, 'ipv6-icmp') < 0) {
-					/* Dual-stack rule: split into IPv4 + IPv6 DSCP marking so BCM6856 Core 1 Q0..Q3 & CAKE diffserv both see DSCP */
+					/* Dual-stack rule: split into IPv4 + IPv6 DSCP marking so BCM6856 Core 1 Q0..Q7 & CAKE diffserv both see DSCP */
 					let body_trim = replace(s, /^\t+/, '');
 					let s4 = '\t\tmeta nfproto ipv4 ' + replace(body_trim, 'meta priority set 0:' + m[1] + ' return', `ip dscp set ${dval} meta priority set 0:${m[1]} return`);
 					let s6 = '\t\tmeta nfproto ipv6 ' + replace(body_trim, 'meta priority set 0:' + m[1] + ' return', `ip6 dscp set ${dval} meta priority set 0:${m[1]} return`);

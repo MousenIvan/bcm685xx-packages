@@ -39,13 +39,18 @@ function formatTcamAction(r) {
 	return act;
 }
 
-var CORE1_TONES = ['q6', 'q4', 'q2', 'q1'];
 var CORE1_DEFAULTS = [
-	{ q: 0, label: _('Q0 · Real-Time'), dscp: 'EF (46) / CS6', wrr: 16 },
-	{ q: 1, label: _('Q1 · Interactive'), dscp: 'AF41 (34) / AF31', wrr: 8 },
-	{ q: 2, label: _('Q2 · Default'), dscp: 'BE (0)', wrr: 4 },
-	{ q: 3, label: _('Q3 · Bulk'), dscp: 'CS1 (8)', wrr: 2 }
+	{ q: 7, label: _('Control / DNS / ICMP'), dscp: 'CS6 (48)', wrr: 32, sp: true },
+	{ q: 6, label: _('Games / Voice / ACK'),  dscp: 'EF (46)',  wrr: 32, sp: true },
+	{ q: 5, label: _('Interactive / Remote'), dscp: 'AF41 (34)', wrr: 20, sp: false },
+	{ q: 4, label: _('Video / Web Fast'),     dscp: 'AF31 (26)', wrr: 12, sp: false },
+	{ q: 3, label: _('Web Balanced'),         dscp: 'AF21 (18)', wrr: 8,  sp: false },
+	{ q: 2, label: _('Default / Normal'),     dscp: 'BE (0)',   wrr: 6,  sp: false },
+	{ q: 1, label: _('Elephant / CDN Bulk'),  dscp: 'AF11 (10)', wrr: 2,  sp: false },
+	{ q: 0, label: _('BT / P2P / Scavenger'), dscp: 'CS1 (8)',  wrr: 1,  sp: false }
 ];
+var CORE1_BY_Q = {};
+CORE1_DEFAULTS.forEach(function(d) { CORE1_BY_Q[d.q] = d; });
 
 return view.extend({
 	handleSaveApply: null,
@@ -92,16 +97,29 @@ return view.extend({
 			var qmNotEmpty = Number(qm.dqm_not_empty || 0);
 			var qmAlert = qmWred > 0 || qmFpm > 0 || qmFull > 0;
 
+			var spMask = fe.tx_sp_mask != null ? Number(fe.tx_sp_mask) : (tq.sp_mask != null ? Number(tq.sp_mask) : 0xc0);
+			var hwQuanta = Array.isArray(fe.tx_quanta) && fe.tx_quanta.length === 8
+				? fe.tx_quanta
+				: (Array.isArray(tq.quanta) && tq.quanta.length === 8 ? tq.quanta : [1, 2, 6, 8, 12, 20, 32, 32]);
+			var spCnt = 0;
+			for (var sb = 0; sb < 8; sb++) {
+				if (spMask & (1 << sb)) spCnt++;
+			}
+			var hwSchedTag = spCnt === 8
+				? _('HW 8-SP')
+				: (spCnt === 0 ? _('HW 8-WRR') : _('HW %d-SP + %d-WRR').format(spCnt, 8 - spCnt));
+
 			/* 1. Top 4 Pipeline KPI Cards */
 			var kpiTxQos = q.card(
-				_('Core 1 4-Queue TX QoS'),
+				_('Core 1 8-Queue TX QoS'),
 				q.badge(txQosActive ? _('Active') : _('Standby'), txQosActive ? 'good' : ''),
 				[
 					E('div', { class: 'bcm-qos-kpi' }, [_('%s pkts').format(fmtNum(txQosPkts))]),
 					E('p', { class: 'bcm-qos-note' }, [
-						_('TX %s · Drops %s · HW WRR 16:8:4:2 · tc: %s').format(
+						_('TX %s · Drops %s · %s · preset: %s').format(
 							q.formatBytes(txQosBytes),
 							fmtNum(txQosDrops),
+							hwSchedTag,
 							preset
 						)
 					])
@@ -167,33 +185,38 @@ return view.extend({
 				]
 			);
 
-			/* 2. Core 1 4-Queue (Q0..Q3) Live Breakdown */
-			var core1List = (Array.isArray(fe.core1_queues) && fe.core1_queues.length)
+			/* 2. Core 1 Native 8-Queue (Q7..Q0) Live Breakdown */
+			var core1List = (Array.isArray(fe.core1_queues) && fe.core1_queues.length === 8)
 				? fe.core1_queues
 				: CORE1_DEFAULTS.map(function(def) {
 					return {
 						q: def.q,
 						label: null,
 						dscp: def.dscp,
-						wrr: def.wrr,
+						wrr: hwQuanta[def.q] != null ? hwQuanta[def.q] : def.wrr,
+						sp: ((spMask & (1 << def.q)) !== 0),
 						packets: tq['q' + def.q] || 0,
 						drops: 0
 					};
 				});
 			var totalC1Pkts = 0;
 			core1List.forEach(function(item) { totalC1Pkts += Number(item.packets || 0); });
-			var c1Rows = core1List.map(function(item, idx) {
-				var qIdx = item.q != null ? Number(item.q) : idx;
-				var def = CORE1_DEFAULTS[qIdx] || { label: 'Q' + qIdx, dscp: '—', wrr: 0 };
-				var tone = CORE1_TONES[qIdx] || 'q2';
+			var c1Rows = core1List.map(function(item) {
+				var qIdx = item.q != null ? Number(item.q) : 2;
+				var def = CORE1_BY_Q[qIdx] || { label: 'Q' + qIdx, dscp: '—', wrr: 1, sp: false };
+				var tone = 'q' + Math.max(0, Math.min(7, qIdx));
 				var pkts = Number(item.packets || 0);
 				var pct = totalC1Pkts > 0 ? Math.round((pkts / totalC1Pkts) * 100) : 0;
 				var pktStr = pkts >= 10000 ? ((pkts / 1000).toFixed(1) + 'kp') : (pkts + 'p');
 				var qLabel = item.label ? _(item.label) : def.label;
-				var metaStr = _('WRR %d · DSCP %s').format(item.wrr != null ? item.wrr : def.wrr, item.dscp || def.dscp);
+				var wrrVal = item.wrr != null ? item.wrr : def.wrr;
+				var dscpVal = item.dscp || def.dscp;
+				var metaStr = item.sp
+					? _('SP · Burst %d · DSCP %s').format(wrrVal, dscpVal)
+					: _('WRR %d · DSCP %s').format(wrrVal, dscpVal);
 				return E('div', { class: 'bcm-qos-q-row' }, [
 					E('span', { class: 'bcm-qos-q-tag ' + tone }, ['Q' + qIdx]),
-					E('div', { class: 'bcm-qos-q-name', style: 'min-width:0;line-height:1.3', title: qLabel + ' [' + metaStr + ']' }, [
+					E('div', { class: 'bcm-qos-q-name', style: 'min-width:0;line-height:1.3', title: 'Q' + qIdx + ' · ' + qLabel + ' [' + metaStr + ']' }, [
 						E('div', { style: 'font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, [qLabel]),
 						E('div', { style: 'font-size:11px;color:var(--bcm-qos-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, [metaStr])
 					]),
@@ -207,8 +230,8 @@ return view.extend({
 			});
 
 			var cardCore1 = q.card(
-				_('Core 1 4-Queue Hardware Breakdown (Q0..Q3)'),
-				q.badge(_('NATC Flows: %s').format(fmtNum(rnr.active_flows || rnr.entries || 0)), 'info'),
+				_('Core 1 8-Queue Hardware Breakdown (Q7..Q0)'),
+				q.badge(_('%s · NATC Flows: %s').format(hwSchedTag, fmtNum(rnr.active_flows || rnr.entries || 0)), 'info'),
 				[
 					E('div', { class: 'bcm-qos-q-list' }, c1Rows),
 					E('p', { class: 'bcm-qos-note', style: 'margin:2px 0 0' }, [
@@ -445,8 +468,8 @@ return view.extend({
 
 			dom.content(liveMount, [
 				q.guideCard(_('BCM6856 QoS Hardware Pipeline'), [
-					_('1. Core 0 TCAM (managed slots #32–#63, qos_*) executes wire-speed hw_drop, proxy_bypass, and qos_classify (Q0..Q3 + HW IPv4 DSCP remarking) before NATC fastpath.'),
-					_('2. Core 1 (tx_qos_engine) drives native 4-queue hardware WRR (16:8:4:2) and 96 CNPL trTCM port policers across UNIMAC ports 0–5 at 0% CPU. Inline Configure edits persist directly to UCI.'),
+					_('1. Core 0 TCAM (managed slots #32–#63, qos_*) executes wire-speed hw_drop, proxy_bypass, and qos_classify (Q0..Q7 + HW IPv4 DSCP remarking) before NATC fastpath.'),
+					_('2. Core 1 (tx_qos_engine) drives native 8-queue hardware Hybrid SP/WRR (Q7 highest → Q0 lowest) and 96 CNPL trTCM port policers across UNIMAC ports 0–5 at 0% CPU. Presets & inline edits persist directly to UCI.'),
 					_('3. QM 160-Queue structured counters monitor LVL1 throughput, WRED drops, FPM congestion drops, and DQM full events in real time.')
 				]),
 				E('div', { class: 'bcm-qos-grid' }, [kpiTxQos, kpiCnpl, kpiQm, kpiTcam]),
@@ -460,7 +483,7 @@ return view.extend({
 
 		return q.setupLivePage(
 			_('BCM6856 QoS Hardware Pipeline'),
-			_('Live Broadcom BCM6856 Core 1 4-Queue WRR, 96-policer CNPL trTCM (UCI persisted), QM 160-Queue structured KPIs, and Core 0 TCAM managed QoS rules (#32–#63).'),
+			_('Live Broadcom BCM6856 Core 1 8-Queue Hybrid SP/WRR, 96-policer CNPL trTCM (UCI persisted), QM 160-Queue structured KPIs, and Core 0 TCAM managed QoS rules (#32–#63).'),
 			liveMount,
 			function(next) { renderLive(next); refreshRnrBadge(); },
 			null,

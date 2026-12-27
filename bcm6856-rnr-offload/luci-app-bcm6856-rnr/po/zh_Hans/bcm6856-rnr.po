@@ -1922,3 +1922,66 @@ msgstr "IPv4 %s · IPv6 %s · %s"
 
 msgid "v6 Hits %s · Miss %s"
 msgstr "IPv6 命中 %s · 未命中 %s"
+
+msgid "Burst Pacer & 8Q TX QoS"
+msgstr "突发整形与 8 队列发送 QoS"
+
+msgid "Gaming / VoIP RT Q6"
+msgstr "游戏 / 语音实时 Q6 优先"
+
+msgid "Match DSCP EF (46) UDP traffic into hardware Q6 Games/Voice queue with EF remark"
+msgstr "匹配 DSCP EF (46) UDP 流量送入硬件 Q6 游戏/语音队列并重标 EF"
+
+msgid "Q0 · BT / P2P / Scavenger"
+msgstr "Q0 · BT / P2P / 后台下载"
+
+msgid "Q0 · BT / P2P / Scavenger (Lowest)"
+msgstr "Q0 · BT / P2P / 后台下载（最低）"
+
+msgid "Q1 · Elephant / CDN Bulk"
+msgstr "Q1 · 大象流 / CDN 批量下载"
+
+msgid "Q2 · Default / Normal"
+msgstr "Q2 · 默认 / 常规流量"
+
+msgid "Q3 · Web Balanced"
+msgstr "Q3 · 网页均衡流量"
+
+msgid "Q4 · Video / Web Fast"
+msgstr "Q4 · 流媒体视频 / 高速网页"
+
+msgid "Q5 · Interactive / Remote"
+msgstr "Q5 · 交互会议 / 远程代理"
+
+msgid "Q6 · Games / Voice / ACK"
+msgstr "Q6 · 游戏 / 语音 / 纯 ACK"
+
+msgid "Q7 · Control / DNS / ICMP"
+msgstr "Q7 · 控制信令 / DNS / ICMP"
+
+msgid "Q7 · Control / DNS / ICMP (Highest)"
+msgstr "Q7 · 控制信令 / DNS / ICMP（最高）"
+
+msgid "Remark AF11 (10) · CDN Bulk"
+msgstr "重标 AF11 (10) · 大象流 / CDN"
+
+msgid "Remark AF21 (18) · Web Balanced"
+msgstr "重标 AF21 (18) · 网页均衡"
+
+msgid "Remark AF31 (26) · Video / Fast"
+msgstr "重标 AF31 (26) · 视频 / 高速网页"
+
+msgid "Remark AF41 (34) · Interactive"
+msgstr "重标 AF41 (34) · 交互 / 远程"
+
+msgid "Remark CS1 (8) · BT / P2P"
+msgstr "重标 CS1 (8) · BT / P2P 后台"
+
+msgid "Remark CS6 (48) · Control / DNS"
+msgstr "重标 CS6 (48) · 控制 / DNS"
+
+msgid "Remark EF (46) · Games / VoIP"
+msgstr "重标 EF (46) · 游戏 / 语音"
+
+msgid "e.g. game_q6 / block_iot"
+msgstr "例如 game_q6 / block_iot"
