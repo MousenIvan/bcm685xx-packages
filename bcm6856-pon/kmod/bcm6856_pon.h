@@ -296,6 +296,12 @@ enum bcm6856_pon_mode {
 	BCM6856_PON_MODE_OFF,
 };
 
+enum bcm6856_bob_optical_class {
+	BCM6856_BOB_OPT_10G_ASYM_1577_1270 = 0,
+	BCM6856_BOB_OPT_2P5G_1490_1310,
+	BCM6856_BOB_OPT_COMBO_DUAL_WDM,
+};
+
 enum bcm6856_pon_state {
 	PON_STATE_O1 = 0,	/* Initial */
 	PON_STATE_O2,		/* Standby */
@@ -695,6 +701,15 @@ struct bcm6856_pon_dev {
 /* Helpers in bcm6856_pon_main.c */
 const char *bcm6856_pon_mode_str(enum bcm6856_pon_mode mode);
 int bcm6856_pon_parse_mode(const char *s, enum bcm6856_pon_mode *out);
+enum bcm6856_bob_optical_class
+bcm6856_pon_bob_optical_class(const struct bcm6856_pon_dev *pon);
+bool bcm6856_pon_mode_supported_by_bob(const struct bcm6856_pon_dev *pon,
+				       enum bcm6856_pon_mode mode);
+enum bcm6856_pon_mode
+bcm6856_pon_bob_default_mode(const struct bcm6856_pon_dev *pon);
+const char *bcm6856_pon_bob_supported_modes_str(const struct bcm6856_pon_dev *pon);
+const char *bcm6856_pon_bob_wavelength_str(const struct bcm6856_pon_dev *pon);
+const char *bcm6856_pon_bob_tx_cap_str(const struct bcm6856_pon_dev *pon);
 const char *bcm6856_pon_state_code(enum bcm6856_pon_state st);
 const char *bcm6856_pon_state_name(enum bcm6856_pon_state st);
 void bcm6856_pon_log_event(struct bcm6856_pon_dev *pon, const char *type,

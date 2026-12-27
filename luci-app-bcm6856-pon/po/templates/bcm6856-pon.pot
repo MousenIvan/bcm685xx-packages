@@ -85,6 +85,12 @@ msgstr ""
 msgid "11:11:11 (CTC Standard)"
 msgstr ""
 
+msgid "1490/1310 nm · 2.5G DS / 1.25G US"
+msgstr ""
+
+msgid "1577/1270 nm · 10G DS / 2.5G Max US (Asymmetric)"
+msgstr ""
+
 msgid "16-Byte All-Zero Key (Default)"
 msgstr ""
 
@@ -262,10 +268,22 @@ msgstr ""
 msgid "BBH_RX_LAN (VIQ 0–5) · BBH_RX_WAN (VIQ 6/13) → Runner Thread Wakeup · BBH_TX Egress"
 msgstr ""
 
+msgid "BCM68560 MAC supports 10G-EPON; installed optical transceiver is filtered for 1490/1310 nm."
+msgstr ""
+
 msgid "BCM68560 MAC supports 1G EPON; GN28L97B BOSA optics are filtered for 1577/1270 nm 10G PON."
 msgstr ""
 
+msgid "BCM68560 MAC supports 1G EPON; installed BOSA optics are filtered for 1577/1270 nm 10G PON (hidden in configuration)."
+msgstr ""
+
 msgid "BCM68560 MAC supports GPON; GN28L97B BOSA optics are filtered for 1577/1270 nm 10G PON."
+msgstr ""
+
+msgid "BCM68560 MAC supports GPON; installed BOSA optics are filtered for 1577/1270 nm 10G PON (hidden in configuration)."
+msgstr ""
+
+msgid "BCM68560 MAC supports XG-PON1; installed optical transceiver is filtered for 1490/1310 nm."
 msgstr ""
 
 msgid "BIP / HEC / FEC Corr / Uncorr"
@@ -580,6 +598,9 @@ msgstr ""
 msgid "Dual-PLL Mode / Digital Loopback"
 msgstr ""
 
+msgid "Dual-WDM 1577/1270 + 1490/1310 nm · 2.5G Max US"
+msgstr ""
+
 msgid "EPON CTC OAM"
 msgstr ""
 
@@ -797,6 +818,9 @@ msgid "Filter IP / port / iface…"
 msgstr ""
 
 msgid "Filter events…"
+msgstr ""
+
+msgid "Filtered automatically by detected optical transceiver (%s, %s). Supported: %s."
 msgstr ""
 
 msgid "Firmware"
@@ -1237,6 +1261,9 @@ msgstr ""
 msgid "Native burst-mode 2.5G upstream driver on Semtech GN28L97B + BCM68560 WAN SerDes."
 msgstr ""
 
+msgid "Native burst-mode 2.5G upstream driver on detected 1577/1270 nm optics + BCM68560 WAN SerDes."
+msgstr ""
+
 msgid "No"
 msgstr ""
 
@@ -1612,7 +1639,13 @@ msgstr ""
 msgid "Preset \"%s\" applied cleanly (LOID, SN, MAC, and passwords were preserved)."
 msgstr ""
 
+msgid "Primary Verdict:"
+msgstr ""
+
 msgid "Primary Verdict: "
+msgstr ""
+
+msgid "Protected Control:"
 msgstr ""
 
 msgid "Protected Control: "
@@ -1894,7 +1927,19 @@ msgstr ""
 msgid "Supported"
 msgstr ""
 
+msgid "Supported Protocols"
+msgstr ""
+
 msgid "Supported by GN28L97B dual-rate receiver and 1.25G/2.5G upstream burst TX driver."
+msgstr ""
+
+msgid "Supported by detected 1490/1310 nm optical transceiver and BCM68560 1G EPON MAC."
+msgstr ""
+
+msgid "Supported by detected 1490/1310 nm optical transceiver and BCM68560 GPON MAC."
+msgstr ""
+
+msgid "Supported by detected 1577/1270 nm dual-rate receiver and 1.25G/2.5G upstream burst TX driver."
 msgstr ""
 
 msgid "Supports 12-char SN or 16-char hex."
@@ -2018,6 +2063,9 @@ msgid "Unsupported"
 msgstr ""
 
 msgid "Unsupported by Semtech GN28L97B hardware: TX burst laser driver is rated up to 2.5G US only (not 10G US)."
+msgstr ""
+
+msgid "Unsupported by installed hardware: TX burst laser driver is rated up to 2.5G US only (not 10G US)."
 msgstr ""
 
 msgid "Unsynced"

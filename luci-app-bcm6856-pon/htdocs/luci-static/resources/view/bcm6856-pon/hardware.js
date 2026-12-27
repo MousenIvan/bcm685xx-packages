@@ -109,7 +109,11 @@ return view.extend({
 		var hasActiveMode = pon.isSet(sRes.active_mode) && String(sRes.active_mode).toLowerCase() !== 'none';
 		var activeModeStr = hasActiveMode ? pon.modeLabel(sRes.active_mode) : _('Not Locked (None)');
 		var cfgModeStr = pon.modeLabel(sRes.configured_mode || sRes.mode || cfg.mode);
-		var txHwCap = pon.textVal(sRes.tx_hw_cap || (sRes.kernel_status && sRes.kernel_status.tx_hw_cap), '2.5g_us_1577_1270nm');
+		var txHwCap = pon.textVal(sRes.tx_hw_cap || fRes.tx_hw_cap || (sRes.kernel_status && sRes.kernel_status.tx_hw_cap), '2.5g_asym_1577_1270nm');
+		var wavelength = pon.textVal(sRes.optical_wavelength || fRes.optical_wavelength || (sRes.kernel_status && sRes.kernel_status.optical_wavelength), '1577/1270nm');
+		var supportedModes = pon.supportedModesFrom(sRes, fRes);
+		var supportsMode = function(m) { return supportedModes.indexOf(m) !== -1; };
+		var supportedLabels = supportedModes.filter(function(m) { return m !== 'auto'; }).map(pon.modeLabel);
 
 		/* Top 3-card summary grid */
 		var topCards = pon.grid([
@@ -126,7 +130,8 @@ return view.extend({
 					[ _('ITU-T SN'), pon.value(gponSnAct) ],
 					[ _('Active Protocol'), activeModeStr ],
 					[ _('Configured Mode'), cfgModeStr ],
-					[ _('TX Hardware Capability'), E('span', { class: 'tyf-mono' }, [ txHwCap ]) ],
+					[ _('Supported Protocols'), supportedLabels.length ? supportedLabels.join(' / ') : _('Auto Detect') ],
+					[ _('TX Hardware Capability'), pon.txHwCapLabel(txHwCap, wavelength) ],
 					[ _('Vendor / Equipment'), E('span', {}, [
 						pon.value(vendorAct) + ' / ' + pon.value(equipAct),
 						' ',
@@ -270,18 +275,56 @@ return view.extend({
 			]
 		);
 
-		/* Optical Transceiver Hardware Capability Table */
+		/* Optical Transceiver Hardware Capability Table (dynamic from detected BoB) */
 		var capRows = [
-			[ 'XG-PON1 (ITU-T G.987)', '10 Gbps DS / 2.5 Gbps US', '1577 nm / 1270 nm', pon.badge(_('Supported'), 'good'), _('Native burst-mode 2.5G upstream driver on Semtech GN28L97B + BCM68560 WAN SerDes.') ],
-			[ '10G-EPON Asymmetric (802.3av)', '10 Gbps DS / 1.25 Gbps US', '1577 nm / 1270 nm', pon.badge(_('Supported'), 'good'), _('Supported by GN28L97B dual-rate receiver and 1.25G/2.5G upstream burst TX driver.') ],
-			[ 'GPON (ITU-T G.984)', '2.5 Gbps DS / 1.25 Gbps US', '1490 nm / 1310 nm', pon.badge(_('Wavelength Limited'), 'warn'), _('BCM68560 MAC supports GPON; GN28L97B BOSA optics are filtered for 1577/1270 nm 10G PON.') ],
-			[ 'EPON (IEEE 802.3ah)', '1.25 Gbps DS / 1.25 Gbps US', '1490 nm / 1310 nm', pon.badge(_('Wavelength Limited'), 'warn'), _('BCM68560 MAC supports 1G EPON; GN28L97B BOSA optics are filtered for 1577/1270 nm 10G PON.') ],
-			[ 'XGS-PON (ITU-T G.9807.1)', '10 Gbps DS / 10 Gbps US', '1577 nm / 1270 nm', pon.badge(_('Unsupported'), 'danger'), _('Unsupported by Semtech GN28L97B hardware: TX burst laser driver is rated up to 2.5G US only (not 10G US).') ]
+			[
+				'XG-PON1 (ITU-T G.987)',
+				'10 Gbps DS / 2.5 Gbps US',
+				'1577 nm / 1270 nm',
+				supportsMode('xgpon') ? pon.badge(_('Supported'), 'good') : pon.badge(_('Wavelength Limited'), 'warn'),
+				supportsMode('xgpon')
+					? _('Native burst-mode 2.5G upstream driver on detected 1577/1270 nm optics + BCM68560 WAN SerDes.')
+					: _('BCM68560 MAC supports XG-PON1; installed optical transceiver is filtered for 1490/1310 nm.')
+			],
+			[
+				'10G-EPON Asymmetric (802.3av)',
+				'10 Gbps DS / 1.25 Gbps US',
+				'1577 nm / 1270 nm',
+				supportsMode('epon-d10g') ? pon.badge(_('Supported'), 'good') : pon.badge(_('Wavelength Limited'), 'warn'),
+				supportsMode('epon-d10g')
+					? _('Supported by detected 1577/1270 nm dual-rate receiver and 1.25G/2.5G upstream burst TX driver.')
+					: _('BCM68560 MAC supports 10G-EPON; installed optical transceiver is filtered for 1490/1310 nm.')
+			],
+			[
+				'GPON (ITU-T G.984)',
+				'2.5 Gbps DS / 1.25 Gbps US',
+				'1490 nm / 1310 nm',
+				supportsMode('gpon') ? pon.badge(_('Supported'), 'good') : pon.badge(_('Wavelength Limited'), 'warn'),
+				supportsMode('gpon')
+					? _('Supported by detected 1490/1310 nm optical transceiver and BCM68560 GPON MAC.')
+					: _('BCM68560 MAC supports GPON; installed BOSA optics are filtered for 1577/1270 nm 10G PON (hidden in configuration).')
+			],
+			[
+				'EPON (IEEE 802.3ah)',
+				'1.25 Gbps DS / 1.25 Gbps US',
+				'1490 nm / 1310 nm',
+				supportsMode('epon') ? pon.badge(_('Supported'), 'good') : pon.badge(_('Wavelength Limited'), 'warn'),
+				supportsMode('epon')
+					? _('Supported by detected 1490/1310 nm optical transceiver and BCM68560 1G EPON MAC.')
+					: _('BCM68560 MAC supports 1G EPON; installed BOSA optics are filtered for 1577/1270 nm 10G PON (hidden in configuration).')
+			],
+			[
+				'XGS-PON (ITU-T G.9807.1)',
+				'10 Gbps DS / 10 Gbps US',
+				'1577 nm / 1270 nm',
+				pon.badge(_('Unsupported'), 'danger'),
+				_('Unsupported by installed hardware: TX burst laser driver is rated up to 2.5G US only (not 10G US).')
+			]
 		];
 
 		var capCard = pon.card(
 			_('Optical Transceiver Hardware Capability'),
-			pon.badge('Semtech GN28L97B · 1577/1270 nm · ' + txHwCap, 'good'),
+			pon.badge(bobChipAct + ' · ' + pon.txHwCapLabel(txHwCap, wavelength), 'good'),
 			[
 				E('div', { class: 'tyf-fe-table-wrap', style: 'max-height:none' }, [
 					E('table', { class: 'tyf-fe-table' }, [

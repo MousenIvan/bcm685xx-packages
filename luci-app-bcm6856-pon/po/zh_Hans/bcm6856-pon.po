@@ -93,6 +93,12 @@ msgstr "112 硬件线程"
 msgid "11:11:11 (CTC Standard)"
 msgstr "11:11:11（电信 CTC 标准）"
 
+msgid "1490/1310 nm · 2.5G DS / 1.25G US"
+msgstr "1490/1310 nm · 下行 2.5G / 上行 1.25G"
+
+msgid "1577/1270 nm · 10G DS / 2.5G Max US (Asymmetric)"
+msgstr "1577/1270 nm · 下行 10G / 上行最高 2.5G（非对称）"
+
 msgid "16-Byte All-Zero Key (Default)"
 msgstr "16 字节全零密钥（默认）"
 
@@ -270,11 +276,23 @@ msgstr "BBH_RX → CPU_RX 慢路径接收"
 msgid "BBH_RX_LAN (VIQ 0–5) · BBH_RX_WAN (VIQ 6/13) → Runner Thread Wakeup · BBH_TX Egress"
 msgstr "BBH_RX_LAN (VIQ 0–5) · BBH_RX_WAN (VIQ 6/13) → Runner 线程唤醒 · BBH_TX 发送"
 
+msgid "BCM68560 MAC supports 10G-EPON; installed optical transceiver is filtered for 1490/1310 nm."
+msgstr "BCM68560 MAC 支持 10G-EPON；但当前光收发器滤光片针对 1490/1310 nm 设计。"
+
 msgid "BCM68560 MAC supports 1G EPON; GN28L97B BOSA optics are filtered for 1577/1270 nm 10G PON."
 msgstr "BCM68560 MAC 支持 1G EPON；但 GN28L97B BOSA 光学器件滤光片针对 1577/1270 nm 10G PON 设计。"
 
+msgid "BCM68560 MAC supports 1G EPON; installed BOSA optics are filtered for 1577/1270 nm 10G PON (hidden in configuration)."
+msgstr "BCM68560 MAC 支持 1G EPON；但当前 BOSA 光学器件滤光片针对 1577/1270 nm 10G PON 设计（配置页已自动隐藏）。"
+
 msgid "BCM68560 MAC supports GPON; GN28L97B BOSA optics are filtered for 1577/1270 nm 10G PON."
 msgstr "BCM68560 MAC 支持 GPON；但 GN28L97B BOSA 光学器件滤光片针对 1577/1270 nm 10G PON 设计。"
+
+msgid "BCM68560 MAC supports GPON; installed BOSA optics are filtered for 1577/1270 nm 10G PON (hidden in configuration)."
+msgstr "BCM68560 MAC 支持 GPON；但当前 BOSA 光学器件滤光片针对 1577/1270 nm 10G PON 设计（配置页已自动隐藏）。"
+
+msgid "BCM68560 MAC supports XG-PON1; installed optical transceiver is filtered for 1490/1310 nm."
+msgstr "BCM68560 MAC 支持 XG-PON1；但当前光收发器滤光片针对 1490/1310 nm 设计。"
 
 msgid "BIP / HEC / FEC Corr / Uncorr"
 msgstr "BIP / HEC / FEC 纠错 / 未纠错"
@@ -588,6 +606,9 @@ msgstr "双 PLL 已锁定"
 msgid "Dual-PLL Mode / Digital Loopback"
 msgstr "双 PLL 模式 / 数字环回"
 
+msgid "Dual-WDM 1577/1270 + 1490/1310 nm · 2.5G Max US"
+msgstr "双波分 1577/1270 + 1490/1310 nm · 上行最高 2.5G"
+
 msgid "EPON CTC OAM"
 msgstr "EPON CTC OAM"
 
@@ -806,6 +827,9 @@ msgstr "筛选 IP / 端口 / 接口…"
 
 msgid "Filter events…"
 msgstr "筛选事件关键字…"
+
+msgid "Filtered automatically by detected optical transceiver (%s, %s). Supported: %s."
+msgstr "已按检测到的激光头硬件能力（%s，%s）自动筛选，当前支持：%s。"
 
 msgid "Firmware"
 msgstr "固件"
@@ -1245,6 +1269,9 @@ msgstr "未完成"
 msgid "Native burst-mode 2.5G upstream driver on Semtech GN28L97B + BCM68560 WAN SerDes."
 msgstr "Semtech GN28L97B 与 BCM68560 WAN SerDes 原生支持 2.5G 上行突发发射。"
 
+msgid "Native burst-mode 2.5G upstream driver on detected 1577/1270 nm optics + BCM68560 WAN SerDes."
+msgstr "由当前检测到的 1577/1270 nm 光模块突发 2.5G 上行驱动与 BCM68560 WAN SerDes 原生支持。"
+
 msgid "No"
 msgstr "否"
 
@@ -1620,8 +1647,14 @@ msgstr "保留本机原厂身份与校准导入流程。此页不提供 MTD/UBI 
 msgid "Preset \"%s\" applied cleanly (LOID, SN, MAC, and passwords were preserved)."
 msgstr "已成功应用预设「%s」（已保留您的 LOID、SN、MAC 与密码）。"
 
+msgid "Primary Verdict:"
+msgstr "主诊断结论："
+
 msgid "Primary Verdict: "
 msgstr "主诊断结论："
+
+msgid "Protected Control:"
+msgstr "受保护控制："
 
 msgid "Protected Control: "
 msgstr "受保护控制："
@@ -1902,8 +1935,20 @@ msgstr "支持状态"
 msgid "Supported"
 msgstr "原生支持"
 
+msgid "Supported Protocols"
+msgstr "激光头支持协议"
+
 msgid "Supported by GN28L97B dual-rate receiver and 1.25G/2.5G upstream burst TX driver."
 msgstr "由 GN28L97B 双速率接收器及 1.25G/2.5G 上行突发发射驱动支持。"
+
+msgid "Supported by detected 1490/1310 nm optical transceiver and BCM68560 1G EPON MAC."
+msgstr "由当前检测到的 1490/1310 nm 光收发器与 BCM68560 1G EPON MAC 原生支持。"
+
+msgid "Supported by detected 1490/1310 nm optical transceiver and BCM68560 GPON MAC."
+msgstr "由当前检测到的 1490/1310 nm 光收发器与 BCM68560 GPON MAC 原生支持。"
+
+msgid "Supported by detected 1577/1270 nm dual-rate receiver and 1.25G/2.5G upstream burst TX driver."
+msgstr "由当前检测到的 1577/1270 nm 双速率接收器与 1.25G/2.5G 上行突发发射驱动支持。"
 
 msgid "Supports 12-char SN or 16-char hex."
 msgstr "支持 12 位 SN 或 16 位十六进制。"
@@ -2027,6 +2072,9 @@ msgstr "硬件不支持"
 
 msgid "Unsupported by Semtech GN28L97B hardware: TX burst laser driver is rated up to 2.5G US only (not 10G US)."
 msgstr "Semtech GN28L97B 硬件不支持：上行突发激光驱动仅支持最高 2.5G 上行（不支持 10G 对称上行）。"
+
+msgid "Unsupported by installed hardware: TX burst laser driver is rated up to 2.5G US only (not 10G US)."
+msgstr "当前光模块硬件不支持：上行突发激光驱动仅支持最高 2.5G 上行（不支持 10G 对称上行）。"
 
 msgid "Unsynced"
 msgstr "未同步"

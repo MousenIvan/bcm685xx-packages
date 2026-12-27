@@ -290,6 +290,51 @@ function shortModeLabel(mode) {
 	return SHORT_MODES[key] || String(mode);
 }
 
+function supportedModesFrom(stRes, facRes) {
+	var valid = { 'auto': true, 'xgpon': true, 'epon-d10g': true, 'gpon': true, 'epon': true };
+	var raw = (stRes && stRes.supported_modes) ||
+		(facRes && facRes.supported_modes) ||
+		(stRes && stRes.factory_identity && stRes.factory_identity.supported_modes) ||
+		(facRes && facRes.defaults && facRes.defaults.modes);
+	if (typeof raw === 'string' && raw.trim())
+		raw = raw.split(/[, \t]+/);
+	if (Array.isArray(raw) && raw.length) {
+		var out = [];
+		raw.forEach(function(item) {
+			var k = String(item || '').trim().toLowerCase();
+			if (valid[k] && out.indexOf(k) === -1)
+				out.push(k);
+		});
+		if (out.length)
+			return out;
+	}
+	var chip = String(
+		(facRes && (facRes.bob_chiptype || facRes.bob_chip_type || (facRes.factory && facRes.factory.bob_chiptype))) ||
+		(stRes && stRes.factory_identity && stRes.factory_identity.bob_chiptype) ||
+		''
+	).toUpperCase();
+	if (/COMBO|DUAL|WDM|MULTI/.test(chip))
+		return [ 'auto', 'xgpon', 'epon-d10g', 'gpon', 'epon' ];
+	if (/28L97|28L96|28L95|28L|XXPON|XGPON|NGPON|10G/.test(chip))
+		return [ 'auto', 'xgpon', 'epon-d10g' ];
+	if (/25L|3320|7570|5177|GPON|EPON|2\.5G|2G5|1G/.test(chip))
+		return [ 'auto', 'gpon', 'epon' ];
+	return [ 'auto', 'xgpon', 'epon-d10g', 'gpon', 'epon' ];
+}
+
+function txHwCapLabel(cap, wavelength) {
+	var key = String(cap || '').toLowerCase();
+	if (key === '2.5g_asym_1577_1270nm' || key === '2.5g_us_1577_1270nm' || key === '2.5g_asym')
+		return _('1577/1270 nm · 10G DS / 2.5G Max US (Asymmetric)');
+	if (key === '1.25g_1490_1310nm')
+		return _('1490/1310 nm · 2.5G DS / 1.25G US');
+	if (key === '2.5g_asym_combo')
+		return _('Dual-WDM 1577/1270 + 1490/1310 nm · 2.5G Max US');
+	if (wavelength)
+		return String(wavelength) + (cap ? (' · ' + String(cap)) : '');
+	return value(cap);
+}
+
 function fmtDbm(v, fallback) {
 	var n = toNum(v);
 	if (n === null || n <= -40.0)
@@ -2202,6 +2247,8 @@ return baseclass.extend({
 	parseKvRaw: parseKvRaw,
 	modeLabel: modeLabel,
 	shortModeLabel: shortModeLabel,
+	supportedModesFrom: supportedModesFrom,
+	txHwCapLabel: txHwCapLabel,
 	fmtDbm: fmtDbm,
 	fmtTemp: fmtTemp,
 	fmtVolt: fmtVolt,

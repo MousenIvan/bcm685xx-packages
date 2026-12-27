@@ -51,6 +51,8 @@ const STRING_KV_KEYS = {
 	ploam_deactivate_reason: true,
 	pon_tag: true,
 	tx_hw_cap: true,
+	optical_wavelength: true,
+	supported_modes: true,
 	part: true,
 	gpon_sn: true,
 	serial_number: true,
@@ -503,6 +505,78 @@ export function optical() {
 	};
 };
 
+function parse_supported_modes(raw) {
+	if (type(raw) == 'array')
+		raw = join(',', raw);
+	if (type(raw) != 'string' || trim(raw) == '')
+		return null;
+	let out = [];
+	for (let tok in split(raw, /[, \t]+/)) {
+		let m = lc(trim(tok));
+		if (m == 'auto' || m == 'xgpon' || m == 'epon-d10g' || m == 'gpon' || m == 'epon') {
+			if (index(out, m) == -1)
+				push(out, m);
+		}
+	}
+	return length(out) > 0 ? out : null;
+}
+
+function detect_optical_caps(chip, kv) {
+	kv = kv || {};
+	let modes = parse_supported_modes(kv.supported_modes);
+	let wavelength = kv.optical_wavelength ? ('' + kv.optical_wavelength) : '';
+	let tx_cap = kv.tx_hw_cap ? ('' + kv.tx_hw_cap) : '';
+	let c = uc('' + (chip || ''));
+	let opt_class = '';
+
+	if (!modes) {
+		if (c != '' && match(c, /COMBO|DUAL|WDM|MULTI/)) {
+			opt_class = 'combo';
+			modes = [ 'auto', 'xgpon', 'epon-d10g', 'gpon', 'epon' ];
+			if (wavelength == '') wavelength = '1577/1270+1490/1310nm';
+			if (tx_cap == '') tx_cap = '2.5g_asym_combo';
+		} else if (c != '' && match(c, /28L97|28L96|28L95|28L|XXPON|XGPON|NGPON|10G/)) {
+			opt_class = '10g_asym_1577_1270';
+			modes = [ 'auto', 'xgpon', 'epon-d10g' ];
+			if (wavelength == '') wavelength = '1577/1270nm';
+			if (tx_cap == '') tx_cap = '2.5g_asym_1577_1270nm';
+		} else if (c != '' && match(c, /25L|3320|7570|5177|GPON|EPON|2\.5G|2G5|1G/)) {
+			opt_class = '2p5g_1490_1310';
+			modes = [ 'auto', 'gpon', 'epon' ];
+			if (wavelength == '') wavelength = '1490/1310nm';
+			if (tx_cap == '') tx_cap = '1.25g_1490_1310nm';
+		} else {
+			opt_class = 'combo';
+			modes = [ 'auto', 'xgpon', 'epon-d10g', 'gpon', 'epon' ];
+			if (wavelength == '') wavelength = '1577/1270+1490/1310nm';
+			if (tx_cap == '') tx_cap = '2.5g_asym_combo';
+		}
+	} else {
+		let has10g = (index(modes, 'xgpon') != -1 || index(modes, 'epon-d10g') != -1);
+		let has1g = (index(modes, 'gpon') != -1 || index(modes, 'epon') != -1);
+		if (has10g && has1g) {
+			opt_class = 'combo';
+			if (wavelength == '') wavelength = '1577/1270+1490/1310nm';
+			if (tx_cap == '') tx_cap = '2.5g_asym_combo';
+		} else if (has10g) {
+			opt_class = '10g_asym_1577_1270';
+			if (wavelength == '') wavelength = '1577/1270nm';
+			if (tx_cap == '') tx_cap = '2.5g_asym_1577_1270nm';
+		} else {
+			opt_class = '2p5g_1490_1310';
+			if (wavelength == '') wavelength = '1490/1310nm';
+			if (tx_cap == '') tx_cap = '1.25g_1490_1310nm';
+		}
+	}
+
+	return {
+		optical_class: opt_class,
+		supported_modes: modes,
+		optical_wavelength: wavelength,
+		tx_hw_cap: tx_cap
+	};
+}
+
 export function factory_identity() {
 	let drv = is_dir(SYS_PON);
 	let raw = drv ? read_str(SYS_PON + '/factory_identity') : null;
@@ -516,6 +590,7 @@ export function factory_identity() {
 	let equip = '' + (kv.equipment_id || kv.board_id || '');
 	let chip = '' + (kv.bob_chiptype || kv.bob_chip_type || '');
 	let fcsn = '' + (kv.bob_fcsn || '');
+	let caps = detect_optical_caps(chip, kv);
 	let fmt_crc = function(x) { return x == null ? '' : (type(x) == 'int' ? sprintf('0x%08x', x) : ('' + x)); };
 	let pri_crc = fmt_crc(kv.bosa_cal_crc ?? kv.cal_primary_crc32 ?? kv.primary_crc32);
 	let bak_crc = fmt_crc(kv.cal_backup_crc32 ?? kv.backup_crc32);
@@ -589,6 +664,17 @@ export function factory_identity() {
 		backup_valid: kv.cal_backup_valid != null ? to_bool(kv.cal_backup_valid) : (bak_crc != '' ? true : null)
 	};
 
+	let defaults_out = {
+		vendor_id: BOARD_DEFAULTS.vendor_id,
+		oam_model: BOARD_DEFAULTS.oam_model,
+		equipment_id: BOARD_DEFAULTS.equipment_id,
+		hardware_version: BOARD_DEFAULTS.hardware_version,
+		software_version: BOARD_DEFAULTS.software_version,
+		operator_id: BOARD_DEFAULTS.operator_id,
+		omcc_version: BOARD_DEFAULTS.omcc_version,
+		modes: caps.supported_modes
+	};
+
 	return {
 		ok: true,
 		available: raw != null,
@@ -601,11 +687,15 @@ export function factory_identity() {
 		bob_chip_type: chip,
 		bob_fcsn: fcsn,
 		bosa_cal_valid: cal_valid,
+		optical_class: caps.optical_class,
+		optical_wavelength: caps.optical_wavelength,
+		tx_hw_cap: caps.tx_hw_cap,
+		supported_modes: caps.supported_modes,
 		factory,
 		runtime,
 		sources,
 		calibration,
-		defaults: BOARD_DEFAULTS,
+		defaults: defaults_out,
 		raw
 	};
 };
@@ -977,6 +1067,7 @@ export function status() {
 	let omci = omci_status();
 	let fac = factory_identity();
 	let dp = datapath(omci);
+	let caps = detect_optical_caps(fac.bob_chiptype, st_kv);
 
 	let enabled = st_kv.enabled != null ? to_bool(st_kv.enabled) : to_bool(cfg.enabled);
 	let los = st_kv.los != null ? to_bool(st_kv.los) :
@@ -1045,7 +1136,10 @@ export function status() {
 		deferred_alloc_count: st_kv.deferred_alloc_count != null ? parse_num(st_kv.deferred_alloc_count) : 0,
 		ploam_password_len: st_kv.ploam_password_len != null ? parse_num(st_kv.ploam_password_len) : null,
 		registration_id_len: st_kv.registration_id_len != null ? parse_num(st_kv.registration_id_len) : null,
-		tx_hw_cap: '' + (st_kv.tx_hw_cap || '2.5g_us_1577_1270nm'),
+		tx_hw_cap: caps.tx_hw_cap,
+		optical_wavelength: caps.optical_wavelength,
+		optical_class: caps.optical_class,
+		supported_modes: caps.supported_modes,
 		tdma_ready,
 		bob_present,
 		bob_calibrated,
@@ -1055,7 +1149,7 @@ export function status() {
 		laser_tx_allow: laser_allow,
 		laser_tx_enabled: laser_enabled,
 		tx_block_reason: block_reason,
-		hardware: 'BCM68560_B1 + Semtech GN28L97B 1577/1270 nm',
+		hardware: sprintf('BCM68560_B1 + %s (%s)', (fac.runtime && fac.runtime.bob_chip_type) || 'Optical BoB', caps.optical_wavelength),
 		kernel_status: st_kv,
 		laser,
 		calibration: fac.calibration,
@@ -1270,8 +1364,16 @@ export function apply_config(opts) {
 		else if (write_sysfs_if_present('enable', en) !== null)
 			applied.enable = en;
 
-		if (write_sysfs_if_present('mode', cfg.mode) !== null)
-			applied.mode = cfg.mode;
+		let target_mode = lc(cfg.mode || 'auto');
+		let fac_caps = factory_identity();
+		let sup_modes = (fac_caps && type(fac_caps.supported_modes) == 'array') ? fac_caps.supported_modes : null;
+		if (target_mode != 'off' && sup_modes && index(sup_modes, target_mode) == -1) {
+			push(warnings, sprintf('Configured mode "%s" is unsupported by optical transceiver (%s); falling back to auto',
+				target_mode, fac_caps.optical_wavelength || 'unknown'));
+			target_mode = 'auto';
+		}
+		if (write_sysfs_if_present('mode', target_mode) !== null)
+			applied.mode = target_mode;
 
 		if (write_sysfs_if_present('epon_mac', cfg.onu_mac) !== null ||
 		    write_sysfs_if_present('onu_mac', cfg.onu_mac) !== null)
@@ -1437,10 +1539,17 @@ export function diagnose() {
 	let l1_status = 'PASS';
 	let l1_code = 'serdes_ok';
 	let l1_hint = sprintf('WAN SerDes locked (active_mode=%s, tx_hw_cap=%s).', st.active_mode, st.tx_hw_cap);
-	if (lc(cfg.mode) == 'xgspon' || lc(st.mode) == 'xgspon') {
+	let sup_modes = type(st.supported_modes) == 'array' ? st.supported_modes : [ 'auto', 'xgpon', 'epon-d10g' ];
+	let cfg_mode_lc = lc(cfg.mode || st.mode || 'auto');
+	if (cfg_mode_lc == 'xgspon' || lc(st.mode) == 'xgspon') {
 		l1_status = 'FAIL';
 		l1_code = 'xgspon_unsupported_hw';
-		l1_hint = 'XGS-PON (10G/10G) is unsupported by Semtech GN28L97B (max 2.5G upstream burst TX).';
+		l1_hint = 'XGS-PON (10G/10G) is unsupported by installed optical transceiver (max 2.5G upstream burst TX).';
+	} else if (cfg_mode_lc != 'off' && index(sup_modes, cfg_mode_lc) == -1) {
+		l1_status = 'FAIL';
+		l1_code = 'mode_unsupported_by_optics';
+		l1_hint = sprintf('Configured mode "%s" is unsupported by installed optics (%s; supported: %s).',
+			cfg_mode_lc, st.optical_wavelength || 'unknown', join(', ', sup_modes));
 	} else if (rescal_done === false) {
 		l1_status = 'FAIL';
 		l1_code = 'rescal_pending';
@@ -1465,7 +1574,7 @@ export function diagnose() {
 		l1_status = 'WARN';
 		l1_code = 'active_mode_none';
 		l1_hint = 'Active PON PHY mode has not locked onto downstream framing yet.';
-	} else if (eff_mode == 'gpon' || eff_mode == 'epon') {
+	} else if (st.optical_class == '10g_asym_1577_1270' && (eff_mode == 'gpon' || eff_mode == 'epon')) {
 		l1_status = 'WARN';
 		l1_code = 'wavelength_limited';
 		l1_hint = 'Legacy 1490/1310 nm mode selected on 1577/1270 nm 10G PON optics.';

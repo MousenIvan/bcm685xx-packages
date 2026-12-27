@@ -147,7 +147,8 @@ return view.extend({
 			pon.badge(vBadgeText, vTone),
 			[
 				E('p', { class: 'tyf-note', style: 'margin-top:0' }, [
-					E('strong', {}, [ _('Primary Verdict: ') ]),
+					E('strong', {}, [ _('Primary Verdict:') ]),
+					' ',
 					pon.value(verdict.summary)
 				]),
 				E('div', { class: 'tyf-fe-table-wrap', style: 'max-height:none' }, [
@@ -488,19 +489,36 @@ return view.extend({
 			})
 		}, [ _('Run Hardware & OMCI Self-Test') ]);
 
+		var supportedModes = pon.supportedModesFrom(diag && diag.status, diag && diag.factory_identity);
+		if (self._hwSelftestMode !== 'run' && supportedModes.indexOf(self._hwSelftestMode) === -1)
+			self._hwSelftestMode = 'run';
+
+		var SELFTEST_MODES = [
+			[ 'xgpon', 'XG-PON1 (10G/2.5G)' ],
+			[ 'epon-d10g', _('10G-EPON Asymmetric') ],
+			[ 'gpon', 'GPON (2.5G/1.25G)' ],
+			[ 'epon', '1G-EPON (1.25G/1.25G)' ]
+		];
+
+		var modeOpts = [
+			E('option', { value: 'run', selected: self._hwSelftestMode === 'run' ? 'selected' : null }, [ _('Auto / Current Mode') ])
+		];
+		SELFTEST_MODES.forEach(function(m) {
+			if (supportedModes.indexOf(m[0]) !== -1) {
+				modeOpts.push(E('option', {
+					value: m[0],
+					selected: self._hwSelftestMode === m[0] ? 'selected' : null
+				}, [ m[1] ]));
+			}
+		});
+
 		var modeSelect = E('select', {
 			class: 'cbi-input-select',
 			style: 'width:auto;min-width:160px',
 			change: function(ev) {
 				self._hwSelftestMode = ev.target.value || 'run';
 			}
-		}, [
-			E('option', { value: 'run', selected: self._hwSelftestMode === 'run' ? 'selected' : null }, [ _('Auto / Current Mode') ]),
-			E('option', { value: 'xgpon', selected: self._hwSelftestMode === 'xgpon' ? 'selected' : null }, [ 'XG-PON1 (10G/2.5G)' ]),
-			E('option', { value: 'gpon', selected: self._hwSelftestMode === 'gpon' ? 'selected' : null }, [ 'GPON (2.5G/1.25G)' ]),
-			E('option', { value: 'epon-d10g', selected: self._hwSelftestMode === 'epon-d10g' ? 'selected' : null }, [ _('10G-EPON Asymmetric') ]),
-			E('option', { value: 'epon', selected: self._hwSelftestMode === 'epon' ? 'selected' : null }, [ '1G-EPON (1.25G/1.25G)' ])
-		]);
+		}, modeOpts);
 
 		var hwLoopbackBtn = E('button', {
 			type: 'button',

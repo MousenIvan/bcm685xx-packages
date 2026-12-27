@@ -130,6 +130,138 @@ static bool pon_mode_is_epon(enum bcm6856_pon_mode mode)
 	       mode == BCM6856_PON_MODE_EPON_D10G;
 }
 
+static bool pon_contains_ci(const char *hay, const char *needle)
+{
+	size_t nlen;
+
+	if (!hay || !needle || !*needle)
+		return false;
+	nlen = strlen(needle);
+	for (; *hay; hay++) {
+		size_t i;
+
+		for (i = 0; i < nlen && hay[i]; i++) {
+			if (tolower((unsigned char)hay[i]) !=
+			    tolower((unsigned char)needle[i]))
+				break;
+		}
+		if (i == nlen)
+			return true;
+	}
+	return false;
+}
+
+/*
+ * Classify optical laser head (BoB / BOSA) wavelength & TX capability from
+ * factory NVMEM `bob_chiptype` (e.g. "GPON_28L97B" on TEWA-1108V).
+ *
+ * IMPORTANT: Check COMBO/DUAL first, then 10G 1577/1270 nm chips ("28L97",
+ * "28L96", "28L95", "28L", "XXPON", "XGPON", "10G", "NGPON") BEFORE generic
+ * "GPON"/"EPON" strings, because Tianyi NVMEM labels the Semtech GN28L97B
+ * 10G asymmetric BoB as "GPON_28L97B".
+ */
+enum bcm6856_bob_optical_class
+bcm6856_pon_bob_optical_class(const struct bcm6856_pon_dev *pon)
+{
+	const char *chip;
+
+	if (!pon)
+		return BCM6856_BOB_OPT_10G_ASYM_1577_1270;
+
+	chip = pon->factory.bob_chiptype;
+	if (!chip || !chip[0])
+		return pon->bob.present ? BCM6856_BOB_OPT_10G_ASYM_1577_1270 :
+					  BCM6856_BOB_OPT_COMBO_DUAL_WDM;
+
+	if (pon_contains_ci(chip, "COMBO") || pon_contains_ci(chip, "DUAL") ||
+	    pon_contains_ci(chip, "WDM") || pon_contains_ci(chip, "MULTI"))
+		return BCM6856_BOB_OPT_COMBO_DUAL_WDM;
+
+	if (pon_contains_ci(chip, "28L97") || pon_contains_ci(chip, "28L96") ||
+	    pon_contains_ci(chip, "28L95") || pon_contains_ci(chip, "28L") ||
+	    pon_contains_ci(chip, "XXPON") || pon_contains_ci(chip, "XGPON") ||
+	    pon_contains_ci(chip, "NGPON") || pon_contains_ci(chip, "10G"))
+		return BCM6856_BOB_OPT_10G_ASYM_1577_1270;
+
+	if (pon_contains_ci(chip, "25L") || pon_contains_ci(chip, "3320") ||
+	    pon_contains_ci(chip, "7570") || pon_contains_ci(chip, "5177") ||
+	    pon_contains_ci(chip, "GPON") || pon_contains_ci(chip, "EPON") ||
+	    pon_contains_ci(chip, "2G5") || pon_contains_ci(chip, "2.5G") ||
+	    pon_contains_ci(chip, "1G"))
+		return BCM6856_BOB_OPT_2P5G_1490_1310;
+
+	return BCM6856_BOB_OPT_COMBO_DUAL_WDM;
+}
+
+bool bcm6856_pon_mode_supported_by_bob(const struct bcm6856_pon_dev *pon,
+				       enum bcm6856_pon_mode mode)
+{
+	switch (mode) {
+	case BCM6856_PON_MODE_AUTO:
+	case BCM6856_PON_MODE_OFF:
+		return true;
+	case BCM6856_PON_MODE_XGSPON:
+		return false;
+	case BCM6856_PON_MODE_XGPON:
+	case BCM6856_PON_MODE_EPON_D10G:
+		return bcm6856_pon_bob_optical_class(pon) !=
+		       BCM6856_BOB_OPT_2P5G_1490_1310;
+	case BCM6856_PON_MODE_GPON:
+	case BCM6856_PON_MODE_EPON:
+		return bcm6856_pon_bob_optical_class(pon) !=
+		       BCM6856_BOB_OPT_10G_ASYM_1577_1270;
+	default:
+		return false;
+	}
+}
+
+enum bcm6856_pon_mode
+bcm6856_pon_bob_default_mode(const struct bcm6856_pon_dev *pon)
+{
+	if (bcm6856_pon_bob_optical_class(pon) == BCM6856_BOB_OPT_2P5G_1490_1310)
+		return BCM6856_PON_MODE_GPON;
+	return BCM6856_PON_MODE_XGPON;
+}
+
+const char *bcm6856_pon_bob_supported_modes_str(const struct bcm6856_pon_dev *pon)
+{
+	switch (bcm6856_pon_bob_optical_class(pon)) {
+	case BCM6856_BOB_OPT_10G_ASYM_1577_1270:
+		return "auto,xgpon,epon-d10g";
+	case BCM6856_BOB_OPT_2P5G_1490_1310:
+		return "auto,gpon,epon";
+	case BCM6856_BOB_OPT_COMBO_DUAL_WDM:
+	default:
+		return "auto,xgpon,epon-d10g,gpon,epon";
+	}
+}
+
+const char *bcm6856_pon_bob_wavelength_str(const struct bcm6856_pon_dev *pon)
+{
+	switch (bcm6856_pon_bob_optical_class(pon)) {
+	case BCM6856_BOB_OPT_10G_ASYM_1577_1270:
+		return "1577/1270nm";
+	case BCM6856_BOB_OPT_2P5G_1490_1310:
+		return "1490/1310nm";
+	case BCM6856_BOB_OPT_COMBO_DUAL_WDM:
+	default:
+		return "1577/1270+1490/1310nm";
+	}
+}
+
+const char *bcm6856_pon_bob_tx_cap_str(const struct bcm6856_pon_dev *pon)
+{
+	switch (bcm6856_pon_bob_optical_class(pon)) {
+	case BCM6856_BOB_OPT_10G_ASYM_1577_1270:
+		return "2.5g_asym_1577_1270nm";
+	case BCM6856_BOB_OPT_2P5G_1490_1310:
+		return "1.25g_1490_1310nm";
+	case BCM6856_BOB_OPT_COMBO_DUAL_WDM:
+	default:
+		return "2.5g_asym_combo";
+	}
+}
+
 const char *bcm6856_pon_state_code(enum bcm6856_pon_state st)
 {
 	switch (st) {
@@ -2145,11 +2277,21 @@ static ssize_t mode_store(struct kobject *kobj, struct kobj_attribute *attr,
 
 	if (new_mode == BCM6856_PON_MODE_XGSPON) {
 		dev_warn(pon->dev,
-			 "mode 'xgspon' rejected (-EOPNOTSUPP): Semtech GN28L97B TX burst driver is physically limited to 2.5G upstream (10G/2.5G xgpon and 10G/1G epon-d10g only)\n");
+			 "mode 'xgspon' rejected (-EOPNOTSUPP): optical TX burst driver is physically limited to 2.5G upstream\n");
 		return -EOPNOTSUPP;
 	}
 
 	mutex_lock(&pon->lock);
+	if (!bcm6856_pon_mode_supported_by_bob(pon, new_mode)) {
+		dev_warn(pon->dev,
+			 "mode '%s' rejected (-EOPNOTSUPP): optical transceiver '%s' (%s) supports only [%s]\n",
+			 bcm6856_pon_mode_str(new_mode),
+			 pon->factory.bob_chiptype[0] ? pon->factory.bob_chiptype : "unknown",
+			 bcm6856_pon_bob_wavelength_str(pon),
+			 bcm6856_pon_bob_supported_modes_str(pon));
+		mutex_unlock(&pon->lock);
+		return -EOPNOTSUPP;
+	}
 	/* Mode change ALWAYS disarms laser TX first for eye safety */
 	bcm6856_pon_bob_force_laser_off(pon);
 	pon_stop_hw_mac_locked(pon);
@@ -3349,7 +3491,9 @@ static ssize_t status_show(struct kobject *kobj,
 		       "vendor_id=%s\n"
 		       "equipment_id=%s\n"
 		       "oam_model=%s\n"
-		       "tx_hw_cap=2.5g_asym\n"
+		       "tx_hw_cap=%s\n"
+		       "optical_wavelength=%s\n"
+		       "supported_modes=%s\n"
 		       "tdma_ready=%u\n"
 		       "mac_clocked=%u\n"
 		       "serdes_pll_lock=%u\n"
@@ -3392,6 +3536,9 @@ static ssize_t status_show(struct kobject *kobj,
 		       pon->vendor_id,
 		       pon->equipment_id,
 		       pon->oam_model,
+		       bcm6856_pon_bob_tx_cap_str(pon),
+		       bcm6856_pon_bob_wavelength_str(pon),
+		       bcm6856_pon_bob_supported_modes_str(pon),
 		       pon->tdma_ready ? 1U : 0U,
 		       pon->serdes.mac_clocked ? 1U : 0U,
 		       pon->serdes.serdes_pll_lock ? 1U : 0U,
@@ -3507,6 +3654,9 @@ static ssize_t factory_identity_show(struct kobject *kobj,
 		       "epon_mac=%pM\n"
 		       "bob_chiptype=%s\n"
 		       "bob_fcsn=%s\n"
+		       "tx_hw_cap=%s\n"
+		       "optical_wavelength=%s\n"
+		       "supported_modes=%s\n"
 		       "bosa_cal_valid=%u\n"
 		       "cal_source=ubi_factory:%s\n"
 		       "bosa_cal_crc=0x%08x\n"
@@ -3520,6 +3670,9 @@ static ssize_t factory_identity_show(struct kobject *kobj,
 		       pon->factory.epon_mac,
 		       pon->factory.bob_chiptype,
 		       pon->factory.bob_fcsn,
+		       bcm6856_pon_bob_tx_cap_str(pon),
+		       bcm6856_pon_bob_wavelength_str(pon),
+		       bcm6856_pon_bob_supported_modes_str(pon),
 		       pon->bob.cal.valid ? 1U : 0U,
 		       pon->bob.cal.source,
 		       pon->bob.cal.active_crc,
@@ -3676,7 +3829,9 @@ static ssize_t ploam_stats_show(struct kobject *kobj,
 		       "llid_count=%u\n"
 		       "ploam_password_len=%u\n"
 		       "registration_id_len=%u\n"
-		       "tx_hw_cap=2.5g_asym\n"
+		       "tx_hw_cap=%s\n"
+		       "optical_wavelength=%s\n"
+		       "supported_modes=%s\n"
 		       "rx_ploam=%llu\n"
 		       "tx_ploam=%llu\n"
 		       "rx_omci=%llu\n"
@@ -3711,6 +3866,9 @@ static ssize_t ploam_stats_show(struct kobject *kobj,
 		       pon->llid_count,
 		       pon->ploam_password_len,
 		       pon->registration_id_len,
+		       bcm6856_pon_bob_tx_cap_str(pon),
+		       bcm6856_pon_bob_wavelength_str(pon),
+		       bcm6856_pon_bob_supported_modes_str(pon),
 		       pon->rx_ploam,
 		       pon->tx_ploam,
 		       rx_omci,
@@ -4140,7 +4298,7 @@ static ssize_t hw_selftest_store(struct kobject *kobj,
 			 orig_mode != BCM6856_PON_MODE_XGSPON)
 			test_mode = orig_mode;
 		else
-			test_mode = BCM6856_PON_MODE_XGPON;
+			test_mode = bcm6856_pon_bob_default_mode(pon);
 	}
 
 	/* Stage 1: Strictly force laser OFF & engage PON_LASER_INH_LOOPBACK */

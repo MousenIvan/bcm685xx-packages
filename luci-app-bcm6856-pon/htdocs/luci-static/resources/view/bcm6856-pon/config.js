@@ -226,6 +226,12 @@ return view.extend({
 		var board = data[3] || {};
 		var fac = facRes.factory || facRes.nvmem || facRes || {};
 		var defs = facRes.defaults || {};
+		var supportedModes = pon.supportedModesFrom(stRes, facRes);
+		var supportsMode = function(mode) { return supportedModes.indexOf(mode) !== -1; };
+		var bobChip = pon.pick(fac, [ 'bob_chiptype', 'bob_chip_type' ]) ||
+			pon.pick(facRes.runtime || {}, [ 'bob_chip_type' ]) || 'Semtech GN28L97B';
+		var wavelength = (stRes && stRes.optical_wavelength) || facRes.optical_wavelength || '1577/1270nm';
+		var concreteModeLabels = supportedModes.filter(function(m) { return m !== 'auto'; }).map(pon.modeLabel);
 
 		if (!uci.get('pon', 'pon'))
 			uci.add('pon', 'pon', 'pon');
@@ -253,25 +259,49 @@ return view.extend({
 		o.rmempty = false;
 		o.description = _('Master switch for BCM6856 optical PON initialization and OMCI/OAM daemon.');
 
+		var MODE_OPTIONS = [
+			[ 'auto', _('Auto Detect') ],
+			[ 'xgpon', _('XG-PON (10G DS / 2.5G US)') ],
+			[ 'epon-d10g', _('10G EPON (Asymmetric)') ],
+			[ 'gpon', 'GPON' ],
+			[ 'epon', 'EPON' ]
+		];
+
 		o = s.taboption('general', form.ListValue, 'mode', _('Line Protocol'));
-		o.value('auto', _('Auto Detect'));
-		o.value('xgpon', _('XG-PON (10G DS / 2.5G US)'));
-		o.value('epon-d10g', _('10G EPON (Asymmetric)'));
-		o.value('gpon', 'GPON');
-		o.value('epon', 'EPON');
+		MODE_OPTIONS.forEach(function(opt) {
+			if (supportsMode(opt[0]))
+				o.value(opt[0], opt[1]);
+		});
 		o.default = 'auto';
 		o.rmempty = false;
-		o.description = _('Select according to your ISP line. Semtech GN28L97B supports 1577/1270 nm XG-PON1 and 10G-EPON Asymmetric (XGS-PON 10G/10G TX is unsupported by hardware).');
+		o.load = function(section_id) {
+			var v = form.ListValue.prototype.load.call(this, section_id);
+			if (v && !supportsMode(String(v).toLowerCase()))
+				return 'auto';
+			return v;
+		};
+		o.description = _('Filtered automatically by detected optical transceiver (%s, %s). Supported: %s.').format(
+			bobChip,
+			wavelength,
+			concreteModeLabels.length ? concreteModeLabels.join(' / ') : _('Auto Detect')
+		);
+
+		var OLT_PROFILE_OPTIONS = [
+			[ 'auto', _('Auto (Standard G.988 / CTC 3.0)'), null ],
+			[ 'huawei_ma5800', _('Huawei MA5800 XG-PON'), 'xgpon' ],
+			[ 'zte_c300', _('ZTE C300/C600 XG-PON'), 'xgpon' ],
+			[ 'fiberhome', _('FiberHome AN5516 / AN6000'), null ],
+			[ 'nokia_alcl', _('Nokia ALCL 7360 HGU'), 'xgpon' ],
+			[ 'ctc_10gepon', _('China Telecom 10G-EPON'), 'epon-d10g' ],
+			[ 'cu_epon', _('China Unicom EPON / Huawei'), 'epon-d10g' ],
+			[ 'cmcc_xgpon', _('China Mobile XG-PON'), 'xgpon' ]
+		];
 
 		o = s.taboption('general', form.ListValue, 'olt_profile', _('OLT Compatibility Profile'));
-		o.value('auto', _('Auto (Standard G.988 / CTC 3.0)'));
-		o.value('huawei_ma5800', _('Huawei MA5800 XG-PON'));
-		o.value('zte_c300', _('ZTE C300/C600 XG-PON'));
-		o.value('fiberhome', _('FiberHome AN5516 / AN6000'));
-		o.value('nokia_alcl', _('Nokia ALCL 7360 HGU'));
-		o.value('ctc_10gepon', _('China Telecom 10G-EPON'));
-		o.value('cu_epon', _('China Unicom EPON / Huawei'));
-		o.value('cmcc_xgpon', _('China Mobile XG-PON'));
+		OLT_PROFILE_OPTIONS.forEach(function(opt) {
+			if (!opt[2] || supportsMode(opt[2]))
+				o.value(opt[0], opt[1]);
+		});
 		o.default = 'auto';
 		o.rmempty = false;
 		o.description = _('Select an OLT compatibility profile or use one-click buttons under Quick Presets / Reset to populate recommended parameters.');
@@ -281,16 +311,18 @@ return view.extend({
 		o.default = '1';
 		o.rmempty = false;
 		o.retain = true;
-		o.depends('mode', 'auto');
-		o.depends('mode', 'epon-d10g');
-		o.depends('mode', 'epon');
+		[ 'auto', 'epon-d10g', 'epon' ].forEach(function(em) {
+			if (supportsMode(em))
+				o.depends('mode', em);
+		});
 		o.description = _('Usually 1.');
 
 		o = s.taboption('general', form.DummyValue, '_laser_safety_notice', _('Laser TX Eye-Safety Control'));
 		o.rawhtml = true;
 		o.cfgvalue = function() {
 			return E('div', { style: 'padding:10px 12px;border-radius:var(--tyf-radius-ctl,6px);border:1px solid var(--tyf-border);background:var(--tyf-inset);font-size:12.5px;line-height:1.6' }, [
-				E('strong', {}, [ _('Protected Control: ') ]),
+				E('strong', {}, [ _('Protected Control:') ]),
+				' ',
 				_('For Class 1/1M 1270 nm eye-safety and anti-rogue-ONU protection, laser_tx_enable is managed with an explicit confirmation interlock on the Status page.'),
 				' ',
 				E('a', { href: L.url('admin/onu/status'), style: 'font-weight:600' }, [ _('Open Laser Control on Status Page →') ])
@@ -570,9 +602,12 @@ return view.extend({
 		o.rawhtml = true;
 		o.cfgvalue = function() {
 			var activeProf = uci.get('pon', 'pon', 'olt_profile') || 'auto';
+			var visiblePresets = OLT_PRESETS.filter(function(p) {
+				return !p.options || !p.options.mode || supportsMode(p.options.mode);
+			});
 			return E('div', {}, [
 				pon.note(_('Click a preset to apply field-proven OLT compatibility options and immediately reload the driver & daemon. Your LOID, SN, MAC, and passwords are NEVER overwritten.')),
-				E('div', { class: 'tyf-preset-grid' }, OLT_PRESETS.map(function(preset) {
+				E('div', { class: 'tyf-preset-grid' }, visiblePresets.map(function(preset) {
 					var isCurrent = activeProf === preset.id;
 					return E('div', { class: 'tyf-preset-card' }, [
 						E('div', { style: 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px' }, [

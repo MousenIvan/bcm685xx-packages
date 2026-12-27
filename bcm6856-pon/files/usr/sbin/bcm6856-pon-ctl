@@ -45,8 +45,10 @@ case 'status':
 		let pon0 = res.pon0 || {};
 		printf('Driver loaded : %s\n', res.driver_loaded ? 'yes' : 'no');
 		printf('Enabled       : %s\n', res.enabled ? 'yes' : 'no');
-		printf('Mode          : active=%s (configured=%s, cap=%s)\n',
-			res.active_mode || 'none', res.configured_mode || res.mode, res.tx_hw_cap || '--');
+		printf('Mode          : active=%s (configured=%s, cap=%s, supported=%s)\n',
+			res.active_mode || 'none', res.configured_mode || res.mode,
+			res.tx_hw_cap || '--',
+			type(res.supported_modes) == 'array' ? join(',', res.supported_modes) : '--');
 		printf('Eagle SerDes  : PLL0=%s PLL1=%s CDR=%s MAC_CLK=%s DualPLL=%s\n',
 			sd.pll0_locked ? 'LOCK' : 'off',
 			sd.pll1_locked ? 'LOCK' : 'off',

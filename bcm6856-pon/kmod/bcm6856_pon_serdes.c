@@ -1277,12 +1277,13 @@ int bcm6856_pon_serdes_configure_mode(struct bcm6856_pon_dev *pon,
 		pon->mac.laser_inhibit_mask &= ~PON_LASER_INH_HW_MODE_BLOCK;
 
 	/*
-	 * In AUTO mode, boot/park Eagle ONU10G in XG-PON1 passive RX mode
-	 * (Dual-PLL0 + PLL1 @ 9.95328 GHz, laser strictly OFF) so silicon
-	 * Dual-PLL lock (0xd128 == 0x1xx) is verified even on dark fiber.
+	 * In AUTO mode, boot/park Eagle ONU10G in the optical head's default
+	 * passive RX mode (XG-PON1 on 1577/1270 nm or Combo BoB, GPON on
+	 * 1490/1310 nm BoB; laser strictly OFF) so silicon PLL lock is verified
+	 * even on dark fiber.
 	 */
 	hw_mode = (mode == BCM6856_PON_MODE_AUTO) ?
-		  BCM6856_PON_MODE_XGPON : mode;
+		  bcm6856_pon_bob_default_mode(pon) : mode;
 
 	mutex_lock(&pon->serdes_lock);
 	if (mode == BCM6856_PON_MODE_AUTO) {
@@ -1574,10 +1575,27 @@ static bool wantypedet_probe_epon1g(struct bcm6856_pon_dev *pon)
 	return synced;
 }
 
+static u8 auto_probe_find_supported_idx(const struct bcm6856_pon_dev *pon,
+					u8 start_idx)
+{
+	size_t n = ARRAY_SIZE(bcm6856_auto_probe_order);
+	size_t step;
+
+	for (step = 0; step < n; step++) {
+		u8 idx = (u8)((start_idx + step) % n);
+
+		if (bcm6856_pon_mode_supported_by_bob(pon,
+						      bcm6856_auto_probe_order[idx]))
+			return idx;
+	}
+	return 0;
+}
+
 void bcm6856_pon_serdes_auto_probe_step(struct bcm6856_pon_dev *pon)
 {
 	enum bcm6856_pon_mode cand;
 	bool detected = false;
+	u8 cur_idx, next_idx;
 	int ret;
 
 	if (!pon || !pon->wan_top || READ_ONCE(pon->stopping))
@@ -1603,7 +1621,9 @@ void bcm6856_pon_serdes_auto_probe_step(struct bcm6856_pon_dev *pon)
 
 	if (pon->serdes.auto_probe_idx >= ARRAY_SIZE(bcm6856_auto_probe_order))
 		pon->serdes.auto_probe_idx = 0;
-	cand = bcm6856_auto_probe_order[pon->serdes.auto_probe_idx];
+	cur_idx = auto_probe_find_supported_idx(pon, pon->serdes.auto_probe_idx);
+	pon->serdes.auto_probe_idx = cur_idx;
+	cand = bcm6856_auto_probe_order[cur_idx];
 
 	/* Configure Eagle ONU10G SerDes + WAN_TOP for this candidate (if needed) */
 	mutex_lock(&pon->serdes_lock);
@@ -1652,15 +1672,14 @@ void bcm6856_pon_serdes_auto_probe_step(struct bcm6856_pon_dev *pon)
 		return;
 	}
 
-	pon->serdes.auto_probe_idx =
-		(u8)((pon->serdes.auto_probe_idx + 1U) %
-		     ARRAY_SIZE(bcm6856_auto_probe_order));
+	next_idx = auto_probe_find_supported_idx(
+		pon, (u8)((cur_idx + 1U) % ARRAY_SIZE(bcm6856_auto_probe_order)));
+	pon->serdes.auto_probe_idx = next_idx;
 	pon->serdes.auto_probe_next_jiffies = jiffies + HZ;
 	bcm6856_pon_log_event(pon, "auto_rx", pon->state, pon->state,
 			      "passive RX probe %s: no sync -> next %s (laser=OFF)",
 			      bcm6856_pon_mode_str(cand),
-			      bcm6856_pon_mode_str(
-				      bcm6856_auto_probe_order[pon->serdes.auto_probe_idx]));
+			      bcm6856_pon_mode_str(bcm6856_auto_probe_order[next_idx]));
 }
 
 /* -------------------------------------------------------------------------
