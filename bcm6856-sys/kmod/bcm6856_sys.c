@@ -22,10 +22,12 @@
 
 #include <linux/atomic.h>
 #include <linux/bcm6856_xrdp_offload.h>
+#include <linux/cpufreq.h>
 #include <linux/delay.h>
 #include <linux/hwmon.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
+#include <linux/jiffies.h>
 #include <linux/kobject.h>
 #include <linux/ktime.h>
 #include <linux/lockdep.h>
@@ -36,6 +38,7 @@
 #include <linux/of.h>
 #include <linux/of_irq.h>
 #include <linux/platform_device.h>
+#include <linux/pm_qos.h>
 #include <linux/printk.h>
 #include <linux/stop_machine.h>
 #include <linux/sysfs.h>
@@ -143,8 +146,9 @@
 #define PLL_STAT_LOCK			BIT(31)
 
 #define CPU_STOCK_NDIV_INT		60U	/* 60 * 50 = 3000 MHz VCO -> 1500 MHz CPU */
-#define CPU_OC_MAX_NDIV_INT		66U	/* 66 * 50 = 3300 MHz VCO -> 1650 MHz HARD CAP */
-#define CPU_OC_MAX_MHZ			1650U
+#define CPU_OC_MAX_NDIV_INT		68U	/* 68 * 50 = 3400 MHz VCO -> 1700 MHz HARD CAP */
+#define CPU_OC_MAX_MHZ			1700U
+#define CPU_BASE_MAX_MHZ		1500U
 #define CPU_VCORE_STOCK_MIN_MV		860U
 #define CPU_VCORE_MANUAL_MIN_MV		900U
 #define CPU_VCORE_MAX_MV		1035U	/* Broadcom pmc_avs.c official ceiling */
@@ -154,10 +158,31 @@
 #define SWREG0_DAC_MIN			140U	/* 887.500 mV safety floor */
 #define SWREG0_DAC_MAX			187U	/* 1034.375 mV hard ceiling (<= 1035 mV) */
 
-#define CPU_THERM_THROTTLE_OC_MC	88000L	/* >= 88 C while OC -> drop to stock 1500 MHz */
-#define CPU_THERM_THROTTLE_L1_MC	95000L	/* >= 95 C -> 750 MHz */
-#define CPU_THERM_THROTTLE_L2_MC	102000L	/* >= 102 C -> 500 MHz */
-#define CPU_THERM_RELEASE_MC		80000L	/* <= 80 C -> restore user target */
+/*
+ * 5-stage Precision Boost thermal ladder (millidegrees C, with hysteresis):
+ *   Stage 0: normal            -> up to 1700 MHz (release <= 78 C)
+ *   Stage 1: >= 82 C (rel 78C) -> cap 1650 MHz (~1000 mV)
+ *   Stage 2: >= 86 C (rel 81C) -> cap 1600 MHz (~975 mV)
+ *   Stage 3: >= 90 C (rel 84C) -> cap 1500 MHz (stock AVS ~919 mV)
+ *   Stage 4: >= 96 C (rel 88C) -> cap 750 MHz
+ *   Stage 5: >= 102 C (rel 92C)-> cap 500 MHz
+ */
+#define CPU_THERM_S1_TRIP_MC		82000L
+#define CPU_THERM_S1_REL_MC		78000L
+#define CPU_THERM_S2_TRIP_MC		86000L
+#define CPU_THERM_S2_REL_MC		81000L
+#define CPU_THERM_S3_TRIP_MC		90000L
+#define CPU_THERM_S3_REL_MC		84000L
+#define CPU_THERM_S4_TRIP_MC		96000L
+#define CPU_THERM_S4_REL_MC		88000L
+#define CPU_THERM_S5_TRIP_MC		102000L
+#define CPU_THERM_S5_REL_MC		92000L
+
+#define TURBO_SAMPLE_MS			250U
+#define TURBO_DEFAULT_UP_PCT		75U
+#define TURBO_DEFAULT_DOWN_PCT		35U
+#define TURBO_DEFAULT_ENGAGE_MS		750U
+#define TURBO_DEFAULT_COOLDOWN_MS	8000U
 
 #define PHYS_BIUCFG_AUX			0x81060700UL
 #define SIZE_BIUCFG_AUX			0x40UL
@@ -317,10 +342,42 @@ struct bcm6856_sys_priv {
 	u32 cpu_active_mdiv0;
 	u32 cpu_active_ndiv;
 	u32 cpu_vcore_user_mv;		/* 0 = auto curve, else 900..1035 mV */
+	u32 cpu_vcore_req_mv;		/* last requested CloseAVS/SSBM target */
 	u32 cpu_vcore_active_min_mv;
 	u32 swreg0_boot_dac;
 	u32 swreg0_boot_mv;
 	bool cpu_therm_throttled;
+	u32 therm_stage;		/* 0..5 Precision Boost thermal ladder */
+	u32 therm_cap_mhz;		/* 1700/1650/1600/1500/750/500 */
+	long last_die_temp_mc;
+	bool shutting_down;
+#ifdef CONFIG_CPU_FREQ
+	bool cpufreq_registered;
+	bool cpufreq_qos_ready;
+	struct freq_qos_request therm_qos_req;
+	struct freq_qos_request turbo_max_qos_req;
+	struct freq_qos_request turbo_min_qos_req;
+	struct work_struct therm_qos_work;
+	struct delayed_work turbo_work;
+	bool turbo_auto;
+	bool turbo_engaged;
+	u32 turbo_up_pct;
+	u32 turbo_down_pct;
+	u32 turbo_engage_ms;
+	u32 turbo_cooldown_ms;
+	u32 turbo_hi_ms;
+	u32 turbo_lo_ms;
+	u32 turbo_entries;
+	u64 turbo_active_ms;
+	u32 cpu_util_pct[4];
+	u32 cpu_max_util_pct;
+	u32 cpu_avg_util_pct;
+	u64 prev_idle_us[4];
+	u64 prev_wall_us[4];
+	bool util_primed;
+	u32 turbo_qos_applied_max;
+	u32 turbo_qos_applied_min;
+#endif
 };
 
 static struct bcm6856_sys_priv *g_sys_priv;
@@ -501,12 +558,49 @@ static const struct hwmon_chip_info bcm6856_hwmon_chip = {
 };
 
 #ifdef CONFIG_THERMAL
+static const u32 bcm6856_therm_stage_cap_mhz[6] = {
+	CPU_OC_MAX_MHZ, 1650U, 1600U, CPU_BASE_MAX_MHZ, 750U, 500U
+};
+
+static u32 bcm6856_calc_therm_stage(u32 cur_stage, long mc)
+{
+	u32 s = cur_stage;
+
+	/* Immediate step-up when temperature crosses higher trip thresholds */
+	if (mc >= CPU_THERM_S5_TRIP_MC)
+		s = max(s, 5U);
+	else if (mc >= CPU_THERM_S4_TRIP_MC)
+		s = max(s, 4U);
+	else if (mc >= CPU_THERM_S3_TRIP_MC)
+		s = max(s, 3U);
+	else if (mc >= CPU_THERM_S2_TRIP_MC)
+		s = max(s, 2U);
+	else if (mc >= CPU_THERM_S1_TRIP_MC)
+		s = max(s, 1U);
+
+	/* Smooth hysteresis step-down as SoC cools */
+	if (s == 5U && mc <= CPU_THERM_S5_REL_MC)
+		s = 4U;
+	if (s == 4U && mc <= CPU_THERM_S4_REL_MC)
+		s = 3U;
+	if (s == 3U && mc <= CPU_THERM_S3_REL_MC)
+		s = 2U;
+	if (s == 2U && mc <= CPU_THERM_S2_REL_MC)
+		s = 1U;
+	if (s == 1U && mc <= CPU_THERM_S1_REL_MC)
+		s = 0U;
+
+	return s;
+}
+
+#ifndef CONFIG_CPU_FREQ
 static int bcm6856_cpu_set_freq_locked(struct bcm6856_sys_priv *priv, u32 mhz);
+#endif
 
 static int bcm6856_thermal_get_temp(struct thermal_zone_device *tzd, int *temp)
 {
 	struct bcm6856_sys_priv *priv = thermal_zone_device_priv(tzd);
-	u32 adc = 0;
+	u32 adc = 0, old_stage, new_stage, new_cap;
 	long mc;
 	int ret;
 
@@ -515,48 +609,52 @@ static int bcm6856_thermal_get_temp(struct thermal_zone_device *tzd, int *temp)
 		return ret;
 	mc = bcm6856_pvt_convert(0, adc);
 	*temp = (int)mc;
+	WRITE_ONCE(priv->last_die_temp_mc, mc);
 
 	/*
-	 * 3-stage thermal guard before 105 C HOT:
-	 *   >= 88 C while overclocked -> drop back to stock 1500 MHz + stock AVS
-	 *   >= 95 C                   -> throttle to 750 MHz
-	 *   >= 102 C                  -> throttle to 500 MHz
-	 *   <= 80 C                   -> restore user target
+	 * 5-stage Precision Boost thermal ladder (with per-stage hysteresis):
+	 *   Stage 0: normal         -> up to 1700 MHz (release <= 78 C)
+	 *   Stage 1: >= 82 C        -> cap 1650 MHz (~1000 mV)
+	 *   Stage 2: >= 86 C        -> cap 1600 MHz (~975 mV)
+	 *   Stage 3: >= 90 C        -> cap 1500 MHz (stock AVS ~919 mV)
+	 *   Stage 4: >= 96 C        -> cap 750 MHz
+	 *   Stage 5: >= 102 C       -> cap 500 MHz
 	 */
-	if (priv->cpu_vco_khz >= 2900000U && priv->cpu_vco_khz <= 3400000U) {
-		mutex_lock(&priv->cpu_clk_lock);
-		if (mc >= CPU_THERM_THROTTLE_L2_MC && priv->cpu_active_mhz > 500U) {
-			if (!bcm6856_cpu_set_freq_locked(priv, 500U)) {
-				priv->cpu_therm_throttled = true;
+	if (priv->cpu_vco_khz >= 2900000U && priv->cpu_vco_khz <= 3500000U) {
+		old_stage = READ_ONCE(priv->therm_stage);
+		new_stage = bcm6856_calc_therm_stage(old_stage, mc);
+		if (new_stage != old_stage) {
+			new_cap = bcm6856_therm_stage_cap_mhz[new_stage];
+			WRITE_ONCE(priv->therm_stage, new_stage);
+			WRITE_ONCE(priv->therm_cap_mhz, new_cap);
+			WRITE_ONCE(priv->cpu_therm_throttled, new_stage > 0U);
+			if (new_stage > old_stage)
 				dev_warn(priv->dev,
-					 "SoC DieTemp %ld.%01ld C >= 102 C: throttling CPU to 500 MHz (Runner 1400 MHz unaffected)\n",
-					 mc / 1000, abs(mc % 1000) / 100);
-			}
-		} else if (mc >= CPU_THERM_THROTTLE_L1_MC && priv->cpu_active_mhz > 750U) {
-			if (!bcm6856_cpu_set_freq_locked(priv, 750U)) {
-				priv->cpu_therm_throttled = true;
-				dev_warn(priv->dev,
-					 "SoC DieTemp %ld.%01ld C >= 95 C: throttling CPU to 750 MHz (Runner 1400 MHz unaffected)\n",
-					 mc / 1000, abs(mc % 1000) / 100);
-			}
-		} else if (mc >= CPU_THERM_THROTTLE_OC_MC && priv->cpu_active_mhz > 1500U) {
-			if (!bcm6856_cpu_set_freq_locked(priv, 1500U)) {
-				priv->cpu_therm_throttled = true;
-				dev_warn(priv->dev,
-					 "SoC DieTemp %ld.%01ld C >= 88 C: exiting overclock -> stock 1500 MHz + AVS\n",
-					 mc / 1000, abs(mc % 1000) / 100);
-			}
-		} else if (priv->cpu_therm_throttled && mc <= CPU_THERM_RELEASE_MC) {
-			u32 restore = priv->cpu_user_mhz ? priv->cpu_user_mhz : 1500U;
-
-			if (!bcm6856_cpu_set_freq_locked(priv, restore)) {
-				priv->cpu_therm_throttled = false;
+					 "SoC DieTemp %ld.%01ld C: thermal ladder stage %u -> cap CPU %u MHz (Runner 1400 MHz unaffected)\n",
+					 mc / 1000, abs(mc % 1000) / 100,
+					 new_stage, new_cap);
+			else
 				dev_info(priv->dev,
-					 "SoC DieTemp %ld.%01ld C <= 80 C: restored CPU clock to %u MHz\n",
-					 mc / 1000, abs(mc % 1000) / 100, restore);
+					 "SoC DieTemp %ld.%01ld C: thermal ladder stage %u -> release cap to %u MHz\n",
+					 mc / 1000, abs(mc % 1000) / 100,
+					 new_stage, new_cap);
+#ifdef CONFIG_CPU_FREQ
+			if (!READ_ONCE(priv->shutting_down) &&
+			    READ_ONCE(priv->cpufreq_qos_ready))
+				schedule_work(&priv->therm_qos_work);
+#else
+			mutex_lock(&priv->cpu_clk_lock);
+			{
+				u32 target = priv->cpu_user_mhz ? priv->cpu_user_mhz : CPU_BASE_MAX_MHZ;
+
+				if (target > new_cap)
+					target = new_cap;
+				if (target != priv->cpu_active_mhz)
+					(void)bcm6856_cpu_set_freq_locked(priv, target);
 			}
+			mutex_unlock(&priv->cpu_clk_lock);
+#endif
 		}
-		mutex_unlock(&priv->cpu_clk_lock);
 	}
 
 	return 0;
@@ -1363,7 +1461,21 @@ static u32 bcm6856_auto_vcore_mv(struct bcm6856_sys_priv *priv, u32 mhz)
 		return max(base, 950U);
 	if (mhz <= 1600U)
 		return max(base, 975U);
-	return max(base, 1000U); /* 1625..1650 MHz */
+	if (mhz <= 1650U)
+		return max(base, 1000U);
+	if (mhz <= 1675U)
+		return max(base, 1020U);
+	return max(base, 1030U); /* 1700 MHz Turbo ceiling (DAC <= 0xbb / 1034.375 mV) */
+}
+
+static u32 bcm6856_target_vcore_mv(struct bcm6856_sys_priv *priv, u32 mhz)
+{
+	u32 want_mv = priv->cpu_vcore_user_mv ? priv->cpu_vcore_user_mv :
+		      bcm6856_auto_vcore_mv(priv, mhz);
+
+	if (want_mv > CPU_VCORE_MAX_MV)
+		want_mv = CPU_VCORE_MAX_MV;
+	return want_mv;
 }
 
 static u32 bcm6856_mv_to_swreg0_dac(u32 mv)
@@ -1380,7 +1492,8 @@ static u32 bcm6856_mv_to_swreg0_dac(u32 mv)
 	return dac;
 }
 
-static int bcm6856_apply_vcore_locked(struct bcm6856_sys_priv *priv, u32 target_mhz)
+static int bcm6856_apply_vcore_locked(struct bcm6856_sys_priv *priv,
+				      u32 target_mhz, bool force)
 {
 	u32 base_mv, want_mv, margin_mv, w2, w3;
 	u32 r6 = 0, last_dac = 0, cur_dac = 0, uv;
@@ -1389,10 +1502,9 @@ static int bcm6856_apply_vcore_locked(struct bcm6856_sys_priv *priv, u32 target_
 	lockdep_assert_held(&priv->cpu_clk_lock);
 
 	base_mv = priv->swreg0_boot_mv ? priv->swreg0_boot_mv : 919U;
-	want_mv = priv->cpu_vcore_user_mv ? priv->cpu_vcore_user_mv :
-		  bcm6856_auto_vcore_mv(priv, target_mhz);
-	if (want_mv > CPU_VCORE_MAX_MV)
-		want_mv = CPU_VCORE_MAX_MV;
+	want_mv = bcm6856_target_vcore_mv(priv, target_mhz);
+	if (!force && priv->cpu_vcore_req_mv == want_mv)
+		return 0;
 
 	if (!priv->pmc_dqm_ok) {
 		/* Fallback if Maestro DQM is offline: monotonic SSBM DAC ramp */
@@ -1415,6 +1527,7 @@ static int bcm6856_apply_vcore_locked(struct bcm6856_sys_priv *priv, u32 target_
 			usleep_range(1800, 2500);
 		}
 		uv = 450000U + 3125U * cur_dac;
+		priv->cpu_vcore_req_mv = want_mv;
 		priv->cpu_vcore_active_min_mv = (uv + 500U) / 1000U;
 		return 0;
 	}
@@ -1436,7 +1549,7 @@ static int bcm6856_apply_vcore_locked(struct bcm6856_sys_priv *priv, u32 target_
 	if (margin_mv > CPU_AVS_MAX_MARGIN_MV)
 		margin_mv = CPU_AVS_MAX_MARGIN_MV;
 
-	w2 = ((u32)CPU_VCORE_MAX_MV << 16) | margin_mv;
+	w2 = ((u32)(CPU_VCORE_MAX_MV - 1U) << 16) | margin_mv;
 	w3 = ((u32)want_mv << 16) | margin_mv;
 	ret = bcm6856_pmc_dqm_cmd(priv, PMC_CMD_CLOSE_AVS, 0, w2, w3, NULL, NULL);
 	if (ret) {
@@ -1465,6 +1578,7 @@ static int bcm6856_apply_vcore_locked(struct bcm6856_sys_priv *priv, u32 target_
 	}
 
 	uv = 450000U + 3125U * cur_dac;
+	priv->cpu_vcore_req_mv = want_mv;
 	priv->cpu_vcore_active_min_mv = (uv + 500U) / 1000U;
 	dev_info(priv->dev,
 		 "PMC CloseAVS converged (margin=%u mV, req=%u mV, cap=%u mV): SWREG0 1.0D dac=0x%02x (%u.%03u mV, %d ms)\n",
@@ -1662,6 +1776,8 @@ static int bcm6856_cpu_mhz_to_pll(u32 mhz, u32 *ndiv_out, u32 *mdiv0_out)
 	case 1600: *ndiv_out = 64U; *mdiv0_out = 2U; return 0;
 	case 1625: *ndiv_out = 65U; *mdiv0_out = 2U; return 0;
 	case 1650: *ndiv_out = 66U; *mdiv0_out = 2U; return 0;
+	case 1675: *ndiv_out = 67U; *mdiv0_out = 2U; return 0;
+	case 1700: *ndiv_out = 68U; *mdiv0_out = 2U; return 0;
 	default:   return -EINVAL;
 	}
 }
@@ -1669,7 +1785,9 @@ static int bcm6856_cpu_mhz_to_pll(u32 mhz, u32 *ndiv_out, u32 *mdiv0_out)
 static int bcm6856_cpu_set_freq_locked(struct bcm6856_sys_priv *priv, u32 mhz)
 {
 	u32 target_ndiv = 60U, target_mdiv0 = 2U;
-	u32 cur_mhz = priv->cpu_active_mhz ? priv->cpu_active_mhz : 1500U;
+	u32 cur_mhz = priv->cpu_active_mhz ? priv->cpu_active_mhz : CPU_BASE_MAX_MHZ;
+	u32 want_mv;
+	bool need_vcore, ndiv_changed = false;
 	int ret;
 
 	lockdep_assert_held(&priv->cpu_clk_lock);
@@ -1680,20 +1798,41 @@ static int bcm6856_cpu_set_freq_locked(struct bcm6856_sys_priv *priv, u32 mhz)
 	if (ret)
 		return ret;
 
-	if (mhz > cur_mhz) {
-		/*
-		 * Raising clock: if already overclocked, briefly park BIU_PLL at
-		 * stock 1500 MHz while Maestro CloseAVS runs its sweep so Vcore
-		 * never dips under an overclocked core, then step VCO smoothly UP.
-		 */
-		if (priv->cpu_active_ndiv > CPU_STOCK_NDIV_INT) {
-			ret = bcm6856_cpu_step_ndiv_locked(priv, CPU_STOCK_NDIV_INT);
+	want_mv = bcm6856_target_vcore_mv(priv, mhz);
+	need_vcore = (want_mv != priv->cpu_vcore_req_mv);
+
+	/*
+	 * Ultra-fast glitch-free Ch0 post-divider path (500/750/1000/1500 MHz):
+	 * ~30 us, zero stop_machine(), zero CloseAVS sweep, zero IRQ-off wait.
+	 */
+	if (target_ndiv == priv->cpu_active_ndiv && !need_vcore) {
+		if (priv->cpu_active_mdiv0 != target_mdiv0) {
+			ret = bcm6856_cpu_apply_mdiv0_locked(priv, target_mdiv0);
 			if (ret)
 				return ret;
 		}
-		ret = bcm6856_apply_vcore_locked(priv, mhz);
-		if (ret && mhz > 1500U)
-			return ret;
+		WRITE_ONCE(priv->cpu_active_mhz, mhz);
+		priv->cpu_measured_khz = mhz * 1000U;
+		return 0;
+	}
+
+	if (mhz > cur_mhz) {
+		/*
+		 * Raising clock: if Vcore must change and PLL is already above
+		 * stock VCO, park BIU_PLL at stock 1500 MHz while Maestro
+		 * CloseAVS runs its sweep so Vcore never dips under an OC core.
+		 */
+		if (need_vcore) {
+			if (priv->pmc_dqm_ok && priv->cpu_active_ndiv > CPU_STOCK_NDIV_INT) {
+				ret = bcm6856_cpu_step_ndiv_locked(priv, CPU_STOCK_NDIV_INT);
+				if (ret)
+					return ret;
+				ndiv_changed = true;
+			}
+			ret = bcm6856_apply_vcore_locked(priv, mhz, false);
+			if (ret && mhz > CPU_BASE_MAX_MHZ)
+				return ret;
+		}
 		if (priv->cpu_active_mdiv0 != target_mdiv0) {
 			ret = bcm6856_cpu_apply_mdiv0_locked(priv, target_mdiv0);
 			if (ret)
@@ -1703,16 +1842,19 @@ static int bcm6856_cpu_set_freq_locked(struct bcm6856_sys_priv *priv, u32 mhz)
 			ret = bcm6856_cpu_step_ndiv_locked(priv, target_ndiv);
 			if (ret)
 				return ret;
+			ndiv_changed = true;
 		}
 	} else {
-		/* Lowering clock: step VCO DOWN FIRST, then adjust mdiv0, then relax Vcore */
-		if (priv->cpu_active_ndiv > CPU_STOCK_NDIV_INT &&
+		/* Lowering clock: step VCO DOWN FIRST, then mdiv0, then relax Vcore */
+		if (need_vcore && priv->pmc_dqm_ok &&
+		    priv->cpu_active_ndiv > CPU_STOCK_NDIV_INT &&
 		    target_ndiv > CPU_STOCK_NDIV_INT) {
-			/* Re-running CloseAVS while lowering between OC points: park at 1500 first */
+			/* Re-running CloseAVS between OC points: park at 1500 first */
 			ret = bcm6856_cpu_step_ndiv_locked(priv, CPU_STOCK_NDIV_INT);
 			if (ret)
 				return ret;
-			(void)bcm6856_apply_vcore_locked(priv, mhz);
+			ndiv_changed = true;
+			(void)bcm6856_apply_vcore_locked(priv, mhz, false);
 			ret = bcm6856_cpu_step_ndiv_locked(priv, target_ndiv);
 			if (ret)
 				return ret;
@@ -1721,20 +1863,306 @@ static int bcm6856_cpu_set_freq_locked(struct bcm6856_sys_priv *priv, u32 mhz)
 				ret = bcm6856_cpu_step_ndiv_locked(priv, target_ndiv);
 				if (ret)
 					return ret;
+				ndiv_changed = true;
 			}
 			if (priv->cpu_active_mdiv0 != target_mdiv0) {
 				ret = bcm6856_cpu_apply_mdiv0_locked(priv, target_mdiv0);
 				if (ret)
 					return ret;
 			}
-			(void)bcm6856_apply_vcore_locked(priv, mhz);
+			if (need_vcore)
+				(void)bcm6856_apply_vcore_locked(priv, mhz, false);
 		}
 	}
 
-	priv->cpu_active_mhz = mhz;
-	priv->cpu_measured_khz = bcm6856_measure_cpu_khz();
+	WRITE_ONCE(priv->cpu_active_mhz, mhz);
+	if (ndiv_changed)
+		priv->cpu_measured_khz = bcm6856_measure_cpu_khz();
+	else
+		priv->cpu_measured_khz = mhz * 1000U;
 	return 0;
 }
+
+#ifdef CONFIG_CPU_FREQ
+/* ------------------------------------------------------------------
+ * 6b. Standard Linux cpufreq Driver + PL2-Style Dynamic Turbo Engine
+ * ------------------------------------------------------------------ */
+
+static struct cpufreq_frequency_table bcm6856_cpufreq_table[] = {
+	{ .frequency =  500000 },
+	{ .frequency =  750000 },
+	{ .frequency = 1000000 },
+	{ .frequency = 1500000 },
+	{ .frequency = 1525000, .flags = CPUFREQ_BOOST_FREQ },
+	{ .frequency = 1550000, .flags = CPUFREQ_BOOST_FREQ },
+	{ .frequency = 1575000, .flags = CPUFREQ_BOOST_FREQ },
+	{ .frequency = 1600000, .flags = CPUFREQ_BOOST_FREQ },
+	{ .frequency = 1625000, .flags = CPUFREQ_BOOST_FREQ },
+	{ .frequency = 1650000, .flags = CPUFREQ_BOOST_FREQ },
+	{ .frequency = 1675000, .flags = CPUFREQ_BOOST_FREQ },
+	{ .frequency = 1700000, .flags = CPUFREQ_BOOST_FREQ },
+	{ .frequency = CPUFREQ_TABLE_END },
+};
+
+static void bcm6856_therm_qos_work_fn(struct work_struct *work)
+{
+	struct bcm6856_sys_priv *priv = container_of(work, struct bcm6856_sys_priv,
+						     therm_qos_work);
+	u32 cap_mhz, cap_khz;
+
+	if (READ_ONCE(priv->shutting_down) || !READ_ONCE(priv->cpufreq_qos_ready))
+		return;
+
+	cap_mhz = READ_ONCE(priv->therm_cap_mhz);
+	cap_khz = (cap_mhz >= CPU_OC_MAX_MHZ) ?
+		  FREQ_QOS_MAX_DEFAULT_VALUE : (cap_mhz * 1000U);
+	freq_qos_update_request(&priv->therm_qos_req, cap_khz);
+
+	if (cap_mhz <= CPU_BASE_MAX_MHZ && READ_ONCE(priv->turbo_engaged))
+		mod_delayed_work(system_wq, &priv->turbo_work, 0);
+}
+
+static void bcm6856_turbo_work_fn(struct work_struct *work)
+{
+	struct bcm6856_sys_priv *priv = container_of(to_delayed_work(work),
+						     struct bcm6856_sys_priv,
+						     turbo_work);
+	struct cpufreq_policy *policy;
+	u32 max_util = 0, sum_util = 0, avg_util = 0, ncpus = 0;
+	u32 user_max_khz = CPU_BASE_MAX_MHZ * 1000U;
+	u32 therm_cap, up_pct, down_pct, engage_ms, cooldown_ms;
+	s32 want_max, want_min;
+	bool is_dyn_gov = false, boost_on = false, turbo_auto;
+	int cpu;
+
+	if (READ_ONCE(priv->shutting_down) || !READ_ONCE(priv->cpufreq_qos_ready))
+		return;
+
+	for_each_online_cpu(cpu) {
+		u64 wall = 0, idle;
+
+		if (cpu >= 4)
+			continue;
+		idle = get_cpu_idle_time(cpu, &wall, 0);
+		if (priv->util_primed && wall > priv->prev_wall_us[cpu]) {
+			u64 dw = wall - priv->prev_wall_us[cpu];
+			u64 di = (idle >= priv->prev_idle_us[cpu]) ?
+				 (idle - priv->prev_idle_us[cpu]) : 0ULL;
+			u64 busy = (dw > di) ? (dw - di) : 0ULL;
+			u32 pct = (u32)min_t(u64, 100ULL,
+					     div64_u64(busy * 100ULL + (dw >> 1), dw));
+
+			WRITE_ONCE(priv->cpu_util_pct[cpu], pct);
+			if (pct > max_util)
+				max_util = pct;
+			sum_util += pct;
+			ncpus++;
+		}
+		priv->prev_idle_us[cpu] = idle;
+		priv->prev_wall_us[cpu] = wall;
+	}
+	priv->util_primed = true;
+	avg_util = ncpus ? (sum_util / ncpus) : 0U;
+	WRITE_ONCE(priv->cpu_max_util_pct, max_util);
+	WRITE_ONCE(priv->cpu_avg_util_pct, avg_util);
+
+	policy = cpufreq_cpu_get(0);
+	if (policy) {
+		down_read(&policy->rwsem);
+		is_dyn_gov = policy->governor &&
+			     (policy->governor->flags & CPUFREQ_GOV_DYNAMIC_SWITCHING);
+		boost_on = cpufreq_boost_enabled() && policy->boost_enabled;
+		if (policy->max_freq_req) {
+			s32 prio = policy->max_freq_req->pnode.prio;
+
+			user_max_khz = (prio == FREQ_QOS_MAX_DEFAULT_VALUE || prio <= 0) ?
+				       policy->cpuinfo.max_freq : (u32)prio;
+		} else {
+			user_max_khz = policy->cpuinfo.max_freq;
+		}
+		up_read(&policy->rwsem);
+		cpufreq_cpu_put(policy);
+	}
+
+	turbo_auto = READ_ONCE(priv->turbo_auto);
+	therm_cap = READ_ONCE(priv->therm_cap_mhz);
+	up_pct = READ_ONCE(priv->turbo_up_pct);
+	down_pct = READ_ONCE(priv->turbo_down_pct);
+	engage_ms = READ_ONCE(priv->turbo_engage_ms);
+	cooldown_ms = READ_ONCE(priv->turbo_cooldown_ms);
+
+	if (!is_dyn_gov || !boost_on || !turbo_auto) {
+		priv->turbo_hi_ms = 0;
+		priv->turbo_lo_ms = 0;
+		WRITE_ONCE(priv->turbo_engaged, false);
+		want_max = FREQ_QOS_MAX_DEFAULT_VALUE;
+		want_min = FREQ_QOS_MIN_DEFAULT_VALUE;
+	} else {
+		bool turbo_allowed = (therm_cap > CPU_BASE_MAX_MHZ) &&
+				     (user_max_khz > CPU_BASE_MAX_MHZ * 1000U);
+		u32 avg_up_pct = (up_pct * 3U) / 4U;
+		bool high_load = (max_util >= up_pct) || (avg_util >= avg_up_pct);
+		bool low_load = (max_util < down_pct);
+
+		if (!READ_ONCE(priv->turbo_engaged)) {
+			if (high_load && turbo_allowed) {
+				priv->turbo_hi_ms += TURBO_SAMPLE_MS;
+				if (priv->turbo_hi_ms >= engage_ms) {
+					WRITE_ONCE(priv->turbo_engaged, true);
+					priv->turbo_entries++;
+					priv->turbo_hi_ms = 0;
+					priv->turbo_lo_ms = 0;
+				}
+			} else {
+				priv->turbo_hi_ms = 0;
+			}
+		} else {
+			priv->turbo_active_ms += TURBO_SAMPLE_MS;
+			if (!turbo_allowed) {
+				WRITE_ONCE(priv->turbo_engaged, false);
+				priv->turbo_lo_ms = 0;
+			} else if (low_load) {
+				priv->turbo_lo_ms += TURBO_SAMPLE_MS;
+				if (priv->turbo_lo_ms >= cooldown_ms) {
+					WRITE_ONCE(priv->turbo_engaged, false);
+					priv->turbo_lo_ms = 0;
+				}
+			} else {
+				priv->turbo_lo_ms = 0;
+			}
+		}
+
+		if (READ_ONCE(priv->turbo_engaged)) {
+			want_max = FREQ_QOS_MAX_DEFAULT_VALUE;
+			want_min = (s32)(CPU_OC_MAX_MHZ * 1000U);
+		} else {
+			want_max = (s32)(CPU_BASE_MAX_MHZ * 1000U);
+			want_min = FREQ_QOS_MIN_DEFAULT_VALUE;
+		}
+	}
+
+	if ((u32)want_max != priv->turbo_qos_applied_max ||
+	    (u32)want_min != priv->turbo_qos_applied_min) {
+		if ((u32)want_max > priv->turbo_qos_applied_max) {
+			freq_qos_update_request(&priv->turbo_max_qos_req, want_max);
+			freq_qos_update_request(&priv->turbo_min_qos_req, want_min);
+		} else {
+			freq_qos_update_request(&priv->turbo_min_qos_req, want_min);
+			freq_qos_update_request(&priv->turbo_max_qos_req, want_max);
+		}
+		priv->turbo_qos_applied_max = (u32)want_max;
+		priv->turbo_qos_applied_min = (u32)want_min;
+	}
+
+	if (!READ_ONCE(priv->shutting_down))
+		schedule_delayed_work(&priv->turbo_work,
+				      msecs_to_jiffies(TURBO_SAMPLE_MS));
+}
+
+static int bcm6856_cpufreq_init(struct cpufreq_policy *policy)
+{
+	struct bcm6856_sys_priv *priv = g_sys_priv;
+	int ret;
+
+	if (!priv)
+		return -ENODEV;
+
+	cpufreq_generic_init(policy, bcm6856_cpufreq_table, 50000);
+	policy->transition_delay_us = 10000;
+
+	ret = freq_qos_add_request(&policy->constraints, &priv->therm_qos_req,
+				   FREQ_QOS_MAX, FREQ_QOS_MAX_DEFAULT_VALUE);
+	if (ret < 0)
+		return ret;
+
+	priv->turbo_qos_applied_max = CPU_BASE_MAX_MHZ * 1000U;
+	priv->turbo_qos_applied_min = FREQ_QOS_MIN_DEFAULT_VALUE;
+
+	ret = freq_qos_add_request(&policy->constraints, &priv->turbo_max_qos_req,
+				   FREQ_QOS_MAX, priv->turbo_qos_applied_max);
+	if (ret < 0) {
+		freq_qos_remove_request(&priv->therm_qos_req);
+		return ret;
+	}
+
+	ret = freq_qos_add_request(&policy->constraints, &priv->turbo_min_qos_req,
+				   FREQ_QOS_MIN, priv->turbo_qos_applied_min);
+	if (ret < 0) {
+		freq_qos_remove_request(&priv->turbo_max_qos_req);
+		freq_qos_remove_request(&priv->therm_qos_req);
+		return ret;
+	}
+
+	WRITE_ONCE(priv->cpufreq_qos_ready, true);
+	schedule_delayed_work(&priv->turbo_work, msecs_to_jiffies(TURBO_SAMPLE_MS));
+	return 0;
+}
+
+static void bcm6856_cpufreq_exit(struct cpufreq_policy *policy)
+{
+	struct bcm6856_sys_priv *priv = g_sys_priv;
+
+	if (!priv)
+		return;
+
+	WRITE_ONCE(priv->cpufreq_qos_ready, false);
+	cancel_delayed_work_sync(&priv->turbo_work);
+	cancel_work_sync(&priv->therm_qos_work);
+	freq_qos_remove_request(&priv->turbo_min_qos_req);
+	freq_qos_remove_request(&priv->turbo_max_qos_req);
+	freq_qos_remove_request(&priv->therm_qos_req);
+}
+
+static unsigned int bcm6856_cpufreq_get(unsigned int cpu)
+{
+	struct bcm6856_sys_priv *priv = g_sys_priv;
+
+	if (!priv)
+		return 0;
+	return READ_ONCE(priv->cpu_active_mhz) * 1000U;
+}
+
+static int bcm6856_cpufreq_target_index(struct cpufreq_policy *policy,
+					unsigned int index)
+{
+	struct bcm6856_sys_priv *priv = g_sys_priv;
+	u32 mhz;
+	int ret;
+
+	if (!priv)
+		return -ENODEV;
+
+	mhz = bcm6856_cpufreq_table[index].frequency / 1000U;
+	mutex_lock(&priv->cpu_clk_lock);
+	ret = bcm6856_cpu_set_freq_locked(priv, mhz);
+	mutex_unlock(&priv->cpu_clk_lock);
+	return ret;
+}
+
+static int bcm6856_cpufreq_set_boost(struct cpufreq_policy *policy, int state)
+{
+	struct bcm6856_sys_priv *priv = g_sys_priv;
+	int ret;
+
+	ret = cpufreq_boost_set_sw(policy, state);
+	if (!ret && priv && !READ_ONCE(priv->shutting_down) &&
+	    READ_ONCE(priv->cpufreq_qos_ready))
+		mod_delayed_work(system_wq, &priv->turbo_work, 0);
+	return ret;
+}
+
+static struct cpufreq_driver bcm6856_cpufreq_driver = {
+	.name		= "bcm6856-cpufreq",
+	.flags		= CPUFREQ_CONST_LOOPS | CPUFREQ_NEED_INITIAL_FREQ_CHECK,
+	.verify		= cpufreq_generic_frequency_table_verify,
+	.target_index	= bcm6856_cpufreq_target_index,
+	.get		= bcm6856_cpufreq_get,
+	.init		= bcm6856_cpufreq_init,
+	.exit		= bcm6856_cpufreq_exit,
+	.set_boost	= bcm6856_cpufreq_set_boost,
+	.boost_enabled	= false,
+};
+#endif /* CONFIG_CPU_FREQ */
 
 static ssize_t cpu_freq_mhz_show(struct kobject *kobj,
 				 struct kobj_attribute *attr, char *buf)
@@ -1765,7 +2193,7 @@ static ssize_t cpu_freq_mhz_store(struct kobject *kobj,
 
 	if (!priv)
 		return -ENODEV;
-	if (priv->cpu_vco_khz < 2900000U || priv->cpu_vco_khz > 3400000U)
+	if (priv->cpu_vco_khz < 2900000U || priv->cpu_vco_khz > 3500000U)
 		return -EOPNOTSUPP;
 
 	ret = kstrtou32(buf, 10, &mhz);
@@ -1779,11 +2207,11 @@ static ssize_t cpu_freq_mhz_store(struct kobject *kobj,
 	mutex_lock(&priv->cpu_clk_lock);
 	priv->cpu_user_mhz = mhz;
 	priv->cpu_user_mdiv0 = target_mdiv0;
-	if (priv->cpu_therm_throttled && mhz > priv->cpu_active_mhz) {
+	if (mhz > READ_ONCE(priv->therm_cap_mhz)) {
 		mutex_unlock(&priv->cpu_clk_lock);
 		dev_warn(priv->dev,
-			 "CPU thermally throttled; target %u MHz queued until DieTemp <= 80 C\n",
-			 mhz);
+			 "CPU thermally capped at %u MHz; target %u MHz deferred until SoC cools\n",
+			 READ_ONCE(priv->therm_cap_mhz), mhz);
 		return -EBUSY;
 	}
 
@@ -1835,14 +2263,18 @@ static ssize_t cpu_vcore_mv_store(struct kobject *kobj,
 		return -EINVAL;
 
 	mutex_lock(&priv->cpu_clk_lock);
+	if (priv->cpu_vcore_user_mv == mv) {
+		mutex_unlock(&priv->cpu_clk_lock);
+		return count;
+	}
 	priv->cpu_vcore_user_mv = mv;
 	{
 		u32 saved_ndiv = priv->cpu_active_ndiv;
+		u32 active_mhz = priv->cpu_active_mhz ? priv->cpu_active_mhz : CPU_BASE_MAX_MHZ;
 
 		if (priv->pmc_dqm_ok && saved_ndiv > CPU_STOCK_NDIV_INT)
 			(void)bcm6856_cpu_step_ndiv_locked(priv, CPU_STOCK_NDIV_INT);
-		ret = bcm6856_apply_vcore_locked(priv,
-						 priv->cpu_active_mhz ? priv->cpu_active_mhz : 1500U);
+		ret = bcm6856_apply_vcore_locked(priv, active_mhz, true);
 		if (priv->pmc_dqm_ok && saved_ndiv > CPU_STOCK_NDIV_INT)
 			(void)bcm6856_cpu_step_ndiv_locked(priv, saved_ndiv);
 	}
@@ -1850,6 +2282,133 @@ static ssize_t cpu_vcore_mv_store(struct kobject *kobj,
 	return ret ? ret : count;
 }
 static struct kobj_attribute attr_cpu_vcore_mv = __ATTR_RW(cpu_vcore_mv);
+
+static ssize_t turbo_ctrl_show(struct kobject *kobj,
+			       struct kobj_attribute *attr, char *buf)
+{
+	struct bcm6856_sys_priv *priv = g_sys_priv;
+#ifdef CONFIG_CPU_FREQ
+	struct cpufreq_policy *policy;
+	char gov[CPUFREQ_NAME_LEN] = "none";
+	u32 smin_mhz = 500U, smax_mhz = CPU_BASE_MAX_MHZ, umax_mhz = CPU_BASE_MAX_MHZ;
+	bool boost_on = false;
+#endif
+
+	if (!priv)
+		return -ENODEV;
+
+#ifdef CONFIG_CPU_FREQ
+	policy = cpufreq_cpu_get(0);
+	if (policy) {
+		down_read(&policy->rwsem);
+		if (policy->governor)
+			strscpy(gov, policy->governor->name, sizeof(gov));
+		boost_on = cpufreq_boost_enabled() && policy->boost_enabled;
+		smin_mhz = policy->min / 1000U;
+		smax_mhz = policy->max / 1000U;
+		if (policy->max_freq_req) {
+			s32 prio = policy->max_freq_req->pnode.prio;
+
+			umax_mhz = (prio == FREQ_QOS_MAX_DEFAULT_VALUE || prio <= 0) ?
+				   (policy->cpuinfo.max_freq / 1000U) : ((u32)prio / 1000U);
+		} else {
+			umax_mhz = policy->cpuinfo.max_freq / 1000U;
+		}
+		if (umax_mhz > policy->cpuinfo.max_freq / 1000U)
+			umax_mhz = policy->cpuinfo.max_freq / 1000U;
+		up_read(&policy->rwsem);
+		cpufreq_cpu_put(policy);
+	}
+
+	return sysfs_emit(buf,
+			  "cpufreq=%d gov=%s boost=%d auto=%d engaged=%d max_util=%u avg_util=%u cpu0_util=%u cpu1_util=%u up_pct=%u down_pct=%u engage_ms=%u cooldown_ms=%u entries=%u active_ms=%llu therm_stage=%u therm_cap_mhz=%u scaling_min_mhz=%u scaling_max_mhz=%u user_max_mhz=%u\n",
+			  priv->cpufreq_registered ? 1 : 0, gov,
+			  boost_on ? 1 : 0,
+			  READ_ONCE(priv->turbo_auto) ? 1 : 0,
+			  READ_ONCE(priv->turbo_engaged) ? 1 : 0,
+			  READ_ONCE(priv->cpu_max_util_pct),
+			  READ_ONCE(priv->cpu_avg_util_pct),
+			  READ_ONCE(priv->cpu_util_pct[0]),
+			  READ_ONCE(priv->cpu_util_pct[1]),
+			  READ_ONCE(priv->turbo_up_pct),
+			  READ_ONCE(priv->turbo_down_pct),
+			  READ_ONCE(priv->turbo_engage_ms),
+			  READ_ONCE(priv->turbo_cooldown_ms),
+			  READ_ONCE(priv->turbo_entries),
+			  (unsigned long long)READ_ONCE(priv->turbo_active_ms),
+			  READ_ONCE(priv->therm_stage),
+			  READ_ONCE(priv->therm_cap_mhz),
+			  smin_mhz, smax_mhz, umax_mhz);
+#else
+	return sysfs_emit(buf,
+			  "cpufreq=0 gov=none boost=0 auto=0 engaged=0 therm_stage=%u therm_cap_mhz=%u\n",
+			  READ_ONCE(priv->therm_stage),
+			  READ_ONCE(priv->therm_cap_mhz));
+#endif
+}
+
+static ssize_t turbo_ctrl_store(struct kobject *kobj,
+				struct kobj_attribute *attr,
+				const char *buf, size_t count)
+{
+#ifdef CONFIG_CPU_FREQ
+	struct bcm6856_sys_priv *priv = g_sys_priv;
+	char kbuf[160];
+	char *p, *tok, *eq;
+	u32 val;
+	int ret;
+
+	if (!priv)
+		return -ENODEV;
+	if (!count || count >= sizeof(kbuf))
+		return -EINVAL;
+
+	memcpy(kbuf, buf, count);
+	kbuf[count] = '\0';
+	p = strim(kbuf);
+
+	while ((tok = strsep(&p, " \t\n,")) != NULL) {
+		if (!*tok)
+			continue;
+		eq = strchr(tok, '=');
+		if (!eq)
+			return -EINVAL;
+		*eq++ = '\0';
+		ret = kstrtou32(eq, 10, &val);
+		if (ret)
+			return ret;
+
+		if (!strcmp(tok, "auto")) {
+			WRITE_ONCE(priv->turbo_auto, val != 0U);
+		} else if (!strcmp(tok, "up_pct")) {
+			if (val < 30U || val > 98U)
+				return -EINVAL;
+			WRITE_ONCE(priv->turbo_up_pct, val);
+		} else if (!strcmp(tok, "down_pct")) {
+			if (val < 5U || val > 80U)
+				return -EINVAL;
+			WRITE_ONCE(priv->turbo_down_pct, val);
+		} else if (!strcmp(tok, "engage_ms")) {
+			if (val < TURBO_SAMPLE_MS || val > 10000U)
+				return -EINVAL;
+			WRITE_ONCE(priv->turbo_engage_ms, val);
+		} else if (!strcmp(tok, "cooldown_ms")) {
+			if (val < 1000U || val > 60000U)
+				return -EINVAL;
+			WRITE_ONCE(priv->turbo_cooldown_ms, val);
+		} else {
+			return -EINVAL;
+		}
+	}
+
+	if (!READ_ONCE(priv->shutting_down) && READ_ONCE(priv->cpufreq_qos_ready))
+		mod_delayed_work(system_wq, &priv->turbo_work, 0);
+	return count;
+#else
+	return -EOPNOTSUPP;
+#endif
+}
+static struct kobj_attribute attr_turbo_ctrl = __ATTR_RW(turbo_ctrl);
 
 static ssize_t cpu_clk_status_show(struct kobject *kobj,
 				   struct kobj_attribute *attr, char *buf)
@@ -2030,9 +2589,12 @@ static ssize_t cpu_clk_status_show(struct kobject *kobj,
 			     vcore_user_mv, vcore_min_mv, boot_mv, CPU_VCORE_MAX_MV);
 
 	len += sysfs_emit_at(buf, len,
-			     "cpu_freq_ctrl user_mhz=%u active_mhz=%u user_mdiv0=%u active_mdiv0=%u therm_throttled=%d oc_max_mhz=%u avail_mhz=1650,1625,1600,1575,1550,1525,1500,1000,750,500\n",
+			     "cpu_freq_ctrl user_mhz=%u active_mhz=%u user_mdiv0=%u active_mdiv0=%u therm_throttled=%d therm_stage=%u therm_cap_mhz=%u oc_max_mhz=%u avail_mhz=1700,1675,1650,1625,1600,1575,1550,1525,1500,1000,750,500\n",
 			     user_mhz, active_mhz, user_mdiv0, active_mdiv0,
-			     therm_throttled ? 1 : 0, CPU_OC_MAX_MHZ);
+			     therm_throttled ? 1 : 0,
+			     READ_ONCE(priv->therm_stage),
+			     READ_ONCE(priv->therm_cap_mhz),
+			     CPU_OC_MAX_MHZ);
 
 	return len;
 }
@@ -2050,6 +2612,7 @@ static struct attribute *bcm6856_sys_attrs[] = {
 	&attr_cpu_clk_status.attr,
 	&attr_cpu_freq_mhz.attr,
 	&attr_cpu_vcore_mv.attr,
+	&attr_turbo_ctrl.attr,
 	NULL,
 };
 
@@ -2080,6 +2643,16 @@ static int bcm6856_sys_probe(struct platform_device *pdev)
 	mutex_init(&priv->cpu_clk_lock);
 	atomic_set(&priv->dg_count, 0);
 	INIT_WORK(&priv->dg_work, bcm6856_dying_gasp_work);
+	priv->therm_cap_mhz = CPU_OC_MAX_MHZ;
+#ifdef CONFIG_CPU_FREQ
+	INIT_WORK(&priv->therm_qos_work, bcm6856_therm_qos_work_fn);
+	INIT_DELAYED_WORK(&priv->turbo_work, bcm6856_turbo_work_fn);
+	priv->turbo_auto = true;
+	priv->turbo_up_pct = TURBO_DEFAULT_UP_PCT;
+	priv->turbo_down_pct = TURBO_DEFAULT_DOWN_PCT;
+	priv->turbo_engage_ms = TURBO_DEFAULT_ENGAGE_MS;
+	priv->turbo_cooldown_ms = TURBO_DEFAULT_COOLDOWN_MS;
+#endif
 	platform_set_drvdata(pdev, priv);
 
 	priv->pmb = devm_ioremap(&pdev->dev, PHYS_PROCMON_PMB, SIZE_PROCMON_PMB);
@@ -2117,6 +2690,7 @@ static int bcm6856_sys_probe(struct platform_device *pdev)
 		priv->swreg0_boot_dac = 150U;
 		priv->swreg0_boot_mv = 919U;
 	}
+	priv->cpu_vcore_req_mv = priv->swreg0_boot_mv;
 	priv->cpu_vcore_active_min_mv = priv->swreg0_boot_mv;
 	if (!bcm6856_biu_pll_read_state(&priv->cpu_vco_khz,
 					&priv->cpu_active_mdiv0,
@@ -2282,6 +2856,21 @@ static int bcm6856_sys_probe(struct platform_device *pdev)
 		}
 	}
 
+#ifdef CONFIG_CPU_FREQ
+	/* 7. Standard Linux cpufreq driver (500..1500 MHz base + 1525..1700 MHz Turbo Boost) */
+	if (priv->cpu_vco_khz >= 2900000U && priv->cpu_vco_khz <= 3500000U) {
+		ret = cpufreq_register_driver(&bcm6856_cpufreq_driver);
+		if (!ret) {
+			priv->cpufreq_registered = true;
+			dev_info(&pdev->dev,
+				 "bcm6856-cpufreq registered (base 500..1500 MHz glitch-free mdiv0, boost 1525..%u MHz PL2 dynamic Turbo)\n",
+				 CPU_OC_MAX_MHZ);
+		} else {
+			dev_warn(&pdev->dev, "cpufreq_register_driver failed: %d\n", ret);
+		}
+	}
+#endif
+
 	return 0;
 }
 
@@ -2289,6 +2878,20 @@ static void bcm6856_sys_remove(struct platform_device *pdev)
 {
 	struct bcm6856_sys_priv *priv = platform_get_drvdata(pdev);
 
+	WRITE_ONCE(priv->shutting_down, true);
+
+#ifdef CONFIG_THERMAL
+	if (priv->tzd) {
+		thermal_zone_device_unregister(priv->tzd);
+		priv->tzd = NULL;
+	}
+#endif
+#ifdef CONFIG_CPU_FREQ
+	if (priv->cpufreq_registered) {
+		cpufreq_unregister_driver(&bcm6856_cpufreq_driver);
+		priv->cpufreq_registered = false;
+	}
+#endif
 	if (priv->dg_irq > 0) {
 		if (priv->top_misc) {
 			u32 v = readl_relaxed(priv->top_misc + TOP_DG_CTRL);
@@ -2305,12 +2908,6 @@ static void bcm6856_sys_remove(struct platform_device *pdev)
 		kobject_put(priv->kobj);
 		priv->kobj = NULL;
 	}
-#ifdef CONFIG_THERMAL
-	if (priv->tzd) {
-		thermal_zone_device_unregister(priv->tzd);
-		priv->tzd = NULL;
-	}
-#endif
 	if (g_sys_priv == priv)
 		g_sys_priv = NULL;
 }

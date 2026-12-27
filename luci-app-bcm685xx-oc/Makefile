@@ -12,7 +12,7 @@ PKG_LICENSE:=GPL-2.0-or-later
 PKG_MAINTAINER:=BCM685xx Open Source Enablement
 
 LUCI_TITLE:=LuCI BCM685xx CPU Overclocking
-LUCI_DESCRIPTION:=Broadcom BCM685xx Brahma-B53 BIU_PLL CPU overclocking (hard-capped at 1650 MHz), Maestro PMC v3.1 closed-loop AVS voltage tuning (hard-capped at 1035 mV), 3-stage thermal guard, HW_WDT anti-bootloop protection, and dual-core bit-exact stability verification.
+LUCI_DESCRIPTION:=Broadcom BCM685xx Brahma-B53 Linux cpufreq dynamic scaling, 1.7 GHz PL2 Dynamic Turbo Boost (hard-capped at 1700 MHz), Maestro PMC v3.1 closed-loop AVS voltage tuning (hard-capped at 1035 mV), 5-stage Precision Boost thermal ladder, HW_WDT anti-bootloop protection, and dual-core bit-exact stability verification.
 LUCI_DEPENDS:=@TARGET_bcmbca +luci-base +luci-lib-bcm685xx-ui +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci +kmod-bcm6856-sys
 LUCI_PKGARCH:=all
 LUCI_MAINTAINER:=BCM685xx Open Source Enablement

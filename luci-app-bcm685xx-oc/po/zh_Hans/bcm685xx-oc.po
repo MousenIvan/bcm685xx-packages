@@ -2,8 +2,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: luci-app-bcm685xx-oc\n"
-"POT-Creation-Date: 2026-12-27 16:45+0800\n"
-"PO-Revision-Date: 2026-12-27 16:45+0800\n"
+"POT-Creation-Date: 2026-12-27 17:45+0800\n"
+"PO-Revision-Date: 2026-12-27 17:45+0800\n"
 "Last-Translator: BCM685xx Open Source Enablement\n"
 "Language-Team: Simplified Chinese\n"
 "Language: zh_Hans\n"
@@ -13,10 +13,13 @@ msgstr ""
 "Plural-Forms: nplurals=1; plural=0;\n"
 
 msgid "CPU Overclocking"
-msgstr "CPU 超频与调压"
+msgstr "CPU 动态睿频与超频"
 
-msgid "Power Saving (Post-Divider Ch0)"
-msgstr "节能降频（Ch0 后分频）"
+msgid "CPU Dynamic Turbo & Overclocking"
+msgstr "CPU 动态睿频与超频"
+
+msgid "Linux cpufreq (schedutil) glitch-free scaling, 1.7 GHz PL2 Dynamic Turbo Boost, Maestro PMC v3.1 AVS & 5-stage Precision Boost thermal ladder"
+msgstr "Linux 标准 cpufreq（schedutil）无毛刺瞬切、1.7 GHz PL2 智能睿频、Maestro PMC v3.1 闭环 AVS 调压与五级 Precision Boost 温控"
 
 msgid "Ultra-Cool"
 msgstr "极低温"
@@ -27,20 +30,38 @@ msgstr "节能"
 msgid "Balanced"
 msgstr "均衡"
 
-msgid "Factory Default"
-msgstr "原厂默认"
+msgid "Stock"
+msgstr "原厂"
 
-msgid "Stock Default"
-msgstr "出厂默认"
+msgid "Sweet Spot"
+msgstr "甜点"
 
-msgid "Hardware Overclock (BIU_PLL VCO · Hard Cap 1650 MHz)"
-msgstr "硬件超频（BIU_PLL VCO 倍频 · 硬上限 1650 MHz）"
+msgid "Turbo Cap"
+msgstr "睿频上限"
 
-msgid "Recommended"
-msgstr "推荐"
+msgid "1500 MHz · Stock (No OC)"
+msgstr "1500 MHz · 原厂（不超频）"
 
-msgid "Max Limit"
-msgstr "硬上限"
+msgid "1650 MHz · Sweet Spot"
+msgstr "1650 MHz · 能效甜点"
+
+msgid "1700 MHz · Max Turbo"
+msgstr "1700 MHz · 满血睿频"
+
+msgid "1000 MHz · Cool"
+msgstr "1000 MHz · 低温"
+
+msgid "1500 MHz · Stock"
+msgstr "1500 MHz · 原厂"
+
+msgid "Snappy (0.5s / 5s)"
+msgstr "灵敏（0.5s 触发 / 5s 回落）"
+
+msgid "Balanced (0.75s / 8s)"
+msgstr "均衡（0.75s 触发 / 8s 回落）"
+
+msgid "Calm (1.5s / 12s)"
+msgstr "沉稳（1.5s 触发 / 12s 回落）"
 
 msgid "Auto AVS Curve"
 msgstr "自动 AVS 阶梯（推荐）"
@@ -54,56 +75,65 @@ msgstr "取消"
 msgid "Confirm"
 msgstr "确认"
 
-msgid "Applying %d MHz and Maestro PMC v3.1 AVS settings…"
-msgstr "正在应用 %d MHz 与 Maestro PMC v3.1 AVS 电压设置…"
+msgid "Applying CPU cpufreq & Maestro AVS profile…"
+msgstr "正在应用 CPU cpufreq 与 Maestro AVS 配置…"
 
 msgid "Apply failed"
 msgstr "应用失败"
 
 msgid "applied and persisted for boot"
-msgstr "已生效并开启开机自动应用"
+msgstr "已生效并开启开机自启"
 
 msgid "applied for this session only"
 msgstr "仅本次运行生效"
 
-msgid "CPU clock set to %d MHz (%s)."
-msgstr "CPU 主频已切换至 %d MHz（%s）。"
+msgid "Dynamic cpufreq (%s) set to %d–%d MHz (%s)."
+msgstr "动态调频（%s）已设为 %d–%d MHz（%s）。"
 
-msgid "Enable Boot-Time Overclock Persistence"
-msgstr "开启开机自动超频确认"
+msgid "Cool Eco scaling set to %d–%d MHz (%s)."
+msgstr "低温节能调频已设为 %d–%d MHz（%s）。"
 
-msgid "Persist %d MHz overclock across reboots? Run the dual-core stability test first. If a hardware watchdog reset occurs, the anti-bootloop guard will automatically fall back to stock 1500 MHz."
-msgstr "确定要在每次开机时自动应用 %d MHz 超频吗？建议先通过双核稳定性压测。如发生硬件看门狗复位，防变砖护盾将在下次开机自动回退至原厂 1500 MHz。"
+msgid "CPU clock locked to %d MHz (%s)."
+msgstr "CPU 主频已手动锁定在 %d MHz（%s）。"
+
+msgid "Enable Boot-Time Turbo / Overclock Persistence"
+msgstr "开启开机自动睿频/超频确认"
+
+msgid "Persist up to %d MHz across reboots? Run the dual-core stability test first. If a hardware watchdog reset occurs, the anti-bootloop guard will automatically fall back to stock 500–1500 MHz."
+msgstr "确定要在每次开机时自动启用最高 %d MHz 的睿频/超频吗？建议先通过双核稳定性压测。如发生硬件看门狗复位，防变砖护盾将在下次开机自动回退至原厂 500–1500 MHz。"
 
 msgid "Apply & Persist"
 msgstr "应用并开机自启"
 
-msgid "Restoring factory stock 1500 MHz and auto AVS…"
-msgstr "正在恢复原厂 1500 MHz 与自动 AVS 电压…"
+msgid "Restoring stock dynamic 500–1500 MHz (schedutil) and auto AVS…"
+msgstr "正在恢复原厂动态调频 500–1500 MHz（schedutil）与自动 AVS 电压…"
 
 msgid "Failed to restore stock defaults"
 msgstr "恢复原厂默认失败"
 
-msgid "Restored factory stock 1500 MHz, auto AVS voltage, and disabled boot overclock persistence."
-msgstr "已恢复原厂默认 1500 MHz、自动 AVS 电压，并关闭开机自动超频。"
+msgid "Restored stock dynamic 500–1500 MHz (schedutil, boost off) and auto AVS voltage."
+msgstr "已恢复原厂动态调频 500–1500 MHz（schedutil，关闭睿频超频）与自动 AVS 电压。"
 
-msgid "Running 96 MiB dual-core SHA-256 bit-exact stability & throughput verification…"
-msgstr "正在运行 96 MiB 双核 SHA-256 逐位校验压测与算力测试…"
+msgid "Running 128 MiB dual-core SHA-256 bit-exact stability & Turbo Boost verification…"
+msgstr "正在运行 128 MiB 双核 SHA-256 逐位校验与智能睿频触发压测…"
 
 msgid "Stability test failed to run"
 msgstr "稳定性压测执行失败"
 
-msgid "Dual-core bit-exact stress test PASSED at %d MHz (%.1f MB/s, peak %.1f °C)."
-msgstr "双核逐位校验压测通过：%d MHz · 吞吐 %.1f MB/s · 峰值结温 %.1f °C。"
+msgid "Dual-core 128 MiB bit-exact test PASSED at %d MHz (%.1f MB/s, peak %.1f °C)."
+msgstr "双核 128 MiB 逐位校验压测通过：%d MHz · 吞吐 %.1f MB/s · 峰值结温 %.1f °C。"
 
 msgid "Dual-core stress test FAILED — digest mismatch or non-zero exit! Lower clock or raise Vcore."
-msgstr "双核压测失败 — 校验摘要不匹配或异常退出！请立即降低频率或适当提高核心电压。"
-
-msgid "Broadcom BCM685xx Brahma-B53 BIU_PLL frequency scaling, Maestro PMC v3.1 closed-loop AVS tuning, and thermal/watchdog guards"
-msgstr "Broadcom BCM685xx Brahma-B53 BIU_PLL 硬件超频、Maestro PMC v3.1 闭环 AVS 调压、三级温控与硬件看门狗防变砖护盾"
+msgstr "双核压测失败 — 校验摘要不一致或异常退出！请降低上限频率或提高核心电压。"
 
 msgid "CPU %d MHz"
 msgstr "CPU %d MHz"
+
+msgid "Turbo Active"
+msgstr "Turbo 睿频中"
+
+msgid "Manual"
+msgstr "手动模式"
 
 msgid "1.0D %s"
 msgstr "1.0D %s"
@@ -111,32 +141,71 @@ msgstr "1.0D %s"
 msgid "Die %s"
 msgstr "结温 %s"
 
-msgid "Cap %d MHz"
-msgstr "上限 %d MHz"
-
 msgid "Refresh"
 msgstr "刷新"
 
-msgid "Kernel module bcm6856_sys is not loaded. CPU overclocking and AVS telemetry are unavailable."
-msgstr "内核模块 bcm6856_sys 未加载，CPU 超频与 AVS 遥测不可用。"
+msgid "Kernel module bcm6856_sys is not loaded. CPU cpufreq and AVS telemetry are unavailable."
+msgstr "内核模块 bcm6856_sys 未加载，CPU 调频与 AVS 遥测不可用。"
 
 msgid "Hardware Watchdog Anti-Bootloop Guard Triggered"
 msgstr "已触发硬件看门狗防变砖回退护盾"
 
-msgid "Last reboot was caused by HW_WDT. Persisted overclock was automatically skipped and CPU stayed safely at stock 1500 MHz."
-msgstr "检测到上次重启原因为硬件看门狗复位（HW_WDT），系统已自动跳过开机超频配置并安全停留在原厂 1500 MHz。"
+msgid "Last reboot was caused by HW_WDT. Persisted Turbo/overclock was automatically skipped and CPU stayed safely at stock 500–1500 MHz."
+msgstr "检测到上次重启为硬件看门狗复位（HW_WDT），已自动跳过开机睿频/超频配置并安全停留在原厂 500–1500 MHz。"
 
 msgid "Dismiss"
 msgstr "已知晓"
 
-msgid "Thermal guard is currently active: SoC temperature exceeded the protection threshold and CPU clock was stepped down automatically until DieTemp cools to <= 80 °C."
-msgstr "三级温控保护已触发：SoC 结温超过安全阈值，系统已自动降频降温，待结温回落至 <= 80 °C 后自动恢复。"
+msgid "Precision Boost thermal ladder active (Stage %d): CPU frequency ceiling automatically limited to %d MHz until SoC cools."
+msgstr "Precision Boost 温控阶梯已介入（第 %d 级）：CPU 主频上限已自动限制在 %d MHz，待 SoC 降温后自动恢复。"
 
-msgid "Measured CPU Clock"
+msgid "Live CPU Clock"
 msgstr "实测 CPU 主频"
+
+msgid "Turbo Boost"
+msgstr "Turbo 睿频"
+
+msgid "Overclocked"
+msgstr "超频锁定"
+
+msgid "Eco Idle"
+msgstr "节能降频"
+
+msgid "Base Full"
+msgstr "标称满频"
+
+msgid "VCO %d MHz · CCI %s MHz · ndiv %s"
+msgstr "VCO %d MHz · CCI %s MHz · ndiv %s"
+
+msgid "CPU Load & Turbo Engine"
+msgstr "双核负载与睿频引擎"
+
+msgid "Engaged"
+msgstr "睿频已触发"
+
+msgid "Turbo Armed"
+msgstr "睿频待命"
+
+msgid "Boost Off"
+msgstr "睿频关闭"
+
+msgid "C0 %d%% · C1 %d%%"
+msgstr "核0 %d%% · 核1 %d%%"
+
+msgid "Trig >=%d%%"
+msgstr "触发 >=%d%%"
+
+msgid "%s · %d bursts · %s"
+msgstr "%s · 触发 %d 次 · 累计 %s"
 
 msgid "1.0D Core Voltage"
 msgstr "1.0D 核心电压"
+
+msgid "Manual AVS"
+msgstr "手动 AVS"
+
+msgid "Auto AVS"
+msgstr "自动 AVS"
 
 msgid "DAC %s · %smV"
 msgstr "DAC %s · %smV"
@@ -147,137 +216,113 @@ msgstr "上限 %dmV"
 msgid "Stock %d mV · Maestro Closed-Loop"
 msgstr "原厂 %d mV · Maestro 闭环"
 
-msgid "Boot & WDT Guard"
-msgstr "开机自启与护盾"
+msgid "SoC Die Temp & PB Ladder"
+msgstr "SoC 结温与五级温控"
 
-msgid "Session Only"
-msgstr "仅本次生效"
+msgid "Stage %d · <=%dM"
+msgstr "第 %d 级 · <=%dM"
 
-msgid "Last Reset: %s · Cap %d MHz"
-msgstr "上次复位：%s · 上限 %d MHz"
+msgid "Full Headroom"
+msgstr "温控余量充足"
 
-msgid "Zero-dip voltage-first ramp · 25 MHz glitch-free BIU_PLL stepping"
-msgstr "先升压再 25 MHz 步进超频 · 降频先降频再降压"
+msgid "82°->1650 · 86°->1600 · 90°->1500"
+msgstr "82°→1650 · 86°→1600 · 90°→1500"
 
-msgid "Overclocked"
-msgstr "超频运行"
+msgid "Operating Mode"
+msgstr "调频工作模式"
 
-msgid "Power Saving"
-msgstr "节能运行"
+msgid "Dynamic Turbo (Recommended)"
+msgstr "智能动态睿频（推荐）"
 
-msgid "Stock"
+msgid "Fixed Manual Clock"
+msgstr "手动锁频超频"
+
+msgid "Quiet Eco"
+msgstr "静音低温节能"
+
+msgid "Linux cpufreq Governor (Base 500–1500 MHz Instant Ch0 Scaling)"
+msgstr "Linux cpufreq 调速器（基础区 500–1500 MHz 微秒级无停顿瞬切）"
+
+msgid "schedutil (Recommended)"
+msgstr "schedutil（推荐）"
+
+msgid "Idle Floor Frequency (Cool Standby at Stock AVS ~0.92V)"
+msgstr "空闲最低频率（保持原厂 ~0.92V 低压待机降温）"
+
+msgid "Dynamic Turbo Boost Ceiling (Up to 1700 MHz Hard Cap)"
+msgstr "动态 Turbo 睿频上限（硬上限 1700 MHz）"
+
+msgid "PL2 Turbo Hysteresis Profile (Engage Delay / Cooldown Hold)"
+msgstr "PL2 睿频滞回策略（持续负载触发延迟 / 空闲回落保持）"
+
+msgid "Quiet Eco Ceiling (Runner 1400 MHz Hardware Offload Unaffected)"
+msgstr "节能最高主频（独立 1400 MHz Runner 硬件转发完全不受影响）"
+
+msgid "Power Saving (Post-Divider Ch0)"
+msgstr "节能降频（Ch0 后分频）"
+
+msgid "Factory Default"
 msgstr "原厂默认"
 
-msgid "VCO %d MHz · CCI-400 %s MHz · ndiv %s"
-msgstr "VCO %d MHz · CCI-400 %s MHz · ndiv %s"
-
-msgid "Core Voltage (SWREG 0 · 1.0D)"
-msgstr "核心电压（SWREG 0 · 1.0D）"
-
-msgid "Manual AVS"
-msgstr "手动 AVS"
-
-msgid "Auto AVS"
-msgstr "自动 AVS"
-
-msgid "DAC %s (%s mV)"
-msgstr "DAC %s（%s mV）"
-
-msgid "Cap %d mV"
-msgstr "上限 %d mV"
-
-msgid "Stock baseline %d mV · Maestro Closed-Loop"
-msgstr "原厂基准 %d mV · Maestro 硬件闭环"
-
-msgid "SoC Die Temperature"
-msgstr "SoC 结温"
-
-msgid "Throttled"
-msgstr "温控降频中"
-
-msgid "Thermal Guard On"
-msgstr "三级温控就绪"
-
-msgid "OC Exit 88°C · 750M 95°C · 500M 102°C"
-msgstr "88°C 退超频 · 95°C 降 750M · 102°C 降 500M"
-
-msgid "Boot Persistence & WDT Guard"
-msgstr "开机自启与看门狗护盾"
-
-msgid "Session"
-msgstr "仅本次生效"
-
-msgid "WDT Armed"
-msgstr "防变砖已启用"
-
-msgid "WDT Off"
-msgstr "防变砖已关闭"
-
-msgid "Last Reset: %s · Hard Cap %d MHz"
-msgstr "上次复位：%s · 硬上限 %d MHz"
-
-msgid "PMC DQM OK"
-msgstr "PMC 邮箱正常"
-
-msgid "SSBM Mode"
-msgstr "SSBM 直写模式"
+msgid "Fixed Overclock (BIU_PLL VCO · Hard Cap 1700 MHz)"
+msgstr "手动锁频超频（BIU_PLL VCO 倍频 · 硬上限 1700 MHz）"
 
 msgid "Active"
 msgstr "当前"
 
-msgid "Target Hardware Profile: %d MHz"
-msgstr "目标硬件参数预览：%d MHz"
+msgid "1.0D Core Voltage Policy (Maestro Closed-Loop AVS · Hard Cap 1035 mV)"
+msgstr "1.0D 核心电压策略（Maestro 闭环 AVS · 硬上限 1035 mV）"
 
-msgid "BIU_PLL VCO %d MHz (ndiv=%d, mdiv0=%d) · CCI-400 %s MHz · 1.0D Target ~%d mV · Runner 1400 MHz Isolated"
-msgstr "BIU_PLL VCO %d MHz（ndiv=%d, mdiv0=%d）· CCI-400 %s MHz · 1.0D 目标约 %d mV · Runner 1400 MHz 独立不受影响"
+msgid "Idle %d–1500 MHz @ ~%d mV (<50 us mdiv0) -> Sustained Load >=%d%% (%dms) Boosts to %d MHz @ ~%d mV -> Cooldown %ds"
+msgstr "空闲 %d–1500 MHz @ 约 %d mV（<50 us 瞬切）→ 持续负载 >=%d%%（%dms）自动睿频至 %d MHz @ 约 %d mV → 空闲 %ds 平滑回落"
+
+msgid "Fixed %d MHz · VCO %d MHz (ndiv=%d, mdiv0=%d) · CCI %s MHz · 1.0D ~%d mV"
+msgstr "手动锁定 %d MHz · VCO %d MHz（ndiv=%d, mdiv0=%d）· CCI %s MHz · 1.0D 目标约 %d mV"
+
+msgid "Dynamic %d–%d MHz (%s) · Stock AVS ~%d mV · Zero VCO/Voltage Switching"
+msgstr "动态调频 %d–%d MHz（%s）· 原厂 AVS 约 %d mV · 全程零 VCO/电压切换抖动"
+
+msgid "Active Target Behavior Preview"
+msgstr "目标运行行为预览"
 
 msgid "Apply automatically on boot"
-msgstr "开机自动应用当前频压配置"
+msgstr "开机自动应用当前配置"
 
-msgid "Leave off while testing; a reboot always falls back safely to stock 1500 MHz."
-msgstr "调试阶段建议保持关闭，断电重启即可无痛回到原厂 1500 MHz。"
+msgid "Leave off while testing; a reboot always falls back safely to stock 500–1500 MHz."
+msgstr "调试阶段建议关闭，断电重启即可安全回到原厂 500–1500 MHz。"
 
 msgid "Hardware watchdog anti-bootloop guard"
 msgstr "硬件看门狗防变砖回退护盾（强烈建议保持开启）"
 
-msgid "Automatically skips boot overclock and stays at 1500 MHz if last reset cause was HW_WDT."
-msgstr "若检测到上次重启为 HW_WDT 死机看门狗触发，下次开机将自动跳过超频并安全锁在 1500 MHz。"
+msgid "Automatically skips boot Turbo/OC if last reset cause was HW_WDT."
+msgstr "若检测到上次重启为 HW_WDT 死机看门狗触发，下次开机自动跳过睿频/超频并停留在 500–1500 MHz。"
 
-msgid "Apply & Persist (%d MHz)"
-msgstr "应用并开机自启（%d MHz）"
+msgid "Apply & Persist (%d MHz Cap)"
+msgstr "应用并开机自启（上限 %d MHz）"
 
-msgid "Apply Live (%d MHz · Session Only)"
-msgstr "立即应用（%d MHz · 仅本次生效）"
+msgid "Apply Live (%d MHz Cap · Session)"
+msgstr "立即应用（上限 %d MHz · 仅本次生效）"
 
 msgid "Applying…"
 msgstr "正在应用…"
 
-msgid "Restore Stock 1500 MHz"
-msgstr "一键恢复原厂 1500 MHz"
+msgid "Restore Stock Dynamic (500–1500 MHz)"
+msgstr "一键恢复原厂动态（500–1500 MHz）"
 
-msgid "Frequency & Voltage Tuning"
-msgstr "主频与核心电压调节"
+msgid "Dynamic Turbo & Frequency Policy"
+msgstr "动态睿频与频率策略"
 
-msgid "1.0D Core Voltage (Maestro Closed-Loop AVS · Hard Cap 1035 mV)"
-msgstr "1.0D 核心电压（Maestro 硬件闭环 AVS · 硬上限 1035 mV）"
+msgid "Instant <50 us mdiv0 scaling in base band · Hysteresis-gated PL2 VCO Turbo up to 1700 MHz"
+msgstr "基础区 <50 us 瞬切降温 · 重载滞回门控 PL2 VCO 睿频最高 1700 MHz"
 
-msgid "Pending Changes"
-msgstr "有未应用更改"
-
-msgid "Synced · %d MHz"
-msgstr "已同步 · %d MHz"
-
-msgid "Vcore is raised before stepping VCO up, and VCO is stepped down before relaxing Vcore (25 MHz glitch-free steps)"
-msgstr "升频时先升压再按 25 MHz 步进平顺拉升 VCO，降频时先降频再降压，全程零电压跌落"
-
-msgid "Runs two parallel 48 MiB SHA-256 workers (96 MiB total) across both Brahma-B53 cores and verifies bit-exact digest equality against the mathematical reference to detect silent CPU/L2/CCI-400 errors."
-msgstr "在双核 Brahma-B53 上并行运行 2×48 MiB（共 96 MiB）SHA-256 运算并与标准数学摘要逐位比对，第一时间检出静默计算或缓存位翻转并实测吞吐与温升。"
+msgid "Runs two parallel 64 MiB SHA-256 workers (128 MiB total, ~1.5–2s) across both Brahma-B53 cores. Long enough to auto-trigger PL2 Dynamic Turbo Boost while verifying bit-exact CPU/L2/CCI-400 integrity."
+msgstr "在双核 Brahma-B53 上并行运行 2×64 MiB（共 128 MiB，约 1.5–2 秒）SHA-256 运算，足以在动态模式下自动触发 PL2 睿频，同时逐位校验双核与 L2/CCI-400 数据完整性。"
 
 msgid "Running Stress Test…"
 msgstr "正在双核压测中…"
 
-msgid "Run Dual-Core Stress Test (~2s)"
-msgstr "运行双核稳定性与算力压测（约 2 秒）"
+msgid "Run Dual-Core 128 MiB Stress Test"
+msgstr "运行双核 128 MiB 压测与睿频验证"
 
 msgid "Verification Verdict"
 msgstr "压测校验结论"
@@ -288,14 +333,20 @@ msgstr "通过 · 双核逐位校验完全一致"
 msgid "FAIL · Checksum Mismatch"
 msgstr "失败 · 校验摘要不一致"
 
-msgid "Measured Clock Under Test"
+msgid "Peak Clock Under Test"
 msgstr "压测实测主频"
+
+msgid "%.2f MHz (Target %d MHz)"
+msgstr "%.2f MHz（目标 %d MHz）"
 
 msgid "Dual-Core SHA-256 Throughput"
 msgstr "双核 SHA-256 实测吞吐"
 
+msgid "%.1f MB/s (%d MiB in %d ms)"
+msgstr "%.1f MB/s（%d MiB / %d ms）"
+
 msgid "Die Temperature (Start -> Peak)"
-msgstr "结温变化（初始 -> 峰值）"
+msgstr "结温变化（初始 → 峰值）"
 
 msgid "Core Voltage (PVT VIN)"
 msgstr "实测核心电压（PVT VIN）"
@@ -303,14 +354,20 @@ msgstr "实测核心电压（PVT VIN）"
 msgid "No stability test run yet in this session."
 msgstr "本次会话尚未运行稳定性压测。"
 
-msgid "Hardware Protection Rules"
-msgstr "内核硬编码安全护盾"
+msgid "Frequency Residency (cpufreq_stats)"
+msgstr "主频驻留时间分布（cpufreq_stats）"
 
-msgid "CPU Overclock Hard Ceiling"
-msgstr "CPU 超频硬上限"
+msgid "%d transitions"
+msgstr "累计切换 %d 次"
 
-msgid "1650 MHz (ndiv <= 66, VCO <= 3300 MHz)"
-msgstr "1650 MHz（ndiv <= 66，VCO <= 3300 MHz）"
+msgid "5-Stage Precision Boost Thermal Ladder & Guards"
+msgstr "五级 Precision Boost 温控阶梯与护盾"
+
+msgid "Dynamic Turbo Hard Ceiling"
+msgstr "动态睿频硬上限"
+
+msgid "1700 MHz (ndiv <= 68, VCO <= 3400 MHz)"
+msgstr "1700 MHz（ndiv <= 68，VCO <= 3400 MHz）"
 
 msgid "1.0D Vcore Hard Ceiling"
 msgstr "1.0D 核心电压硬上限"
@@ -318,26 +375,26 @@ msgstr "1.0D 核心电压硬上限"
 msgid "1035 mV (Broadcom pmc_avs.c spec)"
 msgstr "1035 mV（Broadcom pmc_avs.c 官方规格上限）"
 
-msgid "Stage 1 Thermal Guard (>= 88 °C)"
-msgstr "一级超频温控（>= 88 °C）"
+msgid "Precision Boost Step-Down"
+msgstr "Precision Boost 阶梯降睿频"
 
-msgid "Auto-exit overclock -> stock 1500 MHz + AVS"
-msgstr "自动退出超频 → 1500 MHz + 自动 AVS"
+msgid "82°C -> 1650 MHz · 86°C -> 1600 MHz · 90°C -> 1500 MHz"
+msgstr "82°C → 1650 MHz · 86°C → 1600 MHz · 90°C → 1500 MHz"
 
-msgid "Stage 2 / 3 Thermal Guard"
-msgstr "二级 / 三级高温保护"
+msgid "High-Temp Protection"
+msgstr "高温保底降频"
 
-msgid "95 °C -> 750 MHz · 102 °C -> 500 MHz · Release <= 80 °C"
-msgstr "95 °C 降 750 MHz · 102 °C 降 500 MHz · <= 80 °C 自动恢复"
+msgid "96°C -> 750 MHz · 102°C -> 500 MHz (hysteresis release)"
+msgstr "96°C → 750 MHz · 102°C → 500 MHz（带滞回自动恢复）"
 
-msgid "Independent Clock Domains"
+msgid "Isolated Clock Domains"
 msgstr "独立隔离时钟域"
 
 msgid "Runner 1400 MHz (RDPPLL), DDR3 & 50 MHz timer unaffected"
 msgstr "Runner 1400 MHz（RDPPLL）、DDR3 内存与 50 MHz 晶振定时器完全不受影响"
 
-msgid "Dual-Core Stability & Safety Guards"
-msgstr "双核稳定性压测与安全护盾"
+msgid "Stability Test & Residency Telemetry"
+msgstr "双核压测与主频驻留遥测"
 
 msgid "Last Test: PASS"
 msgstr "上次压测：通过"
@@ -345,11 +402,11 @@ msgstr "上次压测：通过"
 msgid "Last Test: FAIL"
 msgstr "上次压测：失败"
 
-msgid "96 MiB Bit-Exact"
-msgstr "96 MiB 逐位校验"
+msgid "128 MiB Bit-Exact"
+msgstr "128 MiB 逐位校验"
 
-msgid "Validate stability before enabling boot persistence"
-msgstr "开启开机自动超频前请务必先通过稳定性校验"
+msgid "Validate stability and observe real cpufreq residency distribution"
+msgstr "校验双核稳定性并观察真实 cpufreq 频率驻留占比"
 
 msgid "BIU_PLL Lock / Status"
 msgstr "BIU_PLL 锁定与状态"
@@ -377,6 +434,9 @@ msgstr "状态 %d（DQM 离线）"
 
 msgid "SWREG 0 (1.0D) DAC / Target"
 msgstr "SWREG 0（1.0D）DAC / 目标电压"
+
+msgid "Last Boot Reset Cause"
+msgstr "上次开机复位原因"
 
 msgid "BIU_PLL (PMB 0x0026) & Maestro PMC"
 msgstr "BIU_PLL（PMB 0x0026）与 Maestro PMC"
@@ -406,16 +466,10 @@ msgid "ADC"
 msgstr "ADC 原始值"
 
 msgid "No PVT voltage rails."
-msgstr "暂无 PVT 电压轨数据。"
+msgstr "暂无 PVT 电源轨数据。"
 
 msgid "Low-Level BIU_PLL, Maestro PMC & SWREG Telemetry"
 msgstr "底层 BIU_PLL、Maestro PMC 与 SWREG 硬件遥测"
-
-msgid "%.2f MHz (Target %d MHz)"
-msgstr "%.2f MHz（目标 %d MHz）"
-
-msgid "%.1f MB/s (%d MiB in %d ms)"
-msgstr "%.1f MB/s（%d MiB / %d ms）"
 
 msgid "PMB 0x0026 · Locked"
 msgstr "PMB 0x0026 · 已锁定"
