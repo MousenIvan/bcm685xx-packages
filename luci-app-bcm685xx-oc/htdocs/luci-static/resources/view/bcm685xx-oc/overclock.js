@@ -199,13 +199,14 @@ function formatDurationMs(ms) {
 	return h + 'h ' + (m % 60) + 'm';
 }
 
-function renderVfEfficiencyChart(rows, opts) {
-	var W = 640, H = 256;
-	var padL = 46, padR = 44, padT = 24, padB = 30;
+function buildVfEfficiencySvg(rows, opts, W, H) {
+	W = Math.max(320, Math.round(W || 560));
+	H = Math.max(230, Math.round(H || 280));
+	var padL = 46, padR = 46, padT = 24, padB = 32;
 	var plotW = W - padL - padR;
 	var plotH = H - padT - padB;
 	var n = rows.length;
-	if (!n) return E('div');
+	if (!n) return svgEl('svg', { viewBox: '0 0 10 10' });
 
 	var bootMv = opts.bootMv || 919;
 	var activeMhz = opts.activeMhz || 1500;
@@ -247,7 +248,7 @@ function renderVfEfficiencyChart(rows, opts) {
 		width: (padL + plotW - xTurboStart).toFixed(1),
 		height: plotH,
 		fill: 'var(--bcm-accent)',
-		'fill-opacity': '0.055',
+		'fill-opacity': '0.06',
 		rx: '4'
 	}));
 	kids.push(svgEl('line', {
@@ -256,12 +257,12 @@ function renderVfEfficiencyChart(rows, opts) {
 		stroke: 'var(--bcm-line)', 'stroke-dasharray': '3 3', 'stroke-width': '1'
 	}));
 	kids.push(svgEl('text', {
-		x: (xStock - 6).toFixed(1), y: padT + 14,
-		'text-anchor': 'end', fill: 'var(--bcm-text-3)', 'font-size': '9.5'
+		x: (xStock - 8).toFixed(1), y: padT + 14,
+		'text-anchor': 'end', fill: 'var(--bcm-text-3)', 'font-size': '10.5'
 	}, [_('Base mdiv0 (0-dip)')]));
 	kids.push(svgEl('text', {
-		x: (xTurboStart + 6).toFixed(1), y: padT + 28,
-		'text-anchor': 'start', fill: 'var(--bcm-accent)', 'font-size': '9.5', 'font-weight': '600'
+		x: (xTurboStart + 8).toFixed(1), y: padT + 30,
+		'text-anchor': 'start', fill: 'var(--bcm-accent)', 'font-size': '10.5', 'font-weight': '600'
 	}, [_('PL2 VCO Turbo')]));
 
 	/* Horizontal gridlines + left (mV) and right (%) axis labels */
@@ -273,16 +274,16 @@ function renderVfEfficiencyChart(rows, opts) {
 			stroke: 'var(--bcm-line)', 'stroke-opacity': '0.55', 'stroke-width': '1'
 		}));
 		kids.push(svgEl('text', {
-			x: padL - 6, y: (y + 3.5).toFixed(1),
-			'text-anchor': 'end', fill: 'var(--bcm-text-3)', 'font-size': '10', 'font-family': 'var(--bcm-font-mono)'
+			x: padL - 7, y: (y + 3.5).toFixed(1),
+			'text-anchor': 'end', fill: 'var(--bcm-text-3)', 'font-size': '10.5', 'font-family': 'var(--bcm-font-mono)'
 		}, [String(v)]));
 	});
 
 	[60, 80, 100, 120, 140].forEach(function (p) {
 		var y = yPct(p);
 		kids.push(svgEl('text', {
-			x: padL + plotW + 6, y: (y + 3.5).toFixed(1),
-			'text-anchor': 'start', fill: 'var(--bcm-text-3)', 'font-size': '10', 'font-family': 'var(--bcm-font-mono)'
+			x: padL + plotW + 7, y: (y + 3.5).toFixed(1),
+			'text-anchor': 'start', fill: 'var(--bcm-text-3)', 'font-size': '10.5', 'font-family': 'var(--bcm-font-mono)'
 		}, [p + '%']));
 	});
 
@@ -293,14 +294,14 @@ function renderVfEfficiencyChart(rows, opts) {
 		stroke: 'var(--bcm-err)', 'stroke-opacity': '0.75', 'stroke-dasharray': '4 3', 'stroke-width': '1.2'
 	}));
 	kids.push(svgEl('text', {
-		x: padL + plotW - 4, y: (yCap - 4).toFixed(1),
-		'text-anchor': 'end', fill: 'var(--bcm-err)', 'font-size': '9.5', 'font-family': 'var(--bcm-font-mono)'
+		x: padL + plotW - 4, y: (yCap - 5).toFixed(1),
+		'text-anchor': 'end', fill: 'var(--bcm-err)', 'font-size': '10', 'font-family': 'var(--bcm-font-mono)'
 	}, ['AVS 1034mV']));
 
 	/* Axis unit header (left mV; right ticks already carry '%') */
 	kids.push(svgEl('text', {
-		x: padL - 6, y: padT - 8,
-		'text-anchor': 'end', fill: 'var(--bcm-accent)', 'font-size': '9.5', 'font-weight': '600'
+		x: padL - 7, y: padT - 8,
+		'text-anchor': 'end', fill: 'var(--bcm-accent)', 'font-size': '10', 'font-weight': '600'
 	}, ['mV']));
 
 	/* Target frequency vertical guide */
@@ -332,21 +333,22 @@ function renderVfEfficiencyChart(rows, opts) {
 
 	kids.push(svgEl('polyline', {
 		points: pwrPts.join(' '), fill: 'none',
-		stroke: 'var(--bcm-warn)', 'stroke-width': '1.8', 'stroke-dasharray': '4 3',
+		stroke: 'var(--bcm-warn)', 'stroke-width': '1.9', 'stroke-dasharray': '4 3',
 		'stroke-linejoin': 'round', 'stroke-linecap': 'round'
 	}));
 	kids.push(svgEl('polyline', {
 		points: effPts.join(' '), fill: 'none',
-		stroke: 'var(--bcm-ok)', 'stroke-width': '2.2',
+		stroke: 'var(--bcm-ok)', 'stroke-width': '2.3',
 		'stroke-linejoin': 'round', 'stroke-linecap': 'round'
 	}));
 	kids.push(svgEl('polyline', {
 		points: vPts.join(' '), fill: 'none',
-		stroke: 'var(--bcm-accent)', 'stroke-width': '2.4',
+		stroke: 'var(--bcm-accent)', 'stroke-width': '2.5',
 		'stroke-linejoin': 'round', 'stroke-linecap': 'round'
 	}));
 
-	/* Data points & X-axis frequency labels */
+	/* Data points & X-axis frequency labels (adaptive density for wide vs narrow screens) */
+	var showAll = (W >= 620);
 	var showLabel = { 500: true, 1000: true, 1500: true, 1550: true, 1600: true, 1650: true, 1675: true, 1700: true };
 	for (var j = 0; j < n; j++) {
 		var r = rows[j];
@@ -358,19 +360,19 @@ function renderVfEfficiencyChart(rows, opts) {
 
 		if (isAct) {
 			kids.push(svgEl('circle', {
-				cx: cx.toFixed(1), cy: cyV.toFixed(1), r: '7',
+				cx: cx.toFixed(1), cy: cyV.toFixed(1), r: '7.5',
 				fill: 'var(--bcm-accent)', 'fill-opacity': '0.24'
 			}));
 		}
 		if (isRec) {
 			kids.push(svgEl('circle', {
-				cx: cx.toFixed(1), cy: cyE.toFixed(1), r: '5.5',
+				cx: cx.toFixed(1), cy: cyE.toFixed(1), r: '6',
 				fill: 'none', stroke: 'var(--bcm-ok)', 'stroke-width': '1.6'
 			}));
 		}
 
 		kids.push(svgEl('circle', {
-			cx: cx.toFixed(1), cy: cyV.toFixed(1), r: isAct ? '3.8' : '2.7',
+			cx: cx.toFixed(1), cy: cyV.toFixed(1), r: isAct ? '4' : '3',
 			fill: r.clamped ? 'var(--bcm-warn)' : 'var(--bcm-accent)',
 			stroke: 'var(--bcm-surface)', 'stroke-width': '1.2'
 		}, [svgEl('title', {}, [
@@ -380,25 +382,34 @@ function renderVfEfficiencyChart(rows, opts) {
 		])]));
 
 		kids.push(svgEl('circle', {
-			cx: cx.toFixed(1), cy: cyE.toFixed(1), r: isRec ? '3.2' : '2.2',
+			cx: cx.toFixed(1), cy: cyE.toFixed(1), r: isRec ? '3.4' : '2.4',
 			fill: 'var(--bcm-ok)', stroke: 'var(--bcm-surface)', 'stroke-width': '1'
 		}));
 
-		if (showLabel[r.mhz]) {
+		if (showAll || showLabel[r.mhz]) {
 			var lblTxt = r.mhz >= 1000 ? (r.mhz / 1000).toFixed(r.mhz % 100 === 0 ? 1 : (r.mhz % 50 === 0 ? 2 : 3)).replace(/0+$/, '').replace(/\.$/, '') + 'G' : (r.mhz + 'M');
-			if (r.mhz === 1675) lblTxt = '1.68G';
+			if (r.mhz === 1675 && !showAll) lblTxt = '1.68G';
 			kids.push(svgEl('text', {
-				x: cx.toFixed(1), y: (padT + plotH + 16).toFixed(1),
+				x: cx.toFixed(1), y: (padT + plotH + 19).toFixed(1),
 				'text-anchor': 'middle',
 				fill: isAct ? 'var(--bcm-accent)' : (isRec ? 'var(--bcm-ok)' : 'var(--bcm-text-3)'),
-				'font-size': '9.5',
+				'font-size': '10',
 				'font-weight': (isAct || isRec) ? '700' : '400',
 				'font-family': 'var(--bcm-font-mono)'
 			}, [lblTxt]));
 		}
 	}
 
-	var legend = E('div', { 'class': 'bcm-row', style: 'gap:14px;flex-wrap:wrap;font-size:11px;color:var(--bcm-text-2);margin-bottom:4px' }, [
+	return svgEl('svg', {
+		width: String(W),
+		height: String(H),
+		viewBox: '0 0 ' + W + ' ' + H,
+		style: 'position:absolute;inset:0;width:100%;height:100%;display:block;overflow:visible'
+	}, kids);
+}
+
+function renderVfEfficiencyChart(rows, opts, onObserver) {
+	var legend = E('div', { 'class': 'bcm-row', style: 'gap:14px;flex-wrap:wrap;font-size:11.5px;color:var(--bcm-text-2)' }, [
 		E('span', { style: 'display:inline-flex;align-items:center;gap:5px' }, [
 			E('span', { style: 'width:10px;height:3px;border-radius:2px;background:var(--bcm-accent);display:inline-block' }),
 			_('1.0D Vcore (mV, Left)')
@@ -413,17 +424,36 @@ function renderVfEfficiencyChart(rows, opts) {
 		])
 	]);
 
-	var svg = svgEl('svg', {
-		viewBox: '0 0 ' + W + ' ' + H,
-		preserveAspectRatio: 'xMidYMid meet',
-		style: 'width:100%;height:256px;max-height:264px;display:block;overflow:visible'
-	}, kids);
+	var svgHost = E('div', {
+		style: 'flex:1;min-height:250px;width:100%;position:relative'
+	});
 
-	var chartBox = E('div', {
-		style: 'flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:10px 12px 6px;border:1px solid var(--bcm-line);border-radius:8px;background:var(--bcm-surface-2)'
-	}, [legend, svg]);
+	var lastW = 0, lastH = 0;
+	function redraw() {
+		var w = Math.round(svgHost.clientWidth);
+		var h = Math.round(svgHost.clientHeight);
+		if (w < 100 || h < 100) return;
+		if (Math.abs(w - lastW) < 2 && Math.abs(h - lastH) < 2) return;
+		lastW = w;
+		lastH = h;
+		dom.content(svgHost, buildVfEfficiencySvg(rows, opts, w, h));
+	}
 
-	return chartBox;
+	/* Immediate placeholder before layout measurement */
+	dom.content(svgHost, buildVfEfficiencySvg(rows, opts, 560, 270));
+
+	if (typeof ResizeObserver !== 'undefined') {
+		var ro = new ResizeObserver(function () { redraw(); });
+		ro.observe(svgHost);
+		if (onObserver) onObserver(ro);
+	}
+	if (typeof requestAnimationFrame === 'function') {
+		requestAnimationFrame(redraw);
+	}
+
+	return E('div', {
+		style: 'flex:1;display:flex;flex-direction:column;gap:8px;padding:12px 14px 8px;border:1px solid var(--bcm-line);border-radius:8px;background:var(--bcm-surface-2)'
+	}, [legend, svgHost]);
 }
 
 function confirmAction(title, message, confirmLabel) {
@@ -479,6 +509,7 @@ return view.extend({
 		var stressRunning = false;
 		var stressResult = null;
 		var refreshInFlight = null;
+		var vfResizeObserver = null;
 
 		var selInitialized = false;
 		var selMode = 'dynamic';
@@ -1266,6 +1297,11 @@ return view.extend({
 				])
 			]);
 
+			if (vfResizeObserver) {
+				try { vfResizeObserver.disconnect(); } catch (e) {}
+				vfResizeObserver = null;
+			}
+
 			/* 2. Left: Dual-Axis V/F + Efficiency Curve SVG */
 			var chartPanel = E('div', { 'class': 'bcm-stack', style: 'gap:6px;min-width:0;height:100%' }, [
 				E('div', { 'class': 'bcm-between', style: 'gap:8px' }, [
@@ -1279,7 +1315,7 @@ return view.extend({
 					activeMhz: activeMhz,
 					targetMhz: selMaxMhz,
 					recMax: recMax
-				}),
+				}, function (ro) { vfResizeObserver = ro; }),
 				E('div', { style: 'font-size:11.5px;color:var(--bcm-text-3);line-height:1.45' }, [
 					_('500–1500 MHz stays at stock AVS (~100% CPU energy efficiency, lower idle heat); >1500 MHz scales Vcore by +dV with diminishing efficiency above the SP recommended knee.')
 				])
