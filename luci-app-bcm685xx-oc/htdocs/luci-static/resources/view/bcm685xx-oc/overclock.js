@@ -240,7 +240,6 @@ function buildVfEfficiencySvg(rows, opts, W, H) {
 	]));
 
 	/* Shaded Turbo zone (> 1500 MHz, indices 3..11) */
-	var xStock = xAt(3);
 	var xTurboStart = (xAt(3) + xAt(4)) / 2;
 	kids.push(svgEl('rect', {
 		x: xTurboStart.toFixed(1),
@@ -257,8 +256,8 @@ function buildVfEfficiencySvg(rows, opts, W, H) {
 		stroke: 'var(--bcm-line)', 'stroke-dasharray': '3 3', 'stroke-width': '1'
 	}));
 	kids.push(svgEl('text', {
-		x: (xStock - 8).toFixed(1), y: padT + 14,
-		'text-anchor': 'end', fill: 'var(--bcm-text-3)', 'font-size': '10.5'
+		x: (padL + 6).toFixed(1), y: padT + 14,
+		'text-anchor': 'start', fill: 'var(--bcm-text-3)', 'font-size': '10'
 	}, [_('Base mdiv0 (0-dip)')]));
 	kids.push(svgEl('text', {
 		x: (xTurboStart + 8).toFixed(1), y: padT + 30,
