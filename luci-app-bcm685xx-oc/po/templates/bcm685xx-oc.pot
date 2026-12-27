@@ -379,7 +379,7 @@ msgstr ""
 msgid "Regulator"
 msgstr ""
 
-msgid "Restore Stock (500–1500 MHz)"
+msgid "Restore Stock"
 msgstr ""
 
 msgid "Restored stock dynamic 500–1500 MHz (schedutil, boost off) and auto AVS voltage."

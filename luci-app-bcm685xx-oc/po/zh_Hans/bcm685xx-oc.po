@@ -330,8 +330,8 @@ msgstr "立即应用（%d MHz）"
 msgid "Applying…"
 msgstr "正在应用…"
 
-msgid "Restore Stock (500–1500 MHz)"
-msgstr "恢复原厂动态（500–1500 MHz）"
+msgid "Restore Stock"
+msgstr "恢复原厂默认"
 
 msgid "Dynamic Turbo & Frequency Policy"
 msgstr "动态睿频与频率策略"

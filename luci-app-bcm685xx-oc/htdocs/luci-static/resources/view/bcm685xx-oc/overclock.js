@@ -200,8 +200,8 @@ function formatDurationMs(ms) {
 }
 
 function renderVfEfficiencyChart(rows, opts) {
-	var W = 560, H = 266;
-	var padL = 46, padR = 44, padT = 20, padB = 34;
+	var W = 560, H = 270;
+	var padL = 46, padR = 44, padT = 24, padB = 34;
 	var plotW = W - padL - padR;
 	var plotH = H - padT - padB;
 	var n = rows.length;
@@ -256,11 +256,11 @@ function renderVfEfficiencyChart(rows, opts) {
 		stroke: 'var(--bcm-line)', 'stroke-dasharray': '3 3', 'stroke-width': '1'
 	}));
 	kids.push(svgEl('text', {
-		x: (xStock - 6).toFixed(1), y: padT + 11,
+		x: (xStock - 6).toFixed(1), y: padT + 14,
 		'text-anchor': 'end', fill: 'var(--bcm-text-3)', 'font-size': '9.5'
 	}, [_('Base mdiv0 (0-dip)')]));
 	kids.push(svgEl('text', {
-		x: (xTurboStart + 6).toFixed(1), y: padT + 11,
+		x: (xTurboStart + 6).toFixed(1), y: padT + 28,
 		'text-anchor': 'start', fill: 'var(--bcm-accent)', 'font-size': '9.5', 'font-weight': '600'
 	}, [_('PL2 VCO Turbo')]));
 
@@ -297,15 +297,11 @@ function renderVfEfficiencyChart(rows, opts) {
 		'text-anchor': 'end', fill: 'var(--bcm-err)', 'font-size': '9.5', 'font-family': 'var(--bcm-font-mono)'
 	}, ['AVS 1034mV']));
 
-	/* Axis unit headers */
+	/* Axis unit header (left mV; right ticks already carry '%') */
 	kids.push(svgEl('text', {
-		x: padL - 6, y: padT - 6,
+		x: padL - 6, y: padT - 8,
 		'text-anchor': 'end', fill: 'var(--bcm-accent)', 'font-size': '9.5', 'font-weight': '600'
 	}, ['mV']));
-	kids.push(svgEl('text', {
-		x: padL + plotW + 6, y: padT - 6,
-		'text-anchor': 'start', fill: 'var(--bcm-ok)', 'font-size': '9.5', 'font-weight': '600'
-	}, ['%']));
 
 	/* Target frequency vertical guide */
 	var tgtIdx = -1;
@@ -1103,7 +1099,7 @@ return view.extend({
 					disabled: busy || stressRunning || state.available === false,
 					onClick: doApply
 				}),
-				bui.button(_('Restore Stock (500–1500 MHz)'), {
+				bui.button(_('Restore Stock'), {
 					kind: 'secondary',
 					icon: 'refresh',
 					disabled: busy || stressRunning || state.available === false,
