@@ -130,6 +130,9 @@ msgstr ""
 msgid "Boost Off"
 msgstr ""
 
+msgid "Boot AVS %d mV · Headroom +%d mV"
+msgstr ""
+
 msgid "Boot AVS %d mV · Headroom +%d mV · Rec Max %d MHz"
 msgstr ""
 

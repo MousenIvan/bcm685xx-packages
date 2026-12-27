@@ -521,29 +521,27 @@ return view.extend({
 			var recMax = sil.rec_max_mhz || 1700;
 			var sm = siliconMeta(sil);
 
-			var scoreBlock = E('div', { 'class': 'bcm-row', style: 'gap:14px;align-items:center;flex-wrap:wrap' }, [
-				E('div', { style: 'display:flex;align-items:baseline;gap:4px;min-width:108px' }, [
-					E('span', { style: 'font-size:12px;font-weight:700;color:var(--bcm-text-3);letter-spacing:0.04em' }, ['SP']),
-					E('span', { 'class': 'bcm-mono', style: 'font-size:30px;font-weight:700;line-height:1;color:var(--bcm-text)' }, [String(sm.sp)]),
-					E('span', { 'class': 'bcm-mono', style: 'font-size:12px;color:var(--bcm-text-3)' }, ['/ 100'])
-				]),
-				E('div', { 'class': 'bcm-stack', style: 'gap:4px;flex:1;min-width:240px' }, [
-					E('div', { 'class': 'bcm-row', style: 'gap:8px;align-items:center;flex-wrap:wrap' }, [
-						bui.pill(sm.grade, sm.tone),
-						E('span', { 'class': 'bcm-mono', style: 'font-size:12px;color:var(--bcm-text-2)' }, [
-							_('Boot AVS %d mV · Headroom +%d mV · Rec Max %d MHz').format(bootMv, headroom, recMax)
-						])
+			var scoreBlock = E('div', { 'class': 'bcm-stack', style: 'gap:10px' }, [
+				E('div', { 'class': 'bcm-between', style: 'gap:10px;flex-wrap:wrap;align-items:center' }, [
+					E('div', { 'class': 'bcm-row', style: 'gap:10px;align-items:center' }, [
+						E('div', { style: 'display:flex;align-items:baseline;gap:4px' }, [
+							E('span', { style: 'font-size:12px;font-weight:700;color:var(--bcm-text-3);letter-spacing:0.04em' }, ['SP']),
+							E('span', { 'class': 'bcm-mono', style: 'font-size:28px;font-weight:700;line-height:1;color:var(--bcm-text)' }, [String(sm.sp)]),
+							E('span', { 'class': 'bcm-mono', style: 'font-size:12px;color:var(--bcm-text-3)' }, ['/ 100'])
+						]),
+						bui.pill(sm.grade, sm.tone)
 					]),
-					E('div', { style: 'font-size:12px;color:var(--bcm-text-3)' }, [
-						_('Measured live from 16 on-die ARS ring oscillators (Maestro PMC v3.1). Adaptive V/F adds +dV relative to this chip\'s own AVS baseline (capped at 1034 mV).')
+					E('div', { 'class': 'bcm-mono', style: 'font-size:12px;color:var(--bcm-text-2)' }, [
+						_('Boot AVS %d mV · Headroom +%d mV').format(bootMv, headroom)
 					])
 				]),
-				E('div', { style: 'min-width:210px;flex:0 1 260px' }, [
-					bui.capacityBar(Math.max(0, sm.sp - 20), 80, {
-						tone: sm.tone,
-						label: _('SS (20) · TT (55) · FF (75) · FF+ (90+)'),
-						rightText: 'SP ' + sm.sp
-					})
+				bui.capacityBar(Math.max(0, sm.sp - 20), 80, {
+					tone: sm.tone,
+					label: _('SS (20) · TT (55) · FF (75) · FF+ (90+)'),
+					rightText: 'SP ' + sm.sp
+				}),
+				E('div', { style: 'font-size:12px;color:var(--bcm-text-3);line-height:1.5' }, [
+					_('Measured live from 16 on-die ARS ring oscillators (Maestro PMC v3.1). Adaptive V/F adds +dV relative to this chip\'s own AVS baseline (capped at 1034 mV).')
 				])
 			]);
 
@@ -1005,8 +1003,10 @@ return view.extend({
 			alertSlot,
 			msgSlot,
 			kpiSlot,
-			silSlot,
-			E('div', { 'class': 'bcm-grid bcm-grid-2' }, [ctrlSlot, stressSlot]),
+			E('div', { 'class': 'bcm-grid bcm-grid-2', style: 'align-items:start' }, [
+				ctrlSlot,
+				E('div', { 'class': 'bcm-stack', style: 'gap:var(--bcm-sp-4)' }, [stressSlot, silSlot])
+			]),
 			hwSlot
 		]);
 	},

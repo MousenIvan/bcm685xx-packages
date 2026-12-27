@@ -309,6 +309,9 @@ msgstr "标准均衡 (TT)"
 msgid "Conservative Silicon (SS)"
 msgstr "保守偏雷 (SS)"
 
+msgid "Boot AVS %d mV · Headroom +%d mV"
+msgstr "开机 AVS %d mV · 余量 +%d mV"
+
 msgid "Boot AVS %d mV · Headroom +%d mV · Rec Max %d MHz"
 msgstr "开机 AVS 基准 %d mV · 加压余量 +%d mV · 推荐睿频上限 %d MHz"
 
