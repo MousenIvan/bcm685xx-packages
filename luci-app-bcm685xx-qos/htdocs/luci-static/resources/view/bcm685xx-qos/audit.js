@@ -3296,7 +3296,7 @@ return view.extend({
 			]);
 		}
 
-		dom.content(liveMount, [kpiMount, rnrDpiCardNode, tabBarMount, filterBarMount, tabBodyMount, cfgMount, nasExp.node, exporter.node]);
+		dom.content(liveMount, [kpiMount, tabBarMount, filterBarMount, tabBodyMount, rnrDpiCardNode, cfgMount, nasExp.node, exporter.node]);
 
 		function onStatusUpdate(next, prev) {
 			if (!next) return;
