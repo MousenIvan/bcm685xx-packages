@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-// Broadcom BCM685xx (BCM68560_B1) Dynamic cpufreq, 1.7 GHz PL2 Turbo Boost & Maestro AVS Console
+// Broadcom BCM685xx (BCM68560_B1) Dynamic cpufreq, 1.7 GHz PL2 Turbo Boost, V/F & Efficiency Console
 
 'use strict';
 'require view';
@@ -10,7 +10,8 @@
 'require bcm685xx-ui.ui as bui';
 
 var POLL_SECONDS = 3;
-var CACHE_KEY = 'bcm685xx_oc_status_v2';
+var CACHE_KEY = 'bcm685xx_oc_status_v3';
+var SVG_NS = 'http://www.w3.org/2000/svg';
 
 var callStatus = rpc.declare({
 	object: 'luci.bcm685xx-oc',
@@ -44,28 +45,58 @@ var callDismissWdtTrip = rpc.declare({
 });
 
 var ALL_FREQ_SPECS = [
-	{ mhz: 500,  ndiv: 60, mdiv0: 6, ch2: 750,   group: 'eco',   tag: _('Ultra-Cool') },
-	{ mhz: 750,  ndiv: 60, mdiv0: 4, ch2: 750,   group: 'eco',   tag: _('Eco') },
-	{ mhz: 1000, ndiv: 60, mdiv0: 3, ch2: 750,   group: 'eco',   tag: _('Balanced') },
-	{ mhz: 1500, ndiv: 60, mdiv0: 2, ch2: 750,   group: 'stock', tag: _('Stock') },
-	{ mhz: 1525, ndiv: 61, mdiv0: 2, ch2: 762.5, group: 'oc',    tag: '+1.7%' },
-	{ mhz: 1550, ndiv: 62, mdiv0: 2, ch2: 775,   group: 'oc',    tag: '+3.3%' },
-	{ mhz: 1575, ndiv: 63, mdiv0: 2, ch2: 787.5, group: 'oc',    tag: '+5.0%' },
-	{ mhz: 1600, ndiv: 64, mdiv0: 2, ch2: 800,   group: 'oc',    tag: '+6.7%' },
-	{ mhz: 1625, ndiv: 65, mdiv0: 2, ch2: 812.5, group: 'oc',    tag: '+8.3%' },
-	{ mhz: 1650, ndiv: 66, mdiv0: 2, ch2: 825,   group: 'oc',    tag: _('Sweet Spot') },
-	{ mhz: 1675, ndiv: 67, mdiv0: 2, ch2: 837.5, group: 'oc',    tag: '+11.7%' },
-	{ mhz: 1700, ndiv: 68, mdiv0: 2, ch2: 850,   group: 'oc',    tag: _('Turbo Cap') }
+	{ mhz: 500,  ndiv: 60, mdiv0: 6, ch2: 750,   delta: 0,   tier: 'eco',   tag: _('Ultra-Cool') },
+	{ mhz: 750,  ndiv: 60, mdiv0: 4, ch2: 750,   delta: 0,   tier: 'eco',   tag: _('Eco') },
+	{ mhz: 1000, ndiv: 60, mdiv0: 3, ch2: 750,   delta: 0,   tier: 'eco',   tag: _('Balanced') },
+	{ mhz: 1500, ndiv: 60, mdiv0: 2, ch2: 750,   delta: 0,   tier: 'stock', tag: _('Stock') },
+	{ mhz: 1525, ndiv: 61, mdiv0: 2, ch2: 762.5, delta: 18,  tier: 'turbo', tag: '+1.7%' },
+	{ mhz: 1550, ndiv: 62, mdiv0: 2, ch2: 775,   delta: 30,  tier: 'turbo', tag: '+3.3%' },
+	{ mhz: 1575, ndiv: 63, mdiv0: 2, ch2: 787.5, delta: 42,  tier: 'turbo', tag: '+5.0%' },
+	{ mhz: 1600, ndiv: 64, mdiv0: 2, ch2: 800,   delta: 55,  tier: 'turbo', tag: '+6.7%' },
+	{ mhz: 1625, ndiv: 65, mdiv0: 2, ch2: 812.5, delta: 68,  tier: 'turbo', tag: '+8.3%' },
+	{ mhz: 1650, ndiv: 66, mdiv0: 2, ch2: 825,   delta: 80,  tier: 'turbo', tag: _('Sweet Spot') },
+	{ mhz: 1675, ndiv: 67, mdiv0: 2, ch2: 837.5, delta: 95,  tier: 'turbo', tag: '+11.7%' },
+	{ mhz: 1700, ndiv: 68, mdiv0: 2, ch2: 850,   delta: 110, tier: 'turbo', tag: _('Hard Cap') }
 ];
 
-var DYNAMIC_MIN_OPTS = [500, 750, 1000];
 var DYNAMIC_MAX_PRESETS = [1500, 1550, 1600, 1650, 1675, 1700];
+var ECO_MAX_PRESETS = [750, 1000, 1500];
 
-var ECO_MAX_OPTS = [
-	{ mhz: 750,  label: '750 MHz' },
-	{ mhz: 1000, label: _('1000 MHz · Cool') },
-	{ mhz: 1500, label: _('1500 MHz · Stock') }
+var TURBO_PRESETS = [
+	{ id: 'snappy',   label: _('Snappy (0.5s / 5s · >=65%)'),    up: 65, down: 30, engage: 500,  cooldown: 5000 },
+	{ id: 'balanced', label: _('Balanced (0.75s / 8s · >=75%)'), up: 75, down: 35, engage: 750,  cooldown: 8000 },
+	{ id: 'calm',     label: _('Calm (1.5s / 12s · >=85%)'),     up: 85, down: 40, engage: 1500, cooldown: 12000 }
 ];
+
+var VCORE_OPTIONS = [
+	{ mv: 0,    label: _('Adaptive Relative V/F (Recommended)') },
+	{ mv: 950,  label: '950 mV' },
+	{ mv: 975,  label: '975 mV' },
+	{ mv: 1000, label: '1000 mV' },
+	{ mv: 1020, label: '1020 mV' },
+	{ mv: 1035, label: _('1035 mV (Spec Ceiling)') }
+];
+
+var SELECT_STYLE = 'width:100%;height:32px;padding:0 10px;border-radius:7px;border:1px solid var(--bcm-line);background:var(--bcm-surface-2);color:var(--bcm-text);font-size:12px;outline:none;cursor:pointer';
+var NUM_INPUT_STYLE = 'width:86px;height:30px;padding:0 8px;border-radius:7px;border:1px solid var(--bcm-line);background:var(--bcm-surface-2);color:var(--bcm-text);font-family:var(--bcm-font-mono);font-size:12px;outline:none';
+
+function svgEl(tag, attrs, kids) {
+	var el = document.createElementNS(SVG_NS, tag);
+	if (attrs) {
+		Object.keys(attrs).forEach(function (k) {
+			if (attrs[k] != null)
+				el.setAttribute(k, String(attrs[k]));
+		});
+	}
+	if (kids) {
+		for (var i = 0; i < kids.length; i++) {
+			var c = kids[i];
+			if (c == null) continue;
+			el.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+		}
+	}
+	return el;
+}
 
 function snapToValidMhz(val, hardCap) {
 	var cap = hardCap || 1700;
@@ -80,22 +111,11 @@ function snapToValidMhz(val, hardCap) {
 	return 500;
 }
 
-var TURBO_PRESETS = [
-	{ id: 'snappy',   label: _('Snappy (0.5s / 5s)'),     up: 65, down: 30, engage: 500,  cooldown: 5000 },
-	{ id: 'balanced', label: _('Balanced (0.75s / 8s)'),  up: 75, down: 35, engage: 750,  cooldown: 8000 },
-	{ id: 'calm',     label: _('Calm (1.5s / 12s)'),      up: 85, down: 40, engage: 1500, cooldown: 12000 }
-];
-
-var VCORE_OPTIONS = [
-	{ mv: 0,    label: _('Auto AVS Curve') },
-	{ mv: 950,  label: '950 mV' },
-	{ mv: 975,  label: '975 mV' },
-	{ mv: 1000, label: '1000 mV' },
-	{ mv: 1020, label: '1020 mV' },
-	{ mv: 1035, label: _('1035 mV (Max)') }
-];
-
 function freqDeltaMv(mhz) {
+	for (var i = 0; i < ALL_FREQ_SPECS.length; i++) {
+		if (ALL_FREQ_SPECS[i].mhz === mhz)
+			return ALL_FREQ_SPECS[i].delta;
+	}
 	if (mhz <= 1500) return 0;
 	if (mhz <= 1525) return 18;
 	if (mhz <= 1550) return 30;
@@ -108,8 +128,38 @@ function freqDeltaMv(mhz) {
 }
 
 function autoVcoreMv(mhz, bootMv) {
+	return Math.min((bootMv || 919) + freqDeltaMv(mhz), 1034);
+}
+
+function buildLocalVfTable(bootMv, manualMv, recMax) {
 	var base = bootMv || 919;
-	return Math.min(base + freqDeltaMv(mhz), 1034);
+	var cap = 1034;
+	return ALL_FREQ_SPECS.map(function (s) {
+		var rawMv = manualMv ? manualMv : (base + s.delta);
+		var vMv = Math.min(rawMv, cap);
+		var clamped = (!manualMv && rawMv > cap);
+		var vr = vMv / base;
+		var fr = s.mhz / 1500.0;
+		var relPower = vr * vr * (0.55 + 0.45 * fr);
+		var cpuEff = 100.0 / (vr * vr);
+		var socEff = (fr / relPower) * 100.0;
+		return {
+			mhz: s.mhz,
+			ndiv: s.ndiv,
+			mdiv0: s.mdiv0,
+			vco_mhz: s.ndiv * 50,
+			ch2_mhz: s.ch2,
+			tier: s.tier,
+			delta_mv: vMv - base,
+			req_delta_mv: s.delta,
+			vcore_mv: vMv,
+			clamped: clamped,
+			recommended: s.mhz === recMax,
+			rel_power: Math.round(relPower * 100) / 100,
+			cpu_eff_pct: Math.round(cpuEff * 10) / 10,
+			soc_eff_pct: Math.round(socEff * 10) / 10
+		};
+	});
 }
 
 function siliconMeta(sil) {
@@ -129,7 +179,7 @@ function findFreqSpec(mhz) {
 		if (ALL_FREQ_SPECS[i].mhz === mhz)
 			return ALL_FREQ_SPECS[i];
 	}
-	return { mhz: mhz, ndiv: 60, mdiv0: 2, ch2: 750, tag: '' };
+	return { mhz: mhz, ndiv: 60, mdiv0: 2, ch2: 750, delta: 0, tier: 'stock', tag: '' };
 }
 
 function tempTone(c) {
@@ -147,6 +197,232 @@ function formatDurationMs(ms) {
 	if (m < 60) return m + 'm ' + (s % 60) + 's';
 	var h = Math.floor(m / 60);
 	return h + 'h ' + (m % 60) + 'm';
+}
+
+function renderVfEfficiencyChart(rows, opts) {
+	var W = 560, H = 266;
+	var padL = 46, padR = 44, padT = 20, padB = 34;
+	var plotW = W - padL - padR;
+	var plotH = H - padT - padB;
+	var n = rows.length;
+	if (!n) return E('div');
+
+	var bootMv = opts.bootMv || 919;
+	var activeMhz = opts.activeMhz || 1500;
+	var targetMhz = opts.targetMhz || 1500;
+	var recMax = opts.recMax || 1675;
+
+	var vMin = Math.max(840, Math.floor((Math.min(bootMv, 880) - 20) / 20) * 20);
+	var vMax = 1050;
+	var pMin = 60, pMax = 140;
+
+	function xAt(i) {
+		return padL + (n > 1 ? (i / (n - 1)) * plotW : plotW / 2);
+	}
+	function yVolt(mv) {
+		var t = (mv - vMin) / (vMax - vMin);
+		return padT + plotH - Math.max(0, Math.min(1, t)) * plotH;
+	}
+	function yPct(pct) {
+		var t = (pct - pMin) / (pMax - pMin);
+		return padT + plotH - Math.max(0, Math.min(1, t)) * plotH;
+	}
+
+	var kids = [];
+
+	/* Defs: subtle gradient for Voltage area */
+	kids.push(svgEl('defs', {}, [
+		svgEl('linearGradient', { id: 'bcmVfGrad', x1: '0', y1: '0', x2: '0', y2: '1' }, [
+			svgEl('stop', { offset: '0%', 'stop-color': 'var(--bcm-accent)', 'stop-opacity': '0.22' }),
+			svgEl('stop', { offset: '100%', 'stop-color': 'var(--bcm-accent)', 'stop-opacity': '0.01' })
+		])
+	]));
+
+	/* Shaded Turbo zone (> 1500 MHz, indices 3..11) */
+	var xStock = xAt(3);
+	var xTurboStart = (xAt(3) + xAt(4)) / 2;
+	kids.push(svgEl('rect', {
+		x: xTurboStart.toFixed(1),
+		y: padT,
+		width: (padL + plotW - xTurboStart).toFixed(1),
+		height: plotH,
+		fill: 'var(--bcm-accent)',
+		'fill-opacity': '0.055',
+		rx: '4'
+	}));
+	kids.push(svgEl('line', {
+		x1: xTurboStart.toFixed(1), y1: padT,
+		x2: xTurboStart.toFixed(1), y2: padT + plotH,
+		stroke: 'var(--bcm-line)', 'stroke-dasharray': '3 3', 'stroke-width': '1'
+	}));
+	kids.push(svgEl('text', {
+		x: (xStock - 6).toFixed(1), y: padT + 11,
+		'text-anchor': 'end', fill: 'var(--bcm-text-3)', 'font-size': '9.5'
+	}, [_('Base mdiv0 (0-dip)')]));
+	kids.push(svgEl('text', {
+		x: (xTurboStart + 6).toFixed(1), y: padT + 11,
+		'text-anchor': 'start', fill: 'var(--bcm-accent)', 'font-size': '9.5', 'font-weight': '600'
+	}, [_('PL2 VCO Turbo')]));
+
+	/* Horizontal gridlines + left (mV) and right (%) axis labels */
+	var vTicks = [880, 920, 960, 1000, 1040].filter(function (v) { return v >= vMin && v <= vMax; });
+	vTicks.forEach(function (v) {
+		var y = yVolt(v);
+		kids.push(svgEl('line', {
+			x1: padL, y1: y.toFixed(1), x2: padL + plotW, y2: y.toFixed(1),
+			stroke: 'var(--bcm-line)', 'stroke-opacity': '0.55', 'stroke-width': '1'
+		}));
+		kids.push(svgEl('text', {
+			x: padL - 6, y: (y + 3.5).toFixed(1),
+			'text-anchor': 'end', fill: 'var(--bcm-text-3)', 'font-size': '10', 'font-family': 'var(--bcm-font-mono)'
+		}, [String(v)]));
+	});
+
+	[60, 80, 100, 120, 140].forEach(function (p) {
+		var y = yPct(p);
+		kids.push(svgEl('text', {
+			x: padL + plotW + 6, y: (y + 3.5).toFixed(1),
+			'text-anchor': 'start', fill: 'var(--bcm-text-3)', 'font-size': '10', 'font-family': 'var(--bcm-font-mono)'
+		}, [p + '%']));
+	});
+
+	/* 1034 mV AVS ceiling dashed reference */
+	var yCap = yVolt(1034);
+	kids.push(svgEl('line', {
+		x1: padL, y1: yCap.toFixed(1), x2: padL + plotW, y2: yCap.toFixed(1),
+		stroke: 'var(--bcm-err)', 'stroke-opacity': '0.75', 'stroke-dasharray': '4 3', 'stroke-width': '1.2'
+	}));
+	kids.push(svgEl('text', {
+		x: padL + plotW - 4, y: (yCap - 4).toFixed(1),
+		'text-anchor': 'end', fill: 'var(--bcm-err)', 'font-size': '9.5', 'font-family': 'var(--bcm-font-mono)'
+	}, ['AVS 1034mV']));
+
+	/* Axis unit headers */
+	kids.push(svgEl('text', {
+		x: padL - 6, y: padT - 6,
+		'text-anchor': 'end', fill: 'var(--bcm-accent)', 'font-size': '9.5', 'font-weight': '600'
+	}, ['mV']));
+	kids.push(svgEl('text', {
+		x: padL + plotW + 6, y: padT - 6,
+		'text-anchor': 'start', fill: 'var(--bcm-ok)', 'font-size': '9.5', 'font-weight': '600'
+	}, ['%']));
+
+	/* Target frequency vertical guide */
+	var tgtIdx = -1;
+	for (var ti = 0; ti < n; ti++) {
+		if (rows[ti].mhz === targetMhz) tgtIdx = ti;
+	}
+	if (tgtIdx >= 0) {
+		var xt = xAt(tgtIdx);
+		kids.push(svgEl('line', {
+			x1: xt.toFixed(1), y1: padT, x2: xt.toFixed(1), y2: padT + plotH,
+			stroke: 'var(--bcm-accent)', 'stroke-opacity': '0.45', 'stroke-width': '1.5'
+		}));
+	}
+
+	/* Build polylines: Voltage (area + line), CPU Efficiency (green), Relative Power (amber dashed) */
+	var vPts = [], effPts = [], pwrPts = [];
+	for (var i = 0; i < n; i++) {
+		var x = xAt(i);
+		vPts.push(x.toFixed(1) + ',' + yVolt(rows[i].vcore_mv).toFixed(1));
+		effPts.push(x.toFixed(1) + ',' + yPct(rows[i].cpu_eff_pct).toFixed(1));
+		pwrPts.push(x.toFixed(1) + ',' + yPct(rows[i].rel_power * 100).toFixed(1));
+	}
+
+	var areaPath = 'M ' + xAt(0).toFixed(1) + ',' + (padT + plotH) +
+		' L ' + vPts.join(' L ') +
+		' L ' + xAt(n - 1).toFixed(1) + ',' + (padT + plotH) + ' Z';
+	kids.push(svgEl('path', { d: areaPath, fill: 'url(#bcmVfGrad)' }));
+
+	kids.push(svgEl('polyline', {
+		points: pwrPts.join(' '), fill: 'none',
+		stroke: 'var(--bcm-warn)', 'stroke-width': '1.8', 'stroke-dasharray': '4 3',
+		'stroke-linejoin': 'round', 'stroke-linecap': 'round'
+	}));
+	kids.push(svgEl('polyline', {
+		points: effPts.join(' '), fill: 'none',
+		stroke: 'var(--bcm-ok)', 'stroke-width': '2.2',
+		'stroke-linejoin': 'round', 'stroke-linecap': 'round'
+	}));
+	kids.push(svgEl('polyline', {
+		points: vPts.join(' '), fill: 'none',
+		stroke: 'var(--bcm-accent)', 'stroke-width': '2.4',
+		'stroke-linejoin': 'round', 'stroke-linecap': 'round'
+	}));
+
+	/* Data points & X-axis frequency labels */
+	var showLabel = { 500: true, 1000: true, 1500: true, 1550: true, 1600: true, 1650: true, 1675: true, 1700: true };
+	for (var j = 0; j < n; j++) {
+		var r = rows[j];
+		var cx = xAt(j);
+		var cyV = yVolt(r.vcore_mv);
+		var cyE = yPct(r.cpu_eff_pct);
+		var isAct = (r.mhz === activeMhz);
+		var isRec = (r.mhz === recMax);
+
+		if (isAct) {
+			kids.push(svgEl('circle', {
+				cx: cx.toFixed(1), cy: cyV.toFixed(1), r: '7',
+				fill: 'var(--bcm-accent)', 'fill-opacity': '0.24'
+			}));
+		}
+		if (isRec) {
+			kids.push(svgEl('circle', {
+				cx: cx.toFixed(1), cy: cyE.toFixed(1), r: '5.5',
+				fill: 'none', stroke: 'var(--bcm-ok)', 'stroke-width': '1.6'
+			}));
+		}
+
+		kids.push(svgEl('circle', {
+			cx: cx.toFixed(1), cy: cyV.toFixed(1), r: isAct ? '3.8' : '2.7',
+			fill: r.clamped ? 'var(--bcm-warn)' : 'var(--bcm-accent)',
+			stroke: 'var(--bcm-surface)', 'stroke-width': '1.2'
+		}, [svgEl('title', {}, [
+			'%d MHz · %d mV (%s%d mV) · P=%.2fx · Eff=%.1f%%'.format(
+				r.mhz, r.vcore_mv, r.delta_mv >= 0 ? '+' : '', r.delta_mv, r.rel_power, r.cpu_eff_pct
+			)
+		])]));
+
+		kids.push(svgEl('circle', {
+			cx: cx.toFixed(1), cy: cyE.toFixed(1), r: isRec ? '3.2' : '2.2',
+			fill: 'var(--bcm-ok)', stroke: 'var(--bcm-surface)', 'stroke-width': '1'
+		}));
+
+		if (showLabel[r.mhz]) {
+			var lblTxt = r.mhz >= 1000 ? (r.mhz / 1000).toFixed(r.mhz % 100 === 0 ? 1 : (r.mhz % 50 === 0 ? 2 : 3)).replace(/0+$/, '').replace(/\.$/, '') + 'G' : (r.mhz + 'M');
+			if (r.mhz === 1675) lblTxt = '1.68G';
+			kids.push(svgEl('text', {
+				x: cx.toFixed(1), y: (padT + plotH + 16).toFixed(1),
+				'text-anchor': 'middle',
+				fill: isAct ? 'var(--bcm-accent)' : (isRec ? 'var(--bcm-ok)' : 'var(--bcm-text-3)'),
+				'font-size': '9.5',
+				'font-weight': (isAct || isRec) ? '700' : '400',
+				'font-family': 'var(--bcm-font-mono)'
+			}, [lblTxt]));
+		}
+	}
+
+	var legend = E('div', { 'class': 'bcm-row', style: 'gap:14px;flex-wrap:wrap;font-size:11px;color:var(--bcm-text-2);margin-bottom:4px' }, [
+		E('span', { style: 'display:inline-flex;align-items:center;gap:5px' }, [
+			E('span', { style: 'width:10px;height:3px;border-radius:2px;background:var(--bcm-accent);display:inline-block' }),
+			_('1.0D Vcore (mV, Left)')
+		]),
+		E('span', { style: 'display:inline-flex;align-items:center;gap:5px' }, [
+			E('span', { style: 'width:10px;height:3px;border-radius:2px;background:var(--bcm-ok);display:inline-block' }),
+			_('CPU Efficiency (%, Right)')
+		]),
+		E('span', { style: 'display:inline-flex;align-items:center;gap:5px' }, [
+			E('span', { style: 'width:10px;height:0;border-top:2px dashed var(--bcm-warn);display:inline-block' }),
+			_('1.0D Rel. Power (%, Right)')
+		])
+	]);
+
+	var svg = svgEl('svg', {
+		viewBox: '0 0 ' + W + ' ' + H,
+		style: 'width:100%;height:auto;display:block;overflow:visible'
+	}, kids);
+
+	return E('div', { 'class': 'bcm-stack', style: 'gap:6px' }, [legend, svg]);
 }
 
 function confirmAction(title, message, confirmLabel) {
@@ -191,8 +467,8 @@ return view.extend({
 		var msgSlot = E('div');
 		var kpiSlot = E('div');
 		var ctrlSlot = E('div', { style: 'display:flex;flex-direction:column;min-width:0;height:100%' });
-		var stressSlot = E('div', { style: 'display:flex;flex-direction:column;min-width:0;flex:1' });
-		var silSlot = E('div', { style: 'min-width:0' });
+		var stressSlot = E('div', { style: 'display:flex;flex-direction:column;min-width:0;height:100%' });
+		var vfSlot = E('div');
 		var hwSlot = E('div');
 
 		var state = initialData || bui.cacheGet(CACHE_KEY, 15000) || {};
@@ -217,6 +493,14 @@ return view.extend({
 		var selVcore = 0;
 		var selPersist = false;
 		var selWdtGuard = true;
+
+		function currentPresetId() {
+			for (var i = 0; i < TURBO_PRESETS.length; i++) {
+				if (TURBO_PRESETS[i].engage === selEngageMs && TURBO_PRESETS[i].cooldown === selCooldownMs)
+					return TURBO_PRESETS[i].id;
+			}
+			return 'balanced';
+		}
 
 		function syncSelectionFromState(st, force) {
 			if (!st || !st.available) return;
@@ -396,7 +680,7 @@ return view.extend({
 
 			dom.content(headerSlot, bui.header(_('CPU Dynamic Turbo & Overclocking'), {
 				icon: 'zap',
-				subtitle: _('Linux cpufreq (schedutil) glitch-free scaling, 1.7 GHz PL2 Dynamic Turbo Boost, Maestro PMC v3.1 AVS & 5-stage Precision Boost thermal ladder'),
+				subtitle: _('Linux cpufreq (schedutil) glitch-free scaling, 1.7 GHz PL2 Dynamic Turbo Boost, Maestro PMC v3.1 AVS & V/F efficiency analytics'),
 				badges: [
 					bui.pill(_('CPU %d MHz').format(activeMhz), freqTone),
 					bui.pill(tb.engaged ? _('Turbo Active') : (cf.available ? (cf.governor || 'schedutil') : _('Manual')), tb.engaged ? 'accent' : 'ok'),
@@ -524,152 +808,96 @@ return view.extend({
 			], 4));
 		}
 
-		function renderSiliconCard() {
-			var sil = state.silicon || {};
-			var vc = state.vcore || {};
-			var bootMv = sil.boot_mv || vc.boot_mv || 919;
-			var headroom = sil.headroom_mv != null ? sil.headroom_mv : Math.max(0, 1034 - bootMv);
-			var recMax = sil.rec_max_mhz || 1700;
-			var sm = siliconMeta(sil);
-
-			var scoreBlock = E('div', { 'class': 'bcm-stack', style: 'gap:10px' }, [
-				E('div', { 'class': 'bcm-between', style: 'gap:10px;flex-wrap:wrap;align-items:center' }, [
-					E('div', { 'class': 'bcm-row', style: 'gap:10px;align-items:center' }, [
-						E('div', { style: 'display:flex;align-items:baseline;gap:4px' }, [
-							E('span', { style: 'font-size:12px;font-weight:700;color:var(--bcm-text-3);letter-spacing:0.04em' }, ['SP']),
-							E('span', { 'class': 'bcm-mono', style: 'font-size:28px;font-weight:700;line-height:1;color:var(--bcm-text)' }, [String(sm.sp)]),
-							E('span', { 'class': 'bcm-mono', style: 'font-size:12px;color:var(--bcm-text-3)' }, ['/ 100'])
-						]),
-						bui.pill(sm.grade, sm.tone)
-					]),
-					E('div', { 'class': 'bcm-mono', style: 'font-size:12px;color:var(--bcm-text-2)' }, [
-						_('Boot AVS %d mV · Headroom +%d mV').format(bootMv, headroom)
-					])
-				]),
-				bui.capacityBar(Math.max(0, sm.sp - 20), 80, {
-					tone: sm.tone,
-					label: _('SS (20) · TT (55) · FF (75) · FF+ (90+)'),
-					rightText: 'SP ' + sm.sp
-				}),
-				E('div', { style: 'font-size:12px;color:var(--bcm-text-3);line-height:1.5' }, [
-					_('Measured live from 16 on-die ARS ring oscillators (Maestro PMC v3.1). Adaptive V/F adds +dV relative to this chip\'s own AVS baseline (capped at 1034 mV).')
-				])
-			]);
-
-			dom.content(silSlot, bui.card(_('Silicon Quality Prediction (SP Score)'), [scoreBlock], {
-				icon: 'cpu',
-				badge: bui.pill(_('Adaptive V/F · Rec <= %d MHz').format(recMax), sm.tone, { dot: false })
-			}));
-		}
-
 		function renderControls() {
 			var ck = state.clock || {};
 			var cf = state.cpufreq || {};
 			var vc = state.vcore || {};
 			var activeMhz = ck.active_mhz || 1500;
 			var spec = findFreqSpec(selMaxMhz);
+			var ocCap = state.oc_max_mhz || 1700;
 			var bootMv = (state.silicon && state.silicon.boot_mv) || vc.boot_mv || 919;
+			var recMax = (state.silicon && state.silicon.rec_max_mhz) || 1675;
 			var deltaMv = freqDeltaMv(selMaxMhz);
 			var rawTargetMv = bootMv + deltaMv;
 			var effVcore = selVcore ? selVcore : autoVcoreMv(selMaxMhz, bootMv);
 			var vcoreClamped = (!selVcore && rawTargetMv > 1034);
-			var recMax = (state.silicon && state.silicon.rec_max_mhz) || 1700;
+			var disabledAttr = (busy || stressRunning || state.available === false) ? '' : null;
 
-			var modeRow = E('div', { 'class': 'bcm-stack', style: 'gap:6px' }, [
-				E('div', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [_('Operating Mode')]),
-				E('div', { 'class': 'bcm-row', style: 'flex-wrap:wrap;gap:6px' }, [
-					bui.button(_('Dynamic Turbo (Recommended)'), {
-						kind: selMode === 'dynamic' ? 'primary' : 'secondary',
-						small: true,
-						disabled: busy || stressRunning || !cf.available,
-						onClick: function () {
-							selMode = 'dynamic';
-							if (selMaxMhz < 1500) selMaxMhz = 1700;
-							if (selMinMhz > 1000) selMinMhz = 500;
-							renderControls();
-						}
-					}),
-					bui.button(_('Fixed Manual Clock'), {
-						kind: selMode === 'fixed' ? 'primary' : 'secondary',
-						small: true,
-						disabled: busy || stressRunning || state.available === false,
-						onClick: function () {
-							selMode = 'fixed';
-							renderControls();
-						}
-					}),
-					bui.button(_('Quiet Eco'), {
-						kind: selMode === 'eco' ? 'primary' : 'secondary',
-						small: true,
-						disabled: busy || stressRunning || !cf.available,
-						onClick: function () {
-							selMode = 'eco';
-							selMinMhz = 500;
-							if (selMaxMhz > 1500) selMaxMhz = 1000;
-							renderControls();
-						}
-					})
-				])
+			/* 1. Mode Switcher */
+			var modeRow = E('div', { 'class': 'bcm-row', style: 'gap:6px;flex-wrap:wrap' }, [
+				bui.button(_('Dynamic Turbo (Recommended)'), {
+					kind: selMode === 'dynamic' ? 'primary' : 'secondary',
+					small: true,
+					disabled: busy || stressRunning || !cf.available,
+					onClick: function () {
+						selMode = 'dynamic';
+						selRawInput = '';
+						if (selMaxMhz < 1500) selMaxMhz = recMax;
+						if (selMinMhz > 1000) selMinMhz = 500;
+						renderControls();
+						renderVfCard();
+					}
+				}),
+				bui.button(_('Fixed Manual Clock'), {
+					kind: selMode === 'fixed' ? 'primary' : 'secondary',
+					small: true,
+					disabled: busy || stressRunning || state.available === false,
+					onClick: function () {
+						selMode = 'fixed';
+						selRawInput = '';
+						renderControls();
+						renderVfCard();
+					}
+				}),
+				bui.button(_('Quiet Eco'), {
+					kind: selMode === 'eco' ? 'primary' : 'secondary',
+					small: true,
+					disabled: busy || stressRunning || !cf.available,
+					onClick: function () {
+						selMode = 'eco';
+						selRawInput = '';
+						selMinMhz = 500;
+						if (selMaxMhz > 1500) selMaxMhz = 1000;
+						renderControls();
+						renderVfCard();
+					}
+				})
 			]);
 
-			var modeBody = [];
+			/* 2. Frequency Target Selector (Hero Control) */
+			var freqSection;
+			var customInput = E('input', {
+				type: 'number',
+				min: '500',
+				max: String(selMode === 'eco' ? 1500 : ocCap),
+				step: '25',
+				value: selRawInput || String(selMaxMhz),
+				disabled: disabledAttr,
+				style: NUM_INPUT_STYLE,
+				change: function (ev) {
+					var raw = parseInt(ev.target.value, 10);
+					var cap = (selMode === 'eco') ? 1500 : ocCap;
+					var snapped = snapToValidMhz(raw, cap);
+					selRawInput = (isFinite(raw) && raw !== snapped) ? String(raw) : '';
+					selMaxMhz = snapped;
+					if (selMinMhz > selMaxMhz) selMinMhz = Math.min(1000, selMaxMhz);
+					renderControls();
+					renderVfCard();
+				},
+				keydown: function (ev) {
+					if (ev.key === 'Enter') {
+						ev.preventDefault();
+						ev.target.blur();
+					}
+				}
+			});
+
+			var snapHint = (selRawInput && parseInt(selRawInput, 10) !== selMaxMhz)
+				? _('Snapped to hardware PLL step: %d MHz (ndiv=%d)').format(selMaxMhz, spec.ndiv)
+				: _('Any <= %d MHz · 25 MHz PLL steps (ndiv=%d)').format(selMode === 'eco' ? 1500 : ocCap, spec.ndiv);
 
 			if (selMode === 'dynamic') {
-				var govs = ['schedutil', 'ondemand', 'conservative'];
-				modeBody.push(E('div', { 'class': 'bcm-stack', style: 'gap:6px' }, [
-					E('div', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [_('Linux cpufreq Governor (Base 500–1500 MHz Instant Ch0 Scaling)')]),
-					E('div', { 'class': 'bcm-row', style: 'flex-wrap:wrap;gap:6px' }, govs.map(function (g) {
-						return bui.button(g === 'schedutil' ? _('schedutil (Recommended)') : g, {
-							kind: selGov === g ? 'primary' : 'secondary',
-							small: true,
-							disabled: busy || stressRunning,
-							onClick: function () { selGov = g; renderControls(); }
-						});
-					}))
-				]));
-
-				modeBody.push(E('div', { 'class': 'bcm-stack', style: 'gap:6px' }, [
-					E('div', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [_('Idle Floor Frequency (Cool Standby at Stock AVS ~0.92V)')]),
-					E('div', { 'class': 'bcm-row', style: 'flex-wrap:wrap;gap:6px' }, DYNAMIC_MIN_OPTS.map(function (m) {
-						return bui.button(m + ' MHz', {
-							kind: selMinMhz === m ? 'primary' : 'secondary',
-							small: true,
-							disabled: busy || stressRunning,
-							onClick: function () { selMinMhz = m; renderControls(); }
-						});
-					}))
-				]));
-
-				var ocCap = state.oc_max_mhz || 1700;
-				var customMaxInput = E('input', {
-					type: 'number',
-					min: '500',
-					max: String(ocCap),
-					step: '25',
-					value: selRawInput || String(selMaxMhz),
-					disabled: (busy || stressRunning || state.available === false) ? '' : null,
-					style: 'width:92px;padding:4px 8px;border-radius:6px;border:1px solid var(--bcm-line);background:var(--bcm-surface-2);color:var(--bcm-text);font-family:var(--bcm-font-mono);font-size:12px',
-					change: function (ev) {
-						var raw = parseInt(ev.target.value, 10);
-						var snapped = snapToValidMhz(raw, ocCap);
-						selRawInput = (isFinite(raw) && raw !== snapped) ? String(raw) : '';
-						selMaxMhz = snapped;
-						if (selMinMhz > selMaxMhz) selMinMhz = Math.min(1000, selMaxMhz);
-						renderControls();
-					},
-					keydown: function (ev) {
-						if (ev.key === 'Enter') {
-							ev.preventDefault();
-							ev.target.blur();
-						}
-					}
-				});
-
-				var snapHint = (selRawInput && parseInt(selRawInput, 10) !== selMaxMhz)
-					? _('Snapped to hardware PLL step: %d MHz (ndiv=%d)').format(selMaxMhz, spec.ndiv)
-					: _('Any <= %d MHz · 25 MHz PLL steps (ndiv=%d)').format(ocCap, spec.ndiv);
-
-				modeBody.push(E('div', { 'class': 'bcm-stack', style: 'gap:6px' }, [
+				freqSection = E('div', { 'class': 'bcm-stack', style: 'gap:6px' }, [
 					E('div', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [_('Dynamic Turbo Boost Ceiling (Up to 1700 MHz Hard Cap)')]),
 					E('div', { 'class': 'bcm-row', style: 'flex-wrap:wrap;gap:6px' }, DYNAMIC_MAX_PRESETS.map(function (m) {
 						var lbl = m + ' MHz';
@@ -684,88 +912,137 @@ return view.extend({
 								selRawInput = '';
 								selMaxMhz = m;
 								renderControls();
+								renderVfCard();
 							}
 						});
 					})),
-					E('div', { 'class': 'bcm-row', style: 'gap:8px;align-items:center;flex-wrap:wrap;padding-top:2px' }, [
+					E('div', { 'class': 'bcm-row', style: 'gap:8px;align-items:center;flex-wrap:wrap' }, [
 						E('span', { style: 'font-size:12px;color:var(--bcm-text-3)' }, [_('Custom Ceiling:')]),
-						customMaxInput,
+						customInput,
 						E('span', { 'class': 'bcm-mono', style: 'font-size:12px;color:var(--bcm-text-2)' }, ['MHz']),
 						E('span', { 'class': 'bcm-mono', style: 'font-size:11px;color:var(--bcm-text-3)' }, [snapHint])
 					])
-				]));
-
-				if (selMaxMhz > 1500) {
-					modeBody.push(E('div', { 'class': 'bcm-stack', style: 'gap:6px' }, [
-						E('div', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [_('PL2 Turbo Hysteresis Profile (Engage Delay / Cooldown Hold)')]),
-						E('div', { 'class': 'bcm-row', style: 'flex-wrap:wrap;gap:6px' }, TURBO_PRESETS.map(function (p) {
-							var isSel = (selEngageMs === p.engage && selCooldownMs === p.cooldown);
-							return bui.button(p.label, {
-								kind: isSel ? 'primary' : 'secondary',
-								small: true,
-								disabled: busy || stressRunning,
-								onClick: function () {
-									selTurboAuto = true;
-									selUpPct = p.up;
-									selDownPct = p.down;
-									selEngageMs = p.engage;
-									selCooldownMs = p.cooldown;
-									renderControls();
-								}
-							});
-						}))
-					]));
-				}
+				]);
 			} else if (selMode === 'eco') {
-				modeBody.push(E('div', { 'class': 'bcm-stack', style: 'gap:6px' }, [
+				freqSection = E('div', { 'class': 'bcm-stack', style: 'gap:6px' }, [
 					E('div', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [_('Quiet Eco Ceiling (Runner 1400 MHz Hardware Offload Unaffected)')]),
-					E('div', { 'class': 'bcm-row', style: 'flex-wrap:wrap;gap:6px' }, ECO_MAX_OPTS.map(function (o) {
-						return bui.button(o.label, {
-							kind: selMaxMhz === o.mhz ? 'primary' : 'secondary',
+					E('div', { 'class': 'bcm-row', style: 'flex-wrap:wrap;gap:6px' }, ECO_MAX_PRESETS.map(function (m) {
+						return bui.button(m + ' MHz', {
+							kind: selMaxMhz === m ? 'primary' : 'secondary',
 							small: true,
 							disabled: busy || stressRunning,
-							onClick: function () { selMaxMhz = o.mhz; renderControls(); }
+							onClick: function () {
+								selRawInput = '';
+								selMaxMhz = m;
+								renderControls();
+								renderVfCard();
+							}
 						});
 					}))
-				]));
+				]);
 			} else {
-				var groups = [
-					{ id: 'eco',   title: _('Power Saving (Post-Divider Ch0)') },
-					{ id: 'stock', title: _('Factory Default') },
-					{ id: 'oc',    title: _('Fixed Overclock (BIU_PLL VCO · Hard Cap 1700 MHz)') }
-				];
-				groups.forEach(function (g) {
-					var items = ALL_FREQ_SPECS.filter(function (x) { return x.group === g.id; });
-					modeBody.push(E('div', { 'class': 'bcm-stack', style: 'gap:6px' }, [
-						E('div', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [g.title]),
-						E('div', { 'class': 'bcm-row', style: 'flex-wrap:wrap;gap:6px' }, items.map(function (item) {
-							var isLive = (activeMhz === item.mhz);
-							var lbl = item.mhz + ' MHz' + (item.tag ? (' · ' + item.tag) : '') + (isLive ? (' [' + _('Active') + ']') : '');
-							return bui.button(lbl, {
-								kind: selMaxMhz === item.mhz ? 'primary' : 'secondary',
-								small: true,
-								disabled: busy || stressRunning || state.available === false,
-								onClick: function () { selMaxMhz = item.mhz; renderControls(); }
-							});
-						}))
-					]));
-				});
+				freqSection = E('div', { 'class': 'bcm-stack', style: 'gap:6px' }, [
+					E('div', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [_('Fixed Clock Frequency (500–1700 MHz · Hard Cap 1700 MHz)')]),
+					E('div', { 'class': 'bcm-row', style: 'flex-wrap:wrap;gap:5px' }, ALL_FREQ_SPECS.map(function (item) {
+						var lbl = item.mhz + (item.mhz === activeMhz ? ' *' : '');
+						return bui.button(lbl, {
+							kind: selMaxMhz === item.mhz ? 'primary' : 'secondary',
+							small: true,
+							disabled: busy || stressRunning || state.available === false,
+							onClick: function () {
+								selRawInput = '';
+								selMaxMhz = item.mhz;
+								renderControls();
+								renderVfCard();
+							}
+						});
+					})),
+					E('div', { 'class': 'bcm-row', style: 'gap:8px;align-items:center;flex-wrap:wrap' }, [
+						E('span', { style: 'font-size:12px;color:var(--bcm-text-3)' }, [_('Custom Ceiling:')]),
+						customInput,
+						E('span', { 'class': 'bcm-mono', style: 'font-size:12px;color:var(--bcm-text-2)' }, ['MHz']),
+						E('span', { 'class': 'bcm-mono', style: 'font-size:11px;color:var(--bcm-text-3)' }, [snapHint])
+					])
+				]);
 			}
 
-			var vcoreSection = E('div', { 'class': 'bcm-stack', style: 'gap:6px;padding-top:4px;border-top:1px solid var(--bcm-border)' }, [
-				E('div', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [
-					_('1.0D Core Voltage Policy (Maestro Closed-Loop AVS · Hard Cap 1035 mV)')
-				]),
-				E('div', { 'class': 'bcm-row', style: 'flex-wrap:wrap;gap:6px' }, VCORE_OPTIONS.map(function (opt) {
-					return bui.button(opt.label, {
-						kind: selVcore === opt.mv ? 'primary' : 'secondary',
-						small: true,
-						disabled: busy || stressRunning || state.available === false,
-						onClick: function () { selVcore = opt.mv; renderControls(); }
-					});
-				}))
-			]);
+			/* 3. Compact 2x2 Secondary Parameter Grid (Dropdowns -> Clean & Uncluttered) */
+			var formFields = [];
 
+			if (selMode === 'dynamic') {
+				var govSelect = E('select', {
+					style: SELECT_STYLE,
+					disabled: disabledAttr,
+					change: function (ev) { selGov = ev.target.value; renderControls(); }
+				}, [
+					E('option', { value: 'schedutil', selected: selGov === 'schedutil' ? '' : null }, [_('schedutil (Recommended)')]),
+					E('option', { value: 'ondemand', selected: selGov === 'ondemand' ? '' : null }, ['ondemand']),
+					E('option', { value: 'conservative', selected: selGov === 'conservative' ? '' : null }, ['conservative'])
+				]);
+				formFields.push(E('div', { 'class': 'bcm-stack', style: 'gap:4px' }, [
+					E('label', { style: 'font-size:11px;font-weight:600;color:var(--bcm-text-3)' }, [_('cpufreq Governor')]),
+					govSelect
+				]));
+
+				var minSelect = E('select', {
+					style: SELECT_STYLE,
+					disabled: disabledAttr,
+					change: function (ev) { selMinMhz = parseInt(ev.target.value, 10) || 500; renderControls(); }
+				}, [500, 750, 1000].map(function (m) {
+					return E('option', { value: String(m), selected: selMinMhz === m ? '' : null }, [m + ' MHz']);
+				}));
+				formFields.push(E('div', { 'class': 'bcm-stack', style: 'gap:4px' }, [
+					E('label', { style: 'font-size:11px;font-weight:600;color:var(--bcm-text-3)' }, [_('Idle Floor Frequency')]),
+					minSelect
+				]));
+
+				var curP = currentPresetId();
+				var turboSelect = E('select', {
+					style: SELECT_STYLE,
+					disabled: (busy || stressRunning || selMaxMhz <= 1500) ? '' : null,
+					change: function (ev) {
+						for (var i = 0; i < TURBO_PRESETS.length; i++) {
+							if (TURBO_PRESETS[i].id === ev.target.value) {
+								selTurboAuto = true;
+								selUpPct = TURBO_PRESETS[i].up;
+								selDownPct = TURBO_PRESETS[i].down;
+								selEngageMs = TURBO_PRESETS[i].engage;
+								selCooldownMs = TURBO_PRESETS[i].cooldown;
+								break;
+							}
+						}
+						renderControls();
+					}
+				}, TURBO_PRESETS.map(function (p) {
+					return E('option', { value: p.id, selected: curP === p.id ? '' : null }, [p.label]);
+				}));
+				formFields.push(E('div', { 'class': 'bcm-stack', style: 'gap:4px' }, [
+					E('label', { style: 'font-size:11px;font-weight:600;color:var(--bcm-text-3)' }, [_('PL2 Turbo Hysteresis')]),
+					turboSelect
+				]));
+			}
+
+			var vcoreSelect = E('select', {
+				style: SELECT_STYLE,
+				disabled: disabledAttr,
+				change: function (ev) {
+					selVcore = parseInt(ev.target.value, 10) || 0;
+					renderControls();
+					renderVfCard();
+				}
+			}, VCORE_OPTIONS.map(function (opt) {
+				return E('option', { value: String(opt.mv), selected: selVcore === opt.mv ? '' : null }, [opt.label]);
+			}));
+			formFields.push(E('div', { 'class': 'bcm-stack', style: 'gap:4px' }, [
+				E('label', { style: 'font-size:11px;font-weight:600;color:var(--bcm-text-3)' }, [_('1.0D Voltage Policy (Cap 1035 mV)')]),
+				vcoreSelect
+			]));
+
+			var paramsGrid = E('div', {
+				style: 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding-top:4px;border-top:1px solid var(--bcm-line)'
+			}, formFields);
+
+			/* 4. Target Behavior Preview */
 			var vcoreNote = selVcore
 				? _('Manual %d mV').format(selVcore)
 				: (deltaMv > 0
@@ -775,29 +1052,28 @@ return view.extend({
 					: _('Stock AVS %d mV').format(bootMv));
 
 			var previewDesc = (selMode === 'dynamic' && selMaxMhz > 1500)
-				? _('Idle %d–1500 MHz @ %d mV (<50 us mdiv0) -> Load >=%d%% (%dms) Boosts %d MHz (%s) -> Cooldown %ds').format(
+				? _('Idle %d–1500 MHz @ %d mV -> Load >=%d%% (%dms) Boosts %d MHz (%s) -> Cooldown %ds').format(
 					selMinMhz, bootMv, selUpPct, selEngageMs, selMaxMhz, vcoreNote, Math.round(selCooldownMs / 1000)
 				)
 				: (selMode === 'fixed'
-					? _('Fixed %d MHz · VCO %d MHz (ndiv=%d, mdiv0=%d) · CCI %s MHz · 1.0D %s').format(
-						selMaxMhz, spec.ndiv * 50, spec.ndiv, spec.mdiv0, String(spec.ch2), vcoreNote
+					? _('Fixed %d MHz · VCO %d MHz (ndiv=%d) · CCI %s MHz · 1.0D %s').format(
+						selMaxMhz, spec.ndiv * 50, spec.ndiv, String(spec.ch2), vcoreNote
 					)
-					: _('Dynamic %d–%d MHz (%s) · Stock AVS %d mV · Zero VCO/Voltage Switching').format(
+					: _('Dynamic %d–%d MHz (%s) · Stock AVS %d mV · Zero VCO Switching').format(
 						selMinMhz, selMaxMhz, selMode === 'eco' ? 'schedutil' : selGov, bootMv
 					));
 
 			var previewBox = E('div', {
-				style: 'padding:10px 12px;border-radius:8px;border:1px solid var(--bcm-border);background:var(--bcm-surface-2);font-size:12px;color:var(--bcm-text-2);line-height:1.6'
-			}, [
-				E('div', { style: 'font-weight:600;color:var(--bcm-text);margin-bottom:4px' }, [_('Active Target Behavior Preview')]),
-				E('div', { 'class': 'bcm-mono' }, [previewDesc])
-			]);
+				'class': 'bcm-mono',
+				style: 'padding:9px 11px;border-radius:8px;border:1px solid var(--bcm-line);background:var(--bcm-surface-2);font-size:11.5px;color:var(--bcm-text-2);line-height:1.55'
+			}, [previewDesc]);
 
-			var switches = E('div', { 'class': 'bcm-stack', style: 'gap:10px;padding-top:4px' }, [
+			/* 5. Compact Boot & WDT Switches + Actions anchored at bottom */
+			var switches = E('div', { 'class': 'bcm-stack', style: 'gap:8px;padding-top:4px' }, [
 				E('div', { 'class': 'bcm-between', style: 'gap:12px' }, [
 					E('div', {}, [
-						E('div', { style: 'font-size:13px;font-weight:500;color:var(--bcm-text)' }, [_('Apply automatically on boot')]),
-						E('div', { style: 'font-size:12px;color:var(--bcm-text-3)' }, [_('Leave off while testing; a reboot always falls back safely to stock 500–1500 MHz.')])
+						E('div', { style: 'font-size:12.5px;font-weight:500;color:var(--bcm-text)' }, [_('Apply automatically on boot')]),
+						E('div', { style: 'font-size:11.5px;color:var(--bcm-text-3)' }, [_('Leave off while testing; reboot falls back to stock 500–1500 MHz.')])
 					]),
 					bui.toggleSwitch(selPersist, function (val) {
 						selPersist = val;
@@ -806,8 +1082,8 @@ return view.extend({
 				]),
 				E('div', { 'class': 'bcm-between', style: 'gap:12px' }, [
 					E('div', {}, [
-						E('div', { style: 'font-size:13px;font-weight:500;color:var(--bcm-text)' }, [_('Hardware watchdog anti-bootloop guard')]),
-						E('div', { style: 'font-size:12px;color:var(--bcm-text-3)' }, [_('Automatically skips boot Turbo/OC if last reset cause was HW_WDT.')])
+						E('div', { style: 'font-size:12.5px;font-weight:500;color:var(--bcm-text)' }, [_('HW_WDT anti-bootloop guard')]),
+						E('div', { style: 'font-size:11.5px;color:var(--bcm-text-3)' }, [_('Skips boot Turbo/OC automatically if last reset was HW_WDT.')])
 					]),
 					bui.toggleSwitch(selWdtGuard, function (val) {
 						selWdtGuard = val;
@@ -817,17 +1093,17 @@ return view.extend({
 			]);
 
 			var applyLabel = selPersist
-				? _('Apply & Persist (%d MHz Cap)').format(selMaxMhz)
-				: _('Apply Live (%d MHz Cap · Session)').format(selMaxMhz);
+				? _('Apply & Persist (%d MHz)').format(selMaxMhz)
+				: _('Apply Live (%d MHz)').format(selMaxMhz);
 
-			var actionRow = E('div', { 'class': 'bcm-row', style: 'flex-wrap:wrap;gap:8px;padding-top:6px' }, [
+			var actionRow = E('div', { 'class': 'bcm-row', style: 'flex-wrap:wrap;gap:8px;padding-top:2px' }, [
 				bui.button(busy ? _('Applying…') : applyLabel, {
 					kind: 'primary',
 					icon: 'zap',
 					disabled: busy || stressRunning || state.available === false,
 					onClick: doApply
 				}),
-				bui.button(_('Restore Stock Dynamic (500–1500 MHz)'), {
+				bui.button(_('Restore Stock (500–1500 MHz)'), {
 					kind: 'secondary',
 					icon: 'refresh',
 					disabled: busy || stressRunning || state.available === false,
@@ -841,11 +1117,13 @@ return view.extend({
 			]);
 
 			var ctrlCard = bui.card(_('Dynamic Turbo & Frequency Policy'), [
-				E('div', { 'class': 'bcm-stack', style: 'gap:12px;flex:1' }, [modeRow].concat(modeBody).concat([
-					vcoreSection,
+				E('div', { 'class': 'bcm-stack', style: 'gap:11px;flex:1' }, [
+					modeRow,
+					freqSection,
+					paramsGrid,
 					previewBox,
 					ctrlFooter
-				]))
+				])
 			], {
 				icon: 'sliders',
 				badge: bui.pill(cf.available ? ('%s · %d MHz'.format(cf.governor || 'schedutil', activeMhz)) : ('%d MHz'.format(activeMhz)), activeMhz > 1500 ? 'accent' : 'ok'),
@@ -861,13 +1139,14 @@ return view.extend({
 			var nonZeroTis = tis.filter(function (x) { return x.ticks > 0; });
 
 			var bodyKids = [
-				E('div', { style: 'font-size:12px;color:var(--bcm-text-2);line-height:1.6' }, [
-					_('Runs two parallel 64 MiB SHA-256 workers (128 MiB total, ~1.5–2s) across both Brahma-B53 cores. Long enough to auto-trigger PL2 Dynamic Turbo Boost while verifying bit-exact CPU/L2/CCI-400 integrity.')
-				]),
-				E('div', { 'class': 'bcm-row', style: 'gap:8px' }, [
-					bui.button(stressRunning ? _('Running Stress Test…') : _('Run Dual-Core 128 MiB Stress Test'), {
+				E('div', { 'class': 'bcm-between', style: 'gap:10px;flex-wrap:wrap;align-items:center' }, [
+					E('div', { style: 'font-size:12px;color:var(--bcm-text-2);flex:1;min-width:190px;line-height:1.5' }, [
+						_('Parallel 2x64 MiB (128 MiB) SHA-256 bit-exact test to trigger PL2 Turbo and verify CPU/L2/CCI-400 integrity.')
+					]),
+					bui.button(stressRunning ? _('Testing…') : _('Run 128 MiB Stress Test'), {
 						kind: 'primary',
 						icon: 'play',
+						small: true,
 						disabled: busy || stressRunning || state.available === false,
 						onClick: doStressTest
 					})
@@ -879,20 +1158,32 @@ return view.extend({
 				var tempDelta = (r.start_temp_c != null && r.peak_temp_c != null)
 					? ('%s -> %s °C'.format(r.start_temp_c.toFixed(1), r.peak_temp_c.toFixed(1)))
 					: '—';
-				bodyKids.push(bui.kvList([
-					[_('Verification Verdict'), bui.pill(r.pass ? _('PASS · Bit-Exact Match') : _('FAIL · Checksum Mismatch'), r.pass ? 'ok' : 'err')],
-					[_('Peak Clock Under Test'), r.measured_mhz != null ? (_('%.2f MHz (Target %d MHz)').format(r.measured_mhz, r.active_mhz || 1500)) : '—', 'bcm-mono'],
-					[_('Dual-Core SHA-256 Throughput'), _('%.1f MB/s (%d MiB in %d ms)').format(r.throughput_mbs || 0, r.total_mib || 128, r.duration_ms || 0), 'bcm-mono'],
-					[_('Die Temperature (Start -> Peak)'), tempDelta, 'bcm-mono'],
-					[_('Core Voltage (PVT VIN)'), r.vcore_vin_mv != null ? (r.vcore_vin_mv + ' mV') : '—', 'bcm-mono']
-				]));
-			} else {
 				bodyKids.push(E('div', {
-					style: 'padding:10px;border-radius:8px;border:1px dashed var(--bcm-border);font-size:12px;color:var(--bcm-text-3);text-align:center'
-				}, [_('No stability test run yet in this session.')]));
+					style: 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:10px 12px;border-radius:8px;border:1px solid var(--bcm-line);background:var(--bcm-surface-2);font-size:12px'
+				}, [
+					E('div', {}, [
+						E('div', { style: 'font-size:11px;color:var(--bcm-text-3)' }, [_('Verdict & Clock')]),
+						E('div', { 'class': 'bcm-row', style: 'gap:6px;margin-top:2px' }, [
+							bui.pill(r.pass ? _('PASS') : _('FAIL'), r.pass ? 'ok' : 'err'),
+							E('span', { 'class': 'bcm-mono', style: 'font-weight:600' }, [r.measured_mhz != null ? (r.measured_mhz.toFixed(1) + ' MHz') : '—'])
+						])
+					]),
+					E('div', {}, [
+						E('div', { style: 'font-size:11px;color:var(--bcm-text-3)' }, [_('Throughput')]),
+						E('div', { 'class': 'bcm-mono', style: 'font-weight:600;margin-top:3px' }, [_('%.1f MB/s (%d ms)').format(r.throughput_mbs || 0, r.duration_ms || 0)])
+					]),
+					E('div', {}, [
+						E('div', { style: 'font-size:11px;color:var(--bcm-text-3)' }, [_('Die Temp')]),
+						E('div', { 'class': 'bcm-mono', style: 'margin-top:2px' }, [tempDelta])
+					]),
+					E('div', {}, [
+						E('div', { style: 'font-size:11px;color:var(--bcm-text-3)' }, [_('1.0D VIN')]),
+						E('div', { 'class': 'bcm-mono', style: 'margin-top:2px' }, [r.vcore_vin_mv != null ? (r.vcore_vin_mv + ' mV') : '—'])
+					])
+				]));
 			}
 
-			/* Frequency Residency Breakdown from Linux cpufreq_stats */
+			/* Frequency Residency Breakdown */
 			if (nonZeroTis.length > 0) {
 				var bars = nonZeroTis.map(function (row) {
 					var tone = row.mhz > 1500 ? 'accent' : (row.mhz < 1500 ? 'ok' : '');
@@ -902,7 +1193,7 @@ return view.extend({
 						rightText: row.pct.toFixed(1) + '% (' + formatDurationMs(row.ms) + ')'
 					});
 				});
-				bodyKids.push(E('div', { style: 'padding-top:8px;border-top:1px solid var(--bcm-border)' }, [
+				bodyKids.push(E('div', { style: 'padding-top:8px;border-top:1px solid var(--bcm-line)' }, [
 					E('div', { 'class': 'bcm-between', style: 'margin-bottom:6px' }, [
 						E('span', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [_('Frequency Residency (cpufreq_stats)')]),
 						E('span', { 'class': 'bcm-mono', style: 'font-size:11px;color:var(--bcm-text-3)' }, [_('%d transitions').format(cf.total_trans || 0)])
@@ -911,19 +1202,19 @@ return view.extend({
 				]));
 			}
 
-			bodyKids.push(E('div', { style: 'padding-top:8px;border-top:1px solid var(--bcm-border)' }, [
-				E('div', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2);margin-bottom:6px' }, [_('5-Stage Precision Boost Thermal Ladder & Guards')]),
-				bui.kvList([
-					[_('Dynamic Turbo Hard Ceiling'), _('1700 MHz (ndiv <= 68, VCO <= 3400 MHz)'), 'bcm-mono'],
-					[_('1.0D Vcore Hard Ceiling'), _('1035 mV (Broadcom pmc_avs.c spec)'), 'bcm-mono'],
-					[_('Precision Boost Step-Down'), _('82°C -> 1650 MHz · 86°C -> 1600 MHz · 90°C -> 1500 MHz')],
-					[_('High-Temp Protection'), _('96°C -> 750 MHz · 102°C -> 500 MHz (hysteresis release)')],
-					[_('Isolated Clock Domains'), _('Runner 1400 MHz (RDPPLL), DDR3 & 50 MHz timer unaffected')]
+			/* Compact Thermal & Guard Summary anchored at bottom */
+			bodyKids.push(E('div', {
+				style: 'margin-top:auto;padding-top:8px;border-top:1px solid var(--bcm-line)'
+			}, [
+				E('div', { style: 'font-size:11.5px;font-weight:600;color:var(--bcm-text-2);margin-bottom:5px' }, [_('5-Stage Precision Boost Thermal Ladder & Guards')]),
+				E('div', { 'class': 'bcm-mono', style: 'font-size:11.5px;color:var(--bcm-text-3);line-height:1.7' }, [
+					E('div', {}, [_('PB Step-Down: 82°->1650 · 86°->1600 · 90°->1500 · 96°->750 · 102°->500 MHz')]),
+					E('div', {}, [_('Hard Caps: 1700 MHz / 1035 mV · Isolated: Runner 1400 MHz & 50 MHz timer')])
 				])
 			]));
 
 			var stressCard = bui.card(_('Stability Test & Residency Telemetry'), [
-				E('div', { 'class': 'bcm-stack', style: 'gap:12px;flex:1' }, bodyKids)
+				E('div', { 'class': 'bcm-stack', style: 'gap:11px;flex:1' }, bodyKids)
 			], {
 				icon: 'shield',
 				badge: stressResult
@@ -933,6 +1224,145 @@ return view.extend({
 			});
 			stressCard.style.flex = '1';
 			dom.content(stressSlot, stressCard);
+		}
+
+		function renderVfCard() {
+			var ck = state.clock || {};
+			var sil = state.silicon || {};
+			var vc = state.vcore || {};
+			var bootMv = sil.boot_mv || vc.boot_mv || 919;
+			var headroom = sil.headroom_mv != null ? sil.headroom_mv : Math.max(0, 1034 - bootMv);
+			var recMax = sil.rec_max_mhz || 1675;
+			var activeMhz = ck.active_mhz || 1500;
+			var sm = siliconMeta(sil);
+
+			/* Build live V/F table matching current UI manual/auto selection */
+			var rows = (selVcore === (vc.user_mv || 0) && Array.isArray(state.vf_table) && state.vf_table.length)
+				? state.vf_table
+				: buildLocalVfTable(bootMv, selVcore, recMax);
+
+			/* 1. Compact Silicon SP Strip across top of card */
+			var spStrip = E('div', {
+				style: 'display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:10px 12px;border-radius:8px;border:1px solid var(--bcm-line);background:var(--bcm-surface-2)'
+			}, [
+				E('div', { 'class': 'bcm-row', style: 'gap:10px;align-items:center;flex-wrap:wrap' }, [
+					E('div', { style: 'display:flex;align-items:baseline;gap:4px' }, [
+						E('span', { style: 'font-size:11px;font-weight:700;color:var(--bcm-text-3);letter-spacing:0.05em' }, ['SP']),
+						E('span', { 'class': 'bcm-mono', style: 'font-size:26px;font-weight:700;line-height:1;color:var(--bcm-text)' }, [String(sm.sp)]),
+						E('span', { 'class': 'bcm-mono', style: 'font-size:11px;color:var(--bcm-text-3)' }, ['/ 100'])
+					]),
+					bui.pill(sm.grade, sm.tone),
+					E('span', { 'class': 'bcm-mono', style: 'font-size:12px;color:var(--bcm-text-2)' }, [
+						_('Boot AVS %d mV · Headroom +%d mV · Rec Max %d MHz').format(bootMv, headroom, recMax)
+					])
+				]),
+				E('div', { style: 'min-width:200px;flex:0 1 250px' }, [
+					bui.capacityBar(Math.max(0, sm.sp - 20), 80, {
+						tone: sm.tone,
+						label: _('SS 20 · TT 55 · FF 75 · FF+ 90+'),
+						rightText: 'SP ' + sm.sp
+					})
+				])
+			]);
+
+			/* 2. Left: Dual-Axis V/F + Efficiency Curve SVG */
+			var chartPanel = E('div', { 'class': 'bcm-stack', style: 'gap:6px;min-width:0' }, [
+				E('div', { 'class': 'bcm-between', style: 'gap:8px' }, [
+					E('span', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [_('Adaptive V/F & Efficiency Curve')]),
+					E('span', { 'class': 'bcm-mono', style: 'font-size:11px;color:var(--bcm-text-3)' }, [
+						selVcore ? _('Manual %d mV').format(selVcore) : _('Maestro 16x ARS ROSC Baseline')
+					])
+				]),
+				renderVfEfficiencyChart(rows, {
+					bootMv: bootMv,
+					activeMhz: activeMhz,
+					targetMhz: selMaxMhz,
+					recMax: recMax
+				}),
+				E('div', { style: 'font-size:11.5px;color:var(--bcm-text-3);line-height:1.5' }, [
+					_('500–1500 MHz stays at stock AVS (~100% CPU energy efficiency, lower idle heat); >1500 MHz scales Vcore by +dV with diminishing efficiency above the SP recommended knee.')
+				])
+			]);
+
+			/* 3. Right: Compact Clickable 12-OPP V/F & Efficiency Table */
+			var tbodyRows = rows.map(function (r) {
+				var isLive = (r.mhz === activeMhz);
+				var isSel = (r.mhz === selMaxMhz);
+				var canPick = (selMode === 'fixed') || (selMode === 'dynamic' && r.mhz >= 1500) || (selMode === 'eco' && r.mhz <= 1500);
+
+				var statusBadge;
+				if (isLive)
+					statusBadge = bui.pill(_('Live'), 'accent', { dot: false });
+				else if (r.recommended)
+					statusBadge = bui.pill(_('Recommended'), 'ok', { dot: false });
+				else if (r.clamped)
+					statusBadge = bui.pill(_('Capped'), 'warn', { dot: false });
+				else if (r.tier === 'stock')
+					statusBadge = E('span', { style: 'font-size:11px;color:var(--bcm-text-3)' }, [_('Stock')]);
+				else if (r.tier === 'eco')
+					statusBadge = E('span', { style: 'font-size:11px;color:var(--bcm-ok)' }, [_('Eco')]);
+				else
+					statusBadge = E('span', { style: 'font-size:11px;color:var(--bcm-text-3)' }, ['Turbo']);
+
+				var vStr = r.vcore_mv + ' mV' + (r.delta_mv > 0 ? (' (+' + r.delta_mv + ')') : '');
+				var rowBg = isSel ? 'background:rgba(99,102,241,0.12);' : (isLive ? 'background:rgba(16,185,129,0.07);' : '');
+
+				return E('tr', {
+					style: rowBg + (canPick ? 'cursor:pointer;' : ''),
+					title: canPick ? _('Click to select %d MHz').format(r.mhz) : '',
+					click: canPick ? function () {
+						if (busy || stressRunning) return;
+						selRawInput = '';
+						selMaxMhz = r.mhz;
+						renderControls();
+						renderVfCard();
+					} : null
+				}, [
+					E('td', { 'class': 'bcm-mono', style: 'padding:4px 8px;font-weight:600;white-space:nowrap' }, [r.mhz + ' MHz']),
+					E('td', { 'class': 'bcm-mono', style: 'padding:4px 6px;color:var(--bcm-text-3);white-space:nowrap' }, [r.ndiv + ' / ' + r.mdiv0]),
+					E('td', { 'class': 'bcm-mono', style: 'padding:4px 6px;text-align:right;white-space:nowrap;color:' + (r.clamped ? 'var(--bcm-warn)' : 'var(--bcm-text)') }, [vStr]),
+					E('td', { 'class': 'bcm-mono', style: 'padding:4px 6px;text-align:right;white-space:nowrap;color:var(--bcm-text-2)' }, [r.rel_power.toFixed(2) + 'x']),
+					E('td', { 'class': 'bcm-mono', style: 'padding:4px 6px;text-align:right;white-space:nowrap;color:' + (r.cpu_eff_pct >= 95 ? 'var(--bcm-ok)' : 'var(--bcm-text-2)') }, [r.cpu_eff_pct.toFixed(1) + '%']),
+					E('td', { style: 'padding:4px 8px;text-align:right;white-space:nowrap' }, [statusBadge])
+				]);
+			});
+
+			var vfTableEl = E('div', { style: 'overflow-x:auto;border:1px solid var(--bcm-line);border-radius:8px;background:var(--bcm-surface-2)' }, [
+				E('table', { style: 'width:100%;border-collapse:collapse;font-size:11.5px' }, [
+					E('thead', {}, [
+						E('tr', { style: 'border-bottom:1px solid var(--bcm-line);color:var(--bcm-text-3);font-size:11px' }, [
+							E('th', { style: 'padding:6px 8px;text-align:left;font-weight:600' }, [_('Clock')]),
+							E('th', { style: 'padding:6px 6px;text-align:left;font-weight:600' }, ['ndiv/m0']),
+							E('th', { style: 'padding:6px 6px;text-align:right;font-weight:600' }, [_('Vcore (+dV)')]),
+							E('th', { style: 'padding:6px 6px;text-align:right;font-weight:600' }, [_('Power')]),
+							E('th', { style: 'padding:6px 6px;text-align:right;font-weight:600' }, [_('Eff.')]),
+							E('th', { style: 'padding:6px 8px;text-align:right;font-weight:600' }, [_('State')])
+						])
+					]),
+					E('tbody', {}, tbodyRows)
+				])
+			]);
+
+			var tablePanel = E('div', { 'class': 'bcm-stack', style: 'gap:6px;min-width:0' }, [
+				E('div', { 'class': 'bcm-between', style: 'gap:8px' }, [
+					E('span', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [_('Hardware V/F & Efficiency Table (12 OPPs)')]),
+					E('span', { style: 'font-size:11px;color:var(--bcm-text-3)' }, [_('Click row to select target')])
+				]),
+				vfTableEl
+			]);
+
+			var analyticsGrid = E('div', {
+				'class': 'bcm-grid bcm-grid-2',
+				style: 'align-items:start'
+			}, [chartPanel, tablePanel]);
+
+			dom.content(vfSlot, bui.card(_('Silicon Quality (SP), V/F Table & Efficiency Curve'), [
+				E('div', { 'class': 'bcm-stack', style: 'gap:12px' }, [spStrip, analyticsGrid])
+			], {
+				icon: 'cpu',
+				badge: bui.pill(_('SP %d · %s · Rec <= %d MHz').format(sm.sp, sm.bin, recMax), sm.tone, { dot: false }),
+				subtitle: _('Calibrated per-die from cold-boot Maestro ARS ring oscillators · Relative power & CMOS energy efficiency normalized to stock 1500 MHz')
+			}));
 		}
 
 		function renderHardwareDetails() {
@@ -1021,9 +1451,9 @@ return view.extend({
 			renderHeader();
 			renderAlerts();
 			renderKpis();
-			renderSiliconCard();
 			renderControls();
 			renderStress();
+			renderVfCard();
 			renderHardwareDetails();
 		}
 
@@ -1065,10 +1495,8 @@ return view.extend({
 			alertSlot,
 			msgSlot,
 			kpiSlot,
-			E('div', { 'class': 'bcm-grid bcm-grid-2' }, [
-				ctrlSlot,
-				E('div', { 'class': 'bcm-stack', style: 'gap:var(--bcm-sp-4);height:100%' }, [stressSlot, silSlot])
-			]),
+			E('div', { 'class': 'bcm-grid bcm-grid-2' }, [ctrlSlot, stressSlot]),
+			vfSlot,
 			hwSlot
 		]);
 	},

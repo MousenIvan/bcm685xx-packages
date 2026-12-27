@@ -2,8 +2,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: luci-app-bcm685xx-oc\n"
-"POT-Creation-Date: 2026-12-27 17:45+0800\n"
-"PO-Revision-Date: 2026-12-27 17:45+0800\n"
+"POT-Creation-Date: 2026-12-27 18:35+0800\n"
+"PO-Revision-Date: 2026-12-27 18:35+0800\n"
 "Last-Translator: BCM685xx Open Source Enablement\n"
 "Language-Team: Simplified Chinese\n"
 "Language: zh_Hans\n"
@@ -18,8 +18,8 @@ msgstr "CPU 动态睿频与超频"
 msgid "CPU Dynamic Turbo & Overclocking"
 msgstr "CPU 动态睿频与超频"
 
-msgid "Linux cpufreq (schedutil) glitch-free scaling, 1.7 GHz PL2 Dynamic Turbo Boost, Maestro PMC v3.1 AVS & 5-stage Precision Boost thermal ladder"
-msgstr "Linux 标准 cpufreq（schedutil）无毛刺瞬切、1.7 GHz PL2 智能睿频、Maestro PMC v3.1 闭环 AVS 调压与五级 Precision Boost 温控"
+msgid "Linux cpufreq (schedutil) glitch-free scaling, 1.7 GHz PL2 Dynamic Turbo Boost, Maestro PMC v3.1 AVS & V/F efficiency analytics"
+msgstr "Linux 标准 cpufreq（schedutil）无毛刺瞬切、1.7 GHz PL2 智能睿频、Maestro PMC v3.1 闭环 AVS 与 V/F 能效分析"
 
 msgid "Ultra-Cool"
 msgstr "极低温"
@@ -36,53 +36,53 @@ msgstr "原厂"
 msgid "Sweet Spot"
 msgstr "甜点"
 
-msgid "Recommended"
-msgstr "推荐"
-
 msgid "Hard Cap"
 msgstr "硬上限"
 
-msgid "Custom Ceiling:"
-msgstr "自定义上限："
+msgid "Recommended"
+msgstr "推荐"
 
-msgid "Snapped to hardware PLL step: %d MHz (ndiv=%d)"
-msgstr "已按 25 MHz 步进对齐硬件频点：%d MHz（ndiv=%d）"
+msgid "Snappy (0.5s / 5s · >=65%)"
+msgstr "灵敏（0.5s 触发 / 5s 回落 · >=65%）"
 
-msgid "Any <= %d MHz · 25 MHz PLL steps (ndiv=%d)"
-msgstr "可输入 <= %d MHz，按 25 MHz PLL 步进对齐（ndiv=%d）"
+msgid "Balanced (0.75s / 8s · >=75%)"
+msgstr "均衡（0.75s 触发 / 8s 回落 · >=75%）"
 
-msgid "Turbo Cap"
-msgstr "睿频上限"
+msgid "Calm (1.5s / 12s · >=85%)"
+msgstr "沉稳（1.5s 触发 / 12s 回落 · >=85%）"
 
-msgid "1500 MHz · Stock (No OC)"
-msgstr "1500 MHz · 原厂（不超频）"
-
-msgid "1650 MHz · Sweet Spot"
-msgstr "1650 MHz · 能效甜点"
-
-msgid "1700 MHz · Max Turbo"
-msgstr "1700 MHz · 满血睿频"
-
-msgid "1000 MHz · Cool"
-msgstr "1000 MHz · 低温"
-
-msgid "1500 MHz · Stock"
-msgstr "1500 MHz · 原厂"
-
-msgid "Snappy (0.5s / 5s)"
-msgstr "灵敏（0.5s 触发 / 5s 回落）"
-
-msgid "Balanced (0.75s / 8s)"
-msgstr "均衡（0.75s 触发 / 8s 回落）"
-
-msgid "Calm (1.5s / 12s)"
-msgstr "沉稳（1.5s 触发 / 12s 回落）"
-
-msgid "Auto AVS Curve"
+msgid "Adaptive Relative V/F (Recommended)"
 msgstr "自适应相对增压曲线（推荐）"
 
-msgid "1035 mV (Max)"
-msgstr "1035 mV（上限）"
+msgid "1035 mV (Spec Ceiling)"
+msgstr "1035 mV（官方规格上限）"
+
+msgid "Golden Silicon (FF+)"
+msgstr "超级大雕 (FF+)"
+
+msgid "Excellent Silicon (FF)"
+msgstr "优秀偏雕 (FF)"
+
+msgid "Standard Silicon (TT)"
+msgstr "标准均衡 (TT)"
+
+msgid "Conservative Silicon (SS)"
+msgstr "保守偏雷 (SS)"
+
+msgid "Base mdiv0 (0-dip)"
+msgstr "基础分频区（零停顿）"
+
+msgid "PL2 VCO Turbo"
+msgstr "PL2 VCO 睿频区"
+
+msgid "1.0D Vcore (mV, Left)"
+msgstr "1.0D 核心电压 (mV·左轴)"
+
+msgid "CPU Efficiency (%, Right)"
+msgstr "CPU 能效比 (%·右轴)"
+
+msgid "1.0D Rel. Power (%, Right)"
+msgstr "1.0D 相对功耗 (%·右轴)"
 
 msgid "Cancel"
 msgstr "取消"
@@ -149,6 +149,9 @@ msgstr "Turbo 睿频中"
 
 msgid "Manual"
 msgstr "手动模式"
+
+msgid "SP %d · %s"
+msgstr "体质 SP %d · %s"
 
 msgid "1.0D %s"
 msgstr "1.0D %s"
@@ -243,9 +246,6 @@ msgstr "温控余量充足"
 msgid "82°->1650 · 86°->1600 · 90°->1500"
 msgstr "82°→1650 · 86°→1600 · 90°→1500"
 
-msgid "Operating Mode"
-msgstr "调频工作模式"
-
 msgid "Dynamic Turbo (Recommended)"
 msgstr "智能动态睿频（推荐）"
 
@@ -255,38 +255,38 @@ msgstr "手动锁频超频"
 msgid "Quiet Eco"
 msgstr "静音低温节能"
 
-msgid "Linux cpufreq Governor (Base 500–1500 MHz Instant Ch0 Scaling)"
-msgstr "Linux cpufreq 调速器（基础区 500–1500 MHz 微秒级无停顿瞬切）"
+msgid "Snapped to hardware PLL step: %d MHz (ndiv=%d)"
+msgstr "已按 25 MHz 步进对齐硬件频点：%d MHz（ndiv=%d）"
 
-msgid "schedutil (Recommended)"
-msgstr "schedutil（推荐）"
-
-msgid "Idle Floor Frequency (Cool Standby at Stock AVS ~0.92V)"
-msgstr "空闲最低频率（保持原厂 ~0.92V 低压待机降温）"
+msgid "Any <= %d MHz · 25 MHz PLL steps (ndiv=%d)"
+msgstr "可输入 <= %d MHz，按 25 MHz 步进对齐（ndiv=%d）"
 
 msgid "Dynamic Turbo Boost Ceiling (Up to 1700 MHz Hard Cap)"
 msgstr "动态 Turbo 睿频上限（硬上限 1700 MHz）"
 
-msgid "PL2 Turbo Hysteresis Profile (Engage Delay / Cooldown Hold)"
-msgstr "PL2 睿频滞回策略（持续负载触发延迟 / 空闲回落保持）"
+msgid "Custom Ceiling:"
+msgstr "自定义上限："
 
 msgid "Quiet Eco Ceiling (Runner 1400 MHz Hardware Offload Unaffected)"
-msgstr "节能最高主频（独立 1400 MHz Runner 硬件转发完全不受影响）"
+msgstr "节能最高主频（独立 1400 MHz Runner 硬件转发不受影响）"
 
-msgid "Power Saving (Post-Divider Ch0)"
-msgstr "节能降频（Ch0 后分频）"
+msgid "Fixed Clock Frequency (500–1700 MHz · Hard Cap 1700 MHz)"
+msgstr "手动锁定主频（500–1700 MHz · 硬上限 1700 MHz）"
 
-msgid "Factory Default"
-msgstr "原厂默认"
+msgid "schedutil (Recommended)"
+msgstr "schedutil（推荐）"
 
-msgid "Fixed Overclock (BIU_PLL VCO · Hard Cap 1700 MHz)"
-msgstr "手动锁频超频（BIU_PLL VCO 倍频 · 硬上限 1700 MHz）"
+msgid "cpufreq Governor"
+msgstr "Linux cpufreq 调速器"
 
-msgid "Active"
-msgstr "当前"
+msgid "Idle Floor Frequency"
+msgstr "空闲最低频率"
 
-msgid "1.0D Core Voltage Policy (Maestro Closed-Loop AVS · Hard Cap 1035 mV)"
-msgstr "1.0D 核心电压策略（Maestro 闭环 AVS · 硬上限 1035 mV）"
+msgid "PL2 Turbo Hysteresis"
+msgstr "PL2 睿频滞回策略"
+
+msgid "1.0D Voltage Policy (Cap 1035 mV)"
+msgstr "1.0D 核心电压策略（上限 1035 mV）"
 
 msgid "Manual %d mV"
 msgstr "手动 %d mV"
@@ -300,74 +300,38 @@ msgstr "自适应 %d+%d = %d mV"
 msgid "Stock AVS %d mV"
 msgstr "原厂 AVS %d mV"
 
-msgid "Idle %d–1500 MHz @ %d mV (<50 us mdiv0) -> Load >=%d%% (%dms) Boosts %d MHz (%s) -> Cooldown %ds"
-msgstr "空闲 %d–1500 MHz @ %d mV（<50 us 瞬切）→ 负载 >=%d%%（%dms）睿频至 %d MHz（%s）→ 空闲 %ds 回落"
+msgid "Idle %d–1500 MHz @ %d mV -> Load >=%d%% (%dms) Boosts %d MHz (%s) -> Cooldown %ds"
+msgstr "空闲 %d–1500 MHz @ %d mV → 负载 >=%d%%（%dms）睿频 %d MHz（%s）→ 空闲 %ds 回落"
 
-msgid "Fixed %d MHz · VCO %d MHz (ndiv=%d, mdiv0=%d) · CCI %s MHz · 1.0D %s"
-msgstr "手动锁定 %d MHz · VCO %d MHz（ndiv=%d, mdiv0=%d）· CCI %s MHz · 1.0D %s"
+msgid "Fixed %d MHz · VCO %d MHz (ndiv=%d) · CCI %s MHz · 1.0D %s"
+msgstr "锁定 %d MHz · VCO %d MHz（ndiv=%d）· CCI %s MHz · 1.0D %s"
 
-msgid "Dynamic %d–%d MHz (%s) · Stock AVS %d mV · Zero VCO/Voltage Switching"
-msgstr "动态调频 %d–%d MHz（%s）· 原厂 AVS %d mV · 全程零 VCO/电压切换抖动"
-
-msgid "SP %d · %s"
-msgstr "体质 SP %d · %s"
-
-msgid "Golden Silicon (FF+)"
-msgstr "超级大雕 (FF+)"
-
-msgid "Excellent Silicon (FF)"
-msgstr "优秀偏雕 (FF)"
-
-msgid "Standard Silicon (TT)"
-msgstr "标准均衡 (TT)"
-
-msgid "Conservative Silicon (SS)"
-msgstr "保守偏雷 (SS)"
-
-msgid "Boot AVS %d mV · Headroom +%d mV"
-msgstr "开机 AVS %d mV · 余量 +%d mV"
-
-msgid "Boot AVS %d mV · Headroom +%d mV · Rec Max %d MHz"
-msgstr "开机 AVS 基准 %d mV · 加压余量 +%d mV · 推荐睿频上限 %d MHz"
-
-msgid "Measured live from 16 on-die ARS ring oscillators (Maestro PMC v3.1). Adaptive V/F adds +dV relative to this chip's own AVS baseline (capped at 1034 mV)."
-msgstr "由片上 16 组 ARS 环形振荡器（Maestro PMC v3.1）冷启动实测得出；自适应曲线按本颗芯片自身 AVS 本底做相对增量加压（硬上限 1034 mV）。"
-
-msgid "SS (20) · TT (55) · FF (75) · FF+ (90+)"
-msgstr "偏雷 20 · 标准 55 · 优秀 75 · 大雕 90+"
-
-msgid "Silicon Quality Prediction (SP Score)"
-msgstr "芯片硅片体质评估（SP 体质分）"
-
-msgid "Adaptive V/F · Rec <= %d MHz"
-msgstr "自适应曲线 · 推荐 <= %d MHz"
-
-msgid "Active Target Behavior Preview"
-msgstr "目标运行行为预览"
+msgid "Dynamic %d–%d MHz (%s) · Stock AVS %d mV · Zero VCO Switching"
+msgstr "动态 %d–%d MHz（%s）· 原厂 AVS %d mV · 全程零 VCO 切换"
 
 msgid "Apply automatically on boot"
 msgstr "开机自动应用当前配置"
 
-msgid "Leave off while testing; a reboot always falls back safely to stock 500–1500 MHz."
-msgstr "调试阶段建议关闭，断电重启即可安全回到原厂 500–1500 MHz。"
+msgid "Leave off while testing; reboot falls back to stock 500–1500 MHz."
+msgstr "调试阶段建议关闭，断电重启即可回到原厂 500–1500 MHz。"
 
-msgid "Hardware watchdog anti-bootloop guard"
-msgstr "硬件看门狗防变砖回退护盾（强烈建议保持开启）"
+msgid "HW_WDT anti-bootloop guard"
+msgstr "HW_WDT 硬件看门狗防变砖护盾"
 
-msgid "Automatically skips boot Turbo/OC if last reset cause was HW_WDT."
-msgstr "若检测到上次重启为 HW_WDT 死机看门狗触发，下次开机自动跳过睿频/超频并停留在 500–1500 MHz。"
+msgid "Skips boot Turbo/OC automatically if last reset was HW_WDT."
+msgstr "若上次重启为 HW_WDT 触发，下次开机自动跳过睿频/超频。"
 
-msgid "Apply & Persist (%d MHz Cap)"
-msgstr "应用并开机自启（上限 %d MHz）"
+msgid "Apply & Persist (%d MHz)"
+msgstr "应用并开机自启（%d MHz）"
 
-msgid "Apply Live (%d MHz Cap · Session)"
-msgstr "立即应用（上限 %d MHz · 仅本次生效）"
+msgid "Apply Live (%d MHz)"
+msgstr "立即应用（%d MHz）"
 
 msgid "Applying…"
 msgstr "正在应用…"
 
-msgid "Restore Stock Dynamic (500–1500 MHz)"
-msgstr "一键恢复原厂动态（500–1500 MHz）"
+msgid "Restore Stock (500–1500 MHz)"
+msgstr "恢复原厂动态（500–1500 MHz）"
 
 msgid "Dynamic Turbo & Frequency Policy"
 msgstr "动态睿频与频率策略"
@@ -375,44 +339,35 @@ msgstr "动态睿频与频率策略"
 msgid "Instant <50 us mdiv0 scaling in base band · Hysteresis-gated PL2 VCO Turbo up to 1700 MHz"
 msgstr "基础区瞬切降温 · 重载 PL2 睿频最高 1700 MHz"
 
-msgid "Runs two parallel 64 MiB SHA-256 workers (128 MiB total, ~1.5–2s) across both Brahma-B53 cores. Long enough to auto-trigger PL2 Dynamic Turbo Boost while verifying bit-exact CPU/L2/CCI-400 integrity."
-msgstr "在双核 Brahma-B53 上并行运行 2×64 MiB（共 128 MiB，约 1.5–2 秒）SHA-256 运算，足以在动态模式下自动触发 PL2 睿频，同时逐位校验双核与 L2/CCI-400 数据完整性。"
+msgid "Parallel 2x64 MiB (128 MiB) SHA-256 bit-exact test to trigger PL2 Turbo and verify CPU/L2/CCI-400 integrity."
+msgstr "双核并行 2×64 MiB（128 MiB）SHA-256 逐位校验，自动触发 PL2 睿频并检测双核与 L2/CCI-400 完整性。"
 
-msgid "Running Stress Test…"
-msgstr "正在双核压测中…"
+msgid "Testing…"
+msgstr "压测中…"
 
-msgid "Run Dual-Core 128 MiB Stress Test"
-msgstr "运行双核 128 MiB 压测与睿频验证"
+msgid "Run 128 MiB Stress Test"
+msgstr "运行 128 MiB 双核压测"
 
-msgid "Verification Verdict"
-msgstr "压测校验结论"
+msgid "Verdict & Clock"
+msgstr "校验与主频"
 
-msgid "PASS · Bit-Exact Match"
-msgstr "通过 · 双核逐位校验完全一致"
+msgid "PASS"
+msgstr "通过"
 
-msgid "FAIL · Checksum Mismatch"
-msgstr "失败 · 校验摘要不一致"
+msgid "FAIL"
+msgstr "失败"
 
-msgid "Peak Clock Under Test"
-msgstr "压测实测主频"
+msgid "Throughput"
+msgstr "双核吞吐"
 
-msgid "%.2f MHz (Target %d MHz)"
-msgstr "%.2f MHz（目标 %d MHz）"
+msgid "%.1f MB/s (%d ms)"
+msgstr "%.1f MB/s（%d ms）"
 
-msgid "Dual-Core SHA-256 Throughput"
-msgstr "双核 SHA-256 实测吞吐"
+msgid "Die Temp"
+msgstr "结温变化"
 
-msgid "%.1f MB/s (%d MiB in %d ms)"
-msgstr "%.1f MB/s（%d MiB / %d ms）"
-
-msgid "Die Temperature (Start -> Peak)"
-msgstr "结温变化（初始 → 峰值）"
-
-msgid "Core Voltage (PVT VIN)"
-msgstr "实测核心电压（PVT VIN）"
-
-msgid "No stability test run yet in this session."
-msgstr "本次会话尚未运行稳定性压测。"
+msgid "1.0D VIN"
+msgstr "实测 1.0D 电压"
 
 msgid "Frequency Residency (cpufreq_stats)"
 msgstr "主频驻留时间分布（cpufreq_stats）"
@@ -421,37 +376,13 @@ msgid "%d transitions"
 msgstr "累计切换 %d 次"
 
 msgid "5-Stage Precision Boost Thermal Ladder & Guards"
-msgstr "五级 Precision Boost 温控阶梯与护盾"
+msgstr "五级 Precision Boost 温控与护盾"
 
-msgid "Dynamic Turbo Hard Ceiling"
-msgstr "动态睿频硬上限"
+msgid "PB Step-Down: 82°->1650 · 86°->1600 · 90°->1500 · 96°->750 · 102°->500 MHz"
+msgstr "温控阶梯：82°→1650 · 86°→1600 · 90°→1500 · 96°→750 · 102°→500 MHz"
 
-msgid "1700 MHz (ndiv <= 68, VCO <= 3400 MHz)"
-msgstr "1700 MHz（ndiv <= 68，VCO <= 3400 MHz）"
-
-msgid "1.0D Vcore Hard Ceiling"
-msgstr "1.0D 核心电压硬上限"
-
-msgid "1035 mV (Broadcom pmc_avs.c spec)"
-msgstr "1035 mV（Broadcom pmc_avs.c 官方规格上限）"
-
-msgid "Precision Boost Step-Down"
-msgstr "Precision Boost 阶梯降睿频"
-
-msgid "82°C -> 1650 MHz · 86°C -> 1600 MHz · 90°C -> 1500 MHz"
-msgstr "82°→1650 · 86°→1600 · 90°→1500 MHz"
-
-msgid "High-Temp Protection"
-msgstr "高温保底降频"
-
-msgid "96°C -> 750 MHz · 102°C -> 500 MHz (hysteresis release)"
-msgstr "96°C → 750 MHz · 102°C → 500 MHz（带滞回自动恢复）"
-
-msgid "Isolated Clock Domains"
-msgstr "独立隔离时钟域"
-
-msgid "Runner 1400 MHz (RDPPLL), DDR3 & 50 MHz timer unaffected"
-msgstr "Runner 1400 MHz（RDPPLL）、DDR3 内存与 50 MHz 晶振定时器完全不受影响"
+msgid "Hard Caps: 1700 MHz / 1035 mV · Isolated: Runner 1400 MHz & 50 MHz timer"
+msgstr "硬上限：1700 MHz / 1035 mV · 独立隔离：Runner 1400 MHz 与 50 MHz 晶振定时器"
 
 msgid "Stability Test & Residency Telemetry"
 msgstr "双核压测与主频驻留遥测"
@@ -467,6 +398,60 @@ msgstr "128 MiB 逐位校验"
 
 msgid "Validate stability and observe real cpufreq residency distribution"
 msgstr "校验双核稳定性并观察真实 cpufreq 频率驻留占比"
+
+msgid "Boot AVS %d mV · Headroom +%d mV · Rec Max %d MHz"
+msgstr "开机 AVS 基准 %d mV · 加压余量 +%d mV · 推荐上限 %d MHz"
+
+msgid "SS 20 · TT 55 · FF 75 · FF+ 90+"
+msgstr "偏雷 20 · 标准 55 · 优秀 75 · 大雕 90+"
+
+msgid "Adaptive V/F & Efficiency Curve"
+msgstr "自适应 V/F 压频与能效曲线"
+
+msgid "Maestro 16x ARS ROSC Baseline"
+msgstr "基于 Maestro 16× ARS 环振实测本底"
+
+msgid "500–1500 MHz stays at stock AVS (~100% CPU energy efficiency, lower idle heat); >1500 MHz scales Vcore by +dV with diminishing efficiency above the SP recommended knee."
+msgstr "500–1500 MHz 维持原厂 AVS（CPU 满能效且显著降温）；超过 1500 MHz 按 +ΔV 相对增压，超过 SP 推荐拐点后能耗比明显下滑。"
+
+msgid "Live"
+msgstr "当前"
+
+msgid "Capped"
+msgstr "封顶"
+
+msgid "Click to select %d MHz"
+msgstr "点击选择 %d MHz"
+
+msgid "Clock"
+msgstr "主频"
+
+msgid "Vcore (+dV)"
+msgstr "电压 (+ΔV)"
+
+msgid "Power"
+msgstr "功耗"
+
+msgid "Eff."
+msgstr "能效"
+
+msgid "State"
+msgstr "状态"
+
+msgid "Hardware V/F & Efficiency Table (12 OPPs)"
+msgstr "硬件 V/F 压频与能效表（12 频点）"
+
+msgid "Click row to select target"
+msgstr "点击任意行快速选定频点"
+
+msgid "Silicon Quality (SP), V/F Table & Efficiency Curve"
+msgstr "硅片体质（SP）、V/F 压频表与能效曲线"
+
+msgid "SP %d · %s · Rec <= %d MHz"
+msgstr "SP %d · %s · 推荐 <= %d MHz"
+
+msgid "Calibrated per-die from cold-boot Maestro ARS ring oscillators · Relative power & CMOS energy efficiency normalized to stock 1500 MHz"
+msgstr "基于本芯片冷启动 Maestro 16 组 ARS 环振逐片标定 · 相对功耗与 CMOS 能效比以原厂 1500 MHz 归一化为 1.00x / 100%"
 
 msgid "BIU_PLL Lock / Status"
 msgstr "BIU_PLL 锁定与状态"

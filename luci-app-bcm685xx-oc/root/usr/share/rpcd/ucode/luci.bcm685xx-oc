@@ -368,6 +368,58 @@ function calc_silicon(clk) {
 	};
 }
 
+const VF_SPECS = [
+	{ mhz: 500,  ndiv: 60, mdiv0: 6, ch2: 750.0, delta: 0,   tier: 'eco' },
+	{ mhz: 750,  ndiv: 60, mdiv0: 4, ch2: 750.0, delta: 0,   tier: 'eco' },
+	{ mhz: 1000, ndiv: 60, mdiv0: 3, ch2: 750.0, delta: 0,   tier: 'eco' },
+	{ mhz: 1500, ndiv: 60, mdiv0: 2, ch2: 750.0, delta: 0,   tier: 'stock' },
+	{ mhz: 1525, ndiv: 61, mdiv0: 2, ch2: 762.5, delta: 18,  tier: 'turbo' },
+	{ mhz: 1550, ndiv: 62, mdiv0: 2, ch2: 775.0, delta: 30,  tier: 'turbo' },
+	{ mhz: 1575, ndiv: 63, mdiv0: 2, ch2: 787.5, delta: 42,  tier: 'turbo' },
+	{ mhz: 1600, ndiv: 64, mdiv0: 2, ch2: 800.0, delta: 55,  tier: 'turbo' },
+	{ mhz: 1625, ndiv: 65, mdiv0: 2, ch2: 812.5, delta: 68,  tier: 'turbo' },
+	{ mhz: 1650, ndiv: 66, mdiv0: 2, ch2: 825.0, delta: 80,  tier: 'turbo' },
+	{ mhz: 1675, ndiv: 67, mdiv0: 2, ch2: 837.5, delta: 95,  tier: 'turbo' },
+	{ mhz: 1700, ndiv: 68, mdiv0: 2, ch2: 850.0, delta: 110, tier: 'turbo' }
+];
+
+function build_vf_table(sil, manual_vcore) {
+	let base = sil.boot_mv || 919;
+	let cap = VCORE_MAX_MV - 1;
+	let out = [];
+	for (let s in VF_SPECS) {
+		let raw_mv = manual_vcore ? manual_vcore : (base + s.delta);
+		let v_mv = (raw_mv > cap) ? cap : raw_mv;
+		let clamped = (!manual_vcore && raw_mv > cap);
+		let eff_delta = v_mv - base;
+		let v_ratio = (v_mv * 1.0) / base;
+		let f_ratio = (s.mhz * 1.0) / 1500.0;
+		/* Shared 1.0D rail dynamic+static relative power (1500 MHz @ boot_mv = 1.00x) */
+		let rel_power = v_ratio * v_ratio * (0.55 + 0.45 * f_ratio);
+		/* Pure CPU CMOS energy efficiency per op: (V_boot / V)^2 * 100% */
+		let cpu_eff_pct = (100.0 / (v_ratio * v_ratio));
+		/* Whole-SoC 1.0D compute perf/watt normalized to 1500 MHz = 100% */
+		let soc_eff_pct = (f_ratio / rel_power) * 100.0;
+		push(out, {
+			mhz: s.mhz,
+			ndiv: s.ndiv,
+			mdiv0: s.mdiv0,
+			vco_mhz: s.ndiv * 50,
+			ch2_mhz: s.ch2,
+			tier: s.tier,
+			delta_mv: eff_delta,
+			req_delta_mv: s.delta,
+			vcore_mv: v_mv,
+			clamped,
+			recommended: (s.mhz == sil.rec_max_mhz),
+			rel_power: int(rel_power * 100.0 + 0.5) / 100.0,
+			cpu_eff_pct: int(cpu_eff_pct * 10.0 + 0.5) / 10.0,
+			soc_eff_pct: int(soc_eff_pct * 10.0 + 0.5) / 10.0
+		});
+	}
+	return out;
+}
+
 function build_status() {
 	let clk = parse_cpu_clk();
 	let pvt = parse_pvt();
@@ -377,6 +429,7 @@ function build_status() {
 	let cfg = read_config();
 	let trip = read_str(TRIP_FILE);
 	let sil = calc_silicon(clk);
+	let vf_table = build_vf_table(sil, clk.vcore_user_mv || 0);
 
 	return {
 		available: clk.available,
@@ -388,6 +441,7 @@ function build_status() {
 		cpufreq: cf,
 		turbo,
 		silicon: sil,
+		vf_table,
 		vcore: {
 			user_mv: clk.vcore_user_mv || 0,
 			active_min_mv: clk.vcore_active_min_mv,

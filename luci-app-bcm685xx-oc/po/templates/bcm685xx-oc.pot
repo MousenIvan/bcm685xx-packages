@@ -1,10 +1,7 @@
 msgid ""
 msgstr "Content-Type: text/plain; charset=UTF-8"
 
-msgid "%.1f MB/s (%d MiB in %d ms)"
-msgstr ""
-
-msgid "%.2f MHz (Target %d MHz)"
+msgid "%.1f MB/s (%d ms)"
 msgstr ""
 
 msgid "%d transitions"
@@ -19,58 +16,34 @@ msgstr ""
 msgid "1.0D Core Voltage"
 msgstr ""
 
-msgid "1.0D Core Voltage Policy (Maestro Closed-Loop AVS · Hard Cap 1035 mV)"
+msgid "1.0D Rel. Power (%, Right)"
 msgstr ""
 
-msgid "1.0D Vcore Hard Ceiling"
+msgid "1.0D VIN"
 msgstr ""
 
-msgid "1000 MHz · Cool"
+msgid "1.0D Vcore (mV, Left)"
 msgstr ""
 
-msgid "1035 mV (Broadcom pmc_avs.c spec)"
+msgid "1.0D Voltage Policy (Cap 1035 mV)"
 msgstr ""
 
-msgid "1035 mV (Max)"
+msgid "1035 mV (Spec Ceiling)"
 msgstr ""
 
 msgid "128 MiB Bit-Exact"
 msgstr ""
 
-msgid "1500 MHz · Stock"
-msgstr ""
-
-msgid "1500 MHz · Stock (No OC)"
-msgstr ""
-
-msgid "1650 MHz · Sweet Spot"
-msgstr ""
-
-msgid "1700 MHz (ndiv <= 68, VCO <= 3400 MHz)"
-msgstr ""
-
-msgid "1700 MHz · Max Turbo"
-msgstr ""
-
 msgid "5-Stage Precision Boost Thermal Ladder & Guards"
+msgstr ""
+
+msgid "500–1500 MHz stays at stock AVS (~100% CPU energy efficiency, lower idle heat); >1500 MHz scales Vcore by +dV with diminishing efficiency above the SP recommended knee."
 msgstr ""
 
 msgid "82°->1650 · 86°->1600 · 90°->1500"
 msgstr ""
 
-msgid "82°C -> 1650 MHz · 86°C -> 1600 MHz · 90°C -> 1500 MHz"
-msgstr ""
-
-msgid "96°C -> 750 MHz · 102°C -> 500 MHz (hysteresis release)"
-msgstr ""
-
 msgid "ADC"
-msgstr ""
-
-msgid "Active"
-msgstr ""
-
-msgid "Active Target Behavior Preview"
 msgstr ""
 
 msgid "Adaptive %d+%d -> Capped 1034 mV (Rec <= %d MHz)"
@@ -79,7 +52,10 @@ msgstr ""
 msgid "Adaptive %d+%d = %d mV"
 msgstr ""
 
-msgid "Adaptive V/F · Rec <= %d MHz"
+msgid "Adaptive Relative V/F (Recommended)"
+msgstr ""
+
+msgid "Adaptive V/F & Efficiency Curve"
 msgstr ""
 
 msgid "Any <= %d MHz · 25 MHz PLL steps (ndiv=%d)"
@@ -88,10 +64,10 @@ msgstr ""
 msgid "Apply & Persist"
 msgstr ""
 
-msgid "Apply & Persist (%d MHz Cap)"
+msgid "Apply & Persist (%d MHz)"
 msgstr ""
 
-msgid "Apply Live (%d MHz Cap · Session)"
+msgid "Apply Live (%d MHz)"
 msgstr ""
 
 msgid "Apply automatically on boot"
@@ -109,12 +85,6 @@ msgstr ""
 msgid "Auto AVS"
 msgstr ""
 
-msgid "Auto AVS Curve"
-msgstr ""
-
-msgid "Automatically skips boot Turbo/OC if last reset cause was HW_WDT."
-msgstr ""
-
 msgid "BIU_PLL (PMB 0x0026) & Maestro PMC"
 msgstr ""
 
@@ -124,16 +94,16 @@ msgstr ""
 msgid "Balanced"
 msgstr ""
 
-msgid "Balanced (0.75s / 8s)"
+msgid "Balanced (0.75s / 8s · >=75%)"
 msgstr ""
 
 msgid "Base Full"
 msgstr ""
 
-msgid "Boost Off"
+msgid "Base mdiv0 (0-dip)"
 msgstr ""
 
-msgid "Boot AVS %d mV · Headroom +%d mV"
+msgid "Boost Off"
 msgstr ""
 
 msgid "Boot AVS %d mV · Headroom +%d mV · Rec Max %d MHz"
@@ -148,6 +118,9 @@ msgstr ""
 msgid "CPU Dynamic Turbo & Overclocking"
 msgstr ""
 
+msgid "CPU Efficiency (%, Right)"
+msgstr ""
+
 msgid "CPU Load & Turbo Engine"
 msgstr ""
 
@@ -157,13 +130,28 @@ msgstr ""
 msgid "CPU clock locked to %d MHz (%s)."
 msgstr ""
 
-msgid "Calm (1.5s / 12s)"
+msgid "Calibrated per-die from cold-boot Maestro ARS ring oscillators · Relative power & CMOS energy efficiency normalized to stock 1500 MHz"
+msgstr ""
+
+msgid "Calm (1.5s / 12s · >=85%)"
 msgstr ""
 
 msgid "Cancel"
 msgstr ""
 
 msgid "Cap %dmV"
+msgstr ""
+
+msgid "Capped"
+msgstr ""
+
+msgid "Click row to select target"
+msgstr ""
+
+msgid "Click to select %d MHz"
+msgstr ""
+
+msgid "Clock"
 msgstr ""
 
 msgid "Confirm"
@@ -173,9 +161,6 @@ msgid "Conservative Silicon (SS)"
 msgstr ""
 
 msgid "Cool Eco scaling set to %d–%d MHz (%s)."
-msgstr ""
-
-msgid "Core Voltage (PVT VIN)"
 msgstr ""
 
 msgid "Custom Ceiling:"
@@ -190,13 +175,10 @@ msgstr ""
 msgid "Die %s"
 msgstr ""
 
-msgid "Die Temperature (Start -> Peak)"
+msgid "Die Temp"
 msgstr ""
 
 msgid "Dismiss"
-msgstr ""
-
-msgid "Dual-Core SHA-256 Throughput"
 msgstr ""
 
 msgid "Dual-core 128 MiB bit-exact test PASSED at %d MHz (%.1f MB/s, peak %.1f °C)."
@@ -205,7 +187,7 @@ msgstr ""
 msgid "Dual-core stress test FAILED — digest mismatch or non-zero exit! Lower clock or raise Vcore."
 msgstr ""
 
-msgid "Dynamic %d–%d MHz (%s) · Stock AVS %d mV · Zero VCO/Voltage Switching"
+msgid "Dynamic %d–%d MHz (%s) · Stock AVS %d mV · Zero VCO Switching"
 msgstr ""
 
 msgid "Dynamic Turbo & Frequency Policy"
@@ -217,9 +199,6 @@ msgstr ""
 msgid "Dynamic Turbo Boost Ceiling (Up to 1700 MHz Hard Cap)"
 msgstr ""
 
-msgid "Dynamic Turbo Hard Ceiling"
-msgstr ""
-
 msgid "Dynamic cpufreq (%s) set to %d–%d MHz (%s)."
 msgstr ""
 
@@ -227,6 +206,9 @@ msgid "Eco"
 msgstr ""
 
 msgid "Eco Idle"
+msgstr ""
+
+msgid "Eff."
 msgstr ""
 
 msgid "Enable Boot-Time Turbo / Overclock Persistence"
@@ -238,22 +220,19 @@ msgstr ""
 msgid "Excellent Silicon (FF)"
 msgstr ""
 
-msgid "FAIL · Checksum Mismatch"
-msgstr ""
-
-msgid "Factory Default"
+msgid "FAIL"
 msgstr ""
 
 msgid "Failed to restore stock defaults"
 msgstr ""
 
-msgid "Fixed %d MHz · VCO %d MHz (ndiv=%d, mdiv0=%d) · CCI %s MHz · 1.0D %s"
+msgid "Fixed %d MHz · VCO %d MHz (ndiv=%d) · CCI %s MHz · 1.0D %s"
+msgstr ""
+
+msgid "Fixed Clock Frequency (500–1700 MHz · Hard Cap 1700 MHz)"
 msgstr ""
 
 msgid "Fixed Manual Clock"
-msgstr ""
-
-msgid "Fixed Overclock (BIU_PLL VCO · Hard Cap 1700 MHz)"
 msgstr ""
 
 msgid "Frequency Residency (cpufreq_stats)"
@@ -265,28 +244,28 @@ msgstr ""
 msgid "Golden Silicon (FF+)"
 msgstr ""
 
+msgid "HW_WDT anti-bootloop guard"
+msgstr ""
+
 msgid "Hard Cap"
+msgstr ""
+
+msgid "Hard Caps: 1700 MHz / 1035 mV · Isolated: Runner 1400 MHz & 50 MHz timer"
+msgstr ""
+
+msgid "Hardware V/F & Efficiency Table (12 OPPs)"
 msgstr ""
 
 msgid "Hardware Watchdog Anti-Bootloop Guard Triggered"
 msgstr ""
 
-msgid "Hardware watchdog anti-bootloop guard"
+msgid "Idle %d–1500 MHz @ %d mV -> Load >=%d%% (%dms) Boosts %d MHz (%s) -> Cooldown %ds"
 msgstr ""
 
-msgid "High-Temp Protection"
-msgstr ""
-
-msgid "Idle %d–1500 MHz @ %d mV (<50 us mdiv0) -> Load >=%d%% (%dms) Boosts %d MHz (%s) -> Cooldown %ds"
-msgstr ""
-
-msgid "Idle Floor Frequency (Cool Standby at Stock AVS ~0.92V)"
+msgid "Idle Floor Frequency"
 msgstr ""
 
 msgid "Instant <50 us mdiv0 scaling in base band · Hysteresis-gated PL2 VCO Turbo up to 1700 MHz"
-msgstr ""
-
-msgid "Isolated Clock Domains"
 msgstr ""
 
 msgid "Kernel module bcm6856_sys is not loaded. CPU cpufreq and AVS telemetry are unavailable."
@@ -304,13 +283,13 @@ msgstr ""
 msgid "Last reboot was caused by HW_WDT. Persisted Turbo/overclock was automatically skipped and CPU stayed safely at stock 500–1500 MHz."
 msgstr ""
 
-msgid "Leave off while testing; a reboot always falls back safely to stock 500–1500 MHz."
+msgid "Leave off while testing; reboot falls back to stock 500–1500 MHz."
 msgstr ""
 
-msgid "Linux cpufreq (schedutil) glitch-free scaling, 1.7 GHz PL2 Dynamic Turbo Boost, Maestro PMC v3.1 AVS & 5-stage Precision Boost thermal ladder"
+msgid "Linux cpufreq (schedutil) glitch-free scaling, 1.7 GHz PL2 Dynamic Turbo Boost, Maestro PMC v3.1 AVS & V/F efficiency analytics"
 msgstr ""
 
-msgid "Linux cpufreq Governor (Base 500–1500 MHz Instant Ch0 Scaling)"
+msgid "Live"
 msgstr ""
 
 msgid "Live CPU Clock"
@@ -320,6 +299,9 @@ msgid "Locked (%s)"
 msgstr ""
 
 msgid "Low-Level BIU_PLL, Maestro PMC & SWREG Telemetry"
+msgstr ""
+
+msgid "Maestro 16x ARS ROSC Baseline"
 msgstr ""
 
 msgid "Maestro PMC v3.1 Firmware"
@@ -337,9 +319,6 @@ msgstr ""
 msgid "Measured"
 msgstr ""
 
-msgid "Measured live from 16 on-die ARS ring oscillators (Maestro PMC v3.1). Adaptive V/F adds +dV relative to this chip's own AVS baseline (capped at 1034 mV)."
-msgstr ""
-
 msgid "NDIV / PDIV Registers"
 msgstr ""
 
@@ -349,19 +328,19 @@ msgstr ""
 msgid "No SWREG telemetry."
 msgstr ""
 
-msgid "No stability test run yet in this session."
-msgstr ""
-
-msgid "Operating Mode"
-msgstr ""
-
 msgid "Overclocked"
 msgstr ""
 
-msgid "PASS · Bit-Exact Match"
+msgid "PASS"
 msgstr ""
 
-msgid "PL2 Turbo Hysteresis Profile (Engage Delay / Cooldown Hold)"
+msgid "PB Step-Down: 82°->1650 · 86°->1600 · 90°->1500 · 96°->750 · 102°->500 MHz"
+msgstr ""
+
+msgid "PL2 Turbo Hysteresis"
+msgstr ""
+
+msgid "PL2 VCO Turbo"
 msgstr ""
 
 msgid "PMB 0x0026 · Locked"
@@ -370,16 +349,13 @@ msgstr ""
 msgid "PVT Rail"
 msgstr ""
 
-msgid "Peak Clock Under Test"
+msgid "Parallel 2x64 MiB (128 MiB) SHA-256 bit-exact test to trigger PL2 Turbo and verify CPU/L2/CCI-400 integrity."
 msgstr ""
 
 msgid "Persist up to %d MHz across reboots? Run the dual-core stability test first. If a hardware watchdog reset occurs, the anti-bootloop guard will automatically fall back to stock 500–1500 MHz."
 msgstr ""
 
-msgid "Power Saving (Post-Divider Ch0)"
-msgstr ""
-
-msgid "Precision Boost Step-Down"
+msgid "Power"
 msgstr ""
 
 msgid "Precision Boost thermal ladder active (Stage %d): CPU frequency ceiling automatically limited to %d MHz until SoC cools."
@@ -403,7 +379,7 @@ msgstr ""
 msgid "Regulator"
 msgstr ""
 
-msgid "Restore Stock Dynamic (500–1500 MHz)"
+msgid "Restore Stock (500–1500 MHz)"
 msgstr ""
 
 msgid "Restored stock dynamic 500–1500 MHz (schedutil, boost off) and auto AVS voltage."
@@ -412,25 +388,19 @@ msgstr ""
 msgid "Restoring stock dynamic 500–1500 MHz (schedutil) and auto AVS…"
 msgstr ""
 
-msgid "Run Dual-Core 128 MiB Stress Test"
-msgstr ""
-
-msgid "Runner 1400 MHz (RDPPLL), DDR3 & 50 MHz timer unaffected"
+msgid "Run 128 MiB Stress Test"
 msgstr ""
 
 msgid "Running 128 MiB dual-core SHA-256 bit-exact stability & Turbo Boost verification…"
 msgstr ""
 
-msgid "Running Stress Test…"
-msgstr ""
-
-msgid "Runs two parallel 64 MiB SHA-256 workers (128 MiB total, ~1.5–2s) across both Brahma-B53 cores. Long enough to auto-trigger PL2 Dynamic Turbo Boost while verifying bit-exact CPU/L2/CCI-400 integrity."
-msgstr ""
-
 msgid "SP %d · %s"
 msgstr ""
 
-msgid "SS (20) · TT (55) · FF (75) · FF+ (90+)"
+msgid "SP %d · %s · Rec <= %d MHz"
+msgstr ""
+
+msgid "SS 20 · TT 55 · FF 75 · FF+ 90+"
 msgstr ""
 
 msgid "SWREG 0 (1.0D) DAC / Target"
@@ -439,13 +409,16 @@ msgstr ""
 msgid "SWREG Power Regulators & PVT ADC Rails"
 msgstr ""
 
-msgid "Silicon Quality Prediction (SP Score)"
+msgid "Silicon Quality (SP), V/F Table & Efficiency Curve"
+msgstr ""
+
+msgid "Skips boot Turbo/OC automatically if last reset was HW_WDT."
 msgstr ""
 
 msgid "Snapped to hardware PLL step: %d MHz (ndiv=%d)"
 msgstr ""
 
-msgid "Snappy (0.5s / 5s)"
+msgid "Snappy (0.5s / 5s · >=65%)"
 msgstr ""
 
 msgid "SoC Die Temp & PB Ladder"
@@ -461,6 +434,9 @@ msgid "Stage %d · <=%dM"
 msgstr ""
 
 msgid "Standard Silicon (TT)"
+msgstr ""
+
+msgid "State"
 msgstr ""
 
 msgid "State %d (DQM Offline)"
@@ -481,6 +457,12 @@ msgstr ""
 msgid "Target"
 msgstr ""
 
+msgid "Testing…"
+msgstr ""
+
+msgid "Throughput"
+msgstr ""
+
 msgid "Trig >=%d%%"
 msgstr ""
 
@@ -491,9 +473,6 @@ msgid "Turbo Armed"
 msgstr ""
 
 msgid "Turbo Boost"
-msgstr ""
-
-msgid "Turbo Cap"
 msgstr ""
 
 msgid "Ultra-Cool"
@@ -511,13 +490,19 @@ msgstr ""
 msgid "Validate stability and observe real cpufreq residency distribution"
 msgstr ""
 
-msgid "Verification Verdict"
+msgid "Vcore (+dV)"
+msgstr ""
+
+msgid "Verdict & Clock"
 msgstr ""
 
 msgid "applied and persisted for boot"
 msgstr ""
 
 msgid "applied for this session only"
+msgstr ""
+
+msgid "cpufreq Governor"
 msgstr ""
 
 msgid "schedutil (Recommended)"
