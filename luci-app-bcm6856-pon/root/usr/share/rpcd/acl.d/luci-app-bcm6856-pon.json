@@ -35,7 +35,8 @@
 					"set_laser",
 					"apply",
 					"clear_events",
-					"selftest"
+					"selftest",
+					"run_hw_selftest"
 				]
 			},
 			"uci": [ "pon" ]

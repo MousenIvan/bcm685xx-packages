@@ -76,6 +76,9 @@ msgstr ""
 msgid "10G PON Laser Eye-Safety Warning"
 msgstr ""
 
+msgid "10G-EPON Asymmetric"
+msgstr ""
+
 msgid "112 HW Threads"
 msgstr ""
 
@@ -238,6 +241,9 @@ msgstr ""
 msgid "Auto (Standard G.988 / CTC 3.0)"
 msgstr ""
 
+msgid "Auto / Current Mode"
+msgstr ""
+
 msgid "Auto Detect"
 msgstr ""
 
@@ -260,6 +266,9 @@ msgid "BCM68560 MAC supports 1G EPON; GN28L97B BOSA optics are filtered for 1577
 msgstr ""
 
 msgid "BCM68560 MAC supports GPON; GN28L97B BOSA optics are filtered for 1577/1270 nm 10G PON."
+msgstr ""
+
+msgid "BIP / HEC / FEC Corr / Uncorr"
 msgstr ""
 
 msgid "BLOCKED @ %s"
@@ -364,6 +373,9 @@ msgstr ""
 msgid "Carrier Profile"
 msgstr ""
 
+msgid "Carrier Up"
+msgstr ""
+
 msgid "Check"
 msgstr ""
 
@@ -404,6 +416,9 @@ msgid "Clear Log Failed"
 msgstr ""
 
 msgid "Clears custom UCI overrides for OLT profile, SN, EPON MAC, Vendor ID, OAM Model, Equipment ID, HW/SW versions, and OMCC version so the device falls back to read-only ubi_factory NVMEM values. Authentication credentials (LOID/passwords) are preserved."
+msgstr ""
+
+msgid "Click \"Run Dark-Fiber Silicon Loopback & SerDes/MAC Selftest\" to verify Eagle ONU10G Dual-PLL lock (0xd128), safe PON MAC register readback, internal MAC loopback, and BBH_TX_WAN FPM zero-leak flush with the 1270 nm laser strictly OFF."
 msgstr ""
 
 msgid "Click \"Run Hardware & OMCI Self-Test\" to execute the full diagnostic check suite."
@@ -475,10 +490,25 @@ msgstr ""
 msgid "DONE"
 msgstr ""
 
+msgid "DS Off"
+msgstr ""
+
+msgid "DS On"
+msgstr ""
+
 msgid "Daemon Active"
 msgstr ""
 
 msgid "Dark fiber (LOS=1)"
+msgstr ""
+
+msgid "Dark-Fiber HW Loopback Selftest"
+msgstr ""
+
+msgid "Dark-fiber silicon hardware selftest passed (laser remained strictly OFF)."
+msgstr ""
+
+msgid "Dark-fiber silicon hardware selftest reported an error: %s"
 msgstr ""
 
 msgid "Deferred Alloc-IDs"
@@ -544,6 +574,12 @@ msgstr ""
 msgid "Dropped RX / TX"
 msgstr ""
 
+msgid "Dual-PLL Locked"
+msgstr ""
+
+msgid "Dual-PLL Mode / Digital Loopback"
+msgstr ""
+
 msgid "EPON CTC OAM"
 msgstr ""
 
@@ -583,7 +619,22 @@ msgstr ""
 msgid "EPON Pure MAC Authentication"
 msgstr ""
 
+msgid "EPON RX / TX / CRC & MPCP"
+msgstr ""
+
+msgid "EPON RX / TX / CRC & MPCP Gates / Reports"
+msgstr ""
+
+msgid "Eagle ONU10G Dual-PLL"
+msgstr ""
+
+msgid "Eagle ONU10G SerDes & Hardware PON MAC Silicon"
+msgstr ""
+
 msgid "Egress Port"
+msgstr ""
+
+msgid "Empty RPC response"
 msgstr ""
 
 msgid "Enable 1270 nm Laser TX"
@@ -596,6 +647,9 @@ msgid "Enable Laser TX…"
 msgstr ""
 
 msgid "Enable Optical Link"
+msgstr ""
+
+msgid "Enabled"
 msgstr ""
 
 msgid "Enabled (rx-gro-list off)"
@@ -640,6 +694,9 @@ msgstr ""
 msgid "Enter up to %d ASCII bytes or up to %d even-length hex characters."
 msgstr ""
 
+msgid "EqD / Superframe / Local MPCP TQ"
+msgstr ""
+
 msgid "Equipment ID"
 msgstr ""
 
@@ -679,6 +736,12 @@ msgstr ""
 msgid "FAIL"
 msgstr ""
 
+msgid "FEC (DS / US) & US AES"
+msgstr ""
+
+msgid "FEC (DS / US) / US AES / Loopback"
+msgstr ""
+
 msgid "FP_FREE_RING Delta %d"
 msgstr ""
 
@@ -698,6 +761,9 @@ msgid "Factory Read-Only"
 msgstr ""
 
 msgid "Factory: %s"
+msgstr ""
+
+msgid "Failed"
 msgstr ""
 
 msgid "Failed to collect MIB dump from bcm6856-omcid."
@@ -751,6 +817,9 @@ msgstr ""
 msgid "Fraglist GRO Protection"
 msgstr ""
 
+msgid "Frame Synced"
+msgstr ""
+
 msgid "From A2h 0x60/0x61"
 msgstr ""
 
@@ -778,6 +847,9 @@ msgstr ""
 msgid "GPON legacy PLOAM password (G.984, up to 10 ASCII bytes or 20 hex chars)."
 msgstr ""
 
+msgid "Gated"
+msgstr ""
+
 msgid "General & Mode"
 msgstr ""
 
@@ -802,6 +874,21 @@ msgstr ""
 msgid "HW Flow Counters & Dual-Bucket Policers"
 msgstr ""
 
+msgid "HW MAC Active"
+msgstr ""
+
+msgid "HW MAC Mode / Frame Sync"
+msgstr ""
+
+msgid "HW MAC Mode / Regs Safe / Sync"
+msgstr ""
+
+msgid "HW MAC Standby"
+msgstr ""
+
+msgid "HW MAC Synced"
+msgstr ""
+
 msgid "HW Off"
 msgstr ""
 
@@ -821,6 +908,15 @@ msgid "Hardware Identity"
 msgstr ""
 
 msgid "Hardware Notes"
+msgstr ""
+
+msgid "Hardware PON MAC"
+msgstr ""
+
+msgid "Hardware PON MAC & pon0 Telemetry"
+msgstr ""
+
+msgid "Hardware PON MAC Counters & pon0 Statistics"
 msgstr ""
 
 msgid "Hardware Subsystems (SBPM / QM / FPM / TCAM / CNPL)"
@@ -943,6 +1039,9 @@ msgstr ""
 msgid "LAN · UNIMAC P0/1/2/5"
 msgstr ""
 
+msgid "LOCK"
+msgstr ""
+
 msgid "LOCKED"
 msgstr ""
 
@@ -971,6 +1070,12 @@ msgid "LOW (0 · Safe OFF)"
 msgstr ""
 
 msgid "Laser / Safety"
+msgstr ""
+
+msgid "Laser Inhibit / LLID Reg Mask"
+msgstr ""
+
+msgid "Laser Inhibit Mask / LLID Mask"
 msgstr ""
 
 msgid "Laser Shutoff Error"
@@ -1003,10 +1108,19 @@ msgstr ""
 msgid "Laser TX: Emitting (1270 nm)"
 msgstr ""
 
+msgid "Laser TX: ON"
+msgstr ""
+
 msgid "Laser TX: Shut Off (Eye-Safe · %s)"
 msgstr ""
 
+msgid "Laser TX: Verified OFF"
+msgstr ""
+
 msgid "Last Auth Failure"
+msgstr ""
+
+msgid "Last Dark-Fiber HW Selftest"
 msgstr ""
 
 msgid "Last OMCI Message"
@@ -1051,6 +1165,18 @@ msgstr ""
 msgid "Live PON / OMCI Event Log"
 msgstr ""
 
+msgid "Locked"
+msgstr ""
+
+msgid "MAC Clk"
+msgstr ""
+
+msgid "MAC Clk:"
+msgstr ""
+
+msgid "MAC Clocked"
+msgstr ""
+
 msgid "ME 332 Default PSK Mode"
 msgstr ""
 
@@ -1084,6 +1210,9 @@ msgstr ""
 msgid "Mode / Action"
 msgstr ""
 
+msgid "Mode: %s"
+msgstr ""
+
 msgid "Model"
 msgstr ""
 
@@ -1106,6 +1235,12 @@ msgid "NOT DONE"
 msgstr ""
 
 msgid "Native burst-mode 2.5G upstream driver on Semtech GN28L97B + BCM68560 WAN SerDes."
+msgstr ""
+
+msgid "No"
+msgstr ""
+
+msgid "No Carrier"
 msgstr ""
 
 msgid "No LOID auth result received"
@@ -1165,6 +1300,9 @@ msgstr ""
 msgid "Not Ready"
 msgstr ""
 
+msgid "Not Run"
+msgstr ""
+
 msgid "Not disabled by default. Enable only if the line does not support enhanced security; independent of OMCC version."
 msgstr ""
 
@@ -1186,6 +1324,9 @@ msgstr ""
 msgid "OAM Model ID"
 msgstr ""
 
+msgid "OFF"
+msgstr ""
+
 msgid "OK"
 msgstr ""
 
@@ -1205,6 +1346,9 @@ msgid "OLT deactivated this ONU via Disable_SN (O7 Emergency Stop). Verify SN, V
 msgstr ""
 
 msgid "OMCC Version"
+msgstr ""
+
+msgid "OMCI & Default Flow / T-CONT"
 msgstr ""
 
 msgid "OMCI & Device Identity"
@@ -1270,6 +1414,9 @@ msgstr ""
 msgid "OMCI Status"
 msgstr ""
 
+msgid "ON"
+msgstr ""
+
 msgid "ONLINE"
 msgstr ""
 
@@ -1292,6 +1439,9 @@ msgid "Off"
 msgstr ""
 
 msgid "Offload Mode"
+msgstr ""
+
+msgid "On"
 msgstr ""
 
 msgid "One-Click OLT & Carrier Compatibility Presets"
@@ -1357,7 +1507,13 @@ msgstr ""
 msgid "PD Dispatch ↓"
 msgstr ""
 
+msgid "PHY Errors (BIP / HEC / FEC Corr / Uncorr)"
+msgstr ""
+
 msgid "PLL Locked"
+msgstr ""
+
+msgid "PLL Standby"
 msgstr ""
 
 msgid "PLL Unlocked"
@@ -1378,6 +1534,15 @@ msgstr ""
 msgid "PMI Fault"
 msgstr ""
 
+msgid "PMI IDs (0xd0b9 / d0b1 / d100)"
+msgstr ""
+
+msgid "PMI Lock Status (PLL0 / PLL1 / CDR 0xd128)"
+msgstr ""
+
+msgid "PMI PLL0 / PLL1 / CDR (0xd128)"
+msgstr ""
+
 msgid "PMI Ready"
 msgstr ""
 
@@ -1394,6 +1559,9 @@ msgid "PON Blinking"
 msgstr ""
 
 msgid "PON Green"
+msgstr ""
+
+msgid "PON MAC IRQs (GPON RX/TX · NGPON RX/TX)"
 msgstr ""
 
 msgid "PON Off"
@@ -1457,6 +1625,9 @@ msgid "Protocol / Device"
 msgstr ""
 
 msgid "Pure-C Crypto Vectors (AES-CMAC / HMAC-SHA-256 / MD5 / CRC32)"
+msgstr ""
+
+msgid "Pure-source PMI SerDes bring-up (zero proprietary uCode blob). Register reads of GPON/NGPON/EPON MAC blocks remain clock-gated until Eagle PLL lock is verified."
 msgstr ""
 
 msgid "Quick Presets / Reset"
@@ -1525,6 +1696,12 @@ msgstr ""
 msgid "Registration & Authentication"
 msgstr ""
 
+msgid "Regs Gated"
+msgstr ""
+
+msgid "Regs Safe"
+msgstr ""
+
 msgid "Reported via carrier capability ME (0xFFF9 / 0xFFB1) and VEIP/UNI topology."
 msgstr ""
 
@@ -1538,6 +1715,9 @@ msgid "Result"
 msgstr ""
 
 msgid "Rogue ONU Alarm"
+msgstr ""
+
+msgid "Run Dark-Fiber Silicon Loopback & SerDes/MAC Selftest"
 msgstr ""
 
 msgid "Run Hardware & OMCI Self-Test"
@@ -1594,6 +1774,9 @@ msgstr ""
 msgid "SW On"
 msgstr ""
 
+msgid "Safe"
+msgstr ""
+
 msgid "Sampling…"
 msgstr ""
 
@@ -1648,6 +1831,15 @@ msgstr ""
 msgid "Shut Off Laser TX (Safe)"
 msgstr ""
 
+msgid "Silicon HW Selftest: %s"
+msgstr ""
+
+msgid "Silicon Hardware Self-Test Failed"
+msgstr ""
+
+msgid "Single-PLL"
+msgstr ""
+
 msgid "Snapshot Failed"
 msgstr ""
 
@@ -1670,6 +1862,9 @@ msgid "Speed"
 msgstr ""
 
 msgid "Standard kernel forwarding (via CPU)"
+msgstr ""
+
+msgid "Standby"
 msgstr ""
 
 msgid "Standby / Idle"
@@ -1706,6 +1901,9 @@ msgid "Supports 12-char SN or 16-char hex."
 msgstr ""
 
 msgid "Supports ITU-T G.988 Extended OMCI (Device ID 0x0B, variable length up to 1980 bytes) alongside Baseline 0x0A."
+msgstr ""
+
+msgid "Synced"
 msgstr ""
 
 msgid "System"
@@ -1756,6 +1954,9 @@ msgstr ""
 msgid "The NATC hardware flow table is currently empty (0 active flows). Flows appear automatically once routed/NAT traffic is offloaded via TC_SETUP_FT."
 msgstr ""
 
+msgid "Timing (EqD / Superframe / MPCP TQ)"
+msgstr ""
+
 msgid "Trailing Null Pad"
 msgstr ""
 
@@ -1775,6 +1976,12 @@ msgid "UNAVAILABLE"
 msgstr ""
 
 msgid "UNLOCKED"
+msgstr ""
+
+msgid "US Off"
+msgstr ""
+
+msgid "US On"
 msgstr ""
 
 msgid "Unable to query L0–L4 diagnostic verdict from luci.bcm6856-pon diagnose RPC."
@@ -1801,6 +2008,9 @@ msgstr ""
 msgid "Unconfirmed TX enable was not rejected"
 msgstr ""
 
+msgid "Unlocked"
+msgstr ""
+
 msgid "Unset"
 msgstr ""
 
@@ -1808,6 +2018,9 @@ msgid "Unsupported"
 msgstr ""
 
 msgid "Unsupported by Semtech GN28L97B hardware: TX burst laser driver is rated up to 2.5G US only (not 10G US)."
+msgstr ""
+
+msgid "Unsynced"
 msgstr ""
 
 msgid "Untagged (0)"
@@ -1882,6 +2095,12 @@ msgstr ""
 msgid "Voltage"
 msgstr ""
 
+msgid "WAN Interface (pon0)"
+msgstr ""
+
+msgid "WAN Netdev (pon0)"
+msgstr ""
+
 msgid "WAN SerDes & XRDP WAN Telemetry"
 msgstr ""
 
@@ -1915,7 +2134,16 @@ msgstr ""
 msgid "XG-PON (10G DS / 2.5G US)"
 msgstr ""
 
+msgid "XGEM RX / TX Frames"
+msgstr ""
+
+msgid "XGEM RX / TX Frames & Bytes"
+msgstr ""
+
 msgid "XGS-PON (Unsupported TX)"
+msgstr ""
+
+msgid "XRDP BBH_RX_WAN / BBH_TX_WAN"
 msgstr ""
 
 msgid "XRDP BBUS Hardware Accelerator Bus (Runner-Invoked Lookups, Counters & Queue Enqueue)"
@@ -1925,6 +2153,12 @@ msgid "XRDP BBUS: Parallel HW Accelerators (NATC / TCAM / CNPL / QM) invoked by 
 msgstr ""
 
 msgid "XRDP Capabilities & Board Peripherals"
+msgstr ""
+
+msgid "XRDP WAN Netdev (pon0)"
+msgstr ""
+
+msgid "Yes"
 msgstr ""
 
 msgid "ZTE C300/C600 XG-PON"
@@ -1952,6 +2186,9 @@ msgid "bcm6856-rnr-offload not loaded"
 msgstr ""
 
 msgid "none"
+msgstr ""
+
+msgid "pon0 Traffic (RX / TX · Err / Drop)"
 msgstr ""
 
 msgid "ubi_factory NVMEM calibration status"

@@ -46,6 +46,8 @@
 #define SYSFS_OMCI_LOOPBACK	"/sys/kernel/bcm6856_pon/omci_loopback"
 #define SYSFS_OAM_LOOPBACK	"/sys/kernel/bcm6856_pon/oam_loopback"
 #define SYSFS_SERVICE_READY	"/sys/kernel/bcm6856_pon/service_ready"
+#define SYSFS_PON_ENABLED	"/sys/kernel/bcm6856_pon/enabled"
+#define SYSFS_EPON_DEREGISTER	"/sys/kernel/bcm6856_pon/epon_deregister"
 #define MAX_EVENT_LOG_BYTES	32768
 #define STATUS_DEBOUNCE_MS	250ULL
 
@@ -203,6 +205,27 @@ static bool parse_oui_str(const char *s, uint8_t out[3])
 	return pon_decode_hex(s, out, 3);
 }
 
+static bool parse_omcc_version(const char *s, uint8_t *out)
+{
+	char *end = NULL;
+	unsigned long v;
+
+	if (!s || !s[0] || !out)
+		return false;
+	v = strtoul(s, &end, 0);
+	if (!end || *end != '\0') {
+		/* Fallback: allow bare 2-char hex such as "a0" or "b4" */
+		end = NULL;
+		v = strtoul(s, &end, 16);
+		if (!end || *end != '\0')
+			return false;
+	}
+	if (v < 0x80u || v > 0xB4u)
+		return false;
+	*out = (uint8_t)v;
+	return true;
+}
+
 static bool parse_bool_val(const char *s)
 {
 	return strcmp(s, "1") == 0 || strcasecmp(s, "true") == 0 ||
@@ -344,9 +367,9 @@ static void load_uci_config(struct pon_daemon_config *cfg, const char *uci_path)
 		} else if (strcmp(key, "omci_psk") == 0) {
 			copy_str_safe(cfg->omci_psk_str, sizeof(cfg->omci_psk_str), val);
 		} else if (strcmp(key, "omcc_version") == 0) {
-			unsigned long v = strtoul(val, NULL, 0);
-			if (v >= 0x80u && v <= 0xB4u)
-				cfg->omcc_version = (uint8_t)v;
+			uint8_t omcc = 0;
+			if (parse_omcc_version(val, &omcc))
+				cfg->omcc_version = omcc;
 		} else if (strcmp(key, "vendor_product_code") == 0) {
 			cfg->vendor_product_code = (uint16_t)strtoul(val, NULL, 0);
 		} else if (strcmp(key, "veip_entity_id") == 0) {
@@ -538,10 +561,12 @@ static void write_status_json(const struct daemon_ctx *d, bool running)
 		",\n"
 		"    \"authenticated\": %s,\n"
 		"    \"msk_ready\": %s,\n"
+		"    \"ploam_ik_installed\": %s,\n"
 		"    \"broadcast_keys\": %u\n"
 		"  },\n",
 		st->me332.authenticated ? "true" : "false",
 		st->me332.msk_ready ? "true" : "false",
+		st->me332.ploam_ik_installed ? "true" : "false",
 		(unsigned int)omci_me332_bcast_key_count(st));
 
 	fprintf(fp, "  \"mcast_vlans\": [");
@@ -606,12 +631,14 @@ static void write_status_json(const struct daemon_ctx *d, bool running)
 	fprintf(fp,
 		",\n"
 		"    \"e7_authed\": %s,\n"
+		"    \"loid_recovery_triggers\": %u,\n"
 		"    \"rx_frames\": %llu,\n"
 		"    \"tx_frames\": %llu,\n"
 		"    \"service_ready\": %s\n"
 		"  }\n"
 		"}\n",
 		oam->e7_authed ? "true" : "false",
+		(unsigned int)oam->loid_recovery_triggers,
 		(unsigned long long)oam->rx_frames,
 		(unsigned long long)oam->tx_frames,
 		oam->service_ready ? "true" : "false");
@@ -1013,7 +1040,9 @@ static bool selftest_me332_suite(bool *t_cmac, bool *t_hmac, bool *t_msk_order,
 		p[19] = 0x01u;
 		req_len = build_ext_req(req, tcid++, OMCI_MT_SET, ME_ENH_SEC_CTL, 0, p, 20);
 		if (omci_process_frame(&s, req, req_len, resp, sizeof(resp), &rlen) &&
-		    resp[10] == OMCI_RES_SUCCESS && s.me332.authenticated) {
+		    resp[10] == OMCI_RES_SUCCESS && s.me332.authenticated &&
+		    s.me332.ploam_ik_pending && omci_flush_pending_hw_keys(&s) &&
+		    !s.me332.ploam_ik_pending && s.me332.ploam_ik_installed) {
 			/* Verify MSK_NAME matches ZTEG 17B + SN||SN! */
 			uint8_t mn_in[48 + 17 + 16], exp_mn[16];
 			memcpy(&mn_in[0], s.me332.onu_chal, 48);
@@ -1052,7 +1081,7 @@ static bool selftest_oam_suite(bool *t_disc, bool *t_fe, bool *t_hw_loid,
 			       bool *t_nak, bool *t_3set, bool *t_quiet,
 			       bool *t_c7_01, bool *t_c7_05, bool *t_c7_0c,
 			       bool *t_c7_21, bool *t_churn, bool *t_dba,
-			       bool *t_e7, bool *t_hybrid)
+			       bool *t_e7, bool *t_hybrid, bool *t_setok_stall)
 {
 	static struct oam_state oam;
 	struct pon_daemon_config cfg;
@@ -1328,9 +1357,81 @@ static bool selftest_oam_suite(bool *t_disc, bool *t_fe, bool *t_hw_loid,
 		*t_quiet = q1 && q2 && q3;
 	}
 
+	/* 9. Dec 25-26 EPON fixes: fake 0x80 SETOK on CTC vs 0x87 non-CTC,
+	 *    0x86 on malformed c7/0021, and bounded LOID-stall recovery (10s -> 30s, max 2) */
+	{
+		static const uint8_t set_unimpl_ctc[] = {
+			0x03, 0x00, 0x50, 0xFE, 0x11, 0x11, 0x11, 0x03,
+			0xC7, 0x80, 0x24, 0x01, 0x01, /* benign unimplemented CTC leaf -> 0x80 */
+			0x07, 0x00, 0x99, 0x01, 0x00, /* IEEE 0x07 leaf -> 0x80 */
+			0x99, 0x00, 0x01, 0x01, 0x00, /* unknown non-CTC branch -> 0x87 */
+			0x00
+		};
+		static const uint8_t set_bad_vlan[] = {
+			0x03, 0x00, 0x50, 0xFE, 0x11, 0x11, 0x11, 0x03,
+			0xC7, 0x00, 0x21, 0x00, /* empty value -> 0x86 */
+			0x00
+		};
+		static const uint8_t req_loid[] = {
+			0x03, 0x00, 0x50, 0xFE, 0x11, 0x11, 0x11, 0x05, 0x01, 0x00, 0x01, 0x02
+		};
+
+		omci_config_defaults(&cfg);
+		cfg.auth_mode = PON_AUTH_LOID;
+		copy_str_safe(cfg.loid, sizeof(cfg.loid), "STALL-LOID");
+		oam_init(&oam, &cfg, NULL);
+		oam.disc_state = OAM_DISC_SEND_ANY;
+		oam.ctc_disc_done = true;
+		oam.last_rx_ms = 100000ULL;
+		oam.last_ka_ms = 100000ULL;
+
+		rx_len = build_oam_eth(rx, olt_mac, set_unimpl_ctc, sizeof(set_unimpl_ctc));
+		bool s_ok = oam_process_frame(&oam, rx, rx_len, 100100ULL, tx, sizeof(tx), &tx_len) &&
+			    tx[22] == 0xC7u && tx[25] == 0x80u &&
+			    tx[26] == 0x07u && tx[29] == 0x80u &&
+			    tx[30] == 0x99u && tx[33] == 0x87u;
+
+		rx_len = build_oam_eth(rx, olt_mac, set_bad_vlan, sizeof(set_bad_vlan));
+		bool s_bad = oam_process_frame(&oam, rx, rx_len, 100200ULL, tx, sizeof(tx), &tx_len) &&
+			     tx[22] == 0xC7u && tx[25] == 0x86u;
+
+		/* Enter LOID CHALLENGE state at t=101000, keep link alive */
+		rx_len = build_oam_eth(rx, olt_mac, req_loid, sizeof(req_loid));
+		oam_process_frame(&oam, rx, rx_len, 101000ULL, tx, sizeof(tx), &tx_len);
+		oam.last_rx_ms = 109000ULL;
+		oam_tick(&oam, 110500ULL, tx, sizeof(tx), &tx_len);
+		bool no_early = !oam_consume_dereg_request(&oam);
+
+		/* At +10s (111000ms): first deregister triggers! */
+		oam.last_rx_ms = 110500ULL;
+		oam_tick(&oam, 111000ULL, tx, sizeof(tx), &tx_len);
+		bool trig1 = oam_consume_dereg_request(&oam) && oam.loid_recovery_retries == 1u;
+
+		/* Simulate re-registration into CHALLENGE at t=120000 -> must wait 30s (150000ms) */
+		oam.disc_state = OAM_DISC_SEND_ANY;
+		oam.ctc_disc_done = true;
+		rx_len = build_oam_eth(rx, olt_mac, req_loid, sizeof(req_loid));
+		oam_process_frame(&oam, rx, rx_len, 120000ULL, tx, sizeof(tx), &tx_len);
+		oam.last_rx_ms = 148000ULL;
+		oam_tick(&oam, 149000ULL, tx, sizeof(tx), &tx_len);
+		bool no_early2 = !oam_consume_dereg_request(&oam);
+		oam.last_rx_ms = 149000ULL;
+		oam_tick(&oam, 150000ULL, tx, sizeof(tx), &tx_len);
+		bool trig2 = oam_consume_dereg_request(&oam) && oam.loid_recovery_retries == 2u;
+
+		/* 3rd stall MUST NOT trigger (max 2 retries!) */
+		rx_len = build_oam_eth(rx, olt_mac, req_loid, sizeof(req_loid));
+		oam_process_frame(&oam, rx, rx_len, 160000ULL, tx, sizeof(tx), &tx_len);
+		oam.last_rx_ms = 199000ULL;
+		oam_tick(&oam, 200000ULL, tx, sizeof(tx), &tx_len);
+		bool bounded = !oam_consume_dereg_request(&oam) && oam.loid_recovery_triggers == 2u;
+
+		*t_setok_stall = s_ok && s_bad && no_early && trig1 && no_early2 && trig2 && bounded;
+	}
+
 	return *t_disc && *t_fe && *t_hw_loid && *t_nak && *t_3set && *t_quiet &&
 	       *t_c7_01 && *t_c7_05 && *t_c7_0c && *t_c7_21 && *t_churn &&
-	       *t_dba && *t_e7 && *t_hybrid;
+	       *t_dba && *t_e7 && *t_hybrid && *t_setok_stall;
 }
 
 static int run_selftest(struct daemon_ctx *d)
@@ -1352,8 +1453,8 @@ static int run_selftest(struct daemon_ctx *d)
 	/* Extended 0x0B + ME + Datapath results */
 	bool e_get_ord = false, e_up_eof = false, e_hw280 = false, e_hw268 = false;
 	bool e_me47_79 = false, e_me272 = false, e_me171 = false;
-	bool e_anig_1b = false, e_anig_3b = false, e_onug_t = false;
-	bool e_carrier = false, e_me287 = false, e_dp = false;
+	bool e_anig_1b = false, e_anig_3b = false, e_anig_ddm = false, e_onug_t = false;
+	bool e_carrier = false, e_pm_mes = false, e_me287 = false, e_dp = false, e_reboot = false;
 
 	/* ME 332 results */
 	bool m_cmac = false, m_hmac = false, m_msk_ord = false, m_sn_psk = false;
@@ -1364,7 +1465,7 @@ static int run_selftest(struct daemon_ctx *d)
 	bool o_disc = false, o_fe = false, o_hw_loid = false, o_nak = false;
 	bool o_3set = false, o_quiet = false, o_c7_01 = false, o_c7_05 = false;
 	bool o_c7_0c = false, o_c7_21 = false, o_churn = false, o_dba = false;
-	bool o_e7 = false, o_hyb = false;
+	bool o_e7 = false, o_hyb = false, o_setok_stall = false;
 
 	/* Kernel loopback results */
 	bool lb_exec = false, lb_pass = false;
@@ -1687,13 +1788,30 @@ static int run_selftest(struct daemon_ctx *d)
 		    async[22] == 0x0Cu)
 			e_anig_1b = true;
 
-		/* Huawei 3-byte format (0x07 in payload[2]) with SAME TCI (must bypass retx cache!) */
+		/* Huawei 3-byte format (0x07 in payload[2]) on ANI-G inst=1 alias with SAME TCI (bypass retx!) */
 		payload[0] = 0x00u; payload[1] = 0x00u; payload[2] = 0x07u;
-		req_len = build_ext_req(req, hi_tci, OMCI_MT_TEST, ME_ANI_G, 0x8001u, payload, 3);
+		req_len = build_ext_req(req, hi_tci, OMCI_MT_TEST, ME_ANI_G, 1u, payload, 3);
 		if (omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) &&
+		    resp[10] == OMCI_RES_SUCCESS &&
 		    omci_pop_async_tx(&st, async, sizeof(async), &alen) &&
 		    pon_get_be16(&async[8]) == 15u)
 			e_anig_3b = true;
+
+		/* ANI-G Attr 10/14 live DDM GET cache invalidation (same TCI after rx_mdbm changes!) */
+		{
+			uint16_t ddm_tci = tcid++;
+			pon_put_be16(&payload[0], 0x0044u); /* Attr 10 (rx) + Attr 14 (tx) */
+			req_len = build_ext_req(req, ddm_tci, OMCI_MT_GET, ME_ANI_G, 1u, payload, 2);
+			bool d1 = omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) &&
+				  resp[10] == OMCI_RES_SUCCESS &&
+				  (int16_t)pon_get_be16(&resp[17]) == -10000 &&
+				  (int16_t)pon_get_be16(&resp[19]) == 1000;
+			st.ddm.rx_mdbm = -18000; /* -> -9000 */
+			bool d2 = omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) &&
+				  resp[10] == OMCI_RES_SUCCESS &&
+				  (int16_t)pon_get_be16(&resp[17]) == -9000;
+			e_anig_ddm = d1 && d2;
+		}
 
 		/* ONU-G self-test 0x07 -> [0x55] */
 		payload[0] = 0x07u;
@@ -1704,7 +1822,7 @@ static int run_selftest(struct daemon_ctx *d)
 			e_onug_t = true;
 	}
 
-	/* 3.8 Carrier / Vendor MEs & ME 287 hiding (350/351 hidden, 0xFFFA survives MIB Reset & hidden when non-LOID) */
+	/* 3.8 Carrier / Vendor MEs, Huawei MA5800 PM MEs & ME 287 hiding */
 	{
 		/* Verify 0xFFFA survived earlier Set(auth=1) across MIB Reset */
 		req_len = build_ext_req(req, tcid++, OMCI_MT_MIB_RESET, ME_ONU_DATA, 0, NULL, 0);
@@ -1714,7 +1832,7 @@ static int run_selftest(struct daemon_ctx *d)
 		bool fffa_survived = omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) &&
 				     resp[10] == OMCI_RES_SUCCESS && resp[17] == 0x01u;
 
-		/* Verify 0xFFF9, 0xFFB1, 247, 350, 351, 0xFF32, 0xFF42 */
+		/* Verify 0xFFF9, 0xFFB1, ZTE 247:0 Attr 3 (mask=0x2000!), 350, 373, 0xFF32 (+Set 0xf000), 0xFF42 */
 		pon_put_be16(&payload[0], 0x8000u);
 		req_len = build_ext_req(req, tcid++, OMCI_MT_GET, ME_CTC_EXT_CAP, 0, payload, 2);
 		bool ok_fff9 = omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) &&
@@ -1722,22 +1840,51 @@ static int run_selftest(struct daemon_ctx *d)
 		req_len = build_ext_req(req, tcid++, OMCI_MT_GET, ME_CUC_EXT_CAP, 0, payload, 2);
 		bool ok_ffb1 = omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) &&
 			       resp[10] == OMCI_RES_SUCCESS;
+		pon_put_be16(&payload[0], 0x2000u); /* ZTE XG-PON 10-14s deactivate check: ME 247:0 Attr 3! */
 		req_len = build_ext_req(req, tcid++, OMCI_MT_GET, ME_ZTE_PRIV_247, 0, payload, 2);
 		bool ok_247 = omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) &&
-			      resp[10] == OMCI_RES_SUCCESS;
+			      resp[10] == OMCI_RES_SUCCESS && pon_get_be16(&resp[11]) == 0x2000u;
+		pon_put_be16(&payload[0], 0x8000u);
 		req_len = build_ext_req(req, tcid++, OMCI_MT_GET, ME_HW_ONT_IMG_MODE, 0, payload, 2);
 		bool ok_350 = omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) &&
 			      resp[10] == OMCI_RES_SUCCESS;
-		req_len = build_ext_req(req, tcid++, OMCI_MT_CREATE, ME_HW_PRIV_FF32, 1u, NULL, 0);
-		bool ok_ff32 = omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) &&
+		pon_put_be16(&payload[0], 0x0004u); /* Huawei ME 373 Attr 14 */
+		req_len = build_ext_req(req, tcid++, OMCI_MT_GET, ME_HW_PRIV_373, 0, payload, 2);
+		bool ok_373 = omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) &&
+			      resp[10] == OMCI_RES_SUCCESS;
+		req_len = build_ext_req(req, tcid++, OMCI_MT_CREATE, ME_HW_PRIV_FF32, 0u, NULL, 0);
+		bool ok_ff32_c = omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) &&
+				 resp[10] == OMCI_RES_SUCCESS;
+		pon_put_be16(&payload[0], 0xF000u);
+		payload[2] = 1; payload[3] = 1; payload[4] = 1; payload[5] = 1;
+		req_len = build_ext_req(req, tcid++, OMCI_MT_SET, ME_HW_PRIV_FF32, 0u, payload, 6);
+		bool ok_ff32 = ok_ff32_c &&
+			       omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) &&
 			       resp[10] == OMCI_RES_SUCCESS;
 		req_len = build_ext_req(req, tcid++, OMCI_MT_CREATE, ME_HW_PRIV_FF42, 1u, NULL, 0);
 		bool ok_ff42 = omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) &&
 			       resp[10] == OMCI_RES_SUCCESS;
 
-		/* ME 287 MUST hide Huawei 350 & 351 */
+		/* Huawei MA5800 / OpenONU PM MEs: 341, 344, 345, 346, 425, 426, 453 */
+		static const uint16_t pm_list[] = { 341u, 344u, 345u, 346u, 425u, 426u, 453u };
+		size_t pi;
+		e_pm_mes = true;
+		for (pi = 0; pi < sizeof(pm_list) / sizeof(pm_list[0]); pi++) {
+			req_len = build_ext_req(req, tcid++, OMCI_MT_CREATE, pm_list[pi], 1u, NULL, 0);
+			if (!omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) ||
+			    resp[10] != OMCI_RES_SUCCESS)
+				e_pm_mes = false;
+			pon_put_be16(&payload[0], 0x2000u);
+			req_len = build_ext_req(req, tcid++, OMCI_MT_GET_CURRENT_DATA, pm_list[pi], 1u, payload, 2);
+			if (!omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen) ||
+			    resp[10] != OMCI_RES_SUCCESS)
+				e_pm_mes = false;
+		}
+
+		/* ME 287 MUST hide Huawei 350, 351 & 373 */
 		bool hide_350_351 = !me287_contains_class(&st, ME_HW_ONT_IMG_MODE) &&
 				    !me287_contains_class(&st, ME_HW_PM_351) &&
+				    !me287_contains_class(&st, ME_HW_PRIV_373) &&
 				    me287_contains_class(&st, ME_ONU_G);
 
 		/* Non-LOID config MUST hide 0xFFFA (return 0x04 UNKNOWN_ME & omit from ME 287) */
@@ -1753,8 +1900,25 @@ static int run_selftest(struct daemon_ctx *d)
 				 !me287_contains_class(&sn_only, ME_CTC_LOID_ALT);
 		omci_destroy(&sn_only);
 
+		/* Verify omcc_version hex & decimal parsing + ONU-G Reboot rate limiter (3 per 10min) */
+		uint8_t ov1 = 0, ov2 = 0, ov3 = 0;
+		bool omcc_ok = parse_omcc_version("0xb4", &ov1) && ov1 == 0xB4u &&
+			       parse_omcc_version("160", &ov2) && ov2 == 0xA0u &&
+			       parse_omcc_version("180", &ov3) && ov3 == 0xB4u;
+		req_len = build_ext_req(req, tcid++, OMCI_MT_REBOOT, ME_ONU_G, 0, NULL, 0);
+		omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen);
+		bool rb1 = (resp[10] == OMCI_RES_SUCCESS && st.pending_pon_bounce && st.reboot_events == 1u);
+		st.pending_pon_bounce = false;
+		omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen);
+		st.pending_pon_bounce = false;
+		omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen);
+		st.pending_pon_bounce = false;
+		/* 4th reboot within 10min must be rate-limited (no pending_pon_bounce!) */
+		omci_process_frame(&st, req, req_len, resp, sizeof(resp), &rlen);
+		e_reboot = omcc_ok && rb1 && !st.pending_pon_bounce && st.reboot_events == 3u;
+
 		e_carrier = fffa_survived && ok_fff9 && ok_ffb1 && ok_247 &&
-			    ok_350 && ok_ff32 && ok_ff42 && hide_fffa;
+			    ok_350 && ok_373 && ok_ff32 && ok_ff42 && hide_fffa;
 		e_me287 = hide_350_351 && hide_fffa;
 	}
 
@@ -1849,7 +2013,7 @@ static int run_selftest(struct daemon_ctx *d)
 	bool oam_pass = selftest_oam_suite(&o_disc, &o_fe, &o_hw_loid, &o_nak,
 					   &o_3set, &o_quiet, &o_c7_01, &o_c7_05,
 					   &o_c7_0c, &o_c7_21, &o_churn, &o_dba,
-					   &o_e7, &o_hyb);
+					   &o_e7, &o_hyb, &o_setok_stall);
 
 	/* 6. Kernel /dev/bcm6856_omci loopback (48B + Extended 0x0B) if present */
 	if (access(d->omci_dev_path, F_OK) == 0 && access(SYSFS_OMCI_LOOPBACK, F_OK) == 0) {
@@ -1934,7 +2098,8 @@ static int run_selftest(struct daemon_ctx *d)
 			 t_loid && t_crc && t_get_ovf && t_tbl_next && t_prio && t_retx;
 	bool ext_pass = e_get_ord && e_up_eof && e_hw280 && e_hw268 &&
 			e_me47_79 && e_me272 && e_me171 && e_anig_1b &&
-			e_anig_3b && e_onug_t && e_carrier && e_me287 && e_dp;
+			e_anig_3b && e_anig_ddm && e_onug_t && e_carrier &&
+			e_pm_mes && e_me287 && e_dp && e_reboot;
 	bool overall = cr.passed && mock_pass && ext_pass && me332_pass && oam_pass &&
 		       (!lb_exec || lb_pass) && (!oam_lb_exec || oam_lb_pass);
 
@@ -1980,10 +2145,13 @@ static int run_selftest(struct daemon_ctx *d)
 	       "    \"me171_table_ops\": %s,\n"
 	       "    \"ani_g_test_1b\": %s,\n"
 	       "    \"ani_g_test_huawei_3b\": %s,\n"
+	       "    \"ani_g_live_ddm_get\": %s,\n"
 	       "    \"onu_g_test\": %s,\n"
 	       "    \"carrier_vendor_mes\": %s,\n"
+	       "    \"huawei_pm_mes\": %s,\n"
 	       "    \"me287_hiding\": %s,\n"
-	       "    \"datapath_solver\": %s\n"
+	       "    \"datapath_solver\": %s,\n"
+	       "    \"onu_g_reboot_guard\": %s\n"
 	       "  },\n"
 	       "  \"me332_security\": {\n"
 	       "    \"passed\": %s,\n"
@@ -2013,7 +2181,8 @@ static int run_selftest(struct daemon_ctx *d)
 	       "    \"churning_0x09\": %s,\n"
 	       "    \"dba_0x0a\": %s,\n"
 	       "    \"huawei_e7_auth\": %s,\n"
-	       "    \"huawei_hybrid_set\": %s\n"
+	       "    \"huawei_hybrid_set\": %s,\n"
+	       "    \"ctc_setok_and_loid_stall\": %s\n"
 	       "  },\n"
 	       "  \"kernel_loopback\": {\n"
 	       "    \"executed\": %s,\n"
@@ -2064,10 +2233,13 @@ static int run_selftest(struct daemon_ctx *d)
 	       e_me171 ? "true" : "false",
 	       e_anig_1b ? "true" : "false",
 	       e_anig_3b ? "true" : "false",
+	       e_anig_ddm ? "true" : "false",
 	       e_onug_t ? "true" : "false",
 	       e_carrier ? "true" : "false",
+	       e_pm_mes ? "true" : "false",
 	       e_me287 ? "true" : "false",
 	       e_dp ? "true" : "false",
+	       e_reboot ? "true" : "false",
 	       me332_pass ? "true" : "false",
 	       m_cmac ? "true" : "false",
 	       m_hmac ? "true" : "false",
@@ -2094,6 +2266,7 @@ static int run_selftest(struct daemon_ctx *d)
 	       o_dba ? "true" : "false",
 	       o_e7 ? "true" : "false",
 	       o_hyb ? "true" : "false",
+	       o_setok_stall ? "true" : "false",
 	       lb_exec ? "true" : "false",
 	       lb_pass ? "true" : "false",
 	       lb_exec ? "false" : "true",
@@ -2295,6 +2468,8 @@ static int run_daemon(struct daemon_ctx *d)
 								omci_next_open = now + 1000ULL;
 							}
 						}
+						/* Install derived ME 332 PLOAM_IK strictly AFTER sending Set Response! */
+						(void)omci_flush_pending_hw_keys(&d->omci);
 						/* Drain queued async AVCs / Alarms / TestResults */
 						while (omci_fd >= 0 &&
 						       omci_pop_async_tx(&d->omci, tx, sizeof(tx), &tx_len)) {
@@ -2360,7 +2535,7 @@ static int run_daemon(struct daemon_ctx *d)
 			now = mono_time_ms();
 		}
 
-		/* OAM periodic 1s keepalive / 5s lost_link / 5s mac_quiet fallback */
+		/* OAM periodic 1s keepalive / 5s lost_link / 5s mac_quiet / LOID-stall recovery */
 		if (oam_tick(&d->oam, now, tx, sizeof(tx), &tx_len) && tx_len > 0 && oam_fd >= 0) {
 			ssize_t nw = write(oam_fd, tx, tx_len);
 			if (nw < 0 && errno != EAGAIN && errno != EINTR && errno != ENETDOWN) {
@@ -2370,6 +2545,26 @@ static int run_daemon(struct daemon_ctx *d)
 				oam_next_open = now + 1000ULL;
 			}
 		}
+
+		/* Safe rate-limited PON-link-only bounce after OLT ONU-G Reboot (never hard-reboots Linux!) */
+		if (d->omci.pending_pon_bounce && now >= d->omci.pon_bounce_at_ms) {
+			struct timespec bts = { .tv_sec = 0, .tv_nsec = 200000000L };
+			d->omci.pending_pon_bounce = false;
+			omci_flush_retx_cache(&d->omci);
+			(void)write_sysfs_str(SYSFS_PON_ENABLED, "0\n");
+			nanosleep(&bts, NULL);
+			(void)write_sysfs_str(SYSFS_PON_ENABLED, "1\n");
+			log_event_cb(d, "info", "omci_pon_bounce",
+				     "Completed safe PON-link-only re-registration after OLT Reboot");
+		}
+
+		/* EPON soft deregister from CTC 0xC9/0x0001 ResetONU or bounded LOID-stall recovery */
+		if (oam_consume_dereg_request(&d->oam)) {
+			(void)write_sysfs_str(SYSFS_EPON_DEREGISTER, "0\n");
+			log_event_cb(d, "info", "oam_epon_deregister",
+				     "Issued EPON soft deregister via /sys/kernel/bcm6856_pon/epon_deregister");
+		}
+
 		sync_service_ready_sysfs(d, &last_svc_ready);
 
 		if (status_dirty && (now - last_status_write >= STATUS_DEBOUNCE_MS)) {
@@ -2483,9 +2678,9 @@ int main(int argc, char **argv)
 		} else if (strcmp(argv[i], "--swver") == 0 && i + 1 < argc) {
 			copy_str_safe(cfg.swver, sizeof(cfg.swver), argv[++i]);
 		} else if (strcmp(argv[i], "--omcc") == 0 && i + 1 < argc) {
-			unsigned long v = strtoul(argv[++i], NULL, 0);
-			if (v >= 0x80u && v <= 0xB4u)
-				cfg.omcc_version = (uint8_t)v;
+			uint8_t omcc = 0;
+			if (parse_omcc_version(argv[++i], &omcc))
+				cfg.omcc_version = omcc;
 		} else if (strcmp(argv[i], "--loid") == 0 && i + 1 < argc) {
 			copy_str_safe(cfg.loid, sizeof(cfg.loid), argv[++i]);
 		} else if (strcmp(argv[i], "--loid-pass") == 0 && i + 1 < argc) {

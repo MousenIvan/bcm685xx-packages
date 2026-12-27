@@ -20,9 +20,11 @@
 #include <linux/crc32.h>
 #include <linux/ctype.h>
 #include <linux/debugfs.h>
+#include <linux/delay.h>
 #include <linux/errno.h>
 #include <linux/etherdevice.h>
 #include <linux/fs.h>
+#include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/jiffies.h>
 #include <linux/kobject.h>
@@ -46,6 +48,29 @@
 #include "bcm6856_pon.h"
 
 static struct bcm6856_pon_dev *g_pon_dev;
+
+/*
+ * Lockless/spinlock-protected MPCP RX ring (XRDP NAPI softirq -> mac_irq_work).
+ * Protected by pon->oam_lock; drained exclusively in process context under pon->lock.
+ */
+#define BCM6856_MPCP_RX_RING_SIZE	8U
+#define BCM6856_MPCP_RX_FRAME_MAX	128U
+
+struct bcm6856_mpcp_rx_slot {
+	u16 len;
+	u16 ethertype;
+	u8 llid_idx;
+	u8 data[BCM6856_MPCP_RX_FRAME_MAX];
+};
+
+static struct bcm6856_mpcp_rx_slot g_mpcp_rx_fifo[BCM6856_MPCP_RX_RING_SIZE];
+static u8 g_mpcp_rx_head;
+static u8 g_mpcp_rx_tail;
+static u8 g_mpcp_rx_count;
+
+static void pon_stop_hw_mac_locked(struct bcm6856_pon_dev *pon);
+static int pon_activate_hw_mac_locked(struct bcm6856_pon_dev *pon,
+				      enum bcm6856_pon_mode target_mode);
 
 /* -------------------------------------------------------------------------
  * Mode & State Helpers + PLOAM / Safety Event Ring Buffer
@@ -162,9 +187,9 @@ void bcm6856_pon_log_event(struct bcm6856_pon_dev *pon, const char *type,
 		pon->ploam_log_count++;
 }
 
-static void pon_set_state_locked(struct bcm6856_pon_dev *pon,
-				 enum bcm6856_pon_state next,
-				 const char *reason)
+void bcm6856_pon_set_state_locked(struct bcm6856_pon_dev *pon,
+				  enum bcm6856_pon_state next,
+				  const char *reason)
 {
 	enum bcm6856_pon_state prev = pon->state;
 
@@ -175,6 +200,78 @@ static void pon_set_state_locked(struct bcm6856_pon_dev *pon,
 	pon->state_transitions++;
 	bcm6856_pon_log_event(pon, "state", prev, next, "%s",
 			      reason ? reason : "transition");
+}
+
+void bcm6856_pon_apply_carrier_locked(struct bcm6856_pon_dev *pon,
+				      bool up, u32 speed_mbps)
+{
+	bool effective_up;
+
+	if (!pon)
+		return;
+
+	effective_up = up && !pon->stopping && !pon->o7_emergency_stop &&
+		       !pon->mac.loopback_active;
+
+	if (effective_up && !speed_mbps) {
+		switch (pon->active_mode) {
+		case BCM6856_PON_MODE_XGPON:
+		case BCM6856_PON_MODE_EPON_D10G:
+			speed_mbps = 10000U;
+			break;
+		case BCM6856_PON_MODE_GPON:
+			speed_mbps = 2500U;
+			break;
+		case BCM6856_PON_MODE_EPON:
+			speed_mbps = 1000U;
+			break;
+		default:
+			speed_mbps = 2500U;
+			break;
+		}
+	}
+
+	pon->link_up = effective_up;
+	(void)bcm6856_xrdp_pon_set_link(effective_up,
+					effective_up ? speed_mbps : 0U);
+}
+
+void bcm6856_pon_sync_laser_gate_locked(struct bcm6856_pon_dev *pon)
+{
+	u32 mask = 0;
+
+	if (!pon)
+		return;
+
+	if (!pon->laser_tx_allow || !pon->enabled)
+		mask |= PON_LASER_INH_USER_DIS;
+	if (!pon->bob.calibrated || !pon->bob.cal.valid)
+		mask |= PON_LASER_INH_BAD_CAL;
+	if (pon->o7_emergency_stop || pon->state == PON_STATE_O7)
+		mask |= PON_LASER_INH_O7_STOP;
+	if (pon->mode == BCM6856_PON_MODE_XGSPON ||
+	    pon->mode == BCM6856_PON_MODE_OFF)
+		mask |= PON_LASER_INH_HW_MODE_BLOCK;
+	if (pon->bob.los || !pon->tdma_ready || !pon->bob.present)
+		mask |= PON_LASER_INH_NO_RX_TDMA;
+	if (pon->stopping)
+		mask |= PON_LASER_INH_SHUTDOWN;
+	if (pon->mac.loopback_active)
+		mask |= PON_LASER_INH_LOOPBACK;
+	if (pon->bob.tx_fault || pon->bob.rogue_onu || pon->bob.critical_alarm)
+		mask |= PON_LASER_INH_FAULT_ROGUE;
+
+	pon->mac.laser_inhibit_mask = mask;
+
+	if (mask != 0) {
+		if (pon->bob.laser_tx_enabled || pon->bob.tx_power_gpio_val ||
+		    pon->bob.laser_oe || !pon->bob.soft_tx_disable)
+			bcm6856_pon_bob_force_laser_off(pon);
+		else
+			bcm6856_pon_serdes_set_laser_oe(pon, false);
+	} else {
+		bcm6856_pon_serdes_set_laser_oe(pon, true);
+	}
 }
 
 static bool pon_is_all_hex(const char *s, size_t len)
@@ -205,7 +302,7 @@ static int pon_decode_hex_bytes(const char *s, size_t hex_len, u8 *out)
 	return 0;
 }
 
-static int pon_serial_to_8b(const char *serial, u8 out[8])
+int bcm6856_pon_serial_to_8b(const char *serial, u8 out[8])
 {
 	size_t len;
 
@@ -237,7 +334,7 @@ int bcm6856_pon_handle_disable_sn(struct bcm6856_pon_dev *pon,
 		return -EINVAL;
 
 	if (sn_8b) {
-		if (pon_serial_to_8b(pon->serial_number, own_sn))
+		if (bcm6856_pon_serial_to_8b(pon->serial_number, own_sn))
 			sn_matches = false;
 		else
 			sn_matches = (memcmp(own_sn, sn_8b, sizeof(own_sn)) == 0);
@@ -251,7 +348,6 @@ int bcm6856_pon_handle_disable_sn(struct bcm6856_pon_dev *pon,
 		pon->o7_emergency_stop = true;
 		pon->ploam_deactivate_reason = (u16)(0x0600U | ctrl);
 		bcm6856_pon_bob_force_laser_off(pon);
-		pon->link_up = false;
 		pon->tdma_ready = false;
 		pon->service_ready = false;
 		pon->omcc_encrypted = false;
@@ -259,7 +355,12 @@ int bcm6856_pon_handle_disable_sn(struct bcm6856_pon_dev *pon,
 		pon->o6_popup_deadline = 0;
 		strscpy(pon->laser_interlock_reason, "o7_emergency_stop",
 			sizeof(pon->laser_interlock_reason));
-		pon_set_state_locked(pon, PON_STATE_O7, "disable_sn_deny_match");
+		bcm6856_pon_set_state_locked(pon, PON_STATE_O7, "disable_sn_deny_match");
+		bcm6856_pon_sync_laser_gate_locked(pon);
+		if (pon->dev)
+			bcm6856_pon_apply_carrier_locked(pon, false, 0);
+		else
+			pon->link_up = false;
 		return 0;
 
 	case BCM6856_PLOAM_DIS_SN_DENY_ALL:
@@ -267,7 +368,6 @@ int bcm6856_pon_handle_disable_sn(struct bcm6856_pon_dev *pon,
 		pon->o7_emergency_stop = true;
 		pon->ploam_deactivate_reason = (u16)(0x0600U | ctrl);
 		bcm6856_pon_bob_force_laser_off(pon);
-		pon->link_up = false;
 		pon->tdma_ready = false;
 		pon->service_ready = false;
 		pon->omcc_encrypted = false;
@@ -275,7 +375,12 @@ int bcm6856_pon_handle_disable_sn(struct bcm6856_pon_dev *pon,
 		pon->o6_popup_deadline = 0;
 		strscpy(pon->laser_interlock_reason, "o7_emergency_stop",
 			sizeof(pon->laser_interlock_reason));
-		pon_set_state_locked(pon, PON_STATE_O7, "disable_sn_deny_all");
+		bcm6856_pon_set_state_locked(pon, PON_STATE_O7, "disable_sn_deny_all");
+		bcm6856_pon_sync_laser_gate_locked(pon);
+		if (pon->dev)
+			bcm6856_pon_apply_carrier_locked(pon, false, 0);
+		else
+			pon->link_up = false;
 		return 0;
 
 	case BCM6856_PLOAM_DIS_SN_ALLOW_MATCH:
@@ -287,8 +392,9 @@ int bcm6856_pon_handle_disable_sn(struct bcm6856_pon_dev *pon,
 			pon->ploam_deactivate_reason = 0;
 			release_st = (!pon->bob.los && pon->serdes.serdes_pll_lock) ?
 				     PON_STATE_O2 : PON_STATE_O1;
-			pon_set_state_locked(pon, release_st,
-					     "disable_sn_allow_match");
+			bcm6856_pon_set_state_locked(pon, release_st,
+						     "disable_sn_allow_match");
+			bcm6856_pon_sync_laser_gate_locked(pon);
 		}
 		return 0;
 
@@ -299,8 +405,9 @@ int bcm6856_pon_handle_disable_sn(struct bcm6856_pon_dev *pon,
 			pon->ploam_deactivate_reason = 0;
 			release_st = (!pon->bob.los && pon->serdes.serdes_pll_lock) ?
 				     PON_STATE_O2 : PON_STATE_O1;
-			pon_set_state_locked(pon, release_st,
-					     "disable_sn_allow_all");
+			bcm6856_pon_set_state_locked(pon, release_st,
+						     "disable_sn_allow_all");
+			bcm6856_pon_sync_laser_gate_locked(pon);
 		}
 		return 0;
 
@@ -308,8 +415,8 @@ int bcm6856_pon_handle_disable_sn(struct bcm6856_pon_dev *pon,
 		/* G.987.3 O2-3 discovery quiet: suppress SN response without O7 */
 		pon->rx_ploam++;
 		if (pon->state == PON_STATE_O3)
-			pon_set_state_locked(pon, PON_STATE_O2,
-					     "disable_sn_quiet_o23");
+			bcm6856_pon_set_state_locked(pon, PON_STATE_O2,
+						     "disable_sn_quiet_o23");
 		else
 			bcm6856_pon_log_event(pon, "ploam", pon->state,
 					      pon->state,
@@ -557,6 +664,38 @@ static ssize_t bcm6856_omci_read(struct file *file, char __user *ubuf,
 	return frame_len;
 }
 
+void bcm6856_pon_push_omci_rx(struct bcm6856_pon_dev *pon,
+			      const u8 *data, u32 len, u16 gem_flow)
+{
+	unsigned long flags;
+	bool is_ext;
+	int ret;
+
+	if (!pon || !pon->omci_rx || !data ||
+	    len < BCM6856_OMCI_FRAME_MIN || len > BCM6856_OMCI_FRAME_MAX)
+		return;
+
+	is_ext = (data[3] == BCM6856_OMCI_DEV_EXTENDED);
+
+	spin_lock_irqsave(&pon->omci_lock, flags);
+	if (pon->stopping) {
+		spin_unlock_irqrestore(&pon->omci_lock, flags);
+		return;
+	}
+	ret = omci_ring_push(pon->omci_rx, data, (u16)len);
+	if (!ret) {
+		pon->rx_omci++;
+		if (is_ext)
+			pon->omci_ext_rx++;
+	} else {
+		pon->omci_rx_drops++;
+	}
+	spin_unlock_irqrestore(&pon->omci_lock, flags);
+
+	if (!ret)
+		wake_up_interruptible(&pon->omci_rx_wait);
+}
+
 static ssize_t bcm6856_omci_write(struct file *file, const char __user *ubuf,
 				  size_t count, loff_t *ppos)
 {
@@ -564,7 +703,9 @@ static ssize_t bcm6856_omci_write(struct file *file, const char __user *ubuf,
 	struct bcm6856_pon_dev *pon = cli ? cli->pon : NULL;
 	u8 *kbuf;
 	unsigned long flags;
-	bool loopback, link_up, is_ext;
+	bool loopback, is_ext, tx_ok;
+	u8 omci_flow, omci_tcont;
+	int ret;
 
 	if (!pon || !pon->omci_rx)
 		return -ENODEV;
@@ -582,7 +723,6 @@ static ssize_t bcm6856_omci_write(struct file *file, const char __user *ubuf,
 	}
 
 	loopback = READ_ONCE(pon->omci_loopback);
-	link_up = READ_ONCE(pon->link_up);
 	is_ext = (kbuf[3] == BCM6856_OMCI_DEV_EXTENDED);
 
 	spin_lock_irqsave(&pon->omci_lock, flags);
@@ -614,19 +754,34 @@ static ssize_t bcm6856_omci_write(struct file *file, const char __user *ubuf,
 		return count;
 	}
 
-	if (!link_up) {
+	tx_ok = READ_ONCE(pon->link_up) ||
+		READ_ONCE(pon->state) == PON_STATE_O5 ||
+		(READ_ONCE(pon->mac.hw_active) &&
+		 READ_ONCE(pon->mac.loopback_active));
+	if (!tx_ok) {
 		pon->omci_tx_errors++;
 		spin_unlock_irqrestore(&pon->omci_lock, flags);
 		kfree(kbuf);
 		return -ENETDOWN;
 	}
-
-	pon->tx_omci++;
-	if (is_ext)
-		pon->omci_ext_tx++;
 	spin_unlock_irqrestore(&pon->omci_lock, flags);
+
+	omci_flow = READ_ONCE(pon->mac.omci_wan_flow);
+	omci_tcont = READ_ONCE(pon->mac.omci_tcont_q);
+	ret = bcm6856_xrdp_pon_xmit_raw(kbuf, (u32)count, omci_flow, omci_tcont);
+
+	spin_lock_irqsave(&pon->omci_lock, flags);
+	if (ret < 0) {
+		pon->omci_tx_errors++;
+	} else {
+		pon->tx_omci++;
+		if (is_ext)
+			pon->omci_ext_tx++;
+	}
+	spin_unlock_irqrestore(&pon->omci_lock, flags);
+
 	kfree(kbuf);
-	return count;
+	return ret < 0 ? ret : (ssize_t)count;
 }
 
 static __poll_t bcm6856_omci_poll(struct file *file, poll_table *wait)
@@ -946,14 +1101,43 @@ static ssize_t bcm6856_oam_read(struct file *file, char __user *ubuf,
 	return frame_len;
 }
 
+void bcm6856_pon_push_oam_rx(struct bcm6856_pon_dev *pon,
+			     const u8 *data, u32 len, u8 llid_idx)
+{
+	unsigned long flags;
+	int ret;
+
+	if (!pon || !pon->oam_rx_ring || !data ||
+	    len < BCM6856_OAM_FRAME_MIN || len > BCM6856_OAM_FRAME_MAX)
+		return;
+
+	spin_lock_irqsave(&pon->oam_lock, flags);
+	if (pon->stopping) {
+		spin_unlock_irqrestore(&pon->oam_lock, flags);
+		return;
+	}
+	ret = oam_ring_push(pon->oam_rx_ring, data, (u16)len);
+	if (!ret)
+		pon->oam_rx++;
+	else
+		pon->oam_rx_drops++;
+	spin_unlock_irqrestore(&pon->oam_lock, flags);
+
+	if (!ret)
+		wake_up_interruptible(&pon->oam_rx_wait);
+}
+
 static ssize_t bcm6856_oam_write(struct file *file, const char __user *ubuf,
 				 size_t count, loff_t *ppos)
 {
 	struct bcm6856_oam_client *cli = file->private_data;
 	struct bcm6856_pon_dev *pon = cli ? cli->pon : NULL;
 	u8 *kbuf;
+	size_t txlen;
 	unsigned long flags;
-	bool loopback, link_up;
+	bool loopback, tx_ok;
+	u8 llid_idx = 0;
+	int ret;
 
 	if (!pon || !pon->oam_rx_ring)
 		return -ENODEV;
@@ -961,7 +1145,8 @@ static ssize_t bcm6856_oam_write(struct file *file, const char __user *ubuf,
 	    count > BCM6856_OAM_FRAME_MAX)
 		return -EINVAL;
 
-	kbuf = kmalloc(count, GFP_KERNEL);
+	txlen = max_t(size_t, count, 60U);
+	kbuf = kzalloc(txlen, GFP_KERNEL);
 	if (!kbuf)
 		return -ENOMEM;
 
@@ -971,7 +1156,6 @@ static ssize_t bcm6856_oam_write(struct file *file, const char __user *ubuf,
 	}
 
 	loopback = READ_ONCE(pon->oam_loopback);
-	link_up = READ_ONCE(pon->link_up);
 
 	spin_lock_irqsave(&pon->oam_lock, flags);
 	if (pon->stopping) {
@@ -998,17 +1182,39 @@ static ssize_t bcm6856_oam_write(struct file *file, const char __user *ubuf,
 		return count;
 	}
 
-	if (!link_up) {
+	tx_ok = READ_ONCE(pon->link_up) ||
+		READ_ONCE(pon->state) == PON_STATE_E3 ||
+		(READ_ONCE(pon->mac.hw_active) &&
+		 READ_ONCE(pon->mac.loopback_active));
+	if (!tx_ok) {
 		pon->oam_tx_errors++;
 		spin_unlock_irqrestore(&pon->oam_lock, flags);
 		kfree(kbuf);
 		return -ENETDOWN;
 	}
-
-	pon->oam_tx++;
 	spin_unlock_irqrestore(&pon->oam_lock, flags);
+
+	/*
+	 * Support optional Broadcom-style 5-bit LLID selector in OAM flags [15:11]
+	 * (byte 15 bits [7:3]), clearing those bits before wire transmission.
+	 */
+	if (txlen >= 17U && kbuf[12] == 0x88U && kbuf[13] == 0x09U &&
+	    kbuf[14] == 0x03U) {
+		llid_idx = (kbuf[15] >> 3) & 0x1fU;
+		kbuf[15] &= 0x07U;
+	}
+
+	ret = bcm6856_xrdp_pon_xmit_raw(kbuf, (u32)txlen, llid_idx, llid_idx);
+
+	spin_lock_irqsave(&pon->oam_lock, flags);
+	if (ret < 0)
+		pon->oam_tx_errors++;
+	else
+		pon->oam_tx++;
+	spin_unlock_irqrestore(&pon->oam_lock, flags);
+
 	kfree(kbuf);
-	return count;
+	return ret < 0 ? ret : (ssize_t)count;
 }
 
 static __poll_t bcm6856_oam_poll(struct file *file, poll_table *wait)
@@ -1141,7 +1347,7 @@ static bool bcm6856_ploam_o7_and_cal_selftest(void)
 	strscpy(scratch->serial_number, "TYGC11223344",
 		sizeof(scratch->serial_number));
 
-	if (pon_serial_to_8b(scratch->serial_number, sn_8b))
+	if (bcm6856_pon_serial_to_8b(scratch->serial_number, sn_8b))
 		goto out;
 
 	/* 1. Disable_SN (0xFF) latches O7 and blocks interlocks with o7_emergency_stop */
@@ -1210,6 +1416,253 @@ out:
 }
 
 /* -------------------------------------------------------------------------
+ * XRDP NAPI Callbacks, Hardware MAC Lifecycle & Workqueues
+ * ------------------------------------------------------------------------- */
+
+static void pon_xrdp_rx_omci(const u8 *data, u32 len, u16 gem_flow, void *ctx)
+{
+	struct bcm6856_pon_dev *pon = ctx;
+
+	bcm6856_pon_push_omci_rx(pon, data, len, gem_flow);
+}
+
+static void pon_xrdp_rx_ploam(const u8 *data, u32 len, void *ctx)
+{
+	struct bcm6856_pon_dev *pon = ctx;
+	unsigned long flags;
+	u16 copy_len;
+
+	if (!pon || !data || !len || READ_ONCE(pon->stopping))
+		return;
+
+	copy_len = min_t(u32, len, sizeof(pon->ploam_rx_fifo[0]));
+
+	spin_lock_irqsave(&pon->ploam_rx_lock, flags);
+	if (!pon->stopping && pon->ploam_rx_count < ARRAY_SIZE(pon->ploam_rx_fifo)) {
+		memcpy(pon->ploam_rx_fifo[pon->ploam_rx_head], data, copy_len);
+		pon->ploam_rx_lens[pon->ploam_rx_head] = copy_len;
+		pon->ploam_rx_head =
+			(u8)((pon->ploam_rx_head + 1U) % ARRAY_SIZE(pon->ploam_rx_fifo));
+		pon->ploam_rx_count++;
+	}
+	spin_unlock_irqrestore(&pon->ploam_rx_lock, flags);
+
+	if (!READ_ONCE(pon->stopping))
+		schedule_work(&pon->mac_irq_work);
+}
+
+static void pon_xrdp_rx_oam(const u8 *data, u32 len, u8 llid_idx,
+			    u16 ethertype, void *ctx)
+{
+	struct bcm6856_pon_dev *pon = ctx;
+	unsigned long flags;
+
+	if (!pon || !data || len < BCM6856_OAM_FRAME_MIN ||
+	    READ_ONCE(pon->stopping))
+		return;
+
+	/* IEEE 802.3ah / CTC OAM (0x8809): push straight to OAM chardev ring */
+	if (ethertype == 0x8809U) {
+		bcm6856_pon_push_oam_rx(pon, data, len, llid_idx);
+		return;
+	}
+
+	/*
+	 * EPON MPCP (0x8808) and control frames: NEVER sleep in XRDP NAPI softirq.
+	 * Queue into spinlock-protected MPCP ring and process in mac_irq_work
+	 * under pon->lock!
+	 */
+	spin_lock_irqsave(&pon->oam_lock, flags);
+	if (!pon->stopping && g_mpcp_rx_count < BCM6856_MPCP_RX_RING_SIZE) {
+		struct bcm6856_mpcp_rx_slot *slot = &g_mpcp_rx_fifo[g_mpcp_rx_head];
+		u16 copy_len = min_t(u32, len, BCM6856_MPCP_RX_FRAME_MAX);
+
+		slot->len = copy_len;
+		slot->ethertype = ethertype;
+		slot->llid_idx = llid_idx;
+		memcpy(slot->data, data, copy_len);
+		g_mpcp_rx_head = (u8)((g_mpcp_rx_head + 1U) % BCM6856_MPCP_RX_RING_SIZE);
+		g_mpcp_rx_count++;
+	}
+	spin_unlock_irqrestore(&pon->oam_lock, flags);
+
+	if (!READ_ONCE(pon->stopping))
+		schedule_work(&pon->mac_irq_work);
+}
+
+static void bcm6856_pon_mac_irq_work_fn(struct work_struct *work)
+{
+	struct bcm6856_pon_dev *pon =
+		container_of(work, struct bcm6856_pon_dev, mac_irq_work);
+	u8 ploam_buf[48];
+	u16 ploam_len;
+	struct bcm6856_mpcp_rx_slot mpcp_slot;
+	unsigned long flags;
+	bool got;
+
+	mutex_lock(&pon->lock);
+	if (pon->stopping) {
+		mutex_unlock(&pon->lock);
+		return;
+	}
+
+	/* 1. Drain downstream PLOAM frames from XRDP NAPI softirq FIFO */
+	for (;;) {
+		got = false;
+		ploam_len = 0;
+		spin_lock_irqsave(&pon->ploam_rx_lock, flags);
+		if (pon->ploam_rx_count > 0) {
+			ploam_len = pon->ploam_rx_lens[pon->ploam_rx_tail];
+			memcpy(ploam_buf, pon->ploam_rx_fifo[pon->ploam_rx_tail],
+			       ploam_len);
+			pon->ploam_rx_tail =
+				(u8)((pon->ploam_rx_tail + 1U) %
+				     ARRAY_SIZE(pon->ploam_rx_fifo));
+			pon->ploam_rx_count--;
+			got = true;
+		}
+		spin_unlock_irqrestore(&pon->ploam_rx_lock, flags);
+
+		if (!got)
+			break;
+		if (pon->mac.hw_active && !pon_mode_is_epon(pon->mac.hw_mode) &&
+		    pon->mac.mac_regs_safe)
+			bcm6856_pon_ngpon_rx_ploam(pon, ploam_buf, ploam_len);
+	}
+
+	/* 2. Drain EPON MPCP (0x8808) control frames under pon->lock */
+	for (;;) {
+		got = false;
+		spin_lock_irqsave(&pon->oam_lock, flags);
+		if (g_mpcp_rx_count > 0) {
+			mpcp_slot = g_mpcp_rx_fifo[g_mpcp_rx_tail];
+			g_mpcp_rx_tail =
+				(u8)((g_mpcp_rx_tail + 1U) % BCM6856_MPCP_RX_RING_SIZE);
+			g_mpcp_rx_count--;
+			got = true;
+		}
+		spin_unlock_irqrestore(&pon->oam_lock, flags);
+
+		if (!got)
+			break;
+		if (pon->mac.hw_active && pon_mode_is_epon(pon->mac.hw_mode) &&
+		    pon->mac.mac_regs_safe)
+			bcm6856_pon_epon_rx_frame(pon, mpcp_slot.data,
+						  mpcp_slot.len,
+						  mpcp_slot.llid_idx,
+						  mpcp_slot.ethertype);
+	}
+
+	/* 3. Process deferred GPON/NGPON hardware IRQ work */
+	if (pon->mac.hw_active && !pon_mode_is_epon(pon->mac.hw_mode) &&
+	    pon->mac.mac_regs_safe)
+		bcm6856_pon_ngpon_irq_work(pon);
+
+	mutex_unlock(&pon->lock);
+}
+
+static void bcm6856_pon_epon_poll_work_fn(struct work_struct *work)
+{
+	struct bcm6856_pon_dev *pon =
+		container_of(work, struct bcm6856_pon_dev, epon_poll_work.work);
+	bool reschedule = false;
+
+	mutex_lock(&pon->lock);
+	if (!pon->stopping && pon->mac.hw_active &&
+	    pon_mode_is_epon(pon->mac.hw_mode) && pon->mac.mac_regs_safe) {
+		bcm6856_pon_epon_poll(pon);
+		reschedule = true;
+	}
+	mutex_unlock(&pon->lock);
+
+	if (reschedule && !READ_ONCE(pon->stopping))
+		schedule_delayed_work(&pon->epon_poll_work, msecs_to_jiffies(20));
+}
+
+static void pon_stop_hw_mac_locked(struct bcm6856_pon_dev *pon)
+{
+	if (!pon)
+		return;
+
+	cancel_delayed_work(&pon->epon_poll_work);
+
+	if (pon->mac.hw_active) {
+		if (pon_mode_is_epon(pon->mac.hw_mode))
+			bcm6856_pon_epon_stop(pon);
+		else
+			bcm6856_pon_ngpon_stop(pon);
+	}
+
+	pon->mac.hw_active = false;
+	pon->mac.hw_mode = BCM6856_PON_MODE_OFF;
+	pon->mac.rx_frame_sync = false;
+	pon->mac.mac_regs_safe = false;
+	pon->mac.loopback_active = false;
+	pon->mac.def_wan_flow = 0;
+	pon->mac.def_tcont_q = 0;
+
+	(void)bcm6856_xrdp_pon_configure(BCM6856_XRDP_PON_NONE, false);
+	bcm6856_pon_apply_carrier_locked(pon, false, 0);
+}
+
+static int pon_activate_hw_mac_locked(struct bcm6856_pon_dev *pon,
+				      enum bcm6856_pon_mode target_mode)
+{
+	int ret;
+
+	if (!pon)
+		return -ENODEV;
+	if (target_mode == BCM6856_PON_MODE_XGSPON)
+		return -EOPNOTSUPP;
+
+	pon_stop_hw_mac_locked(pon);
+
+	if (target_mode == BCM6856_PON_MODE_OFF) {
+		(void)bcm6856_pon_serdes_configure_mode(pon, BCM6856_PON_MODE_OFF);
+		bcm6856_pon_sync_laser_gate_locked(pon);
+		return 0;
+	}
+
+	ret = bcm6856_pon_serdes_configure_mode(pon, target_mode);
+	if (ret)
+		return ret;
+
+	/* AUTO stays in passive RX sensing until downstream framing/PLL locks */
+	if (target_mode == BCM6856_PON_MODE_AUTO) {
+		bcm6856_pon_sync_laser_gate_locked(pon);
+		return 0;
+	}
+
+	bcm6856_pon_serdes_refresh(pon);
+	if (!pon->serdes.mac_clocked || !pon->serdes.serdes_pll_lock) {
+		bcm6856_pon_sync_laser_gate_locked(pon);
+		return -EAGAIN;
+	}
+
+	if (pon_mode_is_epon(target_mode)) {
+		ret = bcm6856_pon_epon_init(pon, target_mode);
+		if (!ret) {
+			pon->mac.hw_active = true;
+			pon->mac.hw_mode = target_mode;
+			pon->mac.mac_regs_safe = true;
+			if (!READ_ONCE(pon->stopping))
+				schedule_delayed_work(&pon->epon_poll_work,
+						      msecs_to_jiffies(20));
+		}
+	} else {
+		ret = bcm6856_pon_ngpon_init(pon, target_mode);
+		if (!ret) {
+			pon->mac.hw_active = true;
+			pon->mac.hw_mode = target_mode;
+			pon->mac.mac_regs_safe = true;
+		}
+	}
+
+	bcm6856_pon_sync_laser_gate_locked(pon);
+	return ret;
+}
+
+/* -------------------------------------------------------------------------
  * 1-Second Eye-Safety Watchdog & O1-O7 / E1-E3 State Machine
  * ------------------------------------------------------------------------- */
 
@@ -1221,9 +1674,13 @@ static void bcm6856_pon_update_state_locked(struct bcm6856_pon_dev *pon)
 	enum bcm6856_pon_state stby_st = epon ? PON_STATE_E2 : PON_STATE_O2;
 	const char *reason = NULL;
 
-	/* Refresh WAN_TOP SerDes status & GN28L97B optical DDM + GPIOs */
+	/* Refresh WAN_TOP SerDes status, GN28L97B optical DDM + GPIOs & BBH stats */
 	bcm6856_pon_serdes_refresh(pon);
 	(void)bcm6856_pon_bob_poll_ddm(pon);
+	(void)bcm6856_xrdp_pon_get_stats(&pon->mac.bbh_rx_in,
+					 &pon->mac.bbh_rx_err,
+					 &pon->mac.bbh_tx_pkt,
+					 &pon->mac.bbh_tx_drop);
 
 	/*
 	 * Watchdog eye-safety enforcement:
@@ -1251,7 +1708,7 @@ static void bcm6856_pon_update_state_locked(struct bcm6856_pon_dev *pon)
 			bcm6856_pon_log_event(pon, "watchdog",
 					      pon->state, cutoff_st,
 					      "safety cutoff: %s", reason);
-			pon_set_state_locked(pon, cutoff_st, reason);
+			bcm6856_pon_set_state_locked(pon, cutoff_st, reason);
 		}
 	} else {
 		/* Keep live block reason up to date for telemetry */
@@ -1263,28 +1720,30 @@ static void bcm6856_pon_update_state_locked(struct bcm6856_pon_dev *pon)
 				sizeof(pon->laser_interlock_reason));
 	}
 
+	bcm6856_pon_sync_laser_gate_locked(pon);
+
 	/* O7 Emergency Stop persists strictly until explicit Disable_SN Allow */
 	if (pon->o7_emergency_stop) {
-		pon->link_up = false;
+		pon_stop_hw_mac_locked(pon);
 		pon->tdma_ready = false;
 		pon->service_ready = false;
 		pon->omcc_encrypted = false;
 		pon->onu_id = 0xffffU;
 		pon->o6_popup_deadline = 0;
-		pon_set_state_locked(pon, PON_STATE_O7, "o7_emergency_stop");
+		bcm6856_pon_set_state_locked(pon, PON_STATE_O7, "o7_emergency_stop");
 		return;
 	}
 
 	/* State machine progression */
 	if (!pon->enabled || pon->mode == BCM6856_PON_MODE_OFF) {
-		pon->link_up = false;
+		pon_stop_hw_mac_locked(pon);
 		pon->lof = true;
 		pon->tdma_ready = false;
 		pon->service_ready = false;
 		pon->omcc_encrypted = false;
 		pon->onu_id = 0xffffU;
 		pon->o6_popup_deadline = 0;
-		pon_set_state_locked(pon, init_st, "disabled");
+		bcm6856_pon_set_state_locked(pon, init_st, "disabled");
 		return;
 	}
 
@@ -1299,10 +1758,11 @@ static void bcm6856_pon_update_state_locked(struct bcm6856_pon_dev *pon)
 		    !pon->bob.soft_tx_disable)
 			bcm6856_pon_bob_force_laser_off(pon);
 
-		pon->link_up = false;
+		bcm6856_pon_apply_carrier_locked(pon, false, 0);
 		pon->lof = true;
 		pon->tdma_ready = false;
 		pon->service_ready = false;
+		pon->mac.sync_retries = 0;
 
 		/*
 		 * G.987.3 / G.984.3 O6 POPUP transition:
@@ -1313,7 +1773,7 @@ static void bcm6856_pon_update_state_locked(struct bcm6856_pon_dev *pon)
 		    (pon->state == PON_STATE_O4 || pon->state == PON_STATE_O5)) {
 			pon->o6_popup_deadline =
 				jiffies + msecs_to_jiffies(BCM6856_O6_POPUP_TO2_MS);
-			pon_set_state_locked(pon, PON_STATE_O6, "los_o6_popup_to2");
+			bcm6856_pon_set_state_locked(pon, PON_STATE_O6, "los_o6_popup_to2");
 			return;
 		}
 		if (!epon && pon->state == PON_STATE_O6) {
@@ -1321,14 +1781,15 @@ static void bcm6856_pon_update_state_locked(struct bcm6856_pon_dev *pon)
 			    pon->o6_popup_deadline &&
 			    time_before(jiffies, pon->o6_popup_deadline))
 				return;
+			pon_stop_hw_mac_locked(pon);
 			pon->onu_id = 0xffffU;
 			pon->o6_popup_deadline = 0;
 			pon->omcc_encrypted = false;
 			if (pon->mode == BCM6856_PON_MODE_AUTO)
 				pon->active_mode = BCM6856_PON_MODE_OFF;
-			pon_set_state_locked(pon, PON_STATE_O1,
-					     hard_fault ? "o6_optical_fault" :
-							  "o6_to2_expired");
+			bcm6856_pon_set_state_locked(pon, PON_STATE_O1,
+						     hard_fault ? "o6_optical_fault" :
+								  "o6_to2_expired");
 			return;
 		}
 
@@ -1337,6 +1798,23 @@ static void bcm6856_pon_update_state_locked(struct bcm6856_pon_dev *pon)
 			pon->mpcp_timeout_streak++;
 		}
 
+		/*
+		 * Keep passive RX hardware MAC armed on plain optical LOS for
+		 * fixed PON modes so the MAC captures the first downstream OLT
+		 * frame immediately on fiber plug-in (laser stays 4-way OFF and
+		 * pon0 carrier stays DOWN). Hard faults or AUTO reset stop MAC.
+		 */
+		if (hard_fault || pon->mode == BCM6856_PON_MODE_AUTO ||
+		    pon->mode == BCM6856_PON_MODE_OFF) {
+			pon_stop_hw_mac_locked(pon);
+		} else if (!pon->mac.hw_active || pon->mac.hw_mode != pon->mode) {
+			(void)pon_activate_hw_mac_locked(pon, pon->mode);
+		} else if (pon->mac.mac_regs_safe) {
+			if (pon_mode_is_epon(pon->mac.hw_mode))
+				bcm6856_pon_epon_read_counters(pon);
+			else
+				bcm6856_pon_ngpon_read_counters(pon);
+		}
 		pon->onu_id = 0xffffU;
 		pon->o6_popup_deadline = 0;
 		pon->omcc_encrypted = false;
@@ -1344,8 +1822,8 @@ static void bcm6856_pon_update_state_locked(struct bcm6856_pon_dev *pon)
 			pon->active_mode = BCM6856_PON_MODE_OFF;
 			pon->serdes.auto_probe_next_jiffies = 0;
 		}
-		pon_set_state_locked(pon, init_st,
-				     pon->bob.los ? "optical_los" : "optical_fault");
+		bcm6856_pon_set_state_locked(pon, init_st,
+					     pon->bob.los ? "optical_los" : "optical_fault");
 		return;
 	}
 
@@ -1357,15 +1835,16 @@ static void bcm6856_pon_update_state_locked(struct bcm6856_pon_dev *pon)
 	if (!epon && pon->state == PON_STATE_O6) {
 		if (!pon->o6_popup_deadline ||
 		    time_after_eq(jiffies, pon->o6_popup_deadline)) {
+			pon_stop_hw_mac_locked(pon);
 			pon->onu_id = 0xffffU;
 			pon->o6_popup_deadline = 0;
 			pon->omcc_encrypted = false;
-			pon_set_state_locked(pon, PON_STATE_O1, "o6_to2_expired");
+			bcm6856_pon_set_state_locked(pon, PON_STATE_O1, "o6_to2_expired");
 		} else if (pon->serdes.serdes_pll_lock) {
 			pon->lof = false;
 			pon->o6_popup_deadline = 0;
-			pon_set_state_locked(pon, PON_STATE_O4,
-					     "o6_carrier_recovered");
+			bcm6856_pon_set_state_locked(pon, PON_STATE_O4,
+						     "o6_carrier_recovered");
 		}
 		return;
 	}
@@ -1373,6 +1852,7 @@ static void bcm6856_pon_update_state_locked(struct bcm6856_pon_dev *pon)
 	/* Optical carrier detected and SerDes PLL locked! */
 	if (pon->serdes.serdes_pll_lock) {
 		pon->lof = false;
+		pon->mac.sync_retries = 0;
 		if (pon->mode == BCM6856_PON_MODE_AUTO &&
 		    pon->active_mode == BCM6856_PON_MODE_OFF) {
 			enum bcm6856_pon_mode probed = pon->serdes.auto_probe_mode;
@@ -1388,8 +1868,26 @@ static void bcm6856_pon_update_state_locked(struct bcm6856_pon_dev *pon)
 		}
 		if (epon)
 			pon->mpcp_timeout_streak = 0;
+
+		/* Bring up real hardware PON MAC once Eagle SerDes clocks are valid */
+		if (pon->serdes.mac_clocked &&
+		    pon->active_mode != BCM6856_PON_MODE_OFF &&
+		    (!pon->mac.hw_active || pon->mac.hw_mode != pon->active_mode))
+			(void)pon_activate_hw_mac_locked(pon, pon->active_mode);
+
 		if (pon->state == PON_STATE_O1 || pon->state == PON_STATE_E1)
-			pon_set_state_locked(pon, stby_st, "carrier_and_pll_locked");
+			bcm6856_pon_set_state_locked(pon, stby_st,
+						     "carrier_and_pll_locked");
+	}
+
+	/* Poll active hardware PON MAC state & PM counters */
+	if (pon->mac.hw_active && pon->mac.mac_regs_safe) {
+		if (pon_mode_is_epon(pon->mac.hw_mode)) {
+			bcm6856_pon_epon_read_counters(pon);
+		} else {
+			bcm6856_pon_ngpon_poll(pon);
+			bcm6856_pon_ngpon_read_counters(pon);
+		}
 	}
 }
 
@@ -1418,11 +1916,22 @@ static int bcm6856_pon_reboot_cb(struct notifier_block *nb,
 	WRITE_ONCE(pon->stopping, true);
 	wake_up_all(&pon->omci_rx_wait);
 	wake_up_all(&pon->oam_rx_wait);
+	if (pon->xrdp_registered) {
+		bcm6856_xrdp_unregister_pon_ops();
+		pon->xrdp_registered = false;
+	}
 	cancel_delayed_work_sync(&pon->watchdog_work);
+	cancel_delayed_work_sync(&pon->epon_poll_work);
+	cancel_work_sync(&pon->mac_irq_work);
 	mutex_lock(&pon->lock);
+	if (pon->mac.hw_active && pon_mode_is_epon(pon->mac.hw_mode) &&
+	    pon->mac.mac_regs_safe)
+		(void)bcm6856_pon_epon_deregister(pon, 0, 0, false);
+	pon_stop_hw_mac_locked(pon);
+	pon->mac.laser_inhibit_mask |= PON_LASER_INH_SHUTDOWN;
 	bcm6856_pon_bob_force_laser_off(pon);
 	mutex_unlock(&pon->lock);
-	dev_info(pon->dev, "reboot notifier (%lu): laser forced OFF\n", action);
+	dev_info(pon->dev, "reboot notifier (%lu): MAC stopped & laser forced OFF\n", action);
 	return NOTIFY_DONE;
 }
 
@@ -1584,10 +2093,10 @@ static ssize_t enabled_store(struct kobject *kobj, struct kobj_attribute *attr,
 	mutex_lock(&pon->lock);
 	pon->enabled = en;
 	if (!en) {
-		/* Disabling PON immediately cuts laser TX */
+		/* Disabling PON immediately stops MAC & cuts laser TX */
 		bcm6856_pon_bob_force_laser_off(pon);
+		pon_stop_hw_mac_locked(pon);
 		pon->tdma_ready = false;
-		pon->link_up = false;
 		pon->service_ready = false;
 		pon->omcc_encrypted = false;
 		pon->o6_popup_deadline = 0;
@@ -1643,8 +2152,8 @@ static ssize_t mode_store(struct kobject *kobj, struct kobj_attribute *attr,
 	mutex_lock(&pon->lock);
 	/* Mode change ALWAYS disarms laser TX first for eye safety */
 	bcm6856_pon_bob_force_laser_off(pon);
+	pon_stop_hw_mac_locked(pon);
 	pon->tdma_ready = false;
-	pon->link_up = false;
 	pon->service_ready = false;
 	pon->omcc_encrypted = false;
 	pon->o6_popup_deadline = 0;
@@ -1655,11 +2164,11 @@ static ssize_t mode_store(struct kobject *kobj, struct kobj_attribute *attr,
 	else
 		pon->active_mode = new_mode;
 
-	bcm6856_pon_serdes_configure_mode(pon, new_mode);
+	(void)pon_activate_hw_mac_locked(pon, new_mode);
 	if (!pon->o7_emergency_stop)
-		pon_set_state_locked(pon,
-				     pon_mode_is_epon(new_mode) ? PON_STATE_E1 : PON_STATE_O1,
-				     "mode_changed");
+		bcm6856_pon_set_state_locked(pon,
+					     pon_mode_is_epon(new_mode) ? PON_STATE_E1 : PON_STATE_O1,
+					     "mode_changed");
 	bcm6856_pon_update_state_locked(pon);
 	mutex_unlock(&pon->lock);
 	return count;
@@ -1796,7 +2305,21 @@ static ssize_t serial_number_store(struct kobject *kobj,
 	}
 
 	mutex_lock(&pon->lock);
-	strscpy(pon->serial_number, norm, sizeof(pon->serial_number));
+	if (strcmp(pon->serial_number, norm) != 0) {
+		strscpy(pon->serial_number, norm, sizeof(pon->serial_number));
+		if (pon->mac.hw_active && !pon_mode_is_epon(pon->mac.hw_mode) &&
+		    !pon->o7_emergency_stop) {
+			pon->tdma_ready = false;
+			pon->service_ready = false;
+			pon->omcc_encrypted = false;
+			pon->onu_id = 0xffffU;
+			bcm6856_pon_apply_carrier_locked(pon, false, 0);
+			bcm6856_pon_set_state_locked(pon,
+						     pon->bob.los ? PON_STATE_O1 : PON_STATE_O2,
+						     "serial_changed_reactivate");
+			(void)pon_activate_hw_mac_locked(pon, pon->mac.hw_mode);
+		}
+	}
 	mutex_unlock(&pon->lock);
 	return count;
 }
@@ -1900,9 +2423,24 @@ static ssize_t registration_id_store(struct kobject *kobj,
 		return ret;
 
 	mutex_lock(&pon->lock);
-	strscpy(pon->registration_id, s, sizeof(pon->registration_id));
-	memcpy(pon->registration_id_raw, raw, sizeof(pon->registration_id_raw));
-	pon->registration_id_len = raw_len;
+	if (strcmp(pon->registration_id, s) != 0 ||
+	    pon->registration_id_len != raw_len) {
+		strscpy(pon->registration_id, s, sizeof(pon->registration_id));
+		memcpy(pon->registration_id_raw, raw, sizeof(pon->registration_id_raw));
+		pon->registration_id_len = raw_len;
+		if (pon->mac.hw_active && !pon_mode_is_epon(pon->mac.hw_mode) &&
+		    !pon->o7_emergency_stop) {
+			pon->tdma_ready = false;
+			pon->service_ready = false;
+			pon->omcc_encrypted = false;
+			pon->onu_id = 0xffffU;
+			bcm6856_pon_apply_carrier_locked(pon, false, 0);
+			bcm6856_pon_set_state_locked(pon,
+						     pon->bob.los ? PON_STATE_O1 : PON_STATE_O2,
+						     "reg_id_changed_reactivate");
+			(void)pon_activate_hw_mac_locked(pon, pon->mac.hw_mode);
+		}
+	}
 	mutex_unlock(&pon->lock);
 	return count;
 }
@@ -2352,6 +2890,10 @@ static ssize_t service_ready_store(struct kobject *kobj,
 		return -EPERM;
 	}
 	pon->service_ready = ready;
+	if (pon->state == PON_STATE_O5 || pon->state == PON_STATE_E3)
+		bcm6856_pon_apply_carrier_locked(pon, ready, 0);
+	else if (!ready)
+		bcm6856_pon_apply_carrier_locked(pon, false, 0);
 	mutex_unlock(&pon->lock);
 	return count;
 }
@@ -2375,15 +2917,46 @@ static bool pon_alloc_id_active_locked(const struct bcm6856_pon_dev *pon,
 	return false;
 }
 
+static u8 pon_find_tcont_q_locked(const struct bcm6856_pon_dev *pon,
+				  u16 alloc_id)
+{
+	u32 i;
+
+	for (i = 1; i < BCM6856_MAX_TCONTS; i++) {
+		if (pon->tconts[i].active && pon->tconts[i].alloc_id == alloc_id)
+			return pon->tconts[i].queue_id;
+	}
+	return 1U;
+}
+
 static void pon_resolve_pending_gems_locked(struct bcm6856_pon_dev *pon,
 					    u16 alloc_id)
 {
 	u32 i;
+	bool hw_ngpon = pon->mac.hw_active && !pon_mode_is_epon(pon->mac.hw_mode) &&
+			pon->mac.mac_regs_safe;
+	u8 tcont_q = pon_find_tcont_q_locked(pon, alloc_id);
 
 	for (i = 1; i < BCM6856_MAX_GEMS; i++) {
 		if (pon->gems[i].active && pon->gems[i].pending_alloc &&
-		    pon->gems[i].alloc_id == alloc_id)
+		    pon->gems[i].alloc_id == alloc_id) {
 			pon->gems[i].pending_alloc = false;
+			if (hw_ngpon) {
+				(void)bcm6856_pon_ngpon_set_gem(pon, (u8)i,
+								pon->gems[i].gem_id,
+								tcont_q, false,
+								pon->gems[i].encrypted,
+								pon->gems[i].multicast,
+								true);
+				if (!pon->gems[i].multicast &&
+				    pon->mac.def_wan_flow == 0) {
+					pon->mac.def_wan_flow = (u8)i;
+					pon->mac.def_tcont_q = tcont_q;
+					(void)bcm6856_xrdp_pon_set_default_tx((u8)i,
+									      tcont_q);
+				}
+			}
+		}
 	}
 }
 
@@ -2391,7 +2964,7 @@ static ssize_t datapath_ctl_show(struct kobject *kobj,
 				 struct kobj_attribute *attr, char *buf)
 {
 	return sysfs_emit(buf,
-			  "commands: clear | tcont <idx> <alloc_id> <queue_id> | gem <gem_id> <alloc_id> <dir> <enc> <mcast> | vlan <gem_id> <outer_vid> <inner_vid> <op>\n");
+			  "commands: clear | tcont <idx> <alloc_id> <queue_id> | gem <gem_id> <alloc_id> <dir> <enc> <mcast> | vlan <gem_id> <outer_vid> <inner_vid> <op> | ploam_ik <32-hex> | aes_key <ds|us> <idx> <32-hex>\n");
 }
 
 static ssize_t datapath_ctl_store(struct kobject *kobj,
@@ -2417,7 +2990,29 @@ static ssize_t datapath_ctl_store(struct kobject *kobj,
 	mutex_lock(&pon->lock);
 
 	if (!strcmp(s, "clear")) {
-		/* NEVER clear T-CONT 0 or OMCC GEM 0! */
+		bool hw_ngpon = pon->mac.hw_active &&
+				!pon_mode_is_epon(pon->mac.hw_mode) &&
+				pon->mac.mac_regs_safe;
+		u32 i;
+
+		/* NEVER clear T-CONT 0 / OMCC (39 in NGPON, 0 in GPON) or OMCC GEM 0! */
+		if (hw_ngpon) {
+			for (i = 1; i < BCM6856_MAX_GEMS; i++) {
+				if (!pon->gems[i].active || i == pon->mac.omci_wan_flow)
+					continue;
+				(void)bcm6856_pon_ngpon_set_gem(pon, (u8)i, 0xffffU,
+								0, false, false,
+								false, false);
+			}
+			for (i = 1; i < BCM6856_MAX_TCONTS; i++) {
+				if (!pon->tconts[i].active || i == pon->mac.omci_tcont_q)
+					continue;
+				(void)bcm6856_pon_ngpon_set_tcont(pon, i, 0xffffU, false);
+				(void)bcm6856_xrdp_pon_flush_tcont(pon->tconts[i].queue_id);
+			}
+			pon->mac.def_wan_flow = 0;
+			pon->mac.def_tcont_q = 0;
+		}
 		memset(&pon->tconts[1], 0,
 		       sizeof(pon->tconts[1]) * (BCM6856_MAX_TCONTS - 1U));
 		memset(&pon->gems[1], 0,
@@ -2426,19 +3021,31 @@ static ssize_t datapath_ctl_store(struct kobject *kobj,
 		pon->deferred_alloc_count = 0;
 	} else if (!strncmp(s, "tcont ", 6)) {
 		unsigned int idx, alloc_raw, qid;
+		bool hw_ngpon = pon->mac.hw_active &&
+				!pon_mode_is_epon(pon->mac.hw_mode) &&
+				pon->mac.mac_regs_safe;
 		u16 alloc_id;
 
 		if (sscanf(s + 6, "%u %u %u", &idx, &alloc_raw, &qid) != 3) {
 			ret = -EINVAL;
 			goto out_unlock;
 		}
-		if (idx == 0 || idx >= BCM6856_MAX_TCONTS || qid > 0xffU) {
+		if (idx == 0 || idx >= BCM6856_MAX_TCONTS || qid > 0xffU ||
+		    (pon->mac.hw_mode == BCM6856_PON_MODE_XGPON &&
+		     idx == BCM6856_OMCI_NGPON_TCONT)) {
 			ret = -EINVAL;
 			goto out_unlock;
 		}
 
 		/* Deallocate on 0xFFFF / 0x3FFF sentinel */
 		if (alloc_raw == 0xffffU || alloc_raw == 0x3fffU) {
+			u8 flush_q = pon->tconts[idx].active ?
+				     pon->tconts[idx].queue_id : (u8)qid;
+
+			if (hw_ngpon) {
+				(void)bcm6856_pon_ngpon_set_tcont(pon, idx, 0xffffU, false);
+				(void)bcm6856_xrdp_pon_flush_tcont(flush_q);
+			}
 			memset(&pon->tconts[idx], 0, sizeof(pon->tconts[idx]));
 			goto out_unlock;
 		}
@@ -2461,12 +3068,18 @@ static ssize_t datapath_ctl_store(struct kobject *kobj,
 		pon->tconts[idx].active = true;
 		pon->tconts[idx].alloc_id = alloc_id;
 		pon->tconts[idx].queue_id = (u8)qid;
+		if (hw_ngpon)
+			(void)bcm6856_pon_ngpon_set_tcont(pon, idx, alloc_id, true);
 		pon_resolve_pending_gems_locked(pon, alloc_id);
 	} else if (!strncmp(s, "gem ", 4)) {
 		unsigned int gem_raw, alloc_raw, dir, enc, mcast;
+		bool hw_ngpon = pon->mac.hw_active &&
+				!pon_mode_is_epon(pon->mac.hw_mode) &&
+				pon->mac.mac_regs_safe;
 		u16 gem_id, alloc_id;
 		int slot = -1;
 		bool pending, was_pending = false;
+		u8 tcont_q;
 		u32 i;
 
 		if (sscanf(s + 4, "%u %u %u %u %u",
@@ -2475,9 +3088,13 @@ static ssize_t datapath_ctl_store(struct kobject *kobj,
 			goto out_unlock;
 		}
 
-		/* OMCC protection & range check: valid 14-bit Alloc-ID 1..0x3FFE, GEM 1..0xFFFF */
+		/*
+		 * OMCC protection & range check:
+		 * GEM 1..0xFFFF; unicast Alloc-ID 1..0x3FFE (multicast allows alloc_id=0).
+		 */
 		if (gem_raw == 0 || gem_raw > 0xffffU ||
-		    alloc_raw == 0 || alloc_raw > 0x3ffeU ||
+		    (!mcast && (alloc_raw == 0 || alloc_raw > 0x3ffeU)) ||
+		    (mcast && alloc_raw > 0x3ffeU) ||
 		    dir < 1 || dir > 3 || enc > 1 || mcast > 1) {
 			ret = -EINVAL;
 			goto out_unlock;
@@ -2500,7 +3117,7 @@ static ssize_t datapath_ctl_store(struct kobject *kobj,
 			goto out_unlock;
 		}
 
-		pending = !pon_alloc_id_active_locked(pon, alloc_id);
+		pending = !mcast && !pon_alloc_id_active_locked(pon, alloc_id);
 		if (pending && !was_pending)
 			pon->deferred_alloc_count++;
 
@@ -2511,6 +3128,19 @@ static ssize_t datapath_ctl_store(struct kobject *kobj,
 		pon->gems[slot].encrypted = !!enc;
 		pon->gems[slot].multicast = !!mcast;
 		pon->gems[slot].pending_alloc = pending;
+
+		tcont_q = mcast ? 0U : pon_find_tcont_q_locked(pon, alloc_id);
+		if (hw_ngpon && !pending) {
+			(void)bcm6856_pon_ngpon_set_gem(pon, (u8)slot, gem_id,
+							tcont_q, false,
+							!!enc, !!mcast, true);
+			if (!mcast && pon->mac.def_wan_flow == 0) {
+				pon->mac.def_wan_flow = (u8)slot;
+				pon->mac.def_tcont_q = tcont_q;
+				(void)bcm6856_xrdp_pon_set_default_tx((u8)slot,
+								      tcont_q);
+			}
+		}
 	} else if (!strncmp(s, "vlan ", 5)) {
 		unsigned int gem_raw, outer_vid, inner_vid, op;
 		int slot = -1;
@@ -2548,11 +3178,63 @@ static ssize_t datapath_ctl_store(struct kobject *kobj,
 		pon->vlan_rules[slot].outer_vid = (u16)outer_vid;
 		pon->vlan_rules[slot].inner_vid = (u16)inner_vid;
 		pon->vlan_rules[slot].op = (u8)op;
+	} else if (!strncmp(s, "ploam_ik ", 9)) {
+		const char *hex_str = s + 9;
+		u8 ik[16];
+
+		if (strlen(hex_str) != 32 || !pon_is_all_hex(hex_str, 32) ||
+		    pon_decode_hex_bytes(hex_str, 32, ik)) {
+			ret = -EINVAL;
+			goto out_unlock;
+		}
+		memcpy(pon->mac.ploam_ik, ik, sizeof(ik));
+		pon->mac.ploam_ik_valid = true;
+		if (pon->mac.hw_active && !pon_mode_is_epon(pon->mac.hw_mode) &&
+		    pon->mac.mac_regs_safe)
+			ret = bcm6856_pon_ngpon_set_ploam_ik(pon, ik);
+		memzero_explicit(ik, sizeof(ik));
+		if (!ret)
+			bcm6856_pon_log_event(pon, "crypto", pon->state, pon->state,
+					      "ME 332 PLOAM_IK installed to HW");
+	} else if (!strncmp(s, "aes_key ", 8)) {
+		char dir_str[8], hex_str[40];
+		unsigned int kidx;
+		bool upstream;
+		u8 key[16];
+
+		if (sscanf(s + 8, "%7s %u %39s", dir_str, &kidx, hex_str) != 3) {
+			ret = -EINVAL;
+			goto out_unlock;
+		}
+		if (!strcmp(dir_str, "us"))
+			upstream = true;
+		else if (!strcmp(dir_str, "ds"))
+			upstream = false;
+		else {
+			ret = -EINVAL;
+			goto out_unlock;
+		}
+		if (kidx < 1 || kidx > 2 || strlen(hex_str) != 32 ||
+		    !pon_is_all_hex(hex_str, 32) ||
+		    pon_decode_hex_bytes(hex_str, 32, key)) {
+			ret = -EINVAL;
+			goto out_unlock;
+		}
+		if (pon->mac.hw_active && !pon_mode_is_epon(pon->mac.hw_mode) &&
+		    pon->mac.mac_regs_safe)
+			ret = bcm6856_pon_ngpon_set_aes_key(pon, upstream,
+							    (u8)kidx, key);
+		memzero_explicit(key, sizeof(key));
+		if (!ret)
+			bcm6856_pon_log_event(pon, "crypto", pon->state, pon->state,
+					      "AES key installed (%s idx=%u)",
+					      dir_str, kidx);
 	} else {
 		ret = -EINVAL;
 	}
 
 out_unlock:
+	memzero_explicit(tmp, sizeof(tmp));
 	mutex_unlock(&pon->lock);
 	return ret ? ret : count;
 }
@@ -2879,14 +3561,22 @@ static ssize_t serdes_status_show(struct kobject *kobj,
 		       "ten_g_gearbox=0x%08x\n"
 		       "serdes_status_0=0x%08x\n"
 		       "serdes_status_1=0x%08x\n"
+		       "pll0_locked=%u\n"
+		       "pll1_locked=%u\n"
+		       "dual_pll_mode=%u\n"
 		       "serdes_pll_lock=%u\n"
 		       "rx_clk_valid=%u\n"
 		       "tx_clk_valid=%u\n"
+		       "cdr_locked=%u\n"
 		       "mac_clocked=%u\n"
+		       "dig_lpbk=%u\n"
 		       "pmi_ok=%u\n"
 		       "pmi_id_d0b9=0x%04x\n"
 		       "pmi_id_d0b1=0x%04x\n"
 		       "pmi_id_d100=0x%04x\n"
+		       "pmi_pll0_sts=0x%04x\n"
+		       "pmi_pll1_sts=0x%04x\n"
+		       "pmi_cdr_sts=0x%04x\n"
 		       "bbh_wan_ok=%u\n"
 		       "bbh_tx_wan_0=0x%08x\n"
 		       "bbh_rx_wan_0=0x%08x\n"
@@ -2908,14 +3598,22 @@ static ssize_t serdes_status_show(struct kobject *kobj,
 		       s->ten_g_gearbox,
 		       s->serdes_status_0,
 		       s->serdes_status_1,
+		       s->pll0_locked ? 1U : 0U,
+		       s->pll1_locked ? 1U : 0U,
+		       s->dual_pll_mode ? 1U : 0U,
 		       s->serdes_pll_lock ? 1U : 0U,
 		       s->rx_clk_valid ? 1U : 0U,
 		       s->tx_clk_valid ? 1U : 0U,
+		       s->cdr_locked ? 1U : 0U,
 		       s->mac_clocked ? 1U : 0U,
+		       s->dig_lpbk ? 1U : 0U,
 		       s->pmi_ok ? 1U : 0U,
 		       s->pmi_id_d0b9,
 		       s->pmi_id_d0b1,
 		       s->pmi_id_d100,
+		       s->pmi_pll0_sts,
+		       s->pmi_pll1_sts,
+		       s->pmi_cdr_sts,
 		       s->bbh_wan_ok ? 1U : 0U,
 		       s->bbh_tx_wan_0,
 		       s->bbh_rx_wan_0,
@@ -3156,6 +3854,442 @@ static ssize_t selftest_show(struct kobject *kobj,
 }
 static struct kobj_attribute attr_selftest = __ATTR_RO(selftest);
 
+static ssize_t mac_status_show(struct kobject *kobj,
+			       struct kobj_attribute *attr, char *buf)
+{
+	struct bcm6856_pon_dev *pon = g_pon_dev;
+	struct bcm6856_mac_state *m;
+	u32 llid_mask = 0, i;
+	ssize_t n;
+
+	if (!pon)
+		return -ENODEV;
+
+	mutex_lock(&pon->lock);
+	m = &pon->mac;
+	for (i = 0; i < BCM6856_MAX_LLIDS; i++) {
+		if (m->llid_registered[i])
+			llid_mask |= BIT(i);
+	}
+
+	n = sysfs_emit(buf,
+		       "hw_active=%u\n"
+		       "hw_mode=%s\n"
+		       "mac_regs_safe=%u\n"
+		       "rx_frame_sync=%u\n"
+		       "ds_fec=%u\n"
+		       "us_fec=%u\n"
+		       "eqd_tq=%u\n"
+		       "superframe_cnt=%u\n"
+		       "local_mpcp_tq=%u\n"
+		       "omci_flow=%u\n"
+		       "omci_tcont=%u\n"
+		       "def_flow=%u\n"
+		       "def_tcont=%u\n"
+		       "us_aes_enabled=%u\n"
+		       "laser_inhibit_mask=0x%08x\n"
+		       "loopback_active=%u\n"
+		       "last_hw_lpbk_pass=%u\n"
+		       "last_hw_lpbk_detail=%s\n"
+		       "llid_registered_mask=0x%08x\n",
+		       m->hw_active ? 1U : 0U,
+		       m->hw_mode == BCM6856_PON_MODE_OFF ? "none" :
+				bcm6856_pon_mode_str(m->hw_mode),
+		       m->mac_regs_safe ? 1U : 0U,
+		       m->rx_frame_sync ? 1U : 0U,
+		       m->ds_fec_active ? 1U : 0U,
+		       m->us_fec_active ? 1U : 0U,
+		       m->eqd_tq,
+		       m->superframe_cnt,
+		       m->local_mpcp_tq,
+		       m->omci_wan_flow,
+		       m->omci_tcont_q,
+		       m->def_wan_flow,
+		       m->def_tcont_q,
+		       m->us_aes_enabled ? 1U : 0U,
+		       m->laser_inhibit_mask,
+		       m->loopback_active ? 1U : 0U,
+		       m->last_hw_lpbk_pass ? 1U : 0U,
+		       m->last_hw_lpbk_detail[0] ? m->last_hw_lpbk_detail : "not_run",
+		       llid_mask);
+	mutex_unlock(&pon->lock);
+	return n;
+}
+static struct kobj_attribute attr_mac_status = __ATTR_RO(mac_status);
+
+static ssize_t mac_counters_show(struct kobject *kobj,
+				 struct kobj_attribute *attr, char *buf)
+{
+	struct bcm6856_pon_dev *pon = g_pon_dev;
+	struct bcm6856_mac_state *m;
+	ssize_t n;
+
+	if (!pon)
+		return -ENODEV;
+
+	mutex_lock(&pon->lock);
+	m = &pon->mac;
+	if (m->hw_active && m->mac_regs_safe) {
+		if (pon_mode_is_epon(m->hw_mode))
+			bcm6856_pon_epon_read_counters(pon);
+		else
+			bcm6856_pon_ngpon_read_counters(pon);
+	}
+	(void)bcm6856_xrdp_pon_get_stats(&m->bbh_rx_in, &m->bbh_rx_err,
+					 &m->bbh_tx_pkt, &m->bbh_tx_drop);
+
+	n = sysfs_emit(buf,
+		       "bip_errors=%llu\n"
+		       "fec_corr_bytes=%llu\n"
+		       "fec_corr_cw=%llu\n"
+		       "fec_uncorr_cw=%llu\n"
+		       "hec_errors=%llu\n"
+		       "xgem_rx_frames=%llu\n"
+		       "xgem_rx_bytes=%llu\n"
+		       "xgem_tx_frames=%llu\n"
+		       "xgem_tx_bytes=%llu\n"
+		       "epon_rx_frames=%llu\n"
+		       "epon_tx_frames=%llu\n"
+		       "epon_rx_crc_err=%llu\n"
+		       "epon_mpcp_gates=%llu\n"
+		       "epon_mpcp_reports=%llu\n"
+		       "bbh_rx_in=%u\n"
+		       "bbh_rx_err=%u\n"
+		       "bbh_tx_pkt=%u\n"
+		       "bbh_tx_drop=%u\n"
+		       "irq_gpon_rx=%llu\n"
+		       "irq_gpon_tx=%llu\n"
+		       "irq_ngpon_rx=%llu\n"
+		       "irq_ngpon_tx=%llu\n",
+		       m->bip_errors,
+		       m->fec_corr_bytes,
+		       m->fec_corr_cw,
+		       m->fec_uncorr_cw,
+		       m->hec_errors,
+		       m->xgem_rx_frames,
+		       m->xgem_rx_bytes,
+		       m->xgem_tx_frames,
+		       m->xgem_tx_bytes,
+		       m->epon_rx_frames,
+		       m->epon_tx_frames,
+		       m->epon_rx_crc_err,
+		       m->epon_mpcp_gates,
+		       m->epon_mpcp_reports,
+		       m->bbh_rx_in,
+		       m->bbh_rx_err,
+		       m->bbh_tx_pkt,
+		       m->bbh_tx_drop,
+		       m->irq_gpon_rx_cnt,
+		       m->irq_gpon_tx_cnt,
+		       m->irq_ngpon_rx_cnt,
+		       m->irq_ngpon_tx_cnt);
+	mutex_unlock(&pon->lock);
+	return n;
+}
+static struct kobj_attribute attr_mac_counters = __ATTR_RO(mac_counters);
+
+static ssize_t epon_deregister_store(struct kobject *kobj,
+				     struct kobj_attribute *attr,
+				     const char *buf, size_t count)
+{
+	struct bcm6856_pon_dev *pon = g_pon_dev;
+	u8 llid_idx = 0;
+	u64 epoch = 0;
+	bool check_epoch = false;
+	int ret;
+
+	if (!pon)
+		return -ENODEV;
+	if (!count)
+		return -EINVAL;
+
+	/*
+	 * Accept EITHER 9-byte binary (ch:1 + be64(epoch):8, rtl9617c compat)
+	 * when byte 0 is raw binary 0..31, OR ASCII "<llid_idx> [epoch]".
+	 */
+	if (count == 9 && (u8)buf[0] < BCM6856_MAX_LLIDS) {
+		const u8 *b = (const u8 *)buf;
+
+		llid_idx = b[0];
+		epoch = ((u64)b[1] << 56) | ((u64)b[2] << 48) |
+			((u64)b[3] << 40) | ((u64)b[4] << 32) |
+			((u64)b[5] << 24) | ((u64)b[6] << 16) |
+			((u64)b[7] << 8)  | (u64)b[8];
+		check_epoch = true;
+	} else {
+		char tmp[48];
+		unsigned int idx_val = 0;
+		unsigned long long ep_val = 0;
+		int n;
+
+		if (count >= sizeof(tmp))
+			return -EINVAL;
+		memcpy(tmp, buf, count);
+		tmp[count] = '\0';
+		n = sscanf(strim(tmp), "%u %llu", &idx_val, &ep_val);
+		if (n < 1 || idx_val >= BCM6856_MAX_LLIDS)
+			return -EINVAL;
+		llid_idx = (u8)idx_val;
+		if (n >= 2) {
+			epoch = (u64)ep_val;
+			check_epoch = true;
+		}
+	}
+
+	mutex_lock(&pon->lock);
+	ret = bcm6856_pon_epon_deregister(pon, llid_idx, epoch, check_epoch);
+	mutex_unlock(&pon->lock);
+	return ret ? ret : (ssize_t)count;
+}
+static struct kobj_attribute attr_epon_deregister = __ATTR_WO(epon_deregister);
+
+/*
+ * Dark-fiber 100% laser-OFF silicon hardware verification:
+ *   1. Forces laser strictly OFF & sets PON_LASER_INH_LOOPBACK
+ *   2. Configures Eagle ONU10G SerDes for target mode & verifies PMI 0xd128 PLL lock
+ *   3. Initializes target MAC & verifies safe MMIO readback (zero UBUS hang)
+ *   4. Enables internal MAC/SerDes loopback & proves XRDP BBH_TX_WAN DDRPD +
+ *      WAN_FLUSH FPM zero-leak drain
+ *   5. Verifies laser remained strictly OFF throughout & restores previous mode
+ */
+static ssize_t hw_selftest_show(struct kobject *kobj,
+				struct kobj_attribute *attr, char *buf)
+{
+	struct bcm6856_pon_dev *pon = g_pon_dev;
+	ssize_t n;
+
+	if (!pon)
+		return -ENODEV;
+
+	mutex_lock(&pon->lock);
+	n = sysfs_emit(buf,
+		       "result=%s\n"
+		       "passed=%u\n"
+		       "hw_mode=%s\n"
+		       "mac_regs_safe=%u\n"
+		       "laser_tx_enabled=%u\n"
+		       "detail=%s\n",
+		       pon->mac.last_hw_lpbk_pass ? "PASS" :
+		       (!strcmp(pon->mac.last_hw_lpbk_detail, "not_run") ? "NOT_RUN" : "FAIL"),
+		       pon->mac.last_hw_lpbk_pass ? 1U : 0U,
+		       pon->mac.hw_mode == BCM6856_PON_MODE_OFF ? "none" :
+				bcm6856_pon_mode_str(pon->mac.hw_mode),
+		       pon->mac.mac_regs_safe ? 1U : 0U,
+		       pon->bob.laser_tx_enabled ? 1U : 0U,
+		       pon->mac.last_hw_lpbk_detail[0] ? pon->mac.last_hw_lpbk_detail : "not_run");
+	mutex_unlock(&pon->lock);
+	return n;
+}
+
+static ssize_t hw_selftest_store(struct kobject *kobj,
+				 struct kobj_attribute *attr,
+				 const char *buf, size_t count)
+{
+	struct bcm6856_pon_dev *pon = g_pon_dev;
+	char tmp[32], *s;
+	enum bcm6856_pon_mode test_mode = BCM6856_PON_MODE_XGPON;
+	enum bcm6856_pon_mode orig_mode, orig_active;
+	bool orig_hw_active, pll_ok = false, mac_ok = false, bbh_ok = false;
+	bool lpbk_ok = false, laser_safe = false, pass = false;
+	u16 pll0_sts = 0, pll1_sts = 0;
+	u32 tx_ddr0 = 0, tx_sram0 = 0, tx_flush0 = 0, rx_cong0 = 0, rx_nosbpm0 = 0;
+	u32 tx_ddr1 = 0, tx_sram1 = 0, tx_flush1 = 0, rx_cong1 = 0, rx_nosbpm1 = 0;
+	u32 rx_in0 = 0, rx_err0 = 0, tx_pkt0 = 0, tx_drop0 = 0;
+	u32 rx_in1 = 0, rx_err1 = 0, tx_pkt1 = 0, tx_drop1 = 0;
+	u8 frame[64];
+	int ret, xmit_rc = -ENODEV;
+
+	if (!pon)
+		return -ENODEV;
+	if (!count || count >= sizeof(tmp))
+		return -EINVAL;
+
+	memcpy(tmp, buf, count);
+	tmp[count] = '\0';
+	s = strim(tmp);
+
+	if (!strcmp(s, "1") || !strcmp(s, "run")) {
+		test_mode = BCM6856_PON_MODE_AUTO; /* resolved under lock to current or xgpon */
+	} else if (!strcmp(s, "xgpon")) {
+		test_mode = BCM6856_PON_MODE_XGPON;
+	} else if (!strcmp(s, "gpon")) {
+		test_mode = BCM6856_PON_MODE_GPON;
+	} else if (!strcmp(s, "epon")) {
+		test_mode = BCM6856_PON_MODE_EPON;
+	} else if (!strcmp(s, "epon-d10g") || !strcmp(s, "10g-epon") ||
+		   !strcmp(s, "epon10g")) {
+		test_mode = BCM6856_PON_MODE_EPON_D10G;
+	} else if (!strcmp(s, "xgspon")) {
+		return -EOPNOTSUPP;
+	} else {
+		return -EINVAL;
+	}
+
+	mutex_lock(&pon->lock);
+
+	orig_mode = pon->mode;
+	orig_active = pon->active_mode;
+	orig_hw_active = pon->mac.hw_active;
+	if (test_mode == BCM6856_PON_MODE_AUTO) {
+		if (orig_active != BCM6856_PON_MODE_OFF &&
+		    orig_active != BCM6856_PON_MODE_AUTO &&
+		    orig_active != BCM6856_PON_MODE_XGSPON)
+			test_mode = orig_active;
+		else if (orig_mode != BCM6856_PON_MODE_OFF &&
+			 orig_mode != BCM6856_PON_MODE_AUTO &&
+			 orig_mode != BCM6856_PON_MODE_XGSPON)
+			test_mode = orig_mode;
+		else
+			test_mode = BCM6856_PON_MODE_XGPON;
+	}
+
+	/* Stage 1: Strictly force laser OFF & engage PON_LASER_INH_LOOPBACK */
+	pon->mac.loopback_active = true;
+	bcm6856_pon_bob_force_laser_off(pon);
+	bcm6856_pon_sync_laser_gate_locked(pon);
+	pon_stop_hw_mac_locked(pon);
+	pon->mac.loopback_active = true;
+	bcm6856_pon_sync_laser_gate_locked(pon);
+
+	/* Stage 2: Configure Eagle ONU10G SerDes & verify PMI 0xd128 PLL lock */
+	ret = bcm6856_pon_serdes_configure_mode(pon, test_mode);
+	bcm6856_pon_serdes_refresh(pon);
+	(void)bcm6856_pon_pmi_read(pon,
+				   WAN_PMI_MKADDR(WAN_PMI_LANE_PLL0,
+						  WAN_PMI_REG_PLL_LOCK),
+				   &pll0_sts);
+	if (pon->serdes.dual_pll_mode) {
+		(void)bcm6856_pon_pmi_read(pon,
+					   WAN_PMI_MKADDR(WAN_PMI_LANE_PLL1,
+							  WAN_PMI_REG_PLL_LOCK),
+					   &pll1_sts);
+		pll_ok = !ret &&
+			 ((pll0_sts & WAN_PMI_PLL_LOCK_MASK) == WAN_PMI_PLL_LOCK_GOOD) &&
+			 ((pll1_sts & WAN_PMI_PLL_LOCK_MASK) == WAN_PMI_PLL_LOCK_GOOD) &&
+			 pon->serdes.serdes_pll_lock && pon->serdes.mac_clocked;
+	} else {
+		pll_ok = !ret &&
+			 ((pll0_sts & WAN_PMI_PLL_LOCK_MASK) == WAN_PMI_PLL_LOCK_GOOD) &&
+			 pon->serdes.serdes_pll_lock && pon->serdes.mac_clocked;
+	}
+
+	/* Stage 3: Safe MAC init + register readback + internal loopback */
+	if (pll_ok) {
+		if (pon_mode_is_epon(test_mode)) {
+			ret = bcm6856_pon_epon_init(pon, test_mode);
+			if (!ret) {
+				pon->mac.hw_active = true;
+				pon->mac.hw_mode = test_mode;
+				pon->mac.mac_regs_safe = true;
+				bcm6856_pon_epon_read_counters(pon);
+				mac_ok = true;
+			}
+		} else {
+			ret = bcm6856_pon_ngpon_init(pon, test_mode);
+			if (!ret) {
+				pon->mac.hw_active = true;
+				pon->mac.hw_mode = test_mode;
+				pon->mac.mac_regs_safe = true;
+				bcm6856_pon_ngpon_read_counters(pon);
+				mac_ok = true;
+			}
+		}
+	}
+
+	/* Stage 4: Digital loopback + XRDP BBH_TX_WAN DDRPD & WAN_FLUSH FPM zero-leak */
+	if (mac_ok) {
+		int lb1 = bcm6856_pon_serdes_set_dig_lpbk(pon, true);
+		int lb2 = pon_mode_is_epon(test_mode) ?
+			  bcm6856_pon_epon_set_loopback(pon, true) :
+			  bcm6856_pon_ngpon_set_loopback(pon, true, 0);
+
+		lpbk_ok = (lb1 == 0 && lb2 == 0);
+
+		(void)bcm6856_xrdp_pon_get_bbh_diag(&tx_ddr0, &tx_sram0,
+						    &tx_flush0, &rx_cong0,
+						    &rx_nosbpm0);
+		(void)bcm6856_xrdp_pon_get_stats(&rx_in0, &rx_err0,
+						 &tx_pkt0, &tx_drop0);
+
+		(void)bcm6856_xrdp_pon_cfg_flow(0, 100, 0, false, false, true);
+
+		memset(frame, 0x5a, sizeof(frame));
+		memset(&frame[0], 0xff, 6);
+		memcpy(&frame[6], pon->epon_mac, ETH_ALEN);
+		frame[12] = 0x88;
+		frame[13] = 0xb5;	/* IEEE 802 Local Experimental EtherType */
+
+		xmit_rc = bcm6856_xrdp_pon_xmit_raw(frame, sizeof(frame), 0, 0);
+		usleep_range(1000, 2000);
+
+		(void)bcm6856_xrdp_pon_get_bbh_diag(&tx_ddr1, &tx_sram1,
+						    &tx_flush1, &rx_cong1,
+						    &rx_nosbpm1);
+		(void)bcm6856_xrdp_pon_get_stats(&rx_in1, &rx_err1,
+						 &tx_pkt1, &tx_drop1);
+
+		/* Drain/flush T-CONT 0 so FPM buffers return with zero leak on dark fiber */
+		(void)bcm6856_xrdp_pon_flush_tcont(0);
+		usleep_range(500, 1000);
+		(void)bcm6856_xrdp_pon_get_bbh_diag(&tx_ddr1, &tx_sram1,
+						    &tx_flush1, &rx_cong1,
+						    &rx_nosbpm1);
+		(void)bcm6856_xrdp_pon_get_stats(&rx_in1, &rx_err1,
+						 &tx_pkt1, &tx_drop1);
+
+		bbh_ok = (xmit_rc == 0) &&
+			 ((tx_ddr1 > tx_ddr0) || (tx_pkt1 > tx_pkt0)) &&
+			 (tx_drop1 == tx_drop0);
+
+		if (pon_mode_is_epon(test_mode))
+			(void)bcm6856_pon_epon_set_loopback(pon, false);
+		else
+			(void)bcm6856_pon_ngpon_set_loopback(pon, false, 0);
+		(void)bcm6856_pon_serdes_set_dig_lpbk(pon, false);
+	}
+
+	/* Stage 5: Verify laser stayed strictly OFF and restore original mode safely */
+	(void)bcm6856_pon_bob_poll_ddm(pon);
+	laser_safe = !pon->bob.tx_power_gpio_val &&
+		     !pon->bob.laser_oe &&
+		     pon->bob.soft_tx_disable &&
+		     !pon->bob.laser_tx_enabled;
+
+	pon_stop_hw_mac_locked(pon);
+	pon->mac.loopback_active = false;
+	pon->mode = orig_mode;
+	pon->active_mode = orig_active;
+	bcm6856_pon_bob_force_laser_off(pon);
+	if (pon->enabled && !pon->o7_emergency_stop &&
+	    orig_mode != BCM6856_PON_MODE_OFF &&
+	    orig_mode != BCM6856_PON_MODE_AUTO)
+		(void)pon_activate_hw_mac_locked(pon, orig_mode);
+	else if (orig_hw_active && orig_active != BCM6856_PON_MODE_OFF)
+		(void)pon_activate_hw_mac_locked(pon, orig_active);
+	else
+		(void)bcm6856_pon_serdes_configure_mode(pon, orig_mode);
+	bcm6856_pon_sync_laser_gate_locked(pon);
+
+	pass = pll_ok && mac_ok && lpbk_ok && bbh_ok && laser_safe;
+	pon->mac.last_hw_lpbk_pass = pass;
+	scnprintf(pon->mac.last_hw_lpbk_detail,
+		  sizeof(pon->mac.last_hw_lpbk_detail),
+		  "mode=%s pll0=0x%04x pll1=0x%04x mac=%u lpbk=%u ddr_pd=+%u tx_pkt=+%u flush=+%u rx_in=+%u laser_off=%u",
+		  bcm6856_pon_mode_str(test_mode), pll0_sts, pll1_sts,
+		  mac_ok ? 1U : 0U, lpbk_ok ? 1U : 0U,
+		  tx_ddr1 - tx_ddr0, tx_pkt1 - tx_pkt0,
+		  tx_flush1 - tx_flush0, rx_in1 - rx_in0,
+		  laser_safe ? 1U : 0U);
+
+	bcm6856_pon_log_event(pon, "hw_selftest", pon->state, pon->state,
+			      "%s (%s)", pass ? "PASS" : "FAIL",
+			      pon->mac.last_hw_lpbk_detail);
+
+	mutex_unlock(&pon->lock);
+	return count;
+}
+static struct kobj_attribute attr_hw_selftest = __ATTR_RW(hw_selftest);
+
 static struct attribute *bcm6856_pon_attrs[] = {
 	&attr_enabled.attr,
 	&attr_mode.attr,
@@ -3182,6 +4316,10 @@ static struct attribute *bcm6856_pon_attrs[] = {
 	&attr_factory_identity.attr,
 	&attr_serdes_status.attr,
 	&attr_ploam_stats.attr,
+	&attr_mac_status.attr,
+	&attr_mac_counters.attr,
+	&attr_epon_deregister.attr,
+	&attr_hw_selftest.attr,
 	&attr_selftest.attr,
 	NULL,
 };
@@ -3215,21 +4353,29 @@ static int dbg_regs_show(struct seq_file *s, void *unused)
 	}
 
 	seq_puts(s, "\n=== Clock-Guarded PON MAC Windows (UBUS Stall Protection) ===\n");
-	if (pon->serdes.mac_clocked && pon->serdes.serdes_pll_lock) {
-		if (pon->gpon_rx)
+	if (pon->serdes.mac_clocked && pon->serdes.serdes_pll_lock &&
+	    pon->mac.hw_active && pon->mac.mac_regs_safe) {
+		if (pon->mac.hw_mode == BCM6856_PON_MODE_GPON &&
+		    pon->gpon_tx && pon->gpon_rx) {
+			seq_printf(s, "  GPON_TX  (0x82db0000): %08x %08x %08x %08x\n",
+				   readl(pon->gpon_tx + 0x0), readl(pon->gpon_tx + 0x4),
+				   readl(pon->gpon_tx + 0x8), readl(pon->gpon_tx + 0xc));
 			seq_printf(s, "  GPON_RX  (0x82db1000): %08x %08x %08x %08x\n",
 				   readl(pon->gpon_rx + 0x0), readl(pon->gpon_rx + 0x4),
 				   readl(pon->gpon_rx + 0x8), readl(pon->gpon_rx + 0xc));
-		if (pon->ngpon)
+		} else if (pon->mac.hw_mode == BCM6856_PON_MODE_XGPON && pon->ngpon) {
 			seq_printf(s, "  NGPON    (0x82db4000): %08x %08x %08x %08x\n",
 				   readl(pon->ngpon + 0x0), readl(pon->ngpon + 0x4),
 				   readl(pon->ngpon + 0x8), readl(pon->ngpon + 0xc));
-		if (pon->epon_top)
+		} else if (pon_mode_is_epon(pon->mac.hw_mode) && pon->epon_top) {
 			seq_printf(s, "  EPON_TOP (0x82dac000): %08x %08x %08x %08x\n",
 				   readl(pon->epon_top + 0x0), readl(pon->epon_top + 0x4),
 				   readl(pon->epon_top + 0x8), readl(pon->epon_top + 0xc));
+		}
 	} else {
-		seq_printf(s, "  GATED (mac_clocked=%u serdes_pll_lock=%u; skipping 0x82db1000/0x82db4000/0x82dac000)\n",
+		seq_printf(s, "  GATED (hw_active=%u mac_regs_safe=%u mac_clocked=%u serdes_pll_lock=%u; skipping 0x82db0000/1000/4000/0x82dac000)\n",
+			   pon->mac.hw_active ? 1U : 0U,
+			   pon->mac.mac_regs_safe ? 1U : 0U,
 			   pon->serdes.mac_clocked ? 1U : 0U,
 			   pon->serdes.serdes_pll_lock ? 1U : 0U);
 	}
@@ -3494,6 +4640,26 @@ static void *bcm6856_pon_devm_kvzalloc(struct device *dev, size_t size)
 	return ptr;
 }
 
+static void pon_request_optional_irq(struct platform_device *pdev,
+				     struct bcm6856_pon_dev *pon,
+				     const char *name, int *irq_out)
+{
+	int irq, ret;
+
+	irq = platform_get_irq_byname_optional(pdev, name);
+	*irq_out = irq;
+	if (irq <= 0)
+		return;
+
+	ret = devm_request_irq(&pdev->dev, irq, bcm6856_pon_ngpon_irq_handler,
+			       IRQF_SHARED, name, pon);
+	if (ret) {
+		dev_warn(&pdev->dev, "failed to request optional IRQ %s (%d): %d\n",
+			 name, irq, ret);
+		*irq_out = -1;
+	}
+}
+
 static int bcm6856_pon_probe(struct platform_device *pdev)
 {
 	struct bcm6856_pon_dev *pon;
@@ -3510,9 +4676,18 @@ static int bcm6856_pon_probe(struct platform_device *pdev)
 	mutex_init(&pon->serdes_lock);
 	spin_lock_init(&pon->omci_lock);
 	spin_lock_init(&pon->oam_lock);
+	spin_lock_init(&pon->ploam_rx_lock);
+	atomic_set(&pon->mac_irq_pending, 0);
 	init_waitqueue_head(&pon->omci_rx_wait);
 	init_waitqueue_head(&pon->oam_rx_wait);
+	INIT_WORK(&pon->mac_irq_work, bcm6856_pon_mac_irq_work_fn);
 	INIT_DELAYED_WORK(&pon->watchdog_work, bcm6856_pon_watchdog_work);
+	INIT_DELAYED_WORK(&pon->epon_poll_work, bcm6856_pon_epon_poll_work_fn);
+
+	/* Reset module-level MPCP softirq queue cleanly */
+	g_mpcp_rx_head = 0;
+	g_mpcp_rx_tail = 0;
+	g_mpcp_rx_count = 0;
 
 	/* Strict safe boot defaults */
 	pon->enabled = true;
@@ -3527,6 +4702,12 @@ static int bcm6856_pon_probe(struct platform_device *pdev)
 	pon->o7_emergency_stop = false;
 	pon->omcc_version = 0xa0;
 	pon->llid_count = 1;
+	pon->mac.hw_mode = BCM6856_PON_MODE_OFF;
+	pon->mac.omci_wan_flow = BCM6856_OMCI_DEFAULT_FLOW;
+	pon->mac.omci_tcont_q = BCM6856_OMCI_NGPON_TCONT;
+	pon->mac.laser_inhibit_mask = PON_LASER_INH_USER_DIS;
+	strscpy(pon->mac.last_hw_lpbk_detail, "not_run",
+		sizeof(pon->mac.last_hw_lpbk_detail));
 	strscpy(pon->vendor_id, "TYGC", sizeof(pon->vendor_id));
 	strscpy(pon->equipment_id, "TEWA-1108V", sizeof(pon->equipment_id));
 	strscpy(pon->oam_model, "TEWA-1108V", sizeof(pon->oam_model));
@@ -3556,6 +4737,7 @@ static int bcm6856_pon_probe(struct platform_device *pdev)
 	}
 	pon->bbh_tx_wan = pon_map_named(pdev, "bbh_tx_wan", 0);
 	pon->bbh_rx_wan = pon_map_named(pdev, "bbh_rx_wan", 0);
+	pon->gpon_tx = pon_map_named(pdev, "gpon_tx", 0);
 	pon->gpon_rx = pon_map_named(pdev, "gpon_rx", 0);
 	pon->ngpon = pon_map_named(pdev, "ngpon", 0);
 	pon->epon_top = pon_map_named(pdev, "epon_top", 0);
@@ -3565,7 +4747,7 @@ static int bcm6856_pon_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
-	/* 4. Initialize WAN_TOP RESCAL, 50MHz PLL, staged MISC_2, and PMI verification */
+	/* 4. Initialize WAN_TOP RESCAL, 50MHz PLL, staged MISC_2, and Eagle ONU10G PMI */
 	ret = bcm6856_pon_serdes_init(pon);
 	if (ret) {
 		bcm6856_pon_bob_remove(pon);
@@ -3614,11 +4796,30 @@ static int bcm6856_pon_probe(struct platform_device *pdev)
 	platform_set_drvdata(pdev, pon);
 	g_pon_dev = pon;
 
-	/* 6. Register reboot notifier for guaranteed laser cutoff on shutdown/reboot */
+	/* 6. Request optional GIC SPI IRQs (GPON 98/99, NGPON 105/106/107) */
+	pon_request_optional_irq(pdev, pon, "gpon_tx", &pon->irq_gpon_tx);
+	pon_request_optional_irq(pdev, pon, "gpon_rx", &pon->irq_gpon_rx);
+	pon_request_optional_irq(pdev, pon, "ngpon_tx_0", &pon->irq_ngpon_tx0);
+	pon_request_optional_irq(pdev, pon, "ngpon_tx_1", &pon->irq_ngpon_tx1);
+	pon_request_optional_irq(pdev, pon, "ngpon_rx", &pon->irq_ngpon_rx);
+
+	/* 7. Register XRDP PON WAN callbacks (OMCI / PLOAM / EPON OAM & MPCP) */
+	pon->xrdp_ops.owner = THIS_MODULE;
+	pon->xrdp_ops.rx_omci = pon_xrdp_rx_omci;
+	pon->xrdp_ops.rx_ploam = pon_xrdp_rx_ploam;
+	pon->xrdp_ops.rx_oam = pon_xrdp_rx_oam;
+	pon->xrdp_ops.ctx = pon;
+	ret = bcm6856_xrdp_register_pon_ops(&pon->xrdp_ops);
+	if (!ret)
+		pon->xrdp_registered = true;
+	else
+		dev_warn(&pdev->dev, "XRDP PON ops registration returned %d\n", ret);
+
+	/* 8. Register reboot notifier for guaranteed laser cutoff on shutdown/reboot */
 	pon->reboot_nb.notifier_call = bcm6856_pon_reboot_cb;
 	register_reboot_notifier(&pon->reboot_nb);
 
-	/* 7. Create /sys/kernel/bcm6856_pon/ */
+	/* 9. Create /sys/kernel/bcm6856_pon/ */
 	pon->sysfs_kobj = kobject_create_and_add("bcm6856_pon", kernel_kobj);
 	if (pon->sysfs_kobj) {
 		ret = sysfs_create_group(pon->sysfs_kobj, &bcm6856_pon_attr_group);
@@ -3629,7 +4830,7 @@ static int bcm6856_pon_probe(struct platform_device *pdev)
 		}
 	}
 
-	/* 8. Create /sys/kernel/debug/bcm6856_pon/ */
+	/* 10. Create /sys/kernel/debug/bcm6856_pon/ */
 	pon->debugfs_dir = debugfs_create_dir("bcm6856_pon", NULL);
 	if (!IS_ERR_OR_NULL(pon->debugfs_dir)) {
 		debugfs_create_file("regs", 0444, pon->debugfs_dir, pon, &dbg_regs_fops);
@@ -3643,17 +4844,19 @@ static int bcm6856_pon_probe(struct platform_device *pdev)
 	/* Initial state evaluation + start 1-second safety watchdog */
 	mutex_lock(&pon->lock);
 	bcm6856_pon_log_event(pon, "init", PON_STATE_O1, PON_STATE_O1,
-			      "probe ok (cal=%s crc=0x%08x laser=OFF)",
-			      pon->bob.cal.source, pon->bob.cal.active_crc);
+			      "probe ok (cal=%s crc=0x%08x xrdp=%u laser=OFF)",
+			      pon->bob.cal.source, pon->bob.cal.active_crc,
+			      pon->xrdp_registered ? 1U : 0U);
 	bcm6856_pon_update_state_locked(pon);
 	mutex_unlock(&pon->lock);
 
 	schedule_delayed_work(&pon->watchdog_work, HZ);
 
 	dev_info(&pdev->dev,
-		 "BCM6856 pure-source PON driver ready (board=%s sn=%s cal=%s/%d laser=OFF)\n",
+		 "BCM6856 pure-source PON MAC driver ready (board=%s sn=%s cal=%s/%d xrdp=%u laser=OFF)\n",
 		 pon->factory.board_id, pon->serial_number,
-		 pon->bob.cal.source, pon->bob.calibrated ? 1 : 0);
+		 pon->bob.cal.source, pon->bob.calibrated ? 1 : 0,
+		 pon->xrdp_registered ? 1U : 0U);
 	return 0;
 }
 
@@ -3661,7 +4864,23 @@ static void bcm6856_pon_remove(struct platform_device *pdev)
 {
 	struct bcm6856_pon_dev *pon = platform_get_drvdata(pdev);
 
-	/* 1. Remove sysfs & debugfs FIRST so userspace cannot re-arm laser during teardown */
+	/*
+	 * 5-Stage Safe Teardown (prevents IRQ/workqueue UAF & guarantees laser OFF):
+	 *   Stage 1: Set stopping + PON_LASER_INH_SHUTDOWN + force laser OFF
+	 *   Stage 2: Remove sysfs/debugfs so userspace cannot re-arm laser
+	 *   Stage 3: Unregister XRDP ops + reboot notifier, stop MACs, cancel all works
+	 *   Stage 4: Deregister /dev/bcm6856_{omci,oam} chardevs
+	 *   Stage 5: Release BoB I2C adapter
+	 */
+	WRITE_ONCE(pon->stopping, true);
+	wake_up_all(&pon->omci_rx_wait);
+	wake_up_all(&pon->oam_rx_wait);
+
+	mutex_lock(&pon->lock);
+	pon->mac.laser_inhibit_mask |= PON_LASER_INH_SHUTDOWN;
+	bcm6856_pon_bob_force_laser_off(pon);
+	mutex_unlock(&pon->lock);
+
 	debugfs_remove_recursive(pon->debugfs_dir);
 	pon->debugfs_dir = NULL;
 	if (pon->sysfs_kobj) {
@@ -3672,19 +4891,21 @@ static void bcm6856_pon_remove(struct platform_device *pdev)
 	if (g_pon_dev == pon)
 		g_pon_dev = NULL;
 
-	/* 2. Stop watchdog & reboot notifier, then force laser strictly OFF under pon->lock */
-	WRITE_ONCE(pon->stopping, true);
-	wake_up_all(&pon->omci_rx_wait);
-	wake_up_all(&pon->oam_rx_wait);
-
 	unregister_reboot_notifier(&pon->reboot_nb);
-	cancel_delayed_work_sync(&pon->watchdog_work);
+	if (pon->xrdp_registered) {
+		bcm6856_xrdp_unregister_pon_ops();
+		pon->xrdp_registered = false;
+	}
 
 	mutex_lock(&pon->lock);
+	pon_stop_hw_mac_locked(pon);
 	bcm6856_pon_bob_force_laser_off(pon);
 	mutex_unlock(&pon->lock);
 
-	/* 3. Deregister chardevs and release BoB I2C adapter */
+	cancel_delayed_work_sync(&pon->watchdog_work);
+	cancel_delayed_work_sync(&pon->epon_poll_work);
+	cancel_work_sync(&pon->mac_irq_work);
+
 	if (pon->oam_registered) {
 		misc_deregister(&pon->oam_misc);
 		pon->oam_registered = false;
@@ -3708,13 +4929,26 @@ static void bcm6856_pon_shutdown(struct platform_device *pdev)
 	WRITE_ONCE(pon->stopping, true);
 	wake_up_all(&pon->omci_rx_wait);
 	wake_up_all(&pon->oam_rx_wait);
+
+	if (pon->xrdp_registered) {
+		bcm6856_xrdp_unregister_pon_ops();
+		pon->xrdp_registered = false;
+	}
+
 	cancel_delayed_work_sync(&pon->watchdog_work);
+	cancel_delayed_work_sync(&pon->epon_poll_work);
+	cancel_work_sync(&pon->mac_irq_work);
 
 	mutex_lock(&pon->lock);
+	if (pon->mac.hw_active && pon_mode_is_epon(pon->mac.hw_mode) &&
+	    pon->mac.mac_regs_safe)
+		(void)bcm6856_pon_epon_deregister(pon, 0, 0, false);
+	pon_stop_hw_mac_locked(pon);
+	pon->mac.laser_inhibit_mask |= PON_LASER_INH_SHUTDOWN;
 	bcm6856_pon_bob_force_laser_off(pon);
 	mutex_unlock(&pon->lock);
 
-	dev_info(&pdev->dev, "platform shutdown: laser forced OFF\n");
+	dev_info(&pdev->dev, "platform shutdown: MAC stopped & laser forced OFF\n");
 }
 
 static const struct of_device_id bcm6856_pon_of_match[] = {

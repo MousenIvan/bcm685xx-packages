@@ -364,8 +364,8 @@
 #define CNPL_PL_BK_BA			0x000U		/* 0x0000..0x00ff: 32 x 8B dual buckets */
 #define CNPL_PL_PA_BA			0x040U		/* 0x0200..0x02ff: 32 x 8B dual params */
 #define CNPL_CN_BA			0x080U		/* 0x0400..0x04ff: 32 x 8B counters */
-#define CNPL_PL_PORT_BASE		1U		/* ports 0..5 -> policers 1..6 */
-#define CNPL_PL_NUM_PORTS		6U
+#define CNPL_PL_PORT_BASE		1U		/* ports 0..5 LAN + port 6 pon0 -> policers 1..7 */
+#define CNPL_PL_NUM_PORTS		7U
 #define CNPL_PL_SELFTEST_IDX		15U
 #define CNPL_PL_WATCHDOG_IDX		16U
 #define CNPL_PL_MAX_IDX			16U
@@ -567,7 +567,7 @@ struct bcm6856_flow_entry {
 	__be16 sport;
 	__be16 dport;
 	int out_ifindex;
-	u8 egress_port;		/* XRDP UNIMAC/BBH port ID (0..5), 0xff if unmapped */
+	u8 egress_port;		/* XRDP port ID (0..5 UNIMAC LAN, 6 pon0), 0xff if unmapped */
 	u8 res_flags;
 	u8 nat_flags;
 	u8 new_ttl;

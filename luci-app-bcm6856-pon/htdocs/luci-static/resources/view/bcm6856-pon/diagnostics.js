@@ -2,8 +2,31 @@
 'use strict';
 'require view';
 'require dom';
+'require rpc';
 'require ui';
 'require bcm6856-pon.common as pon';
+
+var callRunHwSelftest = rpc.declare({
+	object: 'luci.bcm6856-pon',
+	method: 'run_hw_selftest',
+	params: [ 'mode' ],
+	expect: { '': {} },
+	reject: true
+});
+
+var callSelftestArgs = rpc.declare({
+	object: 'luci.bcm6856-pon',
+	method: 'selftest',
+	params: [ 'hw_only', 'mode' ],
+	expect: { '': {} },
+	reject: true
+});
+
+function invokeHwSelftest(mode) {
+	return callRunHwSelftest(mode || 'run').catch(function() {
+		return callSelftestArgs(true, mode || 'run');
+	});
+}
 
 function normalizeEvents(evRes) {
 	if (!evRes)
@@ -66,6 +89,8 @@ return view.extend({
 	_filter: 'all',
 	_search: '',
 	_selftestResult: null,
+	_hwSelftestResult: null,
+	_hwSelftestMode: 'run',
 	_cachedEvents: [],
 
 	fetchAll: function() {
@@ -197,6 +222,9 @@ return view.extend({
 		var serdes = Object.assign({}, diag.wan_top || {}, st.serdes || {}, diag.serdes || {}, diag.wan_serdes || {});
 		var pmi = Object.assign({}, serdes, serdes.pmi || {}, diag.pmi || {});
 		var bbh = Object.assign({}, hw, serdes, diag.xrdp_wan || {}, diag.bbh || {}, diag.wan || {});
+		var mac = Object.assign({}, st.mac || {}, diag.mac || {});
+		var mcnt = Object.assign({}, st.mac_counters || {}, diag.mac_counters || {});
+		var p0 = Object.assign({}, st.pon0 || {}, diag.pon0 || {});
 		var ploam = Object.assign({}, st.ploam || {}, diag.ploam || {});
 		var omci = Object.assign({}, diag.omci || {}, omciRes && omciRes.omci ? omciRes.omci : (omciRes || {}));
 		var es = (omci && typeof omci.enhanced_security === 'object') ? omci.enhanced_security : {};
@@ -209,6 +237,10 @@ return view.extend({
 			: (String(rescalVal || '').toLowerCase() === '0x06400013' || (rescalNum !== null && ((rescalNum & 0x10) !== 0)));
 
 		var pllLocked = pon.pick(serdes, [ 'pll_lock', 'pll_locked', 'cdr_lock', 'serdes_pll_lock' ]);
+		var pll0Locked = pon.pick(serdes, [ 'pll0_locked' ]);
+		var pll1Locked = pon.pick(serdes, [ 'pll1_locked' ]);
+		var cdrLocked = pon.pick(serdes, [ 'cdr_locked' ]);
+		var macClocked = pon.pick(serdes, [ 'mac_clocked' ]);
 		var laserOe = pon.pick(serdes, [ 'laser_oe', 'wan_top_laser_oe' ]);
 		if (laserOe === undefined)
 			laserOe = pon.pick(hw, [ 'laser_oe', 'wan_top_laser_oe' ]);
@@ -216,6 +248,9 @@ return view.extend({
 		var rD0b9 = pon.pick(pmi, [ '0x0800d0b9', 'reg_0800d0b9', 'pmi_0800d0b9', 'pmi_d0b9', 'd0b9' ]);
 		var rD0b1 = pon.pick(pmi, [ '0x0800d0b1', 'reg_0800d0b1', 'pmi_0800d0b1', 'pmi_d0b1', 'd0b1' ]);
 		var rD100 = pon.pick(pmi, [ '0x0800d100', 'reg_0800d100', 'pmi_0800d100', 'pmi_d100', 'd100' ]);
+		var pmiPll0 = pon.pick(pmi, [ 'pll0_sts', 'pmi_pll0_sts' ]);
+		var pmiPll1 = pon.pick(pmi, [ 'pll1_sts', 'pmi_pll1_sts' ]);
+		var pmiCdr = pon.pick(pmi, [ 'cdr_sts', 'pmi_cdr_sts' ]);
 		var pmiReady = pmi.pmi_ready !== undefined ? pon.flag(pmi.pmi_ready) :
 			(pmi.ready !== undefined ? pon.flag(pmi.ready) :
 				(pmi.ok !== undefined ? pon.flag(pmi.ok) : (rD0b9 !== undefined || rD0b1 !== undefined || rD100 !== undefined)));
@@ -229,17 +264,30 @@ return view.extend({
 			return String(v);
 		};
 
+		var eagleDualPll = E('span', { class: 'tyf-led-inline' }, [
+			pon.badge('PLL0 ' + (pon.flag(pll0Locked) ? _('LOCK') : _('OFF')), pon.flag(pll0Locked) ? 'good' : 'muted'),
+			pon.badge('PLL1 ' + (pon.flag(pll1Locked) ? _('LOCK') : _('OFF')), pon.flag(pll1Locked) ? 'good' : 'muted'),
+			pon.badge('CDR ' + (pon.flag(cdrLocked) ? _('LOCK') : _('OFF')), pon.flag(cdrLocked) ? 'good' : 'muted'),
+			pon.badge(_('MAC Clk') + ' ' + (pon.flag(macClocked) ? _('ON') : _('OFF')), pon.flag(macClocked) ? 'good' : 'muted')
+		]);
+
 		var serdesCard = pon.card(
 			_('WAN SerDes & XRDP WAN Telemetry'),
 			pon.badge(rescalDone ? _('RESCAL DONE') : _('RESCAL PENDING'), rescalDone ? 'good' : 'warn'),
 			pon.rows([
 				[ _('WAN_TOP RESCAL'), E('span', {}, [ fmtHexOrStr(rescalVal), ' ', pon.badge(rescalDone ? _('DONE') : _('NOT DONE'), rescalDone ? 'good' : 'warn') ]) ],
+				[ _('Eagle ONU10G Dual-PLL'), eagleDualPll ],
 				[ _('PMI Bus Status'), pon.badge(pmiReady ? _('READY') : _('UNAVAILABLE'), pmiReady ? 'good' : 'muted') ],
 				[ _('PMI 0x0800d0b9 / d0b1 / d100'), fmtHexOrStr(rD0b9) + ' / ' + fmtHexOrStr(rD0b1) + ' / ' + fmtHexOrStr(rD100) ],
+				[ _('PMI PLL0 / PLL1 / CDR (0xd128)'), fmtHexOrStr(pmiPll0) + ' / ' + fmtHexOrStr(pmiPll1) + ' / ' + fmtHexOrStr(pmiCdr) ],
 				[ _('SerDes PLL Lock'), pllLocked === undefined ? '—' : pon.badge(pon.flag(pllLocked) ? _('LOCKED') : _('UNLOCKED'), pon.flag(pllLocked) ? 'good' : 'warn') ],
 				[ _('WAN_TOP laser_oe'), laserOe === undefined ? '—' : pon.badge(pon.flag(laserOe) ? _('1 (Enabled)') : _('0 (Safe OFF)'), pon.flag(laserOe) ? 'danger' : 'good') ],
-				[ 'BBH_TX_WAN', fmtBbh(bbhTx) ],
-				[ 'BBH_RX_WAN', fmtBbh(bbhRx) ],
+				[ 'BBH_TX_WAN', fmtBbh(bbhTx) + ' · pkt=' + pon.fmtInt(mcnt.bbh_tx_pkt) + ' drop=' + pon.fmtInt(mcnt.bbh_tx_drop) ],
+				[ 'BBH_RX_WAN', fmtBbh(bbhRx) + ' · in=' + pon.fmtInt(mcnt.bbh_rx_in) + ' err=' + pon.fmtInt(mcnt.bbh_rx_err) ],
+				[ _('WAN Netdev (pon0)'), p0.present
+					? (String(p0.operstate || 'unknown') + ' · carrier=' + (pon.flag(p0.carrier) ? '1' : '0') +
+						' · MTU ' + pon.value(p0.mtu) + ' · ' + pon.value(p0.address))
+					: _('Absent') ],
 				[ _('PON-Tag / Deactivate Reason'), pon.value(st.pon_tag) + ' / ' + pon.value(st.ploam_deactivate_reason) ]
 			])
 		);
@@ -290,7 +338,78 @@ return view.extend({
 			pon.rows(omciRows)
 		);
 
-		return pon.grid([ serdesCard, omciCard ]);
+		var hwMacActive = pon.flag(mac.hw_active);
+		var hwMacCard = pon.card(
+			_('Hardware PON MAC Counters & pon0 Statistics'),
+			pon.badge(hwMacActive ? (pon.flag(mac.rx_frame_sync) ? _('Synced') : _('Active')) : _('Standby'),
+				hwMacActive ? (pon.flag(mac.rx_frame_sync) ? 'good' : 'warn') : 'muted'),
+			pon.rows([
+				[ _('HW MAC Mode / Regs Safe / Sync'),
+					pon.modeLabel(mac.hw_mode && mac.hw_mode !== 'none' ? mac.hw_mode : 'none') + ' / ' +
+					(pon.flag(mac.mac_regs_safe) ? _('Safe') : _('Gated')) + ' / ' +
+					(pon.flag(mac.rx_frame_sync) ? _('Synced') : _('Unsynced')) ],
+				[ _('FEC (DS / US) / US AES / Loopback'),
+					(pon.flag(mac.ds_fec) ? _('On') : _('Off')) + ' / ' +
+					(pon.flag(mac.us_fec) ? _('On') : _('Off')) + ' / ' +
+					(pon.flag(mac.us_aes_enabled) ? _('On') : _('Off')) + ' / ' +
+					(pon.flag(mac.loopback_active) ? _('Active') : _('Off')) ],
+				[ _('EqD / Superframe / Local MPCP TQ'),
+					pon.fmtInt(mac.eqd_tq) + ' TQ / ' + pon.fmtInt(mac.superframe_cnt) + ' / ' + pon.fmtInt(mac.local_mpcp_tq) ],
+				[ _('OMCI & Default Flow / T-CONT'),
+					'OMCI ' + pon.value(mac.omci_flow) + '/' + pon.value(mac.omci_tcont) + ' · ' +
+					'Data ' + pon.value(mac.def_flow) + '/' + pon.value(mac.def_tcont) ],
+				[ _('Laser Inhibit / LLID Reg Mask'),
+					pon.value(mac.laser_inhibit_mask) + ' / ' + pon.value(mac.llid_registered_mask) ],
+				[ _('BIP / HEC / FEC Corr / Uncorr'),
+					pon.fmtInt(mcnt.bip_errors) + ' / ' + pon.fmtInt(mcnt.hec_errors) + ' / ' +
+					pon.fmtInt(mcnt.fec_corr_cw) + ' CW (' + pon.fmtInt(mcnt.fec_corr_bytes) + ' B) / ' +
+					pon.fmtInt(mcnt.fec_uncorr_cw) + ' CW' ],
+				[ _('XGEM RX / TX Frames & Bytes'),
+					pon.fmtInt(mcnt.xgem_rx_frames) + ' (' + pon.formatBytes(mcnt.xgem_rx_bytes) + ') / ' +
+					pon.fmtInt(mcnt.xgem_tx_frames) + ' (' + pon.formatBytes(mcnt.xgem_tx_bytes) + ')' ],
+				[ _('EPON RX / TX / CRC & MPCP'),
+					pon.fmtInt(mcnt.epon_rx_frames) + ' / ' + pon.fmtInt(mcnt.epon_tx_frames) + ' / ' +
+					pon.fmtInt(mcnt.epon_rx_crc_err) + ' · Gates ' + pon.fmtInt(mcnt.epon_mpcp_gates) +
+					' / Reports ' + pon.fmtInt(mcnt.epon_mpcp_reports) ],
+				[ _('PON MAC IRQs (GPON RX/TX · NGPON RX/TX)'),
+					pon.fmtInt(mcnt.irq_gpon_rx) + ' / ' + pon.fmtInt(mcnt.irq_gpon_tx) + ' · ' +
+					pon.fmtInt(mcnt.irq_ngpon_rx) + ' / ' + pon.fmtInt(mcnt.irq_ngpon_tx) ],
+				[ _('pon0 Traffic (RX / TX · Err / Drop)'),
+					p0.present
+						? ('RX ' + pon.fmtInt(p0.rx_packets) + ' (' + pon.formatBytes(p0.rx_bytes) +
+							', err ' + pon.fmtInt(p0.rx_errors) + ', drop ' + pon.fmtInt(p0.rx_dropped) + ') · ' +
+							'TX ' + pon.fmtInt(p0.tx_packets) + ' (' + pon.formatBytes(p0.tx_bytes) +
+							', err ' + pon.fmtInt(p0.tx_errors) + ', drop ' + pon.fmtInt(p0.tx_dropped) + ')')
+						: _('Absent') ]
+			])
+		);
+
+		return E('div', {}, [
+			pon.grid([ serdesCard, omciCard ]),
+			hwMacCard
+		]);
+	},
+
+	renderHwSelftestBody: function(diag) {
+		var r = this._hwSelftestResult || (diag && diag.hw_selftest) || (diag && diag.status && diag.status.hw_selftest) || null;
+		var initRes = r ? String(r.result || '').toUpperCase() : '';
+		if (!r || (!r.executed && (initRes === 'IDLE' || initRes === 'NOT_RUN' || initRes === '')))
+			return pon.note(_('Click "Run Dark-Fiber Silicon Loopback & SerDes/MAC Selftest" to verify Eagle ONU10G Dual-PLL lock (0xd128), safe PON MAC register readback, internal MAC loopback, and BBH_TX_WAN FPM zero-leak flush with the 1270 nm laser strictly OFF.'));
+
+		var resUp = String(r.result || (r.passed ? 'PASS' : 'FAIL')).toUpperCase();
+		var tone = resUp === 'PASS' ? 'good' : (resUp === 'SKIP' ? 'warn' : 'danger');
+		var laserSafe = !pon.flag(r.laser_tx_enabled);
+		return E('div', { style: 'margin-top:8px' }, [
+			E('p', { class: 'tyf-note', style: 'margin-top:0' }, [
+				pon.badge(_('Silicon HW Selftest: %s').format(resUp), tone),
+				' ',
+				pon.badge(laserSafe ? _('Laser TX: Verified OFF') : _('Laser TX: ON'), laserSafe ? 'good' : 'danger'),
+				r.hw_mode ? (' · ' + _('Mode: %s').format(pon.modeLabel(r.hw_mode))) : ''
+			]),
+			E('p', { class: 'tyf-mono', style: 'font-size:12px;margin:4px 0 0;word-break:break-word' }, [
+				pon.textVal(r.detail || r.error, _('Completed'))
+			])
+		]);
 	},
 
 	renderSelftestBody: function() {
@@ -344,7 +463,7 @@ return view.extend({
 		]);
 	},
 
-	buildSelftestCard: function() {
+	buildSelftestCard: function(diag, refreshFn) {
 		var self = this;
 		var runBtn = E('button', {
 			type: 'button',
@@ -369,9 +488,66 @@ return view.extend({
 			})
 		}, [ _('Run Hardware & OMCI Self-Test') ]);
 
+		var modeSelect = E('select', {
+			class: 'cbi-input-select',
+			style: 'width:auto;min-width:160px',
+			change: function(ev) {
+				self._hwSelftestMode = ev.target.value || 'run';
+			}
+		}, [
+			E('option', { value: 'run', selected: self._hwSelftestMode === 'run' ? 'selected' : null }, [ _('Auto / Current Mode') ]),
+			E('option', { value: 'xgpon', selected: self._hwSelftestMode === 'xgpon' ? 'selected' : null }, [ 'XG-PON1 (10G/2.5G)' ]),
+			E('option', { value: 'gpon', selected: self._hwSelftestMode === 'gpon' ? 'selected' : null }, [ 'GPON (2.5G/1.25G)' ]),
+			E('option', { value: 'epon-d10g', selected: self._hwSelftestMode === 'epon-d10g' ? 'selected' : null }, [ _('10G-EPON Asymmetric') ]),
+			E('option', { value: 'epon', selected: self._hwSelftestMode === 'epon' ? 'selected' : null }, [ '1G-EPON (1.25G/1.25G)' ])
+		]);
+
+		var hwLoopbackBtn = E('button', {
+			type: 'button',
+			class: 'cbi-button cbi-button-positive',
+			click: ui.createHandlerFn(self, function() {
+				return invokeHwSelftest(self._hwSelftestMode).then(function(res) {
+					self._hwSelftestResult = res || { ok: false, result: 'FAIL', detail: _('Empty RPC response') };
+					var host = document.getElementById('tyf-hw-selftest-body');
+					if (host)
+						dom.content(host, self.renderHwSelftestBody(diag));
+					var ok = self._hwSelftestResult.passed === true || self._hwSelftestResult.ok === true;
+					ui.addNotification(
+						null,
+						E('p', {}, [
+							ok
+								? _('Dark-fiber silicon hardware selftest passed (laser remained strictly OFF).')
+								: _('Dark-fiber silicon hardware selftest reported an error: %s').format(self._hwSelftestResult.detail || self._hwSelftestResult.error || _('Failed'))
+						]),
+						ok ? 'info' : 'warning'
+					);
+					if (typeof refreshFn === 'function')
+						return refreshFn();
+				}).catch(function(err) {
+					self._hwSelftestResult = {
+						ok: false,
+						passed: false,
+						executed: true,
+						result: 'FAIL',
+						laser_tx_enabled: false,
+						detail: String((err && err.message) || err)
+					};
+					var host = document.getElementById('tyf-hw-selftest-body');
+					if (host)
+						dom.content(host, self.renderHwSelftestBody(diag));
+					ui.addNotification(_('Silicon Hardware Self-Test Failed'), E('p', {}, [ String((err && err.message) || err) ]), 'danger');
+				});
+			})
+		}, [ _('Run Dark-Fiber Silicon Loopback & SerDes/MAC Selftest') ]);
+
 		return pon.card(_('Hardware & OMCI Self-Test Runner'), runBtn, [
 			pon.note(_('Eye-Safety Guarantee: All self-tests are strictly non-intrusive and NEVER enable or fire the 1270 nm optical laser. Checks validate kernel sysfs, I2C DDMI, NVMEM calibration CRC32, WAN SerDes/PMI, OMCI MIB readiness, and hardware TX interlocks.')),
-			E('div', { id: 'tyf-selftest-body' }, [ self.renderSelftestBody() ])
+			E('div', { class: 'tyf-actions', style: 'margin-bottom:8px;align-items:center' }, [
+				modeSelect,
+				hwLoopbackBtn
+			]),
+			E('div', { id: 'tyf-hw-selftest-body' }, [ self.renderHwSelftestBody(diag) ]),
+			E('div', { id: 'tyf-selftest-body', style: 'margin-top:12px' }, [ self.renderSelftestBody() ])
 		]);
 	},
 
@@ -501,7 +677,7 @@ return view.extend({
 			st ? pon.ponLinkPanel(st, diag.optical, { onRefresh: refreshFn }) : E('p', { class: 'alert-message warning' }, [ _('Unable to query luci.bcm6856-pon diagnostics RPC.') ]),
 			this.buildLayerVerdictCard(data && data.verdict),
 			this.buildTelemetryGrid(diag, data && data.omci),
-			this.buildSelftestCard(),
+			this.buildSelftestCard(diag, refreshFn),
 			this.buildEventsCard(),
 			toolsCard,
 			pon.fold(_('Driver & Protocol Raw Snapshot (Redacted JSON)'), 'raw-diag', E('pre', { class: 'tyf-raw' }, [ rawSnapshot ]))

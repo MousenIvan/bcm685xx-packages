@@ -40,10 +40,28 @@ case 'status':
 		let omci = res.omci || {};
 		let es = omci.enhanced_security || {};
 		let oam = omci.oam || {};
+		let sd = res.serdes || {};
+		let mac = res.mac || {};
+		let pon0 = res.pon0 || {};
 		printf('Driver loaded : %s\n', res.driver_loaded ? 'yes' : 'no');
 		printf('Enabled       : %s\n', res.enabled ? 'yes' : 'no');
 		printf('Mode          : active=%s (configured=%s, cap=%s)\n',
 			res.active_mode || 'none', res.configured_mode || res.mode, res.tx_hw_cap || '--');
+		printf('Eagle SerDes  : PLL0=%s PLL1=%s CDR=%s MAC_CLK=%s DualPLL=%s\n',
+			sd.pll0_locked ? 'LOCK' : 'off',
+			sd.pll1_locked ? 'LOCK' : 'off',
+			sd.cdr_locked ? 'LOCK' : 'off',
+			sd.mac_clocked ? 'yes' : 'no',
+			sd.dual_pll_mode ? 'yes' : 'no');
+		printf('Hardware MAC  : active=%s mode=%s regs_safe=%s sync=%s ds_fec=%s us_fec=%s eqd=%d\n',
+			mac.hw_active ? 'yes' : 'no', mac.hw_mode || 'none',
+			mac.mac_regs_safe ? 'yes' : 'no', mac.rx_frame_sync ? 'yes' : 'no',
+			mac.ds_fec ? 'on' : 'off', mac.us_fec ? 'on' : 'off', mac.eqd_tq || 0);
+		printf('Netdev pon0   : present=%s operstate=%s carrier=%s mtu=%s rx=%d/%dB tx=%d/%dB\n',
+			pon0.present ? 'yes' : 'no', pon0.operstate || '--',
+			pon0.carrier ? '1' : '0', pon0.mtu != null ? ('' + pon0.mtu) : '--',
+			pon0.rx_packets || 0, pon0.rx_bytes || 0,
+			pon0.tx_packets || 0, pon0.tx_bytes || 0);
 		printf('ONU State     : %s (ONU-ID: %s, link_up: %s, service_ready: %s, O7_stop: %s)\n',
 			res.onu_state, res.onu_id != null ? ('' + res.onu_id) : '--',
 			res.link_up ? 'yes' : 'no', res.service_ready ? 'yes' : 'no',
@@ -147,6 +165,62 @@ case 'laser': {
 	break;
 }
 
+case 'mac':
+	res = pon.mac_telemetry();
+	if (as_json) {
+		print(sprintf('%J\n', res));
+	} else {
+		let m = res.status || {};
+		let c = res.counters || {};
+		let p0 = res.pon0 || {};
+		let hs = res.hw_selftest || {};
+		printf('HW MAC Active : %s (mode=%s, regs_safe=%s, sync=%s)\n',
+			m.hw_active ? 'yes' : 'no', m.hw_mode || 'none',
+			m.mac_regs_safe ? 'yes' : 'no', m.rx_frame_sync ? 'yes' : 'no');
+		printf('FEC / Crypto  : ds_fec=%s us_fec=%s us_aes=%s lpbk=%s\n',
+			m.ds_fec ? 'on' : 'off', m.us_fec ? 'on' : 'off',
+			m.us_aes_enabled ? 'on' : 'off', m.loopback_active ? 'on' : 'off');
+		printf('Timing / Flow : eqd_tq=%d sfc=%d mpcp_tq=%d omci=%d/%d def=%d/%d llid=%s inh=%s\n',
+			m.eqd_tq || 0, m.superframe_cnt || 0, m.local_mpcp_tq || 0,
+			m.omci_flow || 0, m.omci_tcont || 0, m.def_flow || 0, m.def_tcont || 0,
+			m.llid_registered_mask || '0x00', m.laser_inhibit_mask || '0x00');
+		printf('PHY Errors    : bip=%d hec=%d fec_bytes=%d fec_cw=%d fec_uncorr=%d\n',
+			c.bip_errors || 0, c.hec_errors || 0,
+			c.fec_corr_bytes || 0, c.fec_corr_cw || 0, c.fec_uncorr_cw || 0);
+		printf('XGEM / GEM    : rx=%d (%d B) tx=%d (%d B)\n',
+			c.xgem_rx_frames || 0, c.xgem_rx_bytes || 0,
+			c.xgem_tx_frames || 0, c.xgem_tx_bytes || 0);
+		printf('EPON / MPCP   : rx=%d tx=%d crc_err=%d gates=%d reports=%d\n',
+			c.epon_rx_frames || 0, c.epon_tx_frames || 0, c.epon_rx_crc_err || 0,
+			c.epon_mpcp_gates || 0, c.epon_mpcp_reports || 0);
+		printf('XRDP BBH_WAN  : rx_in=%d rx_err=%d tx_pkt=%d tx_drop=%d\n',
+			c.bbh_rx_in || 0, c.bbh_rx_err || 0, c.bbh_tx_pkt || 0, c.bbh_tx_drop || 0);
+		printf('MAC IRQs      : gpon_rx=%d gpon_tx=%d ngpon_rx=%d ngpon_tx=%d\n',
+			c.irq_gpon_rx || 0, c.irq_gpon_tx || 0, c.irq_ngpon_rx || 0, c.irq_ngpon_tx || 0);
+		printf('Netdev pon0   : present=%s state=%s carrier=%s mtu=%s mac=%s rx=%d/%dB tx=%d/%dB\n',
+			p0.present ? 'yes' : 'no', p0.operstate || '--', p0.carrier ? '1' : '0',
+			p0.mtu != null ? ('' + p0.mtu) : '--', p0.address || '--',
+			p0.rx_packets || 0, p0.rx_bytes || 0, p0.tx_packets || 0, p0.tx_bytes || 0);
+		printf('HW Selftest   : %s (%s)\n', hs.result || 'IDLE', hs.detail || '--');
+	}
+	break;
+
+case 'hw-selftest': {
+	let mode = first_pos_arg(1);
+	res = pon.run_hw_selftest(mode);
+	if (as_json) {
+		print(sprintf('%J\n', res));
+	} else {
+		printf('HW Selftest   : %s (mode=%s, laser_tx=%s, mac_regs_safe=%s)\n',
+			res.result || (res.passed ? 'PASS' : 'FAIL'),
+			res.mode || 'run',
+			res.laser_tx_enabled ? 'ON' : 'OFF (safe)',
+			res.mac_regs_safe ? 'yes' : 'no');
+		printf('Detail        : %s\n', res.detail || res.error || '--');
+	}
+	break;
+}
+
 case 'selftest':
 	res = pon.run_selftest();
 	if (as_json) {
@@ -208,7 +282,7 @@ case 'snapshot':
 	break;
 
 default:
-	warn('Usage: bcm6856-pon-ctl <status|diag|optical|identity|apply [--no-laser]|laser <on --confirm-eye-safety|off>|selftest|mib-dump|collect [outpath]|events [--clear]|leds-sync|snapshot> [--json]\n');
+	warn('Usage: bcm6856-pon-ctl <status|mac|diag|optical|identity|apply [--no-laser]|laser <on --confirm-eye-safety|off>|selftest|hw-selftest [mode]|mib-dump|collect [outpath]|events [--clear]|leds-sync|snapshot> [--json]\n');
 	exit(1);
 }
 

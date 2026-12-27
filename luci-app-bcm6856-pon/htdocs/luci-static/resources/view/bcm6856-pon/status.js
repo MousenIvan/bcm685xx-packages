@@ -60,14 +60,32 @@ function formatLedSummary(leds, stInfo) {
 function formatSerdesSummary(serdes) {
 	serdes = serdes || {};
 	var parts = [];
+	var pll0 = pon.pick(serdes, [ 'pll0_locked' ]);
+	var pll1 = pon.pick(serdes, [ 'pll1_locked' ]);
+	var cdr = pon.pick(serdes, [ 'cdr_locked' ]);
+	var macClk = pon.pick(serdes, [ 'mac_clocked' ]);
+	if (pll0 !== undefined || pll1 !== undefined || cdr !== undefined || macClk !== undefined) {
+		var pllParts = [];
+		if (pll0 !== undefined)
+			pllParts.push('PLL0:' + (pon.flag(pll0) ? _('LOCK') : _('OFF')));
+		if (pll1 !== undefined)
+			pllParts.push('PLL1:' + (pon.flag(pll1) ? _('LOCK') : _('OFF')));
+		if (cdr !== undefined)
+			pllParts.push('CDR:' + (pon.flag(cdr) ? _('LOCK') : _('OFF')));
+		if (macClk !== undefined)
+			pllParts.push(_('MAC Clk:') + (pon.flag(macClk) ? _('ON') : _('OFF')));
+		parts.push(pllParts.join(' · '));
+	} else {
+		var pll = pon.pick(serdes, [ 'pll_lock', 'serdes_pll_lock', 'pll_locked', 'cdr_lock' ]);
+		if (pll !== undefined)
+			parts.push(pon.flag(pll) ? _('PLL Locked') : _('PLL Unlocked'));
+	}
+
 	var rescal = pon.pick(serdes, [ 'rescal', 'wan_top_rescal', 'rescal_reg', 'rescal_status' ]);
 	if (rescal !== undefined) {
 		var rStr = typeof rescal === 'number' ? ('0x' + (rescal >>> 0).toString(16).padStart(8, '0')) : String(rescal);
 		parts.push('RESCAL ' + rStr);
 	}
-	var pll = pon.pick(serdes, [ 'pll_lock', 'serdes_pll_lock', 'pll_locked', 'cdr_lock' ]);
-	if (pll !== undefined)
-		parts.push(pon.flag(pll) ? _('PLL Locked') : _('PLL Unlocked'));
 
 	var pmiObj = serdes.pmi;
 	if (pmiObj && typeof pmiObj === 'object') {
@@ -79,6 +97,86 @@ function formatSerdesSummary(serdes) {
 			parts.push('PMI ' + String(pmiFlat));
 	}
 	return parts.length ? parts.join(' · ') : _('Not provided');
+}
+
+function buildHwMacCard(st) {
+	var sd = (st && typeof st.serdes === 'object' && st.serdes) || {};
+	var mac = (st && typeof st.mac === 'object' && st.mac) || {};
+	var cnt = (st && typeof st.mac_counters === 'object' && st.mac_counters) || {};
+	var p0 = (st && typeof st.pon0 === 'object' && st.pon0) || {};
+	var hs = (st && typeof st.hw_selftest === 'object' && st.hw_selftest) || {};
+
+	var hwActive = pon.flag(mac.hw_active);
+	var hwSync = pon.flag(mac.rx_frame_sync);
+	var macBadge = hwActive
+		? pon.badge(hwSync ? _('HW MAC Synced') : _('HW MAC Active'), hwSync ? 'good' : 'warn')
+		: pon.badge(_('HW MAC Standby'), 'muted');
+
+	var dualPllRow = E('span', { class: 'tyf-led-inline' }, [
+		pon.badge('PLL0 ' + (pon.flag(sd.pll0_locked) ? _('Locked') : _('Unlocked')), pon.flag(sd.pll0_locked) ? 'good' : 'muted'),
+		pon.badge('PLL1 ' + (pon.flag(sd.pll1_locked) ? _('Locked') : _('Unlocked')), pon.flag(sd.pll1_locked) ? 'good' : 'muted'),
+		pon.badge('CDR ' + (pon.flag(sd.cdr_locked) ? _('Locked') : _('Unlocked')), pon.flag(sd.cdr_locked) ? 'good' : 'muted'),
+		pon.badge(_('MAC Clocked') + ': ' + (pon.flag(sd.mac_clocked) ? _('Yes') : _('No')), pon.flag(sd.mac_clocked) ? 'good' : 'muted')
+	]);
+
+	var pon0Badge = !p0.present
+		? pon.badge(_('Absent'), 'muted')
+		: pon.badge(
+			(p0.operstate || 'unknown') + ' · ' + (pon.flag(p0.carrier) ? _('Carrier Up') : _('No Carrier')),
+			pon.flag(p0.carrier) ? 'good' : 'warn'
+		);
+
+	var pon0Detail = p0.present
+		? E('span', {}, [
+			pon0Badge,
+			' ',
+			E('span', { class: 'tyf-mono' }, [
+				'MTU ' + pon.value(p0.mtu) + ' · ' + pon.value(p0.address) + ' · RX ' +
+				pon.fmtInt(p0.rx_packets) + ' (' + pon.formatBytes(p0.rx_bytes) + ') / TX ' +
+				pon.fmtInt(p0.tx_packets) + ' (' + pon.formatBytes(p0.tx_bytes) + ')'
+			])
+		])
+		: pon0Badge;
+
+	var hsRes = String(hs.result || '').toUpperCase();
+	var hsBadge = hsRes === 'PASS'
+		? pon.badge(_('PASS'), 'good')
+		: (hsRes === 'FAIL' ? pon.badge(_('FAIL'), 'danger') : pon.badge(_('Not Run'), 'muted'));
+
+	return pon.card(_('Hardware PON MAC & pon0 Telemetry'), macBadge, [
+		pon.rows([
+			[ _('Eagle ONU10G Dual-PLL'), dualPllRow ],
+			[ _('HW MAC Mode / Frame Sync'),
+				pon.modeLabel(mac.hw_mode && mac.hw_mode !== 'none' ? mac.hw_mode : 'none') + ' · ' +
+				(hwSync ? _('Frame Synced') : _('Unsynced')) +
+				(pon.flag(mac.mac_regs_safe) ? '' : (' · ' + _('Regs Gated'))) ],
+			[ _('FEC (DS / US) & US AES'),
+				(pon.flag(mac.ds_fec) ? _('DS On') : _('DS Off')) + ' / ' +
+				(pon.flag(mac.us_fec) ? _('US On') : _('US Off')) + ' · AES: ' +
+				(pon.flag(mac.us_aes_enabled) ? _('Enabled') : _('Off')) ],
+			[ _('Timing (EqD / Superframe / MPCP TQ)'),
+				pon.fmtInt(mac.eqd_tq) + ' TQ / ' + pon.fmtInt(mac.superframe_cnt) + ' / ' + pon.fmtInt(mac.local_mpcp_tq) ],
+			[ _('PHY Errors (BIP / HEC / FEC Corr / Uncorr)'),
+				pon.fmtInt(cnt.bip_errors) + ' / ' + pon.fmtInt(cnt.hec_errors) + ' / ' +
+				pon.fmtInt(cnt.fec_corr_cw) + ' (' + pon.fmtInt(cnt.fec_corr_bytes) + ' B) / ' +
+				pon.fmtInt(cnt.fec_uncorr_cw) ],
+			[ _('XGEM RX / TX Frames'),
+				pon.fmtInt(cnt.xgem_rx_frames) + ' (' + pon.formatBytes(cnt.xgem_rx_bytes) + ') / ' +
+				pon.fmtInt(cnt.xgem_tx_frames) + ' (' + pon.formatBytes(cnt.xgem_tx_bytes) + ')' ],
+			[ _('EPON RX / TX / CRC & MPCP Gates / Reports'),
+				pon.fmtInt(cnt.epon_rx_frames) + ' / ' + pon.fmtInt(cnt.epon_tx_frames) + ' / ' +
+				pon.fmtInt(cnt.epon_rx_crc_err) + ' · ' +
+				pon.fmtInt(cnt.epon_mpcp_gates) + ' / ' + pon.fmtInt(cnt.epon_mpcp_reports) ],
+			[ _('XRDP BBH_RX_WAN / BBH_TX_WAN'),
+				'RX ' + pon.fmtInt(cnt.bbh_rx_in) + ' (err ' + pon.fmtInt(cnt.bbh_rx_err) + ') · ' +
+				'TX ' + pon.fmtInt(cnt.bbh_tx_pkt) + ' (drop ' + pon.fmtInt(cnt.bbh_tx_drop) + ')' ],
+			[ _('WAN Interface (pon0)'), pon0Detail ],
+			[ _('Last Dark-Fiber HW Selftest'), E('span', {}, [
+				hsBadge,
+				hs.detail ? (' ' + hs.detail) : ''
+			]) ]
+		])
+	]);
 }
 
 function formatLoidAuth(omci) {
@@ -405,6 +503,9 @@ return view.extend({
 			pon.note(_('O5 means the optical link is activated; service usability still depends on OLT provisioning and WAN configuration.'))
 		]);
 
+		/* Hardware PON MAC & pon0 Telemetry Card */
+		var hwMacCard = buildHwMacCard(st);
+
 		/* Collapsible Fold: OMCI / OAM Data-Path (T-CONT / GEM / VLAN) */
 		var datapathFold = buildDatapathFold(st, omci);
 
@@ -519,6 +620,7 @@ return view.extend({
 				: E('p', { class: 'alert-message warning' }, [ _('Failed to read PON status.') ]),
 			tiles,
 			regCard,
+			hwMacCard,
 			datapathFold,
 			offloadCard,
 			netCard,

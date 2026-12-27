@@ -1,20 +1,24 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
- * Broadcom BCM68560_B1 (Tianyi TEWA-1108V) pure-source 10G PON, WAN SerDes,
- * Semtech GN28L97B BoB optical transceiver, and OMCI chardev kernel driver.
+ * Broadcom BCM68560_B1 (Tianyi TEWA-1108V) pure-source 10G PON MAC,
+ * Eagle ONU10G SerDes, Semtech GN28L97B BoB transceiver, XRDP WAN datapath,
+ * and OMCI/OAM chardev kernel driver.
  *
  * ZERO proprietary binary blobs and ZERO embedded calibration tables.
- * Factory identity and GN28L97B calibration are read at runtime from the
- * UBI `factory` NVMEM layout. Laser eye-safety defaults strictly OFF and
- * requires all 6 hardware/optical/TDMA interlocks to pass before enabling.
+ * All 4 physically supported PON modes (XG-PON1 10G/2.5G, 10G-EPON Asym 10G/1G,
+ * GPON 2.5G/1.25G, 1G-EPON) initialize Eagle ONU10G 100% via pure PMI Clause-45
+ * register writes (zero uCode, zero PRAM).
  */
 
 #ifndef __BCM6856_PON_H__
 #define __BCM6856_PON_H__
 
+#include <linux/atomic.h>
+#include <linux/bcm6856_xrdp_offload.h>
 #include <linux/debugfs.h>
 #include <linux/gpio/consumer.h>
 #include <linux/i2c.h>
+#include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/kobject.h>
 #include <linux/miscdevice.h>
@@ -27,7 +31,7 @@
 #include <linux/workqueue.h>
 
 #define BCM6856_PON_DRV_NAME		"bcm6856_pon"
-#define BCM6856_PON_DRV_VERSION		"1.1.0"
+#define BCM6856_PON_DRV_VERSION		"2.0.0"
 
 /* -------------------------------------------------------------------------
  * WAN_TOP MMIO window (0x82db2000, size 0x200 — strictly +0x000..+0x1ff!)
@@ -55,9 +59,11 @@
 #define WAN_TOP_PMI_LP_1		0x060U
 #define WAN_TOP_PMI_LP_2		0x064U
 #define WAN_TOP_PMI_LP_3		0x068U
+#define WAN_TOP_TOD_CONFIG_0		0x06cU
 #define WAN_TOP_SERDES_STATUS		0x094U
 #define WAN_TOP_GPON_GEARBOX_STATUS	0x098U
 #define WAN_TOP_FORCE_LBE_CTRL		0x09cU
+#define WAN_TOP_SERDES_OVERSAMPLE_CTRL	0x0b8U
 #define WAN_TOP_NGPON_GBOX_RX_CTL_0	0x0bcU
 #define WAN_TOP_NGPON_GBOX_RX_CTL_1	0x0c0U
 #define WAN_TOP_NGPON_GBOX_RX_CTL_2	0x0c4U
@@ -76,8 +82,9 @@
 /* MISC_0 bits */
 #define WAN_MISC_0_REFIN_EN		BIT(1)
 #define WAN_MISC_0_REFOUT_EN		BIT(2)
+#define WAN_MISC_0_EPON_RX_WIDTH_2G	BIT(11)
 
-/* MISC_2 bits (Merlin SerDes reset & lane controls) */
+/* MISC_2 bits (Eagle ONU10G SerDes reset, OSR & clock divider controls) */
 #define WAN_MISC_2_PMD_RX_MODE		BIT(0)
 #define WAN_MISC_2_LN_DP_H_RSTB		BIT(1)
 #define WAN_MISC_2_LN_H_RSTB		BIT(2)
@@ -88,18 +95,36 @@
 #define WAN_MISC_2_LN_TX_PWRDN		BIT(7)
 #define WAN_MISC_2_LN_RX_PWRDN		BIT(8)
 #define WAN_MISC_2_PMD_TX_DISABLE	BIT(9)
+#define WAN_MISC_2_TX_OSR_SHIFT		12
+#define WAN_MISC_2_TX_OSR_MASK		GENMASK(15, 12)
+#define WAN_MISC_2_TX_MODE_MASK		GENMASK(17, 16)
+#define WAN_MISC_2_RX_OSR_SHIFT		20
+#define WAN_MISC_2_RX_OSR_MASK		GENMASK(23, 20)
+#define WAN_MISC_2_AE_2P5_CLK		BIT(24)
+#define WAN_MISC_2_NGPON_TX_CLK_SHIFT	25
+#define WAN_MISC_2_NGPON_TX_CLK_MASK	GENMASK(26, 25)
+#define WAN_MISC_2_NGPON_RX_CLK_SHIFT	27
+#define WAN_MISC_2_NGPON_RX_CLK_MASK	GENMASK(28, 27)
 #define WAN_MISC_2_ALL_RSTB_MASK	0x0000003eU
 
-/* MISC_3 bits (WAN interface select & laser OE) */
+/* MISC_3 bits (WAN interface select & laser OE — verified BCM68560_B1 silicon) */
 #define WAN_MISC_3_MEM_REB		BIT(0)
 #define WAN_MISC_3_LASER_INVERT		BIT(1)
 #define WAN_MISC_3_LASER_MODE_SHIFT	2
 #define WAN_MISC_3_LASER_MODE_MASK	GENMASK(4, 2)
+#define WAN_MISC_3_LASER_MODE_EPON1G	0U
+#define WAN_MISC_3_LASER_MODE_EPON10G	1U
+#define WAN_MISC_3_LASER_MODE_GPON	2U
+#define WAN_MISC_3_LASER_MODE_NGPON	3U
 #define WAN_MISC_3_WAN_IF_SEL_HS	BIT(5)
 #define WAN_MISC_3_WAN_IF_SEL		BIT(6)
 #define WAN_MISC_3_LASER_OE		BIT(7)
 
-/* SERDES PLL_CTL (50 MHz reference clock, verified live on TEWA-1108V) */
+/* FORCE_LBE_CONTROL (+0x9c) bits */
+#define WAN_FORCE_LBE_EN		BIT(0)
+#define WAN_FORCE_LBE_VAL		BIT(1)
+
+/* SERDES PLL_CTL (50 MHz internal LC refclk, verified live on TEWA-1108V) */
 #define WAN_SERDES_PLL_CTL_50MHZ	0x00000105U
 
 /* PMI_LP_0..3 bits (0x82db205c..0x82db2068) */
@@ -112,10 +137,17 @@
 #define WAN_PMI_LP_3_ACK		BIT(16)
 #define WAN_PMI_LP_3_ERR		BIT(17)
 
-/* Verified live Merlin SerDes PMI diagnostic addresses */
-#define WAN_PMI_ADDR_D0B9		0x0800d0b9U
-#define WAN_PMI_ADDR_D0B1		0x0800d0b1U
-#define WAN_PMI_ADDR_D100		0x0800d100U
+/* Eagle ONU10G PMI lane prefixes & diagnostic addresses */
+#define WAN_PMI_LANE_PLL0		0x0800U
+#define WAN_PMI_LANE_PLL1		0x0900U
+#define WAN_PMI_LANE_BCAST		0x08ffU
+#define WAN_PMI_MKADDR(lane, reg)	((((u32)(lane) & 0xffffU) << 16) | ((u32)(reg) & 0xffffU))
+#define WAN_PMI_ADDR_D0B9		WAN_PMI_MKADDR(WAN_PMI_LANE_PLL0, 0xd0b9U)
+#define WAN_PMI_ADDR_D0B1		WAN_PMI_MKADDR(WAN_PMI_LANE_PLL0, 0xd0b1U)
+#define WAN_PMI_ADDR_D100		WAN_PMI_MKADDR(WAN_PMI_LANE_PLL0, 0xd100U)
+#define WAN_PMI_REG_PLL_LOCK		0xd128U
+#define WAN_PMI_PLL_LOCK_MASK		0x0300U
+#define WAN_PMI_PLL_LOCK_GOOD		0x0100U
 
 /* SERDES_STATUS (+0x94) bits */
 #define WAN_SERDES_STS_PLL0_LOCK	BIT(0)
@@ -129,29 +161,36 @@
 #define WAN_SERDES_STS_LASER_BURST_EN	BIT(9)
 #define WAN_SERDES_STS_PLL1_LOCK	BIT(10)
 
-/* GPON_GEARBOX_0 (+0x004) reset & FIFO sync bits (BCM6856) */
+/* GPON_GEARBOX_0 (+0x004) verified BCM68560_B1 bits */
 #define WAN_GPON_GBOX_SW_RST_TXPG	BIT(0)
 #define WAN_GPON_GBOX_SW_RST_TXFIFO	BIT(1)
-#define WAN_GPON_GBOX_SW_RST_RXFIFO	BIT(2)
-#define WAN_GPON_GBOX_SW_RST_RXALIGN	BIT(3)
-#define WAN_GPON_GBOX_SW_RST_ALL	(WAN_GPON_GBOX_SW_RST_TXPG | \
-					 WAN_GPON_GBOX_SW_RST_TXFIFO | \
-					 WAN_GPON_GBOX_SW_RST_RXFIFO | \
-					 WAN_GPON_GBOX_SW_RST_RXALIGN)
-#define WAN_GPON_GBOX_CLR_TX_DRIFT	BIT(4)
-#define WAN_GPON_GBOX_CLR_TX_COLL	BIT(6)
-#define WAN_GPON_GBOX_TX_20BIT_ORDER	BIT(20)
-#define WAN_GPON_GBOX_RX_20BIT_ORDER	BIT(27)
+#define WAN_GPON_GBOX_CLR_TX_DRIFT	BIT(2)
+#define WAN_GPON_GBOX_LOOPBACK_RX	BIT(3)
+#define WAN_GPON_GBOX_CLR_TX_COLL	BIT(4)
+#define WAN_GPON_GBOX_TX_20BIT_ORDER	BIT(24)
+#define WAN_GPON_GBOX_TX_8BIT_ORDER	BIT(25)
+#define WAN_GPON_GBOX_RX_16BIT_ORDER	BIT(26)
+#define WAN_GPON_GBOX_TXLBE_BIT_ORDER	BIT(27)
 
 /* NGPON / 10G gearbox bits */
 #define WAN_NGPON_RX_CTL_0_RSTN		BIT(0)
 #define WAN_NGPON_RX_CTL_0_RXEN		BIT(1)
+#define WAN_NGPON_RX_CTL_0_RXMODE	BIT(2)
+#define WAN_NGPON_RX_CTL_0_PTR_LD	BIT(4)
+#define WAN_NGPON_RX_CTL_0_SER_FLIP	BIT(6)
+#define WAN_NGPON_RX_CTL_0_OUT_FLIP	BIT(14)
+#define WAN_NGPON_RX_CTL_0_FRC_HUNT	BIT(15)
 #define WAN_NGPON_TX_CTL_TXEN		BIT(0)
+#define WAN_NGPON_TX_CTL_PTR_LD		BIT(1)
+#define WAN_NGPON_TX_CTL_VLD_PTR_LD	BIT(2)
+#define WAN_NGPON_TX_CTL_SER_FLIP	BIT(5)
+#define WAN_NGPON_TX_CTL_VLD_FLIP	BIT(6)
 #define WAN_TEN_G_GBOX_RX_CGEN_RSTN	BIT(0)
 #define WAN_TEN_G_GBOX_TX_CGEN_RSTN	BIT(1)
 #define WAN_TEN_G_GBOX_RX_GBOX_RSTN	BIT(2)
 #define WAN_TEN_G_GBOX_TX_GBOX_RSTN	BIT(3)
 #define WAN_TEN_G_GBOX_CLK_EN		BIT(4)
+#define WAN_TEN_G_GBOX_TX2RX_LPBK	BIT(6)
 
 /* BPCM PMB_ADDR_WAN (NEVER power off; ALWAYS preserve BIT(5) SGMIIPLUS2!) */
 #define BCM6856_BPCM_DEV_WAN		0x1013U
@@ -166,6 +205,16 @@
 #define BCM6856_PIN_LBE_DEFAULT		22U
 #define BCM6856_PIN_LBE_FUNC_DEF	1U
 #define BCM6856_PINMUX_FUNC_GPIO	4U
+
+/* Centralized laser inhibit mask bits (ANY bit set => laser forced OFF!) */
+#define PON_LASER_INH_USER_DIS		BIT(0)
+#define PON_LASER_INH_BAD_CAL		BIT(1)
+#define PON_LASER_INH_O7_STOP		BIT(2)
+#define PON_LASER_INH_HW_MODE_BLOCK	BIT(3)
+#define PON_LASER_INH_NO_RX_TDMA	BIT(4)
+#define PON_LASER_INH_SHUTDOWN		BIT(5)
+#define PON_LASER_INH_LOOPBACK		BIT(6)
+#define PON_LASER_INH_FAULT_ROGUE	BIT(7)
 
 /* -------------------------------------------------------------------------
  * Semtech GN28L97B Optical Transceiver (I2C0 0x51 / SFF-8472 A2h)
@@ -190,18 +239,15 @@
 #define GN28L97B_STATUS_TX_FAULT	BIT(2)
 #define GN28L97B_STATUS_RX_LOS		BIT(1)
 
-/* Page 0x80 reg 0x82 bit 2 = ROGUE_ONU_LATCH_INHIBIT; reg 0x83 = status/fault */
 #define GN28L97B_P80_REG_CTRL		0x82U
 #define GN28L97B_P80_REG_STATUS		0x83U
 #define GN28L97B_P80_ROGUE_INHIBIT	BIT(2)
 #define GN28L97B_P80_ROGUE_LATCH_BIT	BIT(0)
 #define GN28L97B_P80_TX_FAULT_BIT	BIT(1)
-/* Page 0x81 commit regs */
 #define GN28L97B_P81_REG_COMMIT		0x88U
 #define GN28L97B_P81_COMMIT_VAL		0x6aU
 #define GN28L97B_P81_REG_PREP		0x8dU
 
-/* SFF-8472 critical alarm masks (excluding benign low-bias/low-txp when TX off) */
 #define GN28L97B_CRIT_ALARM0_MASK	(BIT(7) | BIT(6) | BIT(5) | BIT(4) | \
 					 BIT(3) | BIT(1))
 #define GN28L97B_CRIT_ALARM1_MASK	BIT(7)	/* RX Power High Alarm */
@@ -209,7 +255,7 @@
 #define BCM6856_POWER_MDBM_DARK		(-99999)
 
 /* -------------------------------------------------------------------------
- * OMCI / OAM chardevs, PLOAM log, GEM / T-CONT / VLAN sizing
+ * OMCI / OAM chardevs, PLOAM log, GEM / T-CONT / VLAN / LLID sizing
  * ------------------------------------------------------------------------- */
 #define BCM6856_OMCI_FRAME_MIN		14U
 #define BCM6856_OMCI_FRAME_BASELINE	48U
@@ -223,10 +269,13 @@
 #define BCM6856_OAM_RING_SIZE		64U
 
 #define BCM6856_PLOAM_LOG_SIZE		64U
-#define BCM6856_MAX_TCONTS		32U
+#define BCM6856_MAX_TCONTS		40U
 #define BCM6856_MAX_GEMS		128U
 #define BCM6856_MAX_VLAN_RULES		64U
 #define BCM6856_MAX_LLIDS		32U
+#define BCM6856_OMCI_DEFAULT_FLOW	0U
+#define BCM6856_OMCI_NGPON_TCONT	39U
+#define BCM6856_OMCI_GPON_TCONT		0U
 
 /* ITU-T G.984.3 / G.987.3 Disable_Serial_Number (0x06) control bytes */
 #define BCM6856_PLOAM_DIS_SN_ALLOW_MATCH	0x00U
@@ -267,7 +316,7 @@ struct bcm6856_bob_cal {
 	u32 primary_crc;
 	u32 backup_crc;
 	u32 active_crc;
-	char source[16];	/* "primary", "backup", "none" */
+	char source[16];
 	u8 table_00[GN28L97B_PAGE_SIZE];
 	u8 table_80[GN28L97B_PAGE_SIZE];
 	u8 table_81[GN28L97B_PAGE_SIZE];
@@ -280,32 +329,30 @@ struct bcm6856_bob_state {
 	u16 addr;
 	bool present;
 	bool calibrated;
-	bool init_loaded;	/* true if full 5-table write ran this boot */
+	bool init_loaded;
 	struct bcm6856_bob_cal cal;
 
-	/* Live SFF-8472 DDM readings */
-	s32 temp_mc;		/* millidegrees Celsius */
-	u32 vcc_uv;		/* microvolts */
-	u32 tx_bias_ua;		/* microamps */
-	u16 tx_power_0p1uw;	/* 0.1 uW units */
-	s32 tx_power_mdbm;	/* millidBm (-99999 if 0) */
-	u16 rx_power_0p1uw;	/* 0.1 uW units */
-	s32 rx_power_mdbm;	/* millidBm (-99999 if 0) */
-	u8 status_reg;		/* A2h[0x6E] */
-	u16 alarm_flags;	/* (A2h[0x70] << 8) | A2h[0x71] */
-	u16 warning_flags;	/* (A2h[0x74] << 8) | A2h[0x75] */
-	u8 p80_ctrl_reg;	/* Page 0x80[0x82] */
-	u8 p80_status_reg;	/* Page 0x80[0x83] */
-	bool p80_valid;		/* true if Page 0x80 read succeeded */
-	u8 ddm_raw[32];		/* Cached A2h[0x60..0x7F] */
-	u8 p80_raw[16];		/* Cached Page 0x80[0x80..0x8F] */
+	s32 temp_mc;
+	u32 vcc_uv;
+	u32 tx_bias_ua;
+	u16 tx_power_0p1uw;
+	s32 tx_power_mdbm;
+	u16 rx_power_0p1uw;
+	s32 rx_power_mdbm;
+	u8 status_reg;
+	u16 alarm_flags;
+	u16 warning_flags;
+	u8 p80_ctrl_reg;
+	u8 p80_status_reg;
+	bool p80_valid;
+	u8 ddm_raw[32];
+	u8 p80_raw[16];
 
-	/* Combined eye-safety & fault flags */
 	bool soft_tx_disable;
 	bool tx_fault;
 	bool rx_los_i2c;
 	bool los_gpio;
-	bool los;		/* los_gpio || rx_power_0p1uw == 0 || rx_los_i2c */
+	bool los;
 	bool tx_power_gpio_val;
 	bool laser_oe;
 	bool laser_tx_enabled;
@@ -330,27 +377,101 @@ struct bcm6856_serdes_state {
 	u32 ten_g_gearbox;
 	u32 serdes_status_0;
 	u32 serdes_status_1;
+	bool pll0_locked;
+	bool pll1_locked;
+	bool dual_pll_mode;
 	bool serdes_pll_lock;
 	bool rx_clk_valid;
 	bool tx_clk_valid;
+	bool cdr_locked;
 	bool mac_clocked;
+	bool dig_lpbk;
 
-	/* Verified live PMI reads */
 	bool pmi_ok;
 	u16 pmi_id_d0b9;
 	u16 pmi_id_d0b1;
 	u16 pmi_id_d100;
+	u16 pmi_pll0_sts;
+	u16 pmi_pll1_sts;
+	u16 pmi_cdr_sts;
 
-	/* Safe XRDP WAN BBH read-only snapshot */
 	bool bbh_wan_ok;
 	u32 bbh_tx_wan_0;
 	u32 bbh_rx_wan_0;
 	u32 bpcm_wan_cfg;
 
-	/* Auto-mode passive RX scan state (laser strictly OFF) */
 	enum bcm6856_pon_mode auto_probe_mode;
 	u8 auto_probe_idx;
 	unsigned long auto_probe_next_jiffies;
+};
+
+struct bcm6856_mac_state {
+	bool hw_active;
+	enum bcm6856_pon_mode hw_mode;
+	bool rx_frame_sync;
+	bool ds_fec_active;
+	bool us_fec_active;
+	bool loopback_active;
+	bool mac_regs_safe;	/* verified clock+reset release for active sub-block */
+
+	/* XG-PON1 / GPON protocol & crypto state */
+	u32 eqd_tq;
+	u32 pre_assigned_delay;
+	u32 superframe_cnt;
+	u16 last_burst_overhead;
+	u8 omci_wan_flow;
+	u8 omci_tcont_q;
+	u8 def_wan_flow;
+	u8 def_tcont_q;
+	bool us_aes_enabled;
+	u8 ds_key_idx;
+	u8 us_key_idx;
+	u8 ploam_ik[16];
+	u8 ploam_k2[16];
+	bool ploam_ik_valid;
+	u8 burst_profile_valid_mask;
+	u8 ploam_tx_seq;
+
+	/* EPON / 10G-EPON hardware state */
+	u32 local_mpcp_tq;
+	u32 epon_fec_poll_ticks;
+	u32 mpcp_contention_streak;
+	u16 llid_val[BCM6856_MAX_LLIDS];
+	bool llid_registered[BCM6856_MAX_LLIDS];
+	u64 llid_epoch[BCM6856_MAX_LLIDS];
+
+	/* Hardware PM & MAC counters */
+	u64 bip_errors;
+	u64 fec_corr_bytes;
+	u64 fec_corr_cw;
+	u64 fec_uncorr_cw;
+	u64 hec_errors;
+	u64 xgem_rx_frames;
+	u64 xgem_rx_bytes;
+	u64 xgem_tx_frames;
+	u64 xgem_tx_bytes;
+	u64 epon_rx_frames;
+	u64 epon_tx_frames;
+	u64 epon_rx_crc_err;
+	u64 epon_mpcp_gates;
+	u64 epon_mpcp_reports;
+
+	/* XRDP BBH_WAN telemetry snapshot */
+	u32 bbh_rx_in;
+	u32 bbh_rx_err;
+	u32 bbh_tx_pkt;
+	u32 bbh_tx_drop;
+
+	/* Recovery & safety tracking */
+	u32 sync_retries;
+	u32 rx_stall_ticks;
+	u32 laser_inhibit_mask;
+	u64 irq_gpon_rx_cnt;
+	u64 irq_gpon_tx_cnt;
+	u64 irq_ngpon_rx_cnt;
+	u64 irq_ngpon_tx_cnt;
+	bool last_hw_lpbk_pass;
+	char last_hw_lpbk_detail[128];
 };
 
 struct bcm6856_factory_id {
@@ -406,10 +527,10 @@ struct bcm6856_gem_entry {
 	bool active;
 	u16 gem_id;
 	u16 alloc_id;
-	u8 dir;			/* 1=US, 2=DS, 3=BIDIR */
+	u8 dir;
 	bool encrypted;
 	bool multicast;
-	bool pending_alloc;	/* non-default alloc_id waiting for active T-CONT */
+	bool pending_alloc;
 	u64 rx_packets;
 	u64 tx_packets;
 };
@@ -430,9 +551,19 @@ struct bcm6856_pon_dev {
 	void __iomem *wan_top;		/* 0x82db2000 size 0x200 ONLY */
 	void __iomem *bbh_tx_wan;	/* 0x82d92000 size 0x2000 */
 	void __iomem *bbh_rx_wan;	/* 0x82d95800 size 0x400 */
-	void __iomem *gpon_rx;		/* 0x82db1000 (GUARDED: mac_clocked && serdes_pll_lock!) */
-	void __iomem *ngpon;		/* 0x82db4000 (GUARDED: mac_clocked && serdes_pll_lock!) */
-	void __iomem *epon_top;		/* 0x82dac000 (GUARDED: mac_clocked && serdes_pll_lock!) */
+	void __iomem *gpon_tx;		/* 0x82db0000 size 0x1000 (GUARDED!) */
+	void __iomem *gpon_rx;		/* 0x82db1000 size 0x1000 (GUARDED!) */
+	void __iomem *ngpon;		/* 0x82db4000 size 0xe000 (GUARDED!) */
+	void __iomem *epon_top;		/* 0x82dac000 size 0x4000 (GUARDED!) */
+
+	/* GIC SPI IRQs (GPON 98/99, NGPON 105/106/107; EPON is polled) */
+	int irq_gpon_tx;
+	int irq_gpon_rx;
+	int irq_ngpon_tx0;
+	int irq_ngpon_tx1;
+	int irq_ngpon_rx;
+	atomic_t mac_irq_pending;
+	struct work_struct mac_irq_work;
 
 	/* GPIOs & pinmux config from DT */
 	struct gpio_desc *los_gpio;
@@ -443,11 +574,19 @@ struct bcm6856_pon_dev {
 	u32 rogue_pin;
 	u32 rogue_func;
 
-	/* Synchronization */
-	struct mutex lock;		/* serializes config, BoB I2C, state machine */
-	struct mutex serdes_lock;	/* serializes PMI bus & WAN_TOP writes */
-	spinlock_t omci_lock;		/* protects OMCI RX ring & counters */
-	spinlock_t oam_lock;		/* protects OAM RX ring & counters */
+	/* Synchronization: strict order lock -> serdes_lock -> omci_lock/oam_lock */
+	struct mutex lock;
+	struct mutex serdes_lock;
+	spinlock_t omci_lock;
+	spinlock_t oam_lock;
+	spinlock_t ploam_rx_lock;
+
+	/* Asynchronous PLOAM RX queue from XRDP NAPI softirq -> mac_irq_work */
+	u8 ploam_rx_fifo[16][48];
+	u16 ploam_rx_lens[16];
+	u8 ploam_rx_head;
+	u8 ploam_rx_tail;
+	u8 ploam_rx_count;
 
 	/* Core state */
 	bool enabled;
@@ -455,12 +594,12 @@ struct bcm6856_pon_dev {
 	enum bcm6856_pon_mode mode;
 	enum bcm6856_pon_mode active_mode;
 	enum bcm6856_pon_state state;
-	u16 onu_id;			/* 0xffff when unassigned */
+	u16 onu_id;
 	bool link_up;
 	bool lof;
 	bool lcdg;
-	bool tdma_ready;		/* false unless TDMA MAC actively drives pon_lbe_p */
-	bool laser_tx_allow;		/* STRICTLY defaults to false */
+	bool tdma_ready;
+	bool laser_tx_allow;
 	char laser_interlock_reason[32];
 
 	/* PLOAM O1..O7 / MPCP E1..E3 hygiene & OLT compat state */
@@ -475,7 +614,7 @@ struct bcm6856_pon_dev {
 	u32 deferred_alloc_count;
 	unsigned long o6_popup_deadline;
 
-	/* Active identity (initialized from factory NVMEM, runtime overridable) */
+	/* Active identity */
 	struct bcm6856_factory_id factory;
 	char serial_number[20];
 	char ploam_password[40];
@@ -496,6 +635,9 @@ struct bcm6856_pon_dev {
 	/* Subsystems */
 	struct bcm6856_bob_state bob;
 	struct bcm6856_serdes_state serdes;
+	struct bcm6856_mac_state mac;
+	struct bcm6856_xrdp_pon_ops xrdp_ops;
+	bool xrdp_registered;
 
 	/* OMCI character device (/dev/bcm6856_omci) */
 	struct miscdevice omci_misc;
@@ -540,8 +682,9 @@ struct bcm6856_pon_dev {
 	struct bcm6856_gem_entry gems[BCM6856_MAX_GEMS];
 	struct bcm6856_vlan_rule vlan_rules[BCM6856_MAX_VLAN_RULES];
 
-	/* Safety watchdog & reboot notifier */
+	/* Safety watchdog & fast EPON/MAC poll + reboot notifier */
 	struct delayed_work watchdog_work;
+	struct delayed_work epon_poll_work;
 	struct notifier_block reboot_nb;
 
 	/* Sysfs / Debugfs */
@@ -558,8 +701,19 @@ void bcm6856_pon_log_event(struct bcm6856_pon_dev *pon, const char *type,
 			   enum bcm6856_pon_state old_st,
 			   enum bcm6856_pon_state new_st,
 			   const char *fmt, ...);
+void bcm6856_pon_set_state_locked(struct bcm6856_pon_dev *pon,
+				  enum bcm6856_pon_state next,
+				  const char *reason);
+int bcm6856_pon_serial_to_8b(const char *serial, u8 out[8]);
 int bcm6856_pon_handle_disable_sn(struct bcm6856_pon_dev *pon,
 				  u8 ctrl, const u8 *sn_8b);
+void bcm6856_pon_push_omci_rx(struct bcm6856_pon_dev *pon,
+			      const u8 *data, u32 len, u16 gem_flow);
+void bcm6856_pon_push_oam_rx(struct bcm6856_pon_dev *pon,
+			     const u8 *data, u32 len, u8 llid_idx);
+void bcm6856_pon_apply_carrier_locked(struct bcm6856_pon_dev *pon,
+				      bool up, u32 speed_mbps);
+void bcm6856_pon_sync_laser_gate_locked(struct bcm6856_pon_dev *pon);
 
 /* bcm6856_pon_bob.c */
 s32 bcm6856_pon_uw01_to_mdbm(u16 raw_0p1uw);
@@ -573,7 +727,7 @@ int bcm6856_pon_bob_check_interlocks(struct bcm6856_pon_dev *pon,
 				     const char **reason_out);
 int bcm6856_pon_bob_set_tx_allow(struct bcm6856_pon_dev *pon, bool allow);
 
-/* bcm6856_pon_serdes.c */
+/* bcm6856_pon_serdes.c (Eagle ONU10G pure-PMI + WAN_TOP + wantypedet) */
 int bcm6856_pon_pmi_read(struct bcm6856_pon_dev *pon, u32 addr, u16 *val_out);
 int bcm6856_pon_pmi_write(struct bcm6856_pon_dev *pon, u32 addr,
 			  u16 val, u16 mask);
@@ -582,7 +736,46 @@ bool bcm6856_pon_serdes_get_laser_oe(struct bcm6856_pon_dev *pon);
 int bcm6856_pon_serdes_init(struct bcm6856_pon_dev *pon);
 int bcm6856_pon_serdes_configure_mode(struct bcm6856_pon_dev *pon,
 				      enum bcm6856_pon_mode mode);
+int bcm6856_pon_serdes_set_dig_lpbk(struct bcm6856_pon_dev *pon, bool enable);
+void bcm6856_pon_serdes_lof_fixup(struct bcm6856_pon_dev *pon);
 void bcm6856_pon_serdes_auto_probe_step(struct bcm6856_pon_dev *pon);
 void bcm6856_pon_serdes_refresh(struct bcm6856_pon_dev *pon);
+
+/* bcm6856_pon_ngpon.c (XG-PON1 0x82db4000 + GPON 0x82db0000/1000 MAC) */
+int bcm6856_pon_ngpon_init(struct bcm6856_pon_dev *pon,
+			   enum bcm6856_pon_mode mode);
+void bcm6856_pon_ngpon_stop(struct bcm6856_pon_dev *pon);
+void bcm6856_pon_ngpon_poll(struct bcm6856_pon_dev *pon);
+void bcm6856_pon_ngpon_rx_ploam(struct bcm6856_pon_dev *pon,
+				const u8 *data, u32 len);
+int bcm6856_pon_ngpon_set_tcont(struct bcm6856_pon_dev *pon, u32 idx,
+				u16 alloc_id, bool enable);
+int bcm6856_pon_ngpon_set_gem(struct bcm6856_pon_dev *pon, u8 flow_id,
+			      u16 gem_id, u8 tcont_q, bool is_omci,
+			      bool enc, bool mcast, bool enable);
+int bcm6856_pon_ngpon_set_aes_key(struct bcm6856_pon_dev *pon, bool upstream,
+				  u8 key_idx, const u8 key[16]);
+int bcm6856_pon_ngpon_set_ploam_ik(struct bcm6856_pon_dev *pon,
+				   const u8 ik[16]);
+void bcm6856_pon_ngpon_read_counters(struct bcm6856_pon_dev *pon);
+int bcm6856_pon_ngpon_set_loopback(struct bcm6856_pon_dev *pon,
+				   bool enable, u8 tcont_q);
+irqreturn_t bcm6856_pon_ngpon_irq_handler(int irq, void *dev_id);
+void bcm6856_pon_ngpon_irq_work(struct bcm6856_pon_dev *pon);
+
+/* bcm6856_pon_epon.c (10G-EPON Asym + 1G-EPON 0x82dac000..0x82daffff MAC) */
+int bcm6856_pon_epon_init(struct bcm6856_pon_dev *pon,
+			  enum bcm6856_pon_mode mode);
+void bcm6856_pon_epon_stop(struct bcm6856_pon_dev *pon);
+void bcm6856_pon_epon_poll(struct bcm6856_pon_dev *pon);
+void bcm6856_pon_epon_rx_frame(struct bcm6856_pon_dev *pon,
+			       const u8 *data, u32 len, u8 llid_idx,
+			       u16 ethertype);
+int bcm6856_pon_epon_deregister(struct bcm6856_pon_dev *pon, u8 llid_idx,
+				u64 expected_epoch, bool check_epoch);
+int bcm6856_pon_epon_set_key(struct bcm6856_pon_dev *pon, u8 llid_idx,
+			     u8 key_idx, u8 mode, const u8 key[16]);
+void bcm6856_pon_epon_read_counters(struct bcm6856_pon_dev *pon);
+int bcm6856_pon_epon_set_loopback(struct bcm6856_pon_dev *pon, bool enable);
 
 #endif /* __BCM6856_PON_H__ */

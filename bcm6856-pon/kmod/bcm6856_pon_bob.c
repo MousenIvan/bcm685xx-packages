@@ -170,7 +170,7 @@ static int parse_bob_cal_blob(const u8 *raw, size_t raw_len,
 	size_t end, payload_len, pos;
 	u8 seen_00[16] = {}, seen_80[16] = {}, seen_81[16] = {};
 	u8 seen_82[16] = {}, seen_83[16] = {};
-	bool has_non_00[4] = {}, has_non_ff[4] = {}, has_non_30[4] = {};
+	bool has_non_00[5] = {}, has_non_ff[5] = {}, has_non_30[5] = {};
 	u32 entries = 0;
 	int ret;
 
@@ -230,13 +230,19 @@ static int parse_bob_cal_blob(const u8 *raw, size_t raw_len,
 			return -EINVAL;
 
 		if (page == 0x00 && reg < GN28L97B_PAGE_SIZE) {
+			if (val != 0x00)
+				has_non_00[0] = true;
+			if (val != 0xff)
+				has_non_ff[0] = true;
+			if (val != 0x30)
+				has_non_30[0] = true;
 			if (populate_tables && cal)
 				cal->table_00[reg] = val;
 			seen_00[reg >> 3] |= BIT(reg & 7);
 			entries++;
 		} else if (page >= 0x80 && page <= 0x83 && reg >= 0x80) {
 			u8 idx = reg - 0x80;
-			u8 p = page - 0x80;
+			u8 p = (u8)((page - 0x80) + 1U);
 
 			if (val != 0x00)
 				has_non_00[p] = true;
@@ -292,11 +298,11 @@ static int parse_bob_cal_blob(const u8 *raw, size_t raw_len,
 
 	/*
 	 * Anti-overdrive eye/diode safety guard:
-	 * Reject DAC/control pages (0x80..0x83) that are all 0x00, all 0xFF,
-	 * or repetitive ASCII '0' (0x30) — prevents erased or uninitialized
-	 * flash blobs from overdriving the 1270 nm laser diode.
+	 * Reject calibration pages (0x00 and 0x80..0x83) that are all 0x00,
+	 * all 0xFF, or repetitive ASCII '0' (0x30) — prevents erased or
+	 * uninitialized flash blobs from overdriving the 1270 nm laser diode.
 	 */
-	for (pos = 0; pos < 4; pos++) {
+	for (pos = 0; pos < 5; pos++) {
 		if (!has_non_00[pos] || !has_non_ff[pos] || !has_non_30[pos])
 			goto fail_clear;
 	}
@@ -414,22 +420,35 @@ int bcm6856_pon_bob_load_nvmem_cal(struct bcm6856_pon_dev *pon)
 
 /* -------------------------------------------------------------------------
  * Strict Hardware Eye-Safety Laser Control & Interlocks
+ *
+ * Safe Shutdown Order (ponmac_spec_serdes.md §6.3):
+ *   1. GPIO12 = 0 (tx_power_gpio LOW)
+ *   2. GN28L97B Soft TX Disable = 1 (A2h[0x6E] |= 0x40) + Rogue Inhibit
+ *   3. MISC_3.laser_oe = 0 + FORCE_LBE_CONTROL = 0x1 (active-high) / 0x3 (active-low)
  * ------------------------------------------------------------------------- */
 
 void bcm6856_pon_bob_force_laser_off(struct bcm6856_pon_dev *pon)
 {
 	u8 v = 0;
 
+	if (!pon)
+		return;
+
+	/* Latch user-disable & active fault inhibit bits immediately */
+	pon->mac.laser_inhibit_mask |= PON_LASER_INH_USER_DIS;
+	if (pon->stopping)
+		pon->mac.laser_inhibit_mask |= PON_LASER_INH_SHUTDOWN;
+	if (pon->o7_emergency_stop || pon->state == PON_STATE_O7)
+		pon->mac.laser_inhibit_mask |= PON_LASER_INH_O7_STOP;
+	if (pon->serdes.dig_lpbk || pon->mac.loopback_active)
+		pon->mac.laser_inhibit_mask |= PON_LASER_INH_LOOPBACK;
+
 	/* 1. Hardware TX power rail GPIO 12 = LOW immediately */
 	if (pon->tx_power_gpio)
 		gpiod_set_value_cansleep(pon->tx_power_gpio, 0);
 	pon->bob.tx_power_gpio_val = false;
 
-	/* 2. WAN_TOP_MISC_3 BIT(7) laser_oe = 0 & FORCE_LBE = 0 */
-	bcm6856_pon_serdes_set_laser_oe(pon, false);
-	pon->bob.laser_oe = false;
-
-	/* 3. GN28L97B I2C Soft TX Disable (A2h[0x6E] |= 0x40) + Rogue Inhibit (0x80:0x82 |= 0x04) */
+	/* 2. GN28L97B I2C Soft TX Disable (A2h[0x6E] |= 0x40) + Rogue Inhibit (0x80:0x82 |= 0x04) */
 	if (pon->bob.adap) {
 		(void)bob_write_runtime_password(pon);
 
@@ -455,6 +474,10 @@ void bcm6856_pon_bob_force_laser_off(struct bcm6856_pon_dev *pon)
 
 		(void)bob_i2c_write_u8(pon, GN28L97B_REG_PAGE_SEL, 0x00);
 	}
+
+	/* 3. WAN_TOP_MISC_3 BIT(7) laser_oe = 0 & FORCE_LBE_CONTROL = INACTIVE */
+	bcm6856_pon_serdes_set_laser_oe(pon, false);
+	pon->bob.laser_oe = false;
 
 	pon->laser_tx_allow = false;
 	pon->bob.laser_tx_enabled = false;
@@ -491,14 +514,20 @@ int bcm6856_pon_bob_poll_ddm(struct bcm6856_pon_dev *pon)
 	if (!bob->adap) {
 		bob->present = false;
 		bob->los = true;
+		pon->mac.laser_inhibit_mask |= PON_LASER_INH_BAD_CAL |
+					       PON_LASER_INH_NO_RX_TDMA;
+		bob->laser_tx_enabled = false;
 		return -ENODEV;
 	}
 
-	/* Select page 0x00 and read A2h[0x60..0x7F] */
+	/* Select page 0x00 and read A2h[0x60..0x7F] (preserve cached raw on err) */
 	ret = bob_i2c_write_u8(pon, GN28L97B_REG_PAGE_SEL, 0x00);
 	if (ret) {
 		bob->present = false;
 		bob->los = true;
+		pon->mac.laser_inhibit_mask |= PON_LASER_INH_BAD_CAL |
+					       PON_LASER_INH_NO_RX_TDMA;
+		bob->laser_tx_enabled = false;
 		return ret;
 	}
 
@@ -506,6 +535,9 @@ int bcm6856_pon_bob_poll_ddm(struct bcm6856_pon_dev *pon)
 	if (ret) {
 		bob->present = false;
 		bob->los = true;
+		pon->mac.laser_inhibit_mask |= PON_LASER_INH_BAD_CAL |
+					       PON_LASER_INH_NO_RX_TDMA;
+		bob->laser_tx_enabled = false;
 		return ret;
 	}
 
@@ -576,67 +608,114 @@ int bcm6856_pon_bob_poll_ddm(struct bcm6856_pon_dev *pon)
 		!!((bob->alarm_flags & 0xffU) & GN28L97B_CRIT_ALARM1_MASK) ||
 		!bob_ddm_sane(bob);
 
+	if (bob->tx_fault || bob->rogue_onu || bob->critical_alarm)
+		pon->mac.laser_inhibit_mask |= PON_LASER_INH_FAULT_ROGUE;
+	if (bob->los)
+		pon->mac.laser_inhibit_mask |= PON_LASER_INH_NO_RX_TDMA;
+
 	bob->laser_tx_enabled = bob->tx_power_gpio_val &&
 				!bob->soft_tx_disable &&
-				bob->laser_oe;
+				bob->laser_oe &&
+				(pon->mac.laser_inhibit_mask == 0U);
 
 	return 0;
 }
 
 /*
- * Check ALL mandatory eye-safety, O7 Emergency Stop & anti-rogue-ONU interlocks.
- * Returns 0 ONLY when safe to enable optical laser TX; otherwise -EPERM.
+ * Check ALL mandatory eye-safety, O7 Emergency Stop & anti-rogue-ONU interlocks
+ * and update pon->mac.laser_inhibit_mask bit-for-bit across all 8 PON_LASER_INH_*
+ * flags. Returns 0 ONLY when all hardware/protocol interlocks permit enabling TX;
+ * otherwise -EPERM. Any single inhibit bit guarantees laser_tx_enabled = false.
  */
 int bcm6856_pon_bob_check_interlocks(struct bcm6856_pon_dev *pon,
 				     const char **reason_out)
 {
-	const char *reason = "ok";
+	const char *reason = NULL;
+	u32 hw_mask = 0;
 
+	if (!pon) {
+		if (reason_out)
+			*reason_out = "no_device";
+		return -EPERM;
+	}
+
+	if (pon->stopping) {
+		hw_mask |= PON_LASER_INH_SHUTDOWN;
+		if (!reason)
+			reason = "shutdown";
+	}
 	if (pon->o7_emergency_stop || pon->state == PON_STATE_O7) {
-		reason = "o7_emergency_stop";
-		goto reject;
+		hw_mask |= PON_LASER_INH_O7_STOP;
+		if (!reason)
+			reason = "o7_emergency_stop";
+	}
+	if (pon->mode == BCM6856_PON_MODE_XGSPON ||
+	    pon->active_mode == BCM6856_PON_MODE_XGSPON ||
+	    pon->mode == BCM6856_PON_MODE_OFF) {
+		hw_mask |= PON_LASER_INH_HW_MODE_BLOCK;
+		if (!reason)
+			reason = (pon->mode == BCM6856_PON_MODE_OFF) ?
+				 "pon_mode_off" : "xgspon_2p5g_hw_limit";
+	}
+	if (pon->serdes.dig_lpbk || pon->mac.loopback_active) {
+		hw_mask |= PON_LASER_INH_LOOPBACK;
+		if (!reason)
+			reason = "loopback_active";
 	}
 	if (!pon->bob.calibrated || !pon->bob.cal.valid) {
-		reason = "bob_not_calibrated";
-		goto reject;
-	}
-	if (!pon->bob.present) {
-		reason = "bob_not_present";
-		goto reject;
-	}
-	if (pon->bob.los || pon->bob.los_gpio || pon->bob.rx_power_0p1uw == 0) {
-		reason = "los_dark_fiber";
-		goto reject;
+		hw_mask |= PON_LASER_INH_BAD_CAL;
+		if (!reason)
+			reason = "bob_not_calibrated";
+	} else if (!pon->bob.present) {
+		hw_mask |= PON_LASER_INH_BAD_CAL;
+		if (!reason)
+			reason = "bob_not_present";
 	}
 	if (pon->bob.tx_fault) {
-		reason = "tx_fault";
-		goto reject;
+		hw_mask |= PON_LASER_INH_FAULT_ROGUE;
+		if (!reason)
+			reason = "tx_fault";
 	}
 	if (pon->bob.rogue_onu) {
-		reason = "rogue_onu";
-		goto reject;
+		hw_mask |= PON_LASER_INH_FAULT_ROGUE;
+		if (!reason)
+			reason = "rogue_onu";
 	}
 	if (pon->bob.critical_alarm) {
-		reason = "critical_alarm";
-		goto reject;
+		hw_mask |= PON_LASER_INH_FAULT_ROGUE;
+		if (!reason)
+			reason = "critical_alarm";
 	}
-	if (!pon->tdma_ready) {
-		reason = "tdma_not_ready";
-		goto reject;
+	if (pon->bob.los || pon->bob.los_gpio || pon->bob.rx_power_0p1uw == 0) {
+		hw_mask |= PON_LASER_INH_NO_RX_TDMA;
+		if (!reason)
+			reason = "los_dark_fiber";
+	} else if (!pon->tdma_ready) {
+		hw_mask |= PON_LASER_INH_NO_RX_TDMA;
+		if (!reason)
+			reason = "tdma_not_ready";
 	}
 	if (!pon->enabled) {
-		reason = "pon_disabled";
-		goto reject;
+		hw_mask |= PON_LASER_INH_USER_DIS;
+		if (!reason)
+			reason = "pon_disabled";
+	}
+
+	pon->mac.laser_inhibit_mask =
+		hw_mask | (!pon->laser_tx_allow ? PON_LASER_INH_USER_DIS : 0U);
+
+	if (pon->mac.laser_inhibit_mask != 0U)
+		pon->bob.laser_tx_enabled = false;
+
+	if (hw_mask != 0U) {
+		if (reason_out)
+			*reason_out = reason ? reason : "interlock_blocked";
+		return -EPERM;
 	}
 
 	if (reason_out)
-		*reason_out = reason;
+		*reason_out = "ok";
 	return 0;
-
-reject:
-	if (reason_out)
-		*reason_out = reason;
-	return -EPERM;
 }
 
 int bcm6856_pon_bob_set_tx_allow(struct bcm6856_pon_dev *pon, bool allow)
@@ -644,6 +723,9 @@ int bcm6856_pon_bob_set_tx_allow(struct bcm6856_pon_dev *pon, bool allow)
 	const char *reason = NULL;
 	u8 v = 0;
 	int ret;
+
+	if (!pon)
+		return -ENODEV;
 
 	if (!allow) {
 		bcm6856_pon_bob_force_laser_off(pon);
@@ -663,8 +745,9 @@ int bcm6856_pon_bob_set_tx_allow(struct bcm6856_pon_dev *pon, bool allow)
 		strscpy(pon->laser_interlock_reason, reason,
 			sizeof(pon->laser_interlock_reason));
 		dev_warn(pon->dev,
-			 "laser_tx_allow=1 REJECTED (-EPERM): interlock=%s (cal=%d los=%d tx_fault=%d rogue=%d crit=%d tdma=%d)\n",
-			 reason, pon->bob.calibrated, pon->bob.los,
+			 "laser_tx_allow=1 REJECTED (-EPERM): interlock=%s (inh=0x%02x cal=%d los=%d tx_fault=%d rogue=%d crit=%d tdma=%d)\n",
+			 reason, pon->mac.laser_inhibit_mask,
+			 pon->bob.calibrated, pon->bob.los,
 			 pon->bob.tx_fault, pon->bob.rogue_onu,
 			 pon->bob.critical_alarm, pon->tdma_ready);
 		bcm6856_pon_log_event(pon, "interlock", pon->state, pon->state,
@@ -672,14 +755,29 @@ int bcm6856_pon_bob_set_tx_allow(struct bcm6856_pon_dev *pon, bool allow)
 		return -EPERM;
 	}
 
+	/* Clear USER_DIS bit now that all hardware/protocol interlocks passed */
+	reason = NULL;
+	pon->mac.laser_inhibit_mask &= ~PON_LASER_INH_USER_DIS;
+	if (pon->mac.laser_inhibit_mask != 0U) {
+		reason = "inhibit_mask_nonzero";
+		ret = -EPERM;
+		goto fail_off;
+	}
+
 	/*
-	 * All 6 interlocks passed:
-	 *  1. Unlock runtime password
-	 *  2. Arm hardware rogue-ONU latch (page 0x80[0x82] &= ~0x04)
-	 *  3. Enable TX power GPIO 12
-	 *  4. Clear Soft TX Disable (A2h[0x6E] &= ~0x40)
-	 *  5. Enable WAN_TOP_MISC_3 BIT(7) laser_oe
+	 * Safe Release Order (ponmac_spec_serdes.md §6.3):
+	 *   1. Hand LBE to MAC (FORCE_LBE = 0x0) -> enable MISC_3.laser_oe = 1
+	 *   2. Unlock GN28L97B runtime password & arm hardware rogue-ONU latch
+	 *   3. Clear GN28L97B Soft TX Disable (A2h[0x6E] &= ~0x40)
+	 *   4. Assert hardware TX power rail GPIO 12 = 1
 	 */
+	bcm6856_pon_serdes_set_laser_oe(pon, true);
+	if (!bcm6856_pon_serdes_get_laser_oe(pon)) {
+		reason = "serdes_oe_blocked";
+		ret = -EPERM;
+		goto fail_off;
+	}
+
 	ret = bob_write_runtime_password(pon);
 	if (ret)
 		goto fail_off;
@@ -695,9 +793,6 @@ int bcm6856_pon_bob_set_tx_allow(struct bcm6856_pon_dev *pon, bool allow)
 	if (ret)
 		goto fail_off;
 
-	if (pon->tx_power_gpio)
-		gpiod_set_value_cansleep(pon->tx_power_gpio, 1);
-
 	ret = bob_i2c_write_u8(pon, GN28L97B_REG_PAGE_SEL, 0x00);
 	if (ret)
 		goto fail_off;
@@ -709,18 +804,26 @@ int bcm6856_pon_bob_set_tx_allow(struct bcm6856_pon_dev *pon, bool allow)
 	if (ret)
 		goto fail_off;
 
-	bcm6856_pon_serdes_set_laser_oe(pon, true);
+	if (pon->tx_power_gpio)
+		gpiod_set_value_cansleep(pon->tx_power_gpio, 1);
+
 	pon->laser_tx_allow = true;
+	(void)bcm6856_pon_bob_poll_ddm(pon);
+	if (bcm6856_pon_bob_check_interlocks(pon, &reason)) {
+		ret = -EPERM;
+		goto fail_off;
+	}
+
 	strscpy(pon->laser_interlock_reason, "armed_ok",
 		sizeof(pon->laser_interlock_reason));
-	(void)bcm6856_pon_bob_poll_ddm(pon);
 	bcm6856_pon_log_event(pon, "safety", pon->state, pon->state,
-			      "laser TX enabled (all 6 interlocks passed)");
+			      "laser TX enabled (all interlocks passed, inh=0x00)");
 	return 0;
 
 fail_off:
 	bcm6856_pon_bob_force_laser_off(pon);
-	strscpy(pon->laser_interlock_reason, "i2c_enable_err",
+	strscpy(pon->laser_interlock_reason,
+		reason ? reason : "i2c_enable_err",
 		sizeof(pon->laser_interlock_reason));
 	return ret;
 }
@@ -1017,14 +1120,17 @@ int bcm6856_pon_bob_init(struct bcm6856_pon_dev *pon)
 		}
 	}
 
-	/* Final guarantee: laser strictly OFF at end of probe */
+	/* Final guarantee: laser strictly OFF at end of probe, inhibit mask live */
 	bcm6856_pon_bob_force_laser_off(pon);
 	(void)bcm6856_pon_bob_poll_ddm(pon);
+	(void)bcm6856_pon_bob_check_interlocks(pon, NULL);
 	return 0;
 }
 
 void bcm6856_pon_bob_remove(struct bcm6856_pon_dev *pon)
 {
+	pon->mac.laser_inhibit_mask |= PON_LASER_INH_SHUTDOWN |
+				       PON_LASER_INH_USER_DIS;
 	bcm6856_pon_bob_force_laser_off(pon);
 	if (pon->bob.adap) {
 		i2c_put_adapter(pon->bob.adap);

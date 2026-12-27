@@ -84,6 +84,9 @@ msgstr "10G 激光人眼安全互锁与 SFF-8472 告警"
 msgid "10G PON Laser Eye-Safety Warning"
 msgstr "10G PON 激光人眼安全警告"
 
+msgid "10G-EPON Asymmetric"
+msgstr "10G-EPON 非对称"
+
 msgid "112 HW Threads"
 msgstr "112 硬件线程"
 
@@ -246,6 +249,9 @@ msgstr "自动"
 msgid "Auto (Standard G.988 / CTC 3.0)"
 msgstr "自动（标准 G.988 / CTC 3.0）"
 
+msgid "Auto / Current Mode"
+msgstr "自动 / 当前模式"
+
 msgid "Auto Detect"
 msgstr "自动识别"
 
@@ -269,6 +275,9 @@ msgstr "BCM68560 MAC 支持 1G EPON；但 GN28L97B BOSA 光学器件滤光片针
 
 msgid "BCM68560 MAC supports GPON; GN28L97B BOSA optics are filtered for 1577/1270 nm 10G PON."
 msgstr "BCM68560 MAC 支持 GPON；但 GN28L97B BOSA 光学器件滤光片针对 1577/1270 nm 10G PON 设计。"
+
+msgid "BIP / HEC / FEC Corr / Uncorr"
+msgstr "BIP / HEC / FEC 纠错 / 未纠错"
 
 msgid "BLOCKED @ %s"
 msgstr "阻断于 %s"
@@ -372,6 +381,9 @@ msgstr "取消（保持安全关闭）"
 msgid "Carrier Profile"
 msgstr "运营商配置模板"
 
+msgid "Carrier Up"
+msgstr "载波已连接"
+
 msgid "Check"
 msgstr "检查项"
 
@@ -413,6 +425,9 @@ msgstr "清空日志失败"
 
 msgid "Clears custom UCI overrides for OLT profile, SN, EPON MAC, Vendor ID, OAM Model, Equipment ID, HW/SW versions, and OMCC version so the device falls back to read-only ubi_factory NVMEM values. Authentication credentials (LOID/passwords) are preserved."
 msgstr "清除 OLT 模板、SN、EPON MAC、Vendor ID、OAM 型号、设备标识、软硬件版本及 OMCC 版本的自定义 UCI 覆盖项，恢复为只读 ubi_factory NVMEM 工厂默认值。认证凭据（LOID/密码等）将被保留。"
+
+msgid "Click \"Run Dark-Fiber Silicon Loopback & SerDes/MAC Selftest\" to verify Eagle ONU10G Dual-PLL lock (0xd128), safe PON MAC register readback, internal MAC loopback, and BBH_TX_WAN FPM zero-leak flush with the 1270 nm laser strictly OFF."
+msgstr "点击“运行暗纤硬件环回与 SerDes/MAC 自检”，在严格关闭 1270 nm 激光的前提下验证 Eagle ONU10G 双 PLL 锁定（0xd128）、安全 PON MAC 寄存器回读、内部 MAC 环回及 BBH_TX_WAN FPM 零泄漏刷新。"
 
 msgid "Click \"Run Hardware & OMCI Self-Test\" to execute the full diagnostic check suite."
 msgstr "点击「运行硬件与 OMCI 自检」以执行完整诊断检测套件。"
@@ -483,11 +498,26 @@ msgstr "DDR 索引"
 msgid "DONE"
 msgstr "已完成"
 
+msgid "DS Off"
+msgstr "下行关闭"
+
+msgid "DS On"
+msgstr "下行开启"
+
 msgid "Daemon Active"
 msgstr "守护进程运行中"
 
 msgid "Dark fiber (LOS=1)"
 msgstr "暗纤保护锁（无光 LOS=1）"
+
+msgid "Dark-Fiber HW Loopback Selftest"
+msgstr "暗纤硬件环回自检"
+
+msgid "Dark-fiber silicon hardware selftest passed (laser remained strictly OFF)."
+msgstr "暗纤硬件芯片自检通过（全程严格保持激光关闭）。"
+
+msgid "Dark-fiber silicon hardware selftest reported an error: %s"
+msgstr "暗纤硬件芯片自检报告错误：%s"
 
 msgid "Deferred Alloc-IDs"
 msgstr "延迟生效 Alloc-ID 数"
@@ -552,6 +582,12 @@ msgstr "驱动尚未提供有效线路状态，请查看系统日志。"
 msgid "Dropped RX / TX"
 msgstr "丢包 RX / TX"
 
+msgid "Dual-PLL Locked"
+msgstr "双 PLL 已锁定"
+
+msgid "Dual-PLL Mode / Digital Loopback"
+msgstr "双 PLL 模式 / 数字环回"
+
 msgid "EPON CTC OAM"
 msgstr "EPON CTC OAM"
 
@@ -591,8 +627,23 @@ msgstr "EPON OAM 收 / 发 / VLAN / 0xE7"
 msgid "EPON Pure MAC Authentication"
 msgstr "EPON 纯 MAC 认证"
 
+msgid "EPON RX / TX / CRC & MPCP"
+msgstr "EPON 收发 / CRC 与 MPCP"
+
+msgid "EPON RX / TX / CRC & MPCP Gates / Reports"
+msgstr "EPON 收发 / CRC 与 MPCP Gate / Report"
+
+msgid "Eagle ONU10G Dual-PLL"
+msgstr "Eagle ONU10G 双 PLL"
+
+msgid "Eagle ONU10G SerDes & Hardware PON MAC Silicon"
+msgstr "Eagle ONU10G SerDes 与硬件 PON MAC 芯片"
+
 msgid "Egress Port"
 msgstr "出接口"
+
+msgid "Empty RPC response"
+msgstr "RPC 返回空响应"
 
 msgid "Enable 1270 nm Laser TX"
 msgstr "确认开启 1270 nm 激光发射"
@@ -605,6 +656,9 @@ msgstr "开启激光发射…"
 
 msgid "Enable Optical Link"
 msgstr "启用光链路"
+
+msgid "Enabled"
+msgstr "已启用"
 
 msgid "Enabled (rx-gro-list off)"
 msgstr "已开启（已关闭 rx-gro-list）"
@@ -648,6 +702,9 @@ msgstr "当运营商启用 G.988 Class 332 增强安全认证时，请输入 32 
 msgid "Enter up to %d ASCII bytes or up to %d even-length hex characters."
 msgstr "请输入最多 %d 字节 ASCII 字符，或最多 %d 位偶数长度十六进制字符。"
 
+msgid "EqD / Superframe / Local MPCP TQ"
+msgstr "均衡时延 EqD / 超帧计数 / 本地 MPCP TQ"
+
 msgid "Equipment ID"
 msgstr "设备型号"
 
@@ -687,6 +744,12 @@ msgstr "人眼安全锁已启用"
 msgid "FAIL"
 msgstr "失败"
 
+msgid "FEC (DS / US) & US AES"
+msgstr "FEC（下行 / 上行）与上行 AES"
+
+msgid "FEC (DS / US) / US AES / Loopback"
+msgstr "FEC（下行 / 上行）/ 上行 AES / 环回"
+
 msgid "FP_FREE_RING Delta %d"
 msgstr "FP_FREE_RING 差值 %d"
 
@@ -707,6 +770,9 @@ msgstr "工厂只读"
 
 msgid "Factory: %s"
 msgstr "工厂值：%s"
+
+msgid "Failed"
+msgstr "失败"
 
 msgid "Failed to collect MIB dump from bcm6856-omcid."
 msgstr "无法从 bcm6856-omcid 获取 MIB 转储。"
@@ -759,6 +825,9 @@ msgstr "强制标记数据面业务就绪"
 msgid "Fraglist GRO Protection"
 msgstr "Fraglist GRO 组播防丢包保护"
 
+msgid "Frame Synced"
+msgstr "帧已同步"
+
 msgid "From A2h 0x60/0x61"
 msgstr "来自 A2h 0x60/0x61"
 
@@ -786,6 +855,9 @@ msgstr "GPON 序列号 (ITU-T SN)"
 msgid "GPON legacy PLOAM password (G.984, up to 10 ASCII bytes or 20 hex chars)."
 msgstr "传统 GPON（G.984）PLOAM 密码（最多 10 字节 ASCII 或 20 位十六进制）。"
 
+msgid "Gated"
+msgstr "时钟门控中"
+
 msgid "General & Mode"
 msgstr "常规与模式"
 
@@ -810,6 +882,21 @@ msgstr "硬件计数"
 msgid "HW Flow Counters & Dual-Bucket Policers"
 msgstr "硬件流计数器与双桶限速器"
 
+msgid "HW MAC Active"
+msgstr "硬件 MAC 运行中"
+
+msgid "HW MAC Mode / Frame Sync"
+msgstr "硬件 MAC 模式 / 帧同步"
+
+msgid "HW MAC Mode / Regs Safe / Sync"
+msgstr "硬件 MAC 模式 / 寄存器安全 / 同步"
+
+msgid "HW MAC Standby"
+msgstr "硬件 MAC 待机"
+
+msgid "HW MAC Synced"
+msgstr "硬件 MAC 已同步"
+
 msgid "HW Off"
 msgstr "硬件关"
 
@@ -830,6 +917,15 @@ msgstr "硬件身份"
 
 msgid "Hardware Notes"
 msgstr "硬件说明"
+
+msgid "Hardware PON MAC"
+msgstr "硬件 PON MAC"
+
+msgid "Hardware PON MAC & pon0 Telemetry"
+msgstr "硬件 PON MAC 与 pon0 遥测"
+
+msgid "Hardware PON MAC Counters & pon0 Statistics"
+msgstr "硬件 PON MAC 计数器与 pon0 统计"
 
 msgid "Hardware Subsystems (SBPM / QM / FPM / TCAM / CNPL)"
 msgstr "硬件子系统 (SBPM / QM / FPM / TCAM / CNPL)"
@@ -951,6 +1047,9 @@ msgstr "LAN + 40 T-CONT WAN 整形 / WRED"
 msgid "LAN · UNIMAC P0/1/2/5"
 msgstr "LAN · UNIMAC P0/1/2/5"
 
+msgid "LOCK"
+msgstr "锁定"
+
 msgid "LOCKED"
 msgstr "已锁定"
 
@@ -980,6 +1079,12 @@ msgstr "低电平（0 · 安全关闭）"
 
 msgid "Laser / Safety"
 msgstr "激光 / 安全"
+
+msgid "Laser Inhibit / LLID Reg Mask"
+msgstr "激光抑制掩码 / LLID 注册掩码"
+
+msgid "Laser Inhibit Mask / LLID Mask"
+msgstr "激光抑制掩码 / LLID 掩码"
 
 msgid "Laser Shutoff Error"
 msgstr "关闭激光失败"
@@ -1011,11 +1116,20 @@ msgstr "激光发射：已预备（%s）"
 msgid "Laser TX: Emitting (1270 nm)"
 msgstr "激光发射：发光中（1270 nm）"
 
+msgid "Laser TX: ON"
+msgstr "激光发射：已开启"
+
 msgid "Laser TX: Shut Off (Eye-Safe · %s)"
 msgstr "激光发射：已关闭（人眼安全 · %s）"
 
+msgid "Laser TX: Verified OFF"
+msgstr "激光发射：已确认关闭"
+
 msgid "Last Auth Failure"
 msgstr "最近认证失败记录"
+
+msgid "Last Dark-Fiber HW Selftest"
+msgstr "最近一次暗纤硬件自检"
 
 msgid "Last OMCI Message"
 msgstr "最近 OMCI 消息"
@@ -1059,6 +1173,18 @@ msgstr "已连"
 msgid "Live PON / OMCI Event Log"
 msgstr "实时 PON / OMCI 事件日志"
 
+msgid "Locked"
+msgstr "已锁定"
+
+msgid "MAC Clk"
+msgstr "MAC 时钟"
+
+msgid "MAC Clk:"
+msgstr "MAC 时钟："
+
+msgid "MAC Clocked"
+msgstr "MAC 时钟就绪"
+
 msgid "ME 332 Default PSK Mode"
 msgstr "ME 332 缺省 PSK 模式"
 
@@ -1092,6 +1218,9 @@ msgstr "最多允许 %d 字节。"
 msgid "Mode / Action"
 msgstr "模式 / 动作"
 
+msgid "Mode: %s"
+msgstr "模式：%s"
+
 msgid "Model"
 msgstr "型号"
 
@@ -1115,6 +1244,12 @@ msgstr "未完成"
 
 msgid "Native burst-mode 2.5G upstream driver on Semtech GN28L97B + BCM68560 WAN SerDes."
 msgstr "Semtech GN28L97B 与 BCM68560 WAN SerDes 原生支持 2.5G 上行突发发射。"
+
+msgid "No"
+msgstr "否"
+
+msgid "No Carrier"
+msgstr "无载波"
 
 msgid "No LOID auth result received"
 msgstr "未收到 LOID 认证结果"
@@ -1173,6 +1308,9 @@ msgstr "未锁定（None）"
 msgid "Not Ready"
 msgstr "未就绪"
 
+msgid "Not Run"
+msgstr "未运行"
+
 msgid "Not disabled by default. Enable only if the line does not support enhanced security; independent of OMCC version."
 msgstr "默认不禁用。仅在线路不支持增强认证时开启，与 OMCC 版本独立设置。"
 
@@ -1194,6 +1332,9 @@ msgstr "O7 紧急停机（OLT 已禁用此 ONU）"
 msgid "OAM Model ID"
 msgstr "OAM 型号标识"
 
+msgid "OFF"
+msgstr "关"
+
 msgid "OK"
 msgstr "正常"
 
@@ -1214,6 +1355,9 @@ msgstr "局端 OLT 通过 Disable_SN 将此光猫置入 O7 紧急停机状态。
 
 msgid "OMCC Version"
 msgstr "OMCC 版本"
+
+msgid "OMCI & Default Flow / T-CONT"
+msgstr "OMCI 与默认数据流 / T-CONT"
 
 msgid "OMCI & Device Identity"
 msgstr "OMCI 与设备身份"
@@ -1278,6 +1422,9 @@ msgstr "OMCI 协议栈自检"
 msgid "OMCI Status"
 msgstr "OMCI 状态"
 
+msgid "ON"
+msgstr "开"
+
 msgid "ONLINE"
 msgstr "在线"
 
@@ -1301,6 +1448,9 @@ msgstr "关闭"
 
 msgid "Offload Mode"
 msgstr "卸载模式"
+
+msgid "On"
+msgstr "开启"
 
 msgid "One-Click OLT & Carrier Compatibility Presets"
 msgstr "一键 OLT / 运营商兼容预设"
@@ -1365,8 +1515,14 @@ msgstr "PC %s · 线程 %s"
 msgid "PD Dispatch ↓"
 msgstr "PD 描述符派发 ↓"
 
+msgid "PHY Errors (BIP / HEC / FEC Corr / Uncorr)"
+msgstr "物理层误码（BIP / HEC / FEC 纠错 / 未纠错）"
+
 msgid "PLL Locked"
 msgstr "PLL 已锁定"
+
+msgid "PLL Standby"
+msgstr "PLL 待机"
 
 msgid "PLL Unlocked"
 msgstr "PLL 未锁定"
@@ -1386,6 +1542,15 @@ msgstr "PMI 总线状态"
 msgid "PMI Fault"
 msgstr "PMI 异常"
 
+msgid "PMI IDs (0xd0b9 / d0b1 / d100)"
+msgstr "PMI 芯片 ID（0xd0b9 / d0b1 / d100）"
+
+msgid "PMI Lock Status (PLL0 / PLL1 / CDR 0xd128)"
+msgstr "PMI 锁定状态（PLL0 / PLL1 / CDR 0xd128）"
+
+msgid "PMI PLL0 / PLL1 / CDR (0xd128)"
+msgstr "PMI PLL0 / PLL1 / CDR（0xd128）"
+
 msgid "PMI Ready"
 msgstr "PMI 就绪"
 
@@ -1403,6 +1568,9 @@ msgstr "PON 闪烁"
 
 msgid "PON Green"
 msgstr "PON 绿灯"
+
+msgid "PON MAC IRQs (GPON RX/TX · NGPON RX/TX)"
+msgstr "PON MAC 中断（GPON 收/发 · NGPON 收/发）"
 
 msgid "PON Off"
 msgstr "PON 熄灭"
@@ -1466,6 +1634,9 @@ msgstr "协议 / 设备"
 
 msgid "Pure-C Crypto Vectors (AES-CMAC / HMAC-SHA-256 / MD5 / CRC32)"
 msgstr "纯 C 密码学测试向量（AES-CMAC / HMAC-SHA-256 / MD5 / CRC32）"
+
+msgid "Pure-source PMI SerDes bring-up (zero proprietary uCode blob). Register reads of GPON/NGPON/EPON MAC blocks remain clock-gated until Eagle PLL lock is verified."
+msgstr "纯开源 PMI SerDes 初始化（零闭源微码固件）。在确认 Eagle PLL 锁定之前，GPON/NGPON/EPON MAC 寄存器访问保持时钟门控保护。"
 
 msgid "Quick Presets / Reset"
 msgstr "运营商参考与重置"
@@ -1533,6 +1704,12 @@ msgstr "已注册 · 业务已配置"
 msgid "Registration & Authentication"
 msgstr "注册与认证"
 
+msgid "Regs Gated"
+msgstr "寄存器门控"
+
+msgid "Regs Safe"
+msgstr "寄存器可安全读取"
+
 msgid "Reported via carrier capability ME (0xFFF9 / 0xFFB1) and VEIP/UNI topology."
 msgstr "通过运营商能力实体（0xFFF9 / 0xFFB1）及 VEIP/UNI 拓扑上报。"
 
@@ -1547,6 +1724,9 @@ msgstr "结果"
 
 msgid "Rogue ONU Alarm"
 msgstr "流氓光猫告警"
+
+msgid "Run Dark-Fiber Silicon Loopback & SerDes/MAC Selftest"
+msgstr "运行暗纤硬件环回与 SerDes/MAC 自检"
 
 msgid "Run Hardware & OMCI Self-Test"
 msgstr "运行硬件与 OMCI 自检"
@@ -1602,6 +1782,9 @@ msgstr "软件关"
 msgid "SW On"
 msgstr "软件开"
 
+msgid "Safe"
+msgstr "安全"
+
 msgid "Sampling…"
 msgstr "采样中…"
 
@@ -1656,6 +1839,15 @@ msgstr "关闭激光发射"
 msgid "Shut Off Laser TX (Safe)"
 msgstr "安全关闭激光发射"
 
+msgid "Silicon HW Selftest: %s"
+msgstr "芯片硬件自检：%s"
+
+msgid "Silicon Hardware Self-Test Failed"
+msgstr "芯片硬件自检失败"
+
+msgid "Single-PLL"
+msgstr "单 PLL"
+
 msgid "Snapshot Failed"
 msgstr "导出快照失败"
 
@@ -1679,6 +1871,9 @@ msgstr "速率"
 
 msgid "Standard kernel forwarding (via CPU)"
 msgstr "普通内核转发（经 CPU 转发）"
+
+msgid "Standby"
+msgstr "待机"
 
 msgid "Standby / Idle"
 msgstr "待机 / 空闲"
@@ -1715,6 +1910,9 @@ msgstr "支持 12 位 SN 或 16 位十六进制。"
 
 msgid "Supports ITU-T G.988 Extended OMCI (Device ID 0x0B, variable length up to 1980 bytes) alongside Baseline 0x0A."
 msgstr "在基础 0x0A 帧之外同时支持 ITU-T G.988 扩展 OMCI（设备标识 0x0B，最长 1980 字节变长帧）。"
+
+msgid "Synced"
+msgstr "已同步"
 
 msgid "System"
 msgstr "系统"
@@ -1764,6 +1962,9 @@ msgstr "温度、电压与光功率读取自 Semtech GN28L97B A2h 寄存器；�
 msgid "The NATC hardware flow table is currently empty (0 active flows). Flows appear automatically once routed/NAT traffic is offloaded via TC_SETUP_FT."
 msgstr "当前 NATC 硬件流表为空（0 条活跃流）。路由/NAT 流量经 TC_SETUP_FT 卸载后将自动显示于此。"
 
+msgid "Timing (EqD / Superframe / MPCP TQ)"
+msgstr "时序（EqD / 超帧 / MPCP TQ）"
+
 msgid "Trailing Null Pad"
 msgstr "尾随补零对齐"
 
@@ -1784,6 +1985,12 @@ msgstr "不可用"
 
 msgid "UNLOCKED"
 msgstr "未锁定"
+
+msgid "US Off"
+msgstr "上行关闭"
+
+msgid "US On"
+msgstr "上行开启"
 
 msgid "Unable to query L0–L4 diagnostic verdict from luci.bcm6856-pon diagnose RPC."
 msgstr "无法从 luci.bcm6856-pon diagnose 接口获取五层诊断结果。"
@@ -1809,6 +2016,9 @@ msgstr "未确认的激光使能请求已按要求被拒绝"
 msgid "Unconfirmed TX enable was not rejected"
 msgstr "未确认的激光使能请求未被拒绝"
 
+msgid "Unlocked"
+msgstr "未锁定"
+
 msgid "Unset"
 msgstr "未设置"
 
@@ -1817,6 +2027,9 @@ msgstr "硬件不支持"
 
 msgid "Unsupported by Semtech GN28L97B hardware: TX burst laser driver is rated up to 2.5G US only (not 10G US)."
 msgstr "Semtech GN28L97B 硬件不支持：上行突发激光驱动仅支持最高 2.5G 上行（不支持 10G 对称上行）。"
+
+msgid "Unsynced"
+msgstr "未同步"
 
 msgid "Untagged (0)"
 msgstr "无标签（0）"
@@ -1890,6 +2103,12 @@ msgstr "已校验"
 msgid "Voltage"
 msgstr "电压"
 
+msgid "WAN Interface (pon0)"
+msgstr "WAN 接口（pon0）"
+
+msgid "WAN Netdev (pon0)"
+msgstr "WAN 网络设备（pon0）"
+
 msgid "WAN SerDes & XRDP WAN Telemetry"
 msgstr "WAN SerDes 与 XRDP WAN 硬件遥测"
 
@@ -1923,8 +2142,17 @@ msgstr "收发波长"
 msgid "XG-PON (10G DS / 2.5G US)"
 msgstr "XG-PON（下行 10G / 上行 2.5G）"
 
+msgid "XGEM RX / TX Frames"
+msgstr "XGEM 接收 / 发送帧"
+
+msgid "XGEM RX / TX Frames & Bytes"
+msgstr "XGEM 接收 / 发送帧与字节"
+
 msgid "XGS-PON (Unsupported TX)"
 msgstr "XGS-PON（硬件不支持上行发射）"
+
+msgid "XRDP BBH_RX_WAN / BBH_TX_WAN"
+msgstr "XRDP BBH_RX_WAN / BBH_TX_WAN"
 
 msgid "XRDP BBUS Hardware Accelerator Bus (Runner-Invoked Lookups, Counters & Queue Enqueue)"
 msgstr "XRDP BBUS 硬件加速器总线（由 Runner 并行调用查表、计数与队列入队）"
@@ -1934,6 +2162,12 @@ msgstr "XRDP BBUS：由 Runner 并行调用的硬件加速器（NATC / TCAM / CN
 
 msgid "XRDP Capabilities & Board Peripherals"
 msgstr "XRDP 卸载能力与板载外设"
+
+msgid "XRDP WAN Netdev (pon0)"
+msgstr "XRDP WAN 网络设备（pon0）"
+
+msgid "Yes"
+msgstr "是"
 
 msgid "ZTE C300/C600 XG-PON"
 msgstr "中兴 C300/C600 XG-PON"
@@ -1961,6 +2195,9 @@ msgstr "bcm6856-rnr-offload 未加载"
 
 msgid "none"
 msgstr "无"
+
+msgid "pon0 Traffic (RX / TX · Err / Drop)"
+msgstr "pon0 流量（收 / 发 · 错包 / 丢包）"
 
 msgid "ubi_factory NVMEM calibration status"
 msgstr "ubi_factory 工厂校准状态"

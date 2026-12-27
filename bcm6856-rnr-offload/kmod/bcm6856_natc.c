@@ -386,6 +386,9 @@ int bcm6856_natc_lookup_stats(struct bcm6856_rnr_dev *rnr, u8 tbl_idx,
 							       (key->key_len == NATC_KEY_LEN_16B) ? 3 : 7));
 			ret = bcm6856_natc_submit_cmd(rnr, NATC_ENG_CMD_LOOKUP, tbl_idx,
 						      NATC_ENG_CMD_LOOKUP, true, NULL);
+			/* Entry may have been evicted to DDR between lookup and flush */
+			if (ret == -ENOENT)
+				ret = 0;
 		}
 		if (!ret)
 			bcm6856_natc_read_ddr_counters(tbl, ddr_idx, stats);
@@ -874,6 +877,17 @@ static int bcm6856_flow_replace(struct bcm6856_rnr_dev *rnr,
 				ret = -EOPNOTSUPP;
 				goto err_free;
 			}
+			/*
+			 * Bridge VLAN sub-interface redirect (e.g. pon0.xx / ethX.yy):
+			 * if redirecting directly to a VLAN netdev without an explicit
+			 * preceding VLAN_PUSH action, program the sub-interface VID.
+			 */
+			if (is_vlan_dev(act->dev) &&
+			    !(e->res_flags & BCM6856_RES_VLAN_PUSH) &&
+			    (rnr->features & BCM6856_FEAT_VLAN_REWRITE)) {
+				e->vlan_id = vlan_dev_vlan_id(act->dev);
+				e->res_flags |= BCM6856_RES_VLAN_PUSH;
+			}
 			break;
 		case FLOW_ACTION_VLAN_PUSH:
 			if (!(rnr->features & BCM6856_FEAT_VLAN_REWRITE)) {
@@ -1028,7 +1042,7 @@ static int bcm6856_flow_replace(struct bcm6856_rnr_dev *rnr,
 		}
 	}
 
-	if (e->egress_port >= 6U) {
+	if (e->egress_port >= 7U) {
 		ret = -EOPNOTSUPP;
 		goto err_free;
 	}
@@ -1070,7 +1084,7 @@ static int bcm6856_flow_replace(struct bcm6856_rnr_dev *rnr,
 	 * for hardware 28b pkt / 36b byte counters; matches rnr_natc_fastpath.S):
 	 *   [8]      res_flags (bit0=VALID, bit1=VLAN_PUSH, bit2=VLAN_POP,
 	 *                       bit3=PPPOE_PUSH, bit4=TTL, bit5=DMAC, bit6=SMAC)
-	 *   [9]      egress_port (0..5)
+	 *   [9]      egress_port (0..5 LAN, 6 pon0)
 	 *   [10]     nat_flags (SNAT_IP=1, DNAT_IP=2, SNAT_PORT=4, DNAT_PORT=8,
 	 *                       TTL_DEC=16, TTL_SET=32)
 	 *   [11]     new_ttl (when TTL_SET)
@@ -1094,6 +1108,7 @@ static int bcm6856_flow_replace(struct bcm6856_rnr_dev *rnr,
 		memcpy(&res.data[24], e->new_dmac, ETH_ALEN);
 	res.data[30] = smac_idx;
 
+	e->last_stats.last_jiffies = jiffies;
 	ret = bcm6856_natc_add(rnr, e->tbl_idx, &e->key, &res,
 			       &e->hash_idx, &e->ddr_idx);
 	if (ret) {
@@ -1168,10 +1183,14 @@ static int bcm6856_flow_stats(struct bcm6856_rnr_dev *rnr,
 	d_pkts = (cur.packets - e->last_stats.packets) & NATC_HIT_COUNT_MASK;
 	d_bytes = (cur.bytes - e->last_stats.bytes) &
 		  GENMASK_ULL(NATC_BYTE_COUNT_BITS - 1, 0);
-	e->last_stats = cur;
+	e->last_stats.packets = cur.packets;
+	e->last_stats.bytes = cur.bytes;
+	if (d_pkts || d_bytes)
+		e->last_stats.last_jiffies = cur.last_jiffies;
 
 	flow_stats_update(&f->stats, d_bytes, d_pkts, 0,
-			  cur.last_jiffies, FLOW_ACTION_HW_STATS_DELAYED);
+			  e->last_stats.last_jiffies,
+			  FLOW_ACTION_HW_STATS_DELAYED);
 	return 0;
 }
 
@@ -2330,11 +2349,11 @@ static int bcm6856_worker_set_role_locked(struct bcm6856_rnr_dev *rnr, u32 core,
 	rnr_wmb_write(rnr, core, RNR_WMB_MAGIC, RNR_WMB_MAGIC_RUN);
 
 	if (role == BCM6856_ROLE_TX_QOS) {
-		u8 hcnt[6] = {};
+		u8 hcnt[7] = {};
 		u32 i;
 
 		bcm6856_xrdp_sync_host_tx_cnt(hcnt);
-		for (i = 0; i < 6U; i++)
+		for (i = 0; i < 7U; i++)
 			writeb_relaxed(hcnt[i], mem + RNR_WMB_TX_HOST_CNT + i);
 		for (i = 0; i < BCM6856_TX_NUM_QUEUES; i++)
 			writeb_relaxed(rnr->tx_quanta[i], mem + RNR_WMB_TX_Q_QUANTA + i);
@@ -2730,7 +2749,7 @@ static int bcm6856_worker_pktgen_locked(struct bcm6856_rnr_dev *rnr, u32 core,
 {
 	u32 fpm_idx = 0, mib_before, mib_after, sent_rnr = 0, seq = 0, i;
 	void *buf_va = NULL;
-	u8 hcnt[6] = {};
+	u8 hcnt[7] = {};
 	u8 saved_role;
 	bool was_powered, was_running = false;
 	u64 t0, elapsed_us = 1;
@@ -2809,7 +2828,7 @@ static int bcm6856_worker_pktgen_locked(struct bcm6856_rnr_dev *rnr, u32 core,
 		if (!ret) {
 			void __iomem *mem = rnr_worker_slice(rnr, core) + BCM6856_RNR_SLICE_MEM_OFF;
 
-			for (i = 0; i < 6U; i++)
+			for (i = 0; i < 7U; i++)
 				writeb_relaxed(hcnt[i], mem + RNR_WMB_TX_HOST_CNT + i);
 
 			rnr_wmb_write(rnr, core, RNR_WMB_ROLE, BCM6856_ROLE_PKTGEN_BENCH);
@@ -3489,8 +3508,8 @@ static ssize_t dpi_audit_store(struct kobject *kobj, struct kobj_attribute *attr
 static ssize_t fdb_table_show(struct kobject *kobj,
 			      struct kobj_attribute *attr, char *buf)
 {
-	static const char * const port_names[6] = {
-		"eth3", "eth2", "eth1", "port3", "port4", "eth0"
+	static const char * const port_names[7] = {
+		"eth3", "eth2", "eth1", "port3", "port4", "eth0", "pon0"
 	};
 	struct bcm6856_rnr_dev *rnr = g_bcm6856_rnr;
 	ssize_t len = 0;
@@ -3539,7 +3558,7 @@ static ssize_t fdb_table_show(struct kobject *kobj,
 		len += sysfs_emit_at(buf, len,
 				     "fdb slot=%u mac=%02x:%02x:%02x:%02x:%02x:%02x vid=%u port=%u ifname=%s hits=%u moves=%u\n",
 				     i, raw[4], raw[5], raw[6], raw[7], raw[8], raw[9],
-				     vid, port, port < 6U ? port_names[port] : "unk",
+				     vid, port, port < 7U ? port_names[port] : "unk",
 				     hits, moves);
 	}
 	mutex_unlock(&rnr->lock);
@@ -3714,7 +3733,7 @@ static ssize_t m2u_status_store(struct kobject *kobj, struct kobj_attribute *att
 	}
 	if (sscanf(p, "add %u %u.%u.%u.%u %x:%x:%x:%x:%x:%x",
 		   &port, &a, &b, &c, &d, &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]) == 11 &&
-	    port < 6U) {
+	    port < 7U) {
 		u8 entry[16] = {};
 		u32 ip = ((a & 0xffU) << 24) | ((b & 0xffU) << 16) |
 			 ((c & 0xffU) << 8) | (d & 0xffU);
@@ -3771,7 +3790,7 @@ static ssize_t qos_policer_show(struct kobject *kobj,
 				struct kobj_attribute *attr, char *buf)
 {
 	static const char * const port_names[CNPL_PL_NUM_PORTS] = {
-		"eth3", "eth2", "eth1", "port3", "port4", "eth0"
+		"eth3", "eth2", "eth1", "port3", "port4", "eth0", "pon0"
 	};
 	struct bcm6856_rnr_dev *rnr = g_bcm6856_rnr;
 	u64 tot_g = 0, tot_y = 0, tot_r = 0;
@@ -4519,7 +4538,7 @@ static ssize_t tcam_rules_store(struct kobject *kobj,
 			} else if (!strcmp(k, "port")) {
 				u32 pv;
 
-				if (kstrtou32(v, 0, &pv) || pv >= 6U) {
+				if (kstrtou32(v, 0, &pv) || pv >= 7U) {
 					ret = -EINVAL;
 					break;
 				}

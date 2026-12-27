@@ -72,14 +72,20 @@
 .equ TX_HAD_BLOCKED,  0x00f0	/* 1 if any port/queue deferred on busy egress port */
 .equ TX_BLOCK_BUDGET, 0x00f4	/* bounded retry counter for deferred queues/SBPM free */
 .equ TX_Q_QUANTA,     0x00f8	/* 8 x u8 programmable SP/WRR quanta Q0..Q7 (bit7=SP, [6:0]=pkts) */
-.equ FP_C1_HEAD,      0x0100	/* 8B (6B used): per-port consumer idx (0..255) -> C0 0x1110 */
-.equ FP_C1_TX_CNT,    0x0108	/* 8B (6B used): per-port fastpath TX seq -> C0 0x0190 */
-.equ FP_C1_FREE_HEAD, 0x0110	/* 8B (6B used): per-port SBPM free ring head (0..255) */
-.equ FP_C1_FREE_TAIL, 0x0118	/* 8B (6B used): per-port SBPM free ring tail (0..255) */
+.equ FP_C1_HEAD,      0x0100	/* 8B (7B used): per-port consumer idx (0..255) -> C0 0x1110 */
+.equ FP_C1_TX_CNT,    0x0108	/* 8B (7B used): per-port fastpath TX seq -> C0 0x0190 */
+.equ FP_C1_FREE_HEAD, 0x0110	/* 8B (7B used): per-port SBPM free ring head (0..255) */
+.equ FP_C1_FREE_TAIL, 0x0118	/* 8B (7B used): per-port SBPM free ring tail (0..255) */
 .equ FP_C1_STAT_FREED,0x0120	/* 8B: [+0]=BE32 freed count -> C0 0x0310 */
 .equ FP_C1_DIRTY,     0x0128	/* 4B: 1 if HEAD/TX_CNT/FREED changed this pass */
 .equ FP_C1_INITED,    0x012c	/* 4B: 1 after initial sync of FP_TX_CNT & FREED from C0 */
-.equ FP_C1_FREE_RING, 0x0200	/* 6 ports x 8 slots x 4B = 192B (0x0200..0x02bf) */
+.equ FP_C1_FREE_RING, 0x0200	/* 7 ports x 8 slots x 4B = 224B (0x0200..0x02df) */
+.equ TX_C1_WAN_SEQ,   0x0300	/* 48B: DMA-read from Core 0 0x82c01a00 (40B WAN_TX_SEQ_CTR) */
+.equ TX_C1_PON_CFG,   0x0330	/* 16B: DMA-read from Core 0 0x82c01a40 (PON_TX_CFG) */
+.equ TX_C1_WAN_HCNT,  0x0340	/* 48B: per-T-CONT host TX seq -> Core 0 0x82c01a80 */
+.equ TX_C1_WAN_FPCNT, 0x0370	/* 48B: per-T-CONT fastpath TX seq -> Core 0 0x82c01ab0 */
+.equ TX_C1_WAN_DIRTY, 0x03a0	/* 4B: 1 if TX_C1_WAN_FPCNT changed this pass */
+.equ TX_C1_CUR_TCONT, 0x03a4	/* 4B: scratch current tcont_q (0..39) */
 .equ TX_RED_RING,     0x0600	/* 32 x 8B: [+0]=0x80000000|fpm_idx, [+4]=len */
 .equ TX_Q0_BASE,      0x0800	/* Q0..Q7: 8 x (32 x 16B = 512B) = 4,096B (0x0800..0x17ff) */
 .equ TX_Q1_BASE,      0x0a00	/* Q1: Elephant / CDN Bulk (DSCP AF11=10) */
@@ -88,9 +94,9 @@
 .equ TX_Q4_BASE,      0x1000	/* Q4: Video / Web Fast (DSCP AF31=26) */
 .equ TX_Q5_BASE,      0x1200	/* Q5: Interactive / Remote (DSCP AF41=34) */
 .equ TX_Q6_BASE,      0x1400	/* Q6: Games / Voice / ACK (DSCP EF=46) */
-.equ TX_Q7_BASE,      0x1600	/* Q7: Control / DNS / ICMP (DSCP CS6=48, Highest) */
+.equ TX_Q7_BASE,      0x1600	/* Q7: Control / DNS / ICMP / OMCI / OAM (DSCP CS6=48, Highest) */
 .equ TX_Q_MASK,       0x01f0	/* 32 slots x 16B = 0x200 mask */
-.equ FP_C1_TXQ_BASE,  0x2000	/* 6 ports x 64 slots x 16B = 6,144B (0x2000..0x37ff) */
+.equ FP_C1_TXQ_BASE,  0x2000	/* 7 ports x 64 slots x 16B = 7,168B (0x2000..0x3bff) */
 
 /* Role 2 (l7_dpi: lean 8 KiB ring first-packet 240B L7 DPI & domain audit) private SRAM map */
 .equ DPI_CONS_IDX,    0x0080	/* 0..31 consumer into coherent DDR ring */
@@ -118,9 +124,10 @@
 .equ RXD_Q1_CONS,     0x00ac	/* Core 3 Q1 ingress ring consumer (0..63) */
 .equ RXD_WAKE_ZERO,   0x00b0	/* 8B-aligned BE32 = 0 for peer CFG_CPU_WAKEUP */
 .equ RXD_WAKE_TWO,    0x00b8	/* 8B-aligned BE32 = 2 for UBUS_SLV_ITR BIT(1) */
-.equ RXD_C7_RD_BUF,   0x00c0	/* 8B-aligned 4B sync readback of Core 7 slot+36 */
+.equ RXD_C7_RD_BUF,   0x00c0	/* 8B-aligned 4B sync readback of Core 7 slot+44 */
 .equ RXD_DID_WORK,    0x00c8	/* 1 if Q0 or Q1 made progress in current round */
-.equ RXD_C7_JOB_BUF,  0x0100	/* 40B 8B-aligned pre-walked BN job descriptor -> Core 7 */
+.equ RXD_CUR_W3,      0x00cc	/* preserved W3 WAN metadata word */
+.equ RXD_C7_JOB_BUF,  0x0100	/* 48B 8B-aligned pre-walked BN job descriptor -> Core 7 */
 .equ RXD_COMP_RING,   0x0800	/* 128 x 16B BE -> ARM64 NAPI (0x0800..0x0fff) */
 .equ RXD_BLK_A,       0x1000	/* 128B 8B-aligned PSRAM DMA double-buffer A */
 .equ RXD_BLK_B,       0x1080	/* 128B 8B-aligned PSRAM DMA double-buffer B */
@@ -260,6 +267,29 @@ txq_quanta_ready:
 	dma_rd.imm r8, r26, mode=1, len=4, flags=0x07
 	nop
 	nop
+	/* Sync PON WAN per-T-CONT host/fp seq counters + PON_TX_CFG from Core 0 */
+	movi	r8, TX_C1_PON_CFG
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x1a40
+	movi	r27, 0
+	dma_rd.imm r8, r26, mode=1, len=16, flags=0x07
+	nop
+	nop
+	movi	r8, TX_C1_WAN_HCNT
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x1a80
+	movi	r27, 0
+	dma_rd.imm r8, r26, mode=1, len=48, flags=0x07
+	nop
+	nop
+	movi	r8, TX_C1_WAN_FPCNT
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x1ab0
+	movi	r27, 0
+	dma_rd.imm r8, r26, mode=1, len=48, flags=0x07
+	nop
+	nop
+	st.w	r0, [TX_C1_WAN_DIRTY]
 	movi	r8, 1
 	st.w	r8, [FP_C1_INITED]
 
@@ -268,8 +298,9 @@ txq_outer:
 	st.w	r0, [TX_HAD_BLOCKED]
 
 	/* =================================================================
-	 * Phase 1: Per-Port 32-Slot Fastpath Burst Pacer & SBPM Freer
-	 *   Single 8B DMA read refreshes ALL 6 ports' BBH_TX hw_seq at once!
+	 * Phase 1: Per-Port 64-Slot Fastpath Burst Pacer & SBPM Freer (0..6)
+	 *   Single 8B DMA read refreshes ALL 6 LAN ports' BBH_TX hw_seq;
+	 *   when PON is configured (PON_TX_CFG[3] != 0), also refresh 40B WAN_TX_SEQ_CTR!
 	 * ================================================================= */
 	movi	r8, TX_C0_SNAP
 	movi.hi.z r26, 0x82c0
@@ -278,8 +309,26 @@ txq_outer:
 	dma_rd.imm r8, r26, mode=1, len=8, flags=0x07
 	nop
 	nop
+	movi	r8, TX_C1_PON_CFG
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x1a40
+	movi	r27, 0
+	dma_rd.imm r8, r26, mode=1, len=16, flags=0x07
+	nop
+	nop
+	ld.b	r8, [TX_C1_PON_CFG + 3]		/* mac_mode: 0=PON off, 1..4=active */
+	nop
+	cbz.0	r8, fp_c1_wan_seq_done
+	movi	r8, TX_C1_WAN_SEQ
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x1a00
+	movi	r27, 0
+	dma_rd.imm r8, r26, mode=1, len=48, flags=0x07
+	nop
+	nop
+fp_c1_wan_seq_done:
 
-	movi	r18, 0				/* port = 0..5 */
+	movi	r18, 0				/* port = 0..5 LAN, 6 PON WAN */
 fp_c1_port:
 	/* 1. Drain completed SBPM chains in FP_C1_FREE_RING[port] */
 	movi	r8,  TX_C0_SNAP
@@ -288,7 +337,7 @@ fp_c1_port:
 	add	r8,  r8,  r18
 	add	r14, r14, r18
 	add	r21, r21, r18
-	ld.b	r27, [r8]			/* hw_seq */
+	ld.b	r27, [r8]			/* LAN hw_seq */
 	nop
 	ld.b	r10, [r14]			/* free_head */
 	ld.b	r26, [r21]			/* free_tail */
@@ -308,6 +357,16 @@ fp_c1_drain_loop:
 	ld.w	r13, [r12]
 	nop
 
+	cmpi	r18, 6
+	bne.0	fp_c1_drain_chk_seq
+	ext	r8,  r13, 6, 24, 0		/* entry tcont_q (0..39) */
+	movi	r12, TX_C1_WAN_SEQ
+	add	r12, r12, r8
+	nop
+	nop
+	ld.b	r27, [r12]			/* WAN hw_seq[entry_tcont_q] */
+	nop
+fp_c1_drain_chk_seq:
 	ext	r8,  r13, 8, 16, 0		/* done_seq */
 	sub	r12, r27, r8
 	andi	r12, r12, 0x80
@@ -370,6 +429,8 @@ fp_c1_emit_loop:
 	bhs.0	fp_c1_port_busy
 
 	/* Check BBH_TX headroom: in_flight = (host_cnt + fp_cnt - hw_seq) & 0xff < 5 */
+	cmpi	r18, 6
+	beq.0	fp_c1_wan_chk
 	movi	r12, TX_HOST_CNT
 	movi	r13, FP_C1_TX_CNT
 	add	r12, r12, r18
@@ -422,7 +483,78 @@ fp_c1_do_emit:
 	add	r8,  r20, r19			/* done_seq = host_cnt + fp_cnt */
 	ext	r12, r13, 14, 0, 0		/* bn0_first from W3[13:0] */
 	ins	r12, r8,  8,  0, 16		/* (done_seq << 16) | bn0_first */
+	jmp.0	fp_c1_push_free
 
+fp_c1_wan_chk:
+	ld.w	r24, [r22 + 8]			/* W0_meta = tcont_q (0..39) */
+	nop
+	andi	r24, r24, 0x3f
+	cmpi	r24, 40
+	blo.0	fp_c1_wan_q_ok
+	movi	r24, 0
+fp_c1_wan_q_ok:
+	movi	r8,  TX_C1_WAN_SEQ
+	movi	r12, TX_C1_WAN_HCNT
+	movi	r13, TX_C1_WAN_FPCNT
+	add	r8,  r8,  r24
+	add	r12, r12, r24
+	add	r13, r13, r24
+	nop
+	nop
+	ld.b	r27, [r8]			/* wan hw_seq */
+	ld.b	r19, [r12]			/* wan host_cnt */
+	ld.b	r20, [r13]			/* wan fp_cnt */
+	nop
+	add	r8,  r19, r20
+	sub	r8,  r8,  r27
+	andi	r8,  r8,  0xff
+	nop
+	bset.0	r8,  7,   fp_c1_wan_resync
+	cmpi	r8,  5
+	bhs.0	fp_c1_port_busy
+	jmp.0	fp_c1_wan_emit
+
+fp_c1_wan_resync:
+	sub	r20, r27, r19
+	andi	r20, r20, 0xff
+
+fp_c1_wan_emit:
+	ld.w	r12, [r22 + 0]			/* W2 (bit30=1, bit26=0, wan_flow<<18, bn1) */
+	ld.w	r13, [r22 + 4]			/* W3 (bit30=1, sop<<18, bn0) */
+	st.w	r0,  [r22 + 0]
+	st.w	r0,  [r22 + 4]
+	st.w	r0,  [r22 + 8]
+	st.w	r0,  [r22 + 12]
+	addi	r10, r10, 1
+	andi	r10, r10, 0xff
+	st.b	r10, [r14]			/* commit FP_C1_HEAD[6]++ */
+
+	/* Transmit directly to BBH_TX_WAN (0x2e | (tcont_q << 6)) */
+	movi	r14, 0
+	movi	r10, 0x2e
+	ins	r10, r24, 6, 0, 6
+	bb_msg	r12, r10, r14, b14=1, b13=0, cmd=0x01
+
+	/* Commit TX_C1_WAN_FPCNT[tcont_q]++ & mirror FP_C1_TX_CNT[6]++ */
+	movi	r14, TX_C1_WAN_FPCNT
+	add	r14, r14, r24
+	movi	r21, FP_C1_FREE_TAIL + 6
+	addi	r20, r20, 1
+	andi	r20, r20, 0xff
+	ld.b	r10, [r21]
+	st.b	r20, [r14]
+	ld.b	r8,  [FP_C1_TX_CNT + 6]
+	movi	r12, 1
+	addi	r8,  r8,  1
+	st.b	r8,  [FP_C1_TX_CNT + 6]
+	st.w	r12, [TX_C1_WAN_DIRTY]
+
+	add	r8,  r20, r19			/* done_seq */
+	ext	r12, r13, 14, 0, 0		/* bn0_first */
+	ins	r12, r8,  8,  0, 16		/* [23:16] = done_seq */
+	ins	r12, r24, 6,  0, 24		/* [29:24] = tcont_q */
+
+fp_c1_push_free:
 	movi	r14, 0
 	ins	r14, r18, 3, 0, 5
 	ins	r14, r10, 3, 0, 2
@@ -458,11 +590,10 @@ fp_c1_port_busy:
 
 fp_c1_next_port:
 	addi	r18, r18, 1
-	cmpi	r18, 6
+	cmpi	r18, 7
 	blo.0	fp_c1_port
 
-	/* Batched writeback: mirror HEAD/TX_CNT/FREED to Core 0 every >=8 ops
-	 * OR whenever idle (TX_DID_WORK == 0) so steady-state VPB traffic drops 8x! */
+	/* Batched writeback: mirror HEAD/TX_CNT/FREED (+ WAN_FP_TX_CNT) to Core 0 */
 	ld.w	r8, [FP_C1_DIRTY]
 	ld.w	r9, [TX_DID_WORK]
 	cbz.0	r8, fp_c1_sync_done
@@ -481,6 +612,16 @@ fp_c1_do_sync:
 	movi.lo   r26, 0x0190
 	movi	r27, 0
 	dma_wr.imm r8, r26, mode=1, len=8, flags=0x00
+	ld.w	r9,  [TX_C1_WAN_DIRTY]
+	nop
+	cbz.0	r9,  fp_c1_sync_freed
+	st.w	r0,  [TX_C1_WAN_DIRTY]
+	movi	r8,  TX_C1_WAN_FPCNT
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x1ab0
+	movi	r27, 0
+	dma_wr.imm r8, r26, mode=1, len=48, flags=0x00
+fp_c1_sync_freed:
 	movi	r8,  FP_C1_STAT_FREED
 	movi.hi.z r26, 0x82c0
 	movi.lo   r26, 0x0310
@@ -529,12 +670,28 @@ txq_slot_loop:
 	nop
 	cbz.0	r15, txq_queue_done
 
-	ld.w	r10, [r20 + 4]			/* egress: 0x20 + (port_id << 6) */
+	ld.w	r10, [r20 + 4]			/* egress: 0x20|(port<<6) or 0x2e|(tcont_q<<6) */
 	ld.d	r12, [r20 + 8]			/* W2 (r12), W3 (r13) */
-	ext	r22, r10, 3, 6, 0		/* r22 = port_id (0..5) */
 	ext	r23, r15, 14, 0, 0		/* r23 = pkt_len */
+	ext	r24, r10, 6, 0, 0		/* r24 = bb_id (0x20 LAN / 0x2e WAN PON) */
+	cmpi	r24, 0x2e
+	beq.0	txq_slot_wan
+	ext	r22, r10, 3, 6, 0		/* r22 = LAN port_id (0..5) */
+	jmp.0	txq_chk_cnpl
+txq_slot_wan:
+	movi	r22, 6				/* port 6 = pon0 (CNPL policer 7) */
+	ext	r8,  r10, 6, 6, 0		/* tcont_q (0..39) */
+	cmpi	r8,  40
+	blo.0	txq_wan_q_ok
+	movi	r8,  0
+txq_wan_q_ok:
+	st.w	r8,  [TX_C1_CUR_TCONT]
+	/* R-NETDEV-01: isolate PON Q7 control (OMCI/OAM/MPCP) from CNPL data shaping */
+	cmpi	r18, 7
+	beq.0	txq_pace_start
 
-	/* Check hardware CNPL trTCM policer bitmask for port_id */
+txq_chk_cnpl:
+	/* Check hardware CNPL trTCM policer bitmask for port_id (0..6) */
 	ld.w	r8, [MB_CFG0]
 	movi	r9, 1
 	shl	r9, r9, r22
@@ -652,6 +809,8 @@ txq_red_free_sbpm:
 txq_pace_start:
 	/* Non-blocking pace BBH_TX PD FIFO (<5 in-flight): yield max 8 tries then
 	 * defer to next priority queue so a slow 100M port NEVER blocks Q7/Q6! */
+	cmpi	r22, 6
+	beq.0	txq_wan_pace_start
 	movi	r25, 8
 txq_pace_loop:
 	movi	r8, TX_C0_SNAP
@@ -697,6 +856,83 @@ txq_chk_room:
 	nop
 	jmp.0	txq_pace_loop
 
+txq_wan_pace_start:
+	movi	r25, 8
+txq_wan_pace_loop:
+	movi	r8, TX_C1_WAN_SEQ
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x1a00			/* Core 0 WAN_TX_SEQ_CTR (48B) */
+	movi	r27, 0
+	dma_rd.imm r8, r26, mode=1, len=48, flags=0x07
+	nop
+	nop
+
+	ld.w	r24, [TX_C1_CUR_TCONT]
+	movi	r26, TX_C1_WAN_SEQ
+	movi	r27, TX_C1_WAN_HCNT
+	movi	r28, TX_C1_WAN_FPCNT
+	add	r26, r26, r24
+	add	r27, r27, r24
+	add	r28, r28, r24
+	nop
+	nop
+	ld.b	r26, [r26]			/* wan hw_seq */
+	ld.b	r29, [r27]			/* wan host_cnt (r27 keeps ptr!) */
+	ld.b	r28, [r28]			/* wan fp_cnt */
+	nop
+	add	r9, r29, r28
+	sub	r9, r9, r26
+	andi	r9, r9, 0xff
+	nop
+	bset.0	r9, 7, txq_wan_resync
+	ld.w	r8, [MB_STAT9]
+	nop
+	cmp	r8, r9
+	bhs.0	txq_wan_chk_room
+	st.w	r9, [MB_STAT9]
+txq_wan_chk_room:
+	cmpi	r9, 5
+	blo.0	txq_wan_emit
+
+	cbz.0	r25, txq_defer_queue
+	subi	r25, r25, 1
+	call	worker_yield_helper
+	nop
+	nop
+	jmp.0	txq_wan_pace_loop
+
+txq_wan_resync:
+	sub	r29, r26, r28
+	andi	r29, r29, 0xff
+	ld.w	r8, [MB_FAULTS]
+	nop
+	addi	r8, r8, 1
+	st.w	r8, [MB_FAULTS]
+
+txq_wan_emit:
+	addi	r29, r29, 1
+	andi	r29, r29, 0xff
+	st.b	r29, [r27]
+	ld.b	r8,  [TX_HOST_CNT + 6]
+	nop
+	addi	r8,  r8,  1
+	st.b	r8,  [TX_HOST_CNT + 6]
+	movi	r8, TX_C1_WAN_HCNT
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x1a80
+	movi	r27, 0
+	dma_wr.imm r8, r26, mode=1, len=48, flags=0x00
+	movi	r8, TX_HOST_CNT
+	movi.hi.z r26, 0x82c0
+	movi.lo   r26, 0x0188
+	movi	r27, 0
+	dma_wr.imm r8, r26, mode=1, len=8, flags=0x17
+	nop
+	nop
+	movi	r14, 0
+	bb_msg	r12, r10, r14, b14=1, b13=0, cmd=0x01
+	jmp.0	txq_emit_stats
+
 txq_defer_queue:
 	movi	r8, 1
 	st.w	r8, [TX_HAD_BLOCKED]
@@ -727,6 +963,8 @@ txq_emit:
 	/* Transmit directly to BB_ID_TX_LAN (r14:r15 = W0:W1, r12:r13 = W2:W3, r10 = egress) */
 	movi	r14, 0
 	bb_msg	r12, r10, r14, b14=1, b13=0, cmd=0x01
+
+txq_emit_stats:
 
 	/* Update real packet, exact 8-queue (TX_Q_PKTS), 4-tier rollup & 64-bit byte telemetry */
 	ld.w	r8, [MB_PKTS]
@@ -1581,13 +1819,16 @@ rxd_round_done:
 rxd_got_comp:
 	/* Pop Q0 ingress PD and immediately release slot back to Core 0 */
 	ld.w	r14, [r20 + 0]			/* W0[31:14] = first_bn */
+	ld.w	r12, [r20 + 8]			/* W3 = WAN metadata (0 for LAN) */
 	st.w	r0,  [r20 + 4]
+	st.w	r0,  [r20 + 8]
 	st.w	r0,  [r20 + 12]
 	addi	r19, r19, 1
 	andi	r19, r19, 63
 	st.w	r19, [RXD_IN_CONS]
 	movi	r8, 1
 	st.w	r8, [RXD_DID_WORK]
+	st.w	r12, [RXD_CUR_W3]
 
 	ext	r24, r14, 14, 14, 0		/* r24 = first_bn = (W0 >> 14) & 0x3fff */
 	ext	r25, r15, 14, 2, 0		/* r25 = pkt_len (14b) */
@@ -1717,12 +1958,13 @@ rxd_free_and_pub:
 	ld.w	r21, [RXD_CUR_SLOT]
 	ld.w	r25, [RXD_CUR_LEN]
 	ld.w	r23, [RXD_CUR_W2]
+	ld.w	r12, [RXD_CUR_W3]
 	shli	r22, r21, 4
 	addi	r22, r22, RXD_COMP_RING
 	shli	r15, r25, 2			/* W1 = len << 2 */
 	ori	r15, r15, 1			/* bit0 = 1 marks DDR completion valid */
 	st.w	r23, [r22 + 8]
-	st.w	r0,  [r22 + 12]
+	st.w	r12, [r22 + 12]
 	st.w	r21, [r22 + 0]			/* W0 = ddr_slot_idx */
 	st.w	r15, [r22 + 4]			/* publish W1 LAST */
 
@@ -1808,8 +2050,8 @@ rxd_q1_dispatch:
 	movi.lo   r26, 0x1200
 	shli	r27, r21, 6			/* c7_tail * 64 */
 	add	r26, r26, r27			/* r26 = Core 7 job slot base */
-	/* Non-blocking check Core 7 slot+36 free (ZERO HOL-blocking vs Q0!) */
-	addi	r12, r26, 36
+	/* Non-blocking check Core 7 slot+44 free (ZERO HOL-blocking vs Q0!) */
+	addi	r12, r26, 44
 	movi	r13, 0
 	movi	r8,  RXD_C7_RD_BUF
 	dma_rd.imm r8, r12, mode=1, len=4, flags=0x07
@@ -1835,13 +2077,16 @@ rxd_q1_dispatch:
 rxd_q1_got_slot:
 	/* Pop Q1 ingress PD and immediately release slot back to Core 0 */
 	ld.w	r14, [r20 + 0]			/* W0[31:14] = first_bn */
+	ld.w	r12, [r20 + 8]			/* W3 = WAN metadata (0 for LAN) */
 	st.w	r0,  [r20 + 4]
+	st.w	r0,  [r20 + 8]
 	st.w	r0,  [r20 + 12]
 	addi	r19, r19, 1
 	andi	r19, r19, 63
 	st.w	r19, [RXD_Q1_CONS]
 	movi	r8, 1
 	st.w	r8, [RXD_DID_WORK]
+	st.w	r12, [RXD_C7_JOB_BUF + 40]	/* pass W3 WAN metadata -> Core 7 */
 
 	ext	r24, r14, 14, 14, 0		/* r24 = first_bn */
 	ext	r25, r15, 14, 2, 0		/* r25 = pkt_len (14b) */
@@ -1908,13 +2153,14 @@ rxd_q1_emit:
 	shli	r15, r25, 2
 	ins	r15, r29, 5, 0, 16		/* (nblk << 16) | (pkt_len << 2) */
 	ori	r15, r15, 1			/* bit0 = valid owner */
-	st.w	r15, [RXD_C7_JOB_BUF + 36]	/* written LAST */
+	st.w	r0,  [RXD_C7_JOB_BUF + 36]
+	st.w	r15, [RXD_C7_JOB_BUF + 44]	/* written LAST */
 
-	/* Async 40B DMA write -> Core 7 C7_JOB_RING[c7_tail] + wake Core 7 */
+	/* Async 48B DMA write -> Core 7 C7_JOB_RING[c7_tail] + wake Core 7 */
 	mov	r12, r26
 	movi	r13, 0
 	movi	r8,  RXD_C7_JOB_BUF
-	dma_wr.imm r8, r12, mode=1, len=40, flags=0x00
+	dma_wr.imm r8, r12, mode=1, len=48, flags=0x00
 
 	addi	r21, r21, 1
 	andi	r21, r21, 127
@@ -1956,12 +2202,14 @@ r7_poll_in:
 	addi	r20, r20, RXD_IN_RING
 	nop
 	nop
-	ld.w	r15, [r20 + 36]			/* W1_owner = (nblk<<16)|(len<<2)|1 (LAST) */
+	ld.w	r15, [r20 + 44]			/* W1_owner = (nblk<<16)|(len<<2)|1 (LAST) */
 	nop
 	cbz.0	r15, r7_flush_sleep
 	ld.w	r23, [r20 + 0]			/* W2 = (1<<31)|(src_port<<25) */
+	ld.w	r12, [r20 + 40]			/* W3 = WAN metadata (0 for LAN) */
 	nop
 	bclr.0	r23, 31, r7_flush_sleep
+	st.w	r12, [RXD_CUR_W3]
 
 	/* Check completion slot [out_prod] is free (W1 == 0) */
 	ld.w	r21, [RXD_OUT_PROD]
@@ -2054,7 +2302,8 @@ r7_blk_last:
 r7_free_and_pub:
 	/* Release C7_JOB_RING slot back to Core 3 AFTER reading all bn[i] */
 	st.w	r0, [r20 + 0]
-	st.w	r0, [r20 + 36]
+	st.w	r0, [r20 + 40]
+	st.w	r0, [r20 + 44]
 	addi	r19, r19, 1
 	andi	r19, r19, 127
 	st.w	r19, [RXD_IN_CONS]
@@ -2071,13 +2320,14 @@ r7_free_and_pub:
 	ld.w	r21, [RXD_CUR_SLOT]
 	ld.w	r25, [RXD_CUR_LEN]
 	ld.w	r23, [RXD_CUR_W2]
+	ld.w	r12, [RXD_CUR_W3]
 	ld.w	r29, [RXD_CUR_BLKS]
 	shli	r22, r21, 4
 	addi	r22, r22, RXD_COMP_RING
 	shli	r15, r25, 2
 	ori	r15, r15, 1
 	st.w	r23, [r22 + 8]
-	st.w	r0,  [r22 + 12]
+	st.w	r12, [r22 + 12]
 	st.w	r21, [r22 + 0]
 	st.w	r15, [r22 + 4]
 

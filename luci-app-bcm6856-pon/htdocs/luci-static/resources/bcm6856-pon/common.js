@@ -2206,6 +2206,7 @@ return baseclass.extend({
 	fmtTemp: fmtTemp,
 	fmtVolt: fmtVolt,
 	fmtMa: fmtMa,
+	fmtInt: fmtInt,
 	formatBytes: formatBytes,
 	formatRate: formatRate,
 	fmtCompactNum: fmtCompactNum,

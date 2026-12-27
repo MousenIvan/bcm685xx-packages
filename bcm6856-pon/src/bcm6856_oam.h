@@ -22,6 +22,9 @@
 #define OAM_KEEPALIVE_MS	1000ULL
 #define OAM_LOST_LINK_MS	5000ULL
 #define OAM_MAC_QUIET_MS	5000ULL
+#define OAM_LOID_STALL_FIRST_MS	10000ULL
+#define OAM_LOID_STALL_SECOND_MS 30000ULL
+#define OAM_LOID_STALL_MAX_RETRY 2u
 
 /* IEEE 802.3ah OAMPDU flags */
 #define OAM_FLAG_LOCAL_EVAL	0x0008u
@@ -129,9 +132,14 @@ struct oam_state {
 	uint8_t e7_verdict;
 	bool e7_authed;
 
-	/* ResetONU cooldown (max 3 per 10 min) */
+	/* ResetONU cooldown (max 3 per 10 min) & bounded LOID-stall recovery */
 	uint64_t reset_ts_ms[3];
 	uint32_t reset_events;
+	uint64_t reset_dereg_at_ms;
+	uint64_t loid_challenge_since_ms;
+	uint8_t loid_recovery_retries;
+	uint32_t loid_recovery_triggers;
+	bool dereg_requested;
 
 	/* Counters */
 	uint64_t rx_frames;
@@ -154,9 +162,12 @@ void oam_huawei_e7_derive_keys(const uint8_t mac[6], uint8_t up_key[16],
 bool oam_process_frame(struct oam_state *st, const uint8_t *rx, size_t rx_len,
 		       uint64_t now_ms, uint8_t *tx, size_t tx_cap, size_t *tx_len);
 
-/* Periodic tick: 1s keepalive, 5s lost_link_timer, 5s mac_quiet fallback */
+/* Periodic tick: 1s keepalive, 5s lost_link_timer, 5s mac_quiet, LOID stall recovery */
 bool oam_tick(struct oam_state *st, uint64_t now_ms,
 	      uint8_t *tx, size_t tx_cap, size_t *tx_len);
+
+/* Consume pending EPON deregister request (from ResetONU or LOID-stall recovery) */
+bool oam_consume_dereg_request(struct oam_state *st);
 
 const char *oam_disc_state_name(enum oam_disc_state s);
 const char *oam_auth_state_name(enum oam_auth_state s);

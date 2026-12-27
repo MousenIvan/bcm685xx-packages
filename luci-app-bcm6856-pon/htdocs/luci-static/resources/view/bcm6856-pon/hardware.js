@@ -150,6 +150,68 @@ return view.extend({
 			])
 		]);
 
+		/* Eagle ONU10G Dual-PLL SerDes, Hardware PON MAC & pon0 Silicon Card */
+		var sd = (sRes.serdes && typeof sRes.serdes === 'object') ? sRes.serdes : {};
+		var pmi = (sd.pmi && typeof sd.pmi === 'object') ? sd.pmi : {};
+		var mac = (sRes.mac && typeof sRes.mac === 'object') ? sRes.mac : {};
+		var p0 = (sRes.pon0 && typeof sRes.pon0 === 'object') ? sRes.pon0 : {};
+		var hs = (sRes.hw_selftest && typeof sRes.hw_selftest === 'object') ? sRes.hw_selftest : {};
+		var pllBadges = E('span', { class: 'tyf-led-inline' }, [
+			pon.badge('PLL0 ' + (pon.flag(sd.pll0_locked) ? _('Locked') : _('Unlocked')), pon.flag(sd.pll0_locked) ? 'good' : 'muted'),
+			pon.badge('PLL1 ' + (pon.flag(sd.pll1_locked) ? _('Locked') : _('Unlocked')), pon.flag(sd.pll1_locked) ? 'good' : 'muted'),
+			pon.badge('CDR ' + (pon.flag(sd.cdr_locked) ? _('Locked') : _('Unlocked')), pon.flag(sd.cdr_locked) ? 'good' : 'muted'),
+			pon.badge(_('MAC Clocked') + ': ' + (pon.flag(sd.mac_clocked) ? _('Yes') : _('No')), pon.flag(sd.mac_clocked) ? 'good' : 'muted')
+		]);
+		var siliconCard = pon.card(
+			_('Eagle ONU10G SerDes & Hardware PON MAC Silicon'),
+			pon.badge(pon.flag(sd.serdes_pll_lock || sd.pll_lock) ? _('Dual-PLL Locked') : _('PLL Standby'),
+				pon.flag(sd.serdes_pll_lock || sd.pll_lock) ? 'good' : 'muted'),
+			[
+				pon.rows([
+					[ _('Eagle ONU10G Dual-PLL'), pllBadges ],
+					[ _('Dual-PLL Mode / Digital Loopback'),
+						(pon.flag(sd.dual_pll_mode) ? _('Enabled') : _('Single-PLL')) + ' / ' +
+						(pon.flag(sd.dig_lpbk) ? _('Active') : _('Off')) ],
+					[ _('PMI IDs (0xd0b9 / d0b1 / d100)'),
+						E('span', { class: 'tyf-mono' }, [
+							pon.value(pmi.d0b9 || sd.pmi_id_d0b9) + ' / ' +
+							pon.value(pmi.d0b1 || sd.pmi_id_d0b1) + ' / ' +
+							pon.value(pmi.d100 || sd.pmi_id_d100)
+						]) ],
+					[ _('PMI Lock Status (PLL0 / PLL1 / CDR 0xd128)'),
+						E('span', { class: 'tyf-mono' }, [
+							pon.value(pmi.pll0_sts || sd.pmi_pll0_sts) + ' / ' +
+							pon.value(pmi.pll1_sts || sd.pmi_pll1_sts) + ' / ' +
+							pon.value(pmi.cdr_sts || sd.pmi_cdr_sts)
+						]) ],
+					[ _('Hardware PON MAC'),
+						(pon.flag(mac.hw_active) ? _('Active') : _('Standby')) + ' · ' +
+						pon.modeLabel(mac.hw_mode && mac.hw_mode !== 'none' ? mac.hw_mode : 'none') + ' · ' +
+						_('Regs Safe') + ': ' + (pon.flag(mac.mac_regs_safe) ? _('Yes') : _('Gated')) ],
+					[ _('Laser Inhibit Mask / LLID Mask'),
+						E('span', { class: 'tyf-mono' }, [
+							pon.value(mac.laser_inhibit_mask) + ' / ' + pon.value(mac.llid_registered_mask)
+						]) ],
+					[ _('XRDP WAN Netdev (pon0)'),
+						p0.present
+							? E('span', { class: 'tyf-mono' }, [
+								(p0.operstate || 'unknown') + ' · carrier=' + (pon.flag(p0.carrier) ? '1' : '0') +
+								' · MTU ' + pon.value(p0.mtu) + ' · ' + pon.value(p0.address)
+							])
+							: pon.badge(_('Absent'), 'muted') ],
+					[ _('Dark-Fiber HW Loopback Selftest'),
+						E('span', {}, [
+							pon.badge(String(hs.result || 'IDLE').toUpperCase() === 'PASS' ? _('PASS') :
+								(String(hs.result || '').toUpperCase() === 'FAIL' ? _('FAIL') : _('Not Run')),
+								String(hs.result || '').toUpperCase() === 'PASS' ? 'good' :
+									(String(hs.result || '').toUpperCase() === 'FAIL' ? 'danger' : 'muted')),
+							hs.detail ? (' ' + hs.detail) : ''
+						]) ]
+				]),
+				pon.note(_('Pure-source PMI SerDes bring-up (zero proprietary uCode blob). Register reads of GPON/NGPON/EPON MAC blocks remain clock-gated until Eagle PLL lock is verified.'))
+			]
+		);
+
 		/* Factory NVMEM vs Active Runtime Identity comparison table */
 		var idRows = [
 			{ name: _('Board ID'), fac: boardFac, act: boardAct, ci: false, ro: true },
@@ -261,6 +323,7 @@ return view.extend({
 				? E('p', { class: 'alert-message warning' }, [ _('Failed to read PON identity.') ])
 				: null,
 			topCards,
+			siliconCard,
 			compareCard,
 			capCard,
 			macCard,

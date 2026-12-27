@@ -89,6 +89,7 @@ void oam_reset_session(struct oam_state *st)
 	st->auth_state = OAM_AUTH_NONE;
 	st->e7_authed = false;
 	st->service_ready = false;
+	st->loid_challenge_since_ms = 0;
 }
 
 void oam_init(struct oam_state *st, const struct pon_daemon_config *cfg,
@@ -110,8 +111,18 @@ void oam_init(struct oam_state *st, const struct pon_daemon_config *cfg,
 void oam_apply_config(struct oam_state *st, const struct pon_daemon_config *cfg)
 {
 	st->cfg = *cfg;
+	st->loid_challenge_since_ms = 0;
+	st->loid_recovery_retries = 0;
 	if (st->cfg.force_service_ready && st->disc_state == OAM_DISC_SEND_ANY)
 		st->service_ready = true;
+}
+
+bool oam_consume_dereg_request(struct oam_state *st)
+{
+	if (!st || !st->dereg_requested)
+		return false;
+	st->dereg_requested = false;
+	return true;
 }
 
 /* ==================== Frame Framing & Padding ==================== */
@@ -340,7 +351,7 @@ static void copy_padded_field(uint8_t *dst, size_t cap, const char *src, enum po
 
 static size_t handle_ctc_auth(struct oam_state *st, const uint8_t oui[3],
 			      const uint8_t *body, size_t body_len,
-			      uint8_t *tx, size_t tx_cap)
+			      uint64_t now_ms, uint8_t *tx, size_t tx_cap)
 {
 	uint8_t auth_code;
 	uint8_t pdu[128];
@@ -377,8 +388,12 @@ static size_t handle_ctc_auth(struct oam_state *st, const uint8_t oui[3],
 			pos += 24;
 			copy_padded_field(&pdu[pos], 12, st->cfg.loid_pass, st->cfg.loid_pad_oam);
 			pos += 12;
-			if (st->auth_state == OAM_AUTH_NONE)
+			if (st->auth_state == OAM_AUTH_NONE ||
+			    st->auth_state == OAM_AUTH_LOID_PENDING) {
 				st->auth_state = OAM_AUTH_LOID_PENDING;
+				if (st->loid_challenge_since_ms == 0)
+					st->loid_challenge_since_ms = now_ms;
+			}
 			return finalize_oam_tx(st, pdu, pos, min_len, tx, tx_cap);
 		} else {
 			/* Non-LOID / empty LOID: send 60B padded NAK [OUI 05 02 00 02 02 01] */
@@ -390,6 +405,8 @@ static size_t handle_ctc_auth(struct oam_state *st, const uint8_t oui[3],
 	} else if (auth_code == 0x03u) {
 		/* Auth Success */
 		st->auth_state = OAM_AUTH_LOID_OK;
+		st->loid_challenge_since_ms = 0;
+		st->loid_recovery_retries = 0;
 		st->service_ready = true;
 		oam_emit_event(st, "info", "oam_auth_ok", "CTC LOID authentication succeeded");
 		return 0;
@@ -400,6 +417,8 @@ static size_t handle_ctc_auth(struct oam_state *st, const uint8_t oui[3],
 				   (reason == 2u) ? "password_wrong" :
 				   (reason == 3u) ? "loid_conflict" : "auth_rejected";
 		st->auth_state = OAM_AUTH_FAILED;
+		st->loid_challenge_since_ms = 0;
+		st->loid_recovery_retries = 0;
 		st->service_ready = st->cfg.force_service_ready;
 		snprintf(st->last_auth_failure, sizeof(st->last_auth_failure), "oam_%s", rstr);
 		oam_emit_event(st, "warn", "oam_auth_fail", st->last_auth_failure);
@@ -882,13 +901,15 @@ static size_t handle_ctc_set(struct oam_state *st, const uint8_t oui[3],
 				if (recent < 3) {
 					st->reset_ts_ms[st->reset_events % 3u] = now_ms;
 					st->reset_events++;
+					st->reset_dereg_at_ms = now_ms + 100ULL;
 					oam_emit_event(st, "warn", "oam_reset_onu",
-						       "OLT sent CTC 0xC9/0x0001 ResetONU");
+						       "OLT sent CTC 0xC9/0x0001 ResetONU (scheduling 100ms soft re-registration)");
 				} else {
 					oam_emit_event(st, "warn", "oam_reset_rate_limited",
 						       "CTC ResetONU cooldown active");
 				}
 			}
+			/* Benign/unimplemented 0xC9 CTC actions -> fake 0x80 SETOK */
 			append_var(pdu, &out_pos, sizeof(pdu) - 1u, branch, leaf, NULL, 0x80u);
 			continue;
 		}
@@ -898,7 +919,12 @@ static size_t handle_ctc_set(struct oam_state *st, const uint8_t oui[3],
 			saw_eligible_set = true;
 
 		if (branch == 0xC7u) {
-			if (leaf == 0x0021u && val && vlen >= 1u) {
+			if (leaf == 0x0021u) {
+				if (!val || vlen < 1u) {
+					append_var(pdu, &out_pos, sizeof(pdu) - 1u,
+						   branch, leaf, NULL, 0x86u);
+					continue;
+				}
 				/* Multi-instance Port VLAN SET (32-slot map!) */
 				struct oam_port_vlan *v = find_or_alloc_vlan(st, obj_inst, true);
 				if (v) {
@@ -930,7 +956,7 @@ static size_t handle_ctc_set(struct oam_state *st, const uint8_t oui[3],
 				struct oam_mcast_cfg *m = find_or_alloc_mcast(st, obj_inst, true);
 				if (m) m->group_max = val[0];
 			}
-			/* All known & Unicom 0x8024 / Pause / Policer / LoopDetect -> 0x80 OK */
+			/* All known & benign unimplemented CTC 0xC7 leaves -> fake 0x80 SETOK */
 			append_var(pdu, &out_pos, sizeof(pdu) - 1u, branch, leaf, NULL, 0x80u);
 			continue;
 		}
@@ -946,6 +972,8 @@ static size_t handle_ctc_set(struct oam_state *st, const uint8_t oui[3],
 				if (val[0] == 0x00u || val[0] == 0x01u) {
 					st->e7_authed = true;
 					st->auth_state = OAM_AUTH_HUAWEI_E7_OK;
+					st->loid_challenge_since_ms = 0;
+					st->loid_recovery_retries = 0;
 					st->service_ready = true;
 					oam_emit_event(st, "info", "oam_e7_auth_ok",
 						       "Huawei 0xE7 dynamic auth passed");
@@ -962,8 +990,14 @@ static size_t handle_ctc_set(struct oam_state *st, const uint8_t oui[3],
 			continue;
 		}
 
-		/* Branch 0x07 / 0x09 or unknown -> 0x80 */
-		append_var(pdu, &out_pos, sizeof(pdu) - 1u, branch, leaf, NULL, 0x80u);
+		/* IEEE 802.3 standard CTC SET branches 0x07 / 0x09 -> fake 0x80 SETOK */
+		if (branch == 0x07u || branch == 0x09u) {
+			append_var(pdu, &out_pos, sizeof(pdu) - 1u, branch, leaf, NULL, 0x80u);
+			continue;
+		}
+
+		/* Unknown non-CTC/non-Huawei branch -> 0x87 unsupported */
+		append_var(pdu, &out_pos, sizeof(pdu) - 1u, branch, leaf, NULL, 0x87u);
 	}
 
 	/* Mode 2: Probing-challenge MAC OLT -> mac_3set after 3 eligible SETs */
@@ -1118,7 +1152,7 @@ bool oam_process_frame(struct oam_state *st, const uint8_t *rx, size_t rx_len,
 			*tx_len = handle_ctc_set(st, oui, body, body_len, now_ms, tx, tx_cap);
 			return *tx_len > 0;
 		case CTC_OP_AUTH:
-			*tx_len = handle_ctc_auth(st, oui, body, body_len, tx, tx_cap);
+			*tx_len = handle_ctc_auth(st, oui, body, body_len, now_ms, tx, tx_cap);
 			return *tx_len > 0;
 		case CTC_OP_CHURNING:
 			*tx_len = handle_ctc_churning(st, oui, body, body_len, tx, tx_cap);
@@ -1141,6 +1175,12 @@ bool oam_tick(struct oam_state *st, uint64_t now_ms,
 		return false;
 	*tx_len = 0;
 
+	/* Delayed soft re-registration triggered by CTC 0xC9/0x0001 ResetONU */
+	if (st->reset_dereg_at_ms != 0 && now_ms >= st->reset_dereg_at_ms) {
+		st->reset_dereg_at_ms = 0;
+		st->dereg_requested = true;
+	}
+
 	if (st->disc_state == OAM_DISC_PASSIVE_WAIT)
 		return false;
 
@@ -1149,6 +1189,29 @@ bool oam_tick(struct oam_state *st, uint64_t now_ms,
 		oam_emit_event(st, "warn", "oam_lost_link", "5s lost_link_timer expired");
 		oam_reset_session(st);
 		return false;
+	}
+
+	/* Bounded LOID-stall recovery (10s -> 30s, max 2 retries) strictly in LOID CHALLENGE state */
+	if (oam_loid_configured(&st->cfg) &&
+	    st->disc_state == OAM_DISC_SEND_ANY &&
+	    st->ctc_disc_done &&
+	    st->auth_state == OAM_AUTH_LOID_PENDING &&
+	    !st->service_ready &&
+	    st->loid_challenge_since_ms != 0 &&
+	    st->loid_recovery_retries < OAM_LOID_STALL_MAX_RETRY) {
+		uint64_t wait_ms = (st->loid_recovery_retries == 0) ?
+				   OAM_LOID_STALL_FIRST_MS : OAM_LOID_STALL_SECOND_MS;
+		if (now_ms >= st->loid_challenge_since_ms &&
+		    (now_ms - st->loid_challenge_since_ms) >= wait_ms) {
+			st->loid_recovery_retries++;
+			st->loid_recovery_triggers++;
+			st->loid_challenge_since_ms = 0;
+			st->dereg_requested = true;
+			oam_emit_event(st, "warn", "oam_loid_stall_recover",
+				       st->loid_recovery_retries == 1 ?
+				       "LOID challenge stalled 10s; requesting EPON soft deregister (retry 1/2)" :
+				       "LOID challenge stalled 30s; requesting EPON soft deregister (retry 2/2)");
+		}
 	}
 
 	/* Mode 3: Quiet pure-MAC OLT 5s settled SEND_ANY fallback */
@@ -1242,6 +1305,7 @@ void oam_dump_json(const struct oam_state *st, FILE *fp)
 		"    \"churning_keys\": %u,\n"
 		"    \"dba_updates\": %u,\n"
 		"    \"e7_authed\": %s,\n"
+		"    \"loid_recovery_triggers\": %u,\n"
 		"    \"service_ready\": %s,\n"
 		"    \"last_auth_failure\": \"%s\",\n"
 		"    \"rx_frames\": %llu,\n"
@@ -1255,6 +1319,7 @@ void oam_dump_json(const struct oam_state *st, FILE *fp)
 		(unsigned int)st->churning_count,
 		(unsigned int)st->dba_updates,
 		st->e7_authed ? "true" : "false",
+		(unsigned int)st->loid_recovery_triggers,
 		st->service_ready ? "true" : "false",
 		st->last_auth_failure,
 		(unsigned long long)st->rx_frames,

@@ -31,29 +31,34 @@
  *   0x012c..0x012f : FP_STAT_PPPOE   (BE32: PPPoE HW-forwarded pkts)
  *   0x0130..0x013f : Fastpath per-packet L2 scratch (L3PTR, INEXT, INFLG, INTCI)
  *   0x0140..0x014f : Thread 0 DSPTCHR Ingress PD (r16[15:0])
- *   0x0180..0x0187 : BBH_TX HW completion byte counters [port 0..5]
- *   0x0188..0x018f : Linux Host TX byte counters [port 0..5]
- *   0x0190..0x0197 : Runner Fastpath TX byte counters [port 0..5]
+ *   0x0180..0x0187 : BBH_TX_LAN HW completion byte counters [port 0..5]
+ *   0x0188..0x018f : Linux Host TX byte counters [port 0..6]
+ *   0x0190..0x0197 : Runner Fastpath TX byte counters [port 0..6]
  *   0x0198..0x019b : FP_INIT_DONE
  *   0x019c..0x019f : FP_ENABLE
  *   0x01a0..0x01a3 : FP_STAT_HITS   (BE32: IPv4 packets HW-forwarded by Runner)
  *   0x01a4..0x01a7 : FP_STAT_MISS   (BE32: IPv4 TCP/UDP NATC misses)
  *   0x01a8..0x01ab : FP_STAT_NONIP  (BE32: non-IP/frag/TCP-ctrl/runt slowpath)
  *   0x01ac..0x01af : FP_STAT_TXFULL (BE32: BBH_TX backpressure HW tail-drop)
- *   0x01b0..0x01b7 : FP_FREE_HEAD[0..5]
- *   0x01b8..0x01bf : FP_FREE_TAIL[0..5] + FP_DRAIN_RR (@ 0x01be)
+ *   0x01b0..0x01b7 : FP_FREE_HEAD[0..6]
+ *   0x01b8..0x01bf : FP_FREE_TAIL[0..6] + FP_DRAIN_RR (@ 0x01bf)
  *   0x01c0..0x023f : Trap save/restore frame (128 B)
- *   0x0240..0x027f : PORT_SMAC_TBL (8 slots x 8 B BE MACs)
+ *   0x0240..0x027f : PORT_SMAC_TBL (8 slots x 8 B BE MACs, slot 6 = pon0)
  *   0x0280..0x028f : FP_SMAC_TMP   (8 B SMAC staging scratch during L2 shift)
  *   0x02c8..0x02ef : FP_NATC_IN    (40 B: 4 B hdr + 16/32 B BE key, 8B-aligned)
  *   0x02f0..0x030f : FP_NATC_OUT   (32 B: 4 B ctrl + 24 B res[8..31], 8B-aligned)
  *   0x0310..0x0313 : FP_STAT_FREED (BE32: SBPM chains freed after BBH_TX done)
- *   0x0320..0x03df : FP_FREE_RING  (6 ports x 8 slots x 4 B: (done_seq<<16)|bn0)
- *   0x0400..0x07ff : RX_FLOW_TABLE (512 x 2 B)
+ *   0x0320..0x03ff : FP_FREE_RING  (7 ports x 8 slots x 4 B: (tcont<<24)|(done_seq<<16)|bn0)
+ *   0x0400..0x07ff : RX_FLOW_TABLE (512 x 2 B: 0..255 WAN, 256..261 LAN)
  *   0x0800..0x0bff : Host RX Ring  (64 x 16 B BE, r17)
  *   0x0c00..0x0fff : Host TX Ring  (64 x 16 B BE, Thr 1 r18)
  *   0x1000..0x106f : FP_BLK0_BUF   (112 B, 8B-aligned SBPM block 0 bytes 0..111;
  *                                   ingress Eth starts at FP_ETH_IN = 0x1012)
+ *   0x1a00..0x1a2f : WAN_TX_SEQ_CTR (40B+8B pad: BBH_TX_WAN HW seq [0..39])
+ *   0x1a30..0x1a3f : WAN_WKUP_SCRATCH (0x1a30) + WAN_ABS_SCRATCH (0x1a38)
+ *   0x1a40..0x1a4f : PON_TX_CFG (16B PON TX config block)
+ *   0x1a50..0x1a6f : PON_ENCAP_MAP (16 x 2B {tcont_q, wan_flow})
+ *   0x1a80..0x1adf : WAN_HOST_TX_CNT (0x1a80) + WAN_FP_TX_CNT (0x1ab0)
  *
  * Entry Points (100% identical RNR_CNTXT[0]/[1] compatibility):
  *   0x000 (byte 0x0000): vec_boot      -> boot_init
@@ -93,7 +98,7 @@
 .equ FP_STAT_TXFULL_OFF,    0x01ac
 .equ FP_FREE_HEAD_OFF,      0x01b0
 .equ FP_FREE_TAIL_OFF,      0x01b8
-.equ FP_DRAIN_RR_OFF,       0x01be
+.equ FP_DRAIN_RR_OFF,       0x01bf
 .equ TRAP_SAVE_OFF,         0x01c0
 .equ PORT_SMAC_TBL,         0x0240
 .equ FP_SMAC_TMP,           0x0280
@@ -133,6 +138,15 @@
 .equ FP_STAT_TCAM_QOS,      0x11f8	/* BE32: Core 0 TCAM QoS classifications */
 .equ FP_TCAM_DSCP_DIRTY,    0x11fc	/* BE32: 1=IPv4 DSCP remarked in FP_BLK0_BUF */
 .equ FP_TCAM_RULE_HITS,     0x1200	/* 512 x BE32 per-slot hardware hit counters (0x1200..0x19ff) */
+.equ WAN_TX_SEQ_CTR_OFF,    0x1a00	/* 40B (+8B pad): BBH_TX_WAN HW completion seq [0..39] */
+.equ WAN_WKUP_SCRATCH_OFF,  0x1a30	/* 8B: BBH_TX_WAN RNRCFG_1 tcontaddr (0x0346) */
+.equ WAN_ABS_SCRATCH_OFF,   0x1a38	/* 8B: BBH_TX_WAN RNRCFG_1 skbaddr (0x0347) */
+.equ PON_TX_CFG_OFF,        0x1a40	/* 16B: [0]=flow,[1]=tcont,[2]=omci,[3]=mode,[4]=oam_q,[5]=omci_q,[7]=flags */
+.equ PON_ENCAP_MAP_OFF,     0x1a50	/* 16 x 2B: {tcont_q(u8), wan_flow(u8)} indexed by encap_idx */
+.equ WAN_HOST_TX_CNT_OFF,   0x1a80	/* 40B (+8B pad): per-T-CONT host TX seq */
+.equ WAN_FP_TX_CNT_OFF,     0x1ab0	/* 40B (+8B pad): per-T-CONT fastpath TX seq */
+.equ FP_SCRATCH_TCONT,      0x1ae0	/* 4B: resolved egress tcont_q (0..39) for port 6 */
+.equ FP_SCRATCH_WFLOW,      0x1ae4	/* 4B: resolved egress wan_flow (0..255) for port 6 */
 
 /* Protocol constants */
 .equ ETH_P_IP,              0x0800
@@ -255,8 +269,13 @@ rx_entry:
 	addi	r14, r20, 0x0400
 	ld.w	r8, [FP_ENABLE_OFF]		/* AGU delay 1 */
 	nop					/* AGU delay 2 */
-	ld.b	r20, [r14]			/* byte[7:3] = src_port (0..5) */
+	ld.b	r20, [r14]			/* byte[7:3] = src_port (0..6), bit1 = exception */
 	nop					/* SRAM load-use delay */
+
+	/* WAN PLOAM (W1[21]==1) or RX_FLOW exception (OMCI, bit1==1):
+	 * fast bypass straight to host Q0 (skip TCAM/NATC/L2 parsing!) */
+	bset.0	r15, 21, rx_wan_bypass
+	bset.0	r20, 1,  rx_wan_bypass
 
 	/* Check runtime fastpath enable flag (0 = clean host-bridge bypass) */
 	cbnz.0	r8, rx_fp_start
@@ -270,10 +289,16 @@ rx_slowpath:
 	movi	r8, 0
 	movi	r13, 0
 	ins	r22, r4, 1, 0, 31		/* W2[31]    = valid */
-	ins	r22, r20, 5, 3, 25		/* W2[29:25] = src_port */
+	ins	r22, r20, 5, 3, 25		/* W2[29:25] = src_port (0..6) */
 	ld.w	r12, [FP_TCAM_VERDICT_W2]
 	st.w	r0,  [FP_TCAM_VERDICT_W2]
 	or	r22, r22, r12			/* stamp optional TCAM QoS/slot bits [23:0] */
+	bset.0	r18, 26, rx_slow_lan		/* LAN (W2[26]==1) -> W3 = 0 */
+	ins	r23, r4,  1, 0,  31		/* W3[31]    = 1 (is_wan_meta) */
+	ins	r23, r15, 1, 21, 27		/* W3[27]    = W1[21] (ploam) */
+	ins	r23, r18, 8, 18, 18		/* W3[25:18] = wan_flow (0..255) */
+	ins	r23, r20, 1, 1,  0		/* W3[0]     = exception (OMCI) */
+rx_slow_lan:
 	ins	r8, r19, 18, 0, 14		/* W0[31:14] = first_bn */
 	ins	r13, r15, 14, 0, 2		/* W1[15:2]  = packet_len */
 
@@ -354,6 +379,18 @@ tx_entry:
  * Preserves: r4, r9, r11, r15, r16, r17, r18, r19, r20, r24 across all paths
  * ------------------------------------------------------------------------- */
 .org 0x0d0
+rx_wan_bypass:
+	/* Ensure src_port = 6 (pon0) in r20[7:3] for PLOAM/OMCI even if RX_FLOW was 0 */
+	movi	r12, 6
+	ins	r20, r12, 5, 0, 3		/* r20[7:3] = 6, preserve r20[1] (exception) */
+	st.w	r0,  [FP_TCAM_VERDICT_W2]
+	st.w	r0,  [FP_TCAM_DSCP_DIRTY]
+	ld.w	r10, [FP_DISPATCH_MASK_OFF]
+	nop
+	bclr.0	r10, 3, rx_slowpath		/* Core 3 inactive -> legacy host RX ring */
+	movi	r30, 0				/* force Q0 (CPU 0) for strict PLOAM/OMCI order */
+	jmp.0	fp_rss_chosen
+
 rx_fp_start:
 	/* One-time Thread 0 NATC BBus IO_CFG & FP_FREE_RING init */
 	ld.w	r8, [FP_INIT_DONE_OFF]
@@ -374,6 +411,8 @@ rx_fp_start:
 	st.w	r0, [TAP_C5_TAIL]
 	st.w	r0, [TAP_C6_TAIL]
 	st.w	r0, [TAP_C7_TAIL]
+	st.w	r0, [FP_SCRATCH_TCONT]
+	st.w	r0, [FP_SCRATCH_WFLOW]
 	movi	r8, 2
 	st.w	r8, [RX_IRQ1_ITR_VAL_OFF]
 	st.w	r4, [FP_INIT_DONE_OFF]
@@ -628,9 +667,16 @@ fp_v4_hit_ok:
 	jmp.0	fp_miss_slow
 fp_v4_valid_ok:
 	ext	r30, r12, 8, 8, 0		/* r30 = nat_flags */
-	cmpi	r29, 6
+	cmpi	r29, 7
 	bhs.0	fp_miss_slow
+	cmpi	r29, 6
+	bne.0	fp_v4_chk_c1
+	call	fp_resolve_pon_egress
+	nop
+	nop
+	cbz.0	r8,  fp_txfull_drop
 
+fp_v4_chk_c1:
 	/* Check Core 1 2-Core Parallel Burst Pacer (FP_DISPATCH_MASK bit 1) */
 	ld.w	r8,  [FP_DISPATCH_MASK_OFF]
 	nop
@@ -662,10 +708,25 @@ fp_tx_wait:
 	cmpi	r26, 6
 	bhs.0	fp_tx_yield
 
+	cmpi	r29, 6
+	beq.0	fp_v4_wait_wan
 	movi	r12, HOST_TX_CNT_OFF
 	movi	r13, FP_TX_CNT_OFF
 	add	r12, r12, r29
 	add	r13, r13, r29
+	jmp.0	fp_v4_wait_chk
+fp_v4_wait_wan:
+	ld.w	r8,  [FP_SCRATCH_TCONT]
+	movi	r12, WAN_HOST_TX_CNT_OFF
+	movi	r13, WAN_FP_TX_CNT_OFF
+	movi	r27, WAN_TX_SEQ_CTR_OFF
+	add	r12, r12, r8
+	add	r13, r13, r8
+	add	r27, r27, r8
+	nop
+	nop
+	ld.b	r27, [r27]
+fp_v4_wait_chk:
 	nop
 	nop
 	ld.b	r12, [r12]
@@ -960,9 +1021,16 @@ fp_v6_build_key:
 	ext	r21, r12, 8, 24, 0		/* res_flags */
 	ext	r29, r12, 8, 16, 0		/* egress_port */
 	bclr.0	r21, 0, fp_v6_miss_slow
-	cmpi	r29, 6
+	cmpi	r29, 7
 	bhs.0	fp_v6_miss_slow
+	cmpi	r29, 6
+	bne.0	fp_v6_chk_c1
+	call	fp_resolve_pon_egress
+	nop
+	nop
+	cbz.0	r8,  fp_txfull_drop
 
+fp_v6_chk_c1:
 	/* Check Core 1 2-Core Parallel Burst Pacer (FP_DISPATCH_MASK bit 1) */
 	ld.w	r8,  [FP_DISPATCH_MASK_OFF]
 	nop
@@ -994,10 +1062,25 @@ fp_v6_tx_wait:
 	cmpi	r26, 6
 	bhs.0	fp_v6_tx_yield
 
+	cmpi	r29, 6
+	beq.0	fp_v6_wait_wan
 	movi	r12, HOST_TX_CNT_OFF
 	movi	r13, FP_TX_CNT_OFF
 	add	r12, r12, r29
 	add	r13, r13, r29
+	jmp.0	fp_v6_wait_chk
+fp_v6_wait_wan:
+	ld.w	r8,  [FP_SCRATCH_TCONT]
+	movi	r12, WAN_HOST_TX_CNT_OFF
+	movi	r13, WAN_FP_TX_CNT_OFF
+	movi	r27, WAN_TX_SEQ_CTR_OFF
+	add	r12, r12, r8
+	add	r13, r13, r8
+	add	r27, r27, r8
+	nop
+	nop
+	ld.b	r27, [r27]
+fp_v6_wait_chk:
 	nop
 	nop
 	ld.b	r12, [r12]
@@ -1254,9 +1337,17 @@ fp_tx_emit:
 	ext	r12, r18, 18, 0, 0
 	ori	r12, r12, 0x40000000		/* W2 (always bit30=1 @ +0) */
 	ori	r13, r25, 0x40000000		/* W3 (always bit30=1 @ +4) */
+	movi	r14, 0				/* W0_meta = 0 for LAN */
+	cmpi	r29, 6
+	bne.0	fp_c1_pd_lan
+	ld.w	r14, [FP_SCRATCH_TCONT]		/* W0_meta = tcont_q (0..39) */
+	ld.w	r8,  [FP_SCRATCH_WFLOW]		/* wan_flow (0..255) */
+	nop
+	ins	r12, r8,  8,  0, 18		/* W2[25:18] = wan_flow, W2[26]=0 (WAN) */
+fp_c1_pd_lan:
 	st.w	r12, [FP_TXQ_DESC_BUF + 0]
 	st.w	r13, [FP_TXQ_DESC_BUF + 4]
-	st.w	r0,  [FP_TXQ_DESC_BUF + 8]
+	st.w	r14, [FP_TXQ_DESC_BUF + 8]
 	st.w	r22, [FP_TXQ_DESC_BUF + 12]
 
 	movi	r21, FP_TXQ_TAIL_OFF
@@ -1293,6 +1384,8 @@ fp_tx_emit_direct:
 	ext	r12, r18, 18, 0, 0
 	ori	r12, r12, 0x40000000
 	ori	r13, r25, 0x40000000
+	cmpi	r29, 6
+	beq.0	fp_tx_direct_wan
 	movi	r10, 0x20
 	ins	r10, r29, 4, 0, 6
 	bb_msg	r12, r10, r14, b14=1, b13=0, cmd=0x01
@@ -1328,8 +1421,52 @@ fp_tx_emit_direct:
 	st.b	r10, [r21]
 	jmp.0	rx_dsptchr_done
 
+fp_tx_direct_wan:
+	ld.w	r21, [FP_SCRATCH_TCONT]		/* tcont_q (0..39) */
+	ld.w	r8,  [FP_SCRATCH_WFLOW]		/* wan_flow (0..255) */
+	nop
+	ins	r12, r8,  8,  0, 18		/* W2[25:18] = wan_flow, W2[26]=0 (WAN) */
+	movi	r10, 0x2e			/* BB_ID_TX_PON_ETH_PD */
+	ins	r10, r21, 6,  0, 6		/* 0x2e | (tcont_q << 6) */
+	bb_msg	r12, r10, r14, b14=1, b13=0, cmd=0x01
+	mov	r15, r22
+
+	movi	r14, WAN_FP_TX_CNT_OFF
+	movi	r13, WAN_HOST_TX_CNT_OFF
+	add	r14, r14, r21
+	add	r13, r13, r21
+	ld.w	r12, [r28]			/* hit counter (AGU delay 1) */
+	ld.b	r10, [FP_FREE_TAIL_OFF + 6]	/* free tail[6] (AGU delay 2) */
+	ld.b	r8,  [r14]			/* wan_fp_cnt */
+	ld.b	r13, [r13]			/* wan_host_cnt */
+	addi	r12, r12, 1
+	st.w	r12, [r28]
+	addi	r8,  r8,  1
+	andi	r8,  r8,  0xff
+	st.b	r8,  [r14]
+	ld.b	r12, [FP_TX_CNT_OFF + 6]
+	nop
+	addi	r12, r12, 1
+	st.b	r12, [FP_TX_CNT_OFF + 6]
+
+	add	r8,  r8,  r13			/* done_seq */
+	ext	r12, r25, 14, 0, 0		/* bn0_first */
+	ins	r12, r8,  8,  0, 16		/* [23:16] = done_seq */
+	ins	r12, r21, 6,  0, 24		/* [29:24] = tcont_q */
+
+	movi	r14, 0
+	ins	r14, r29, 3, 0, 5
+	ins	r14, r10, 3, 0, 2
+	movi	r8,  FP_FREE_RING_OFF
+	add	r14, r14, r8
+	addi	r10, r10, 1
+	andi	r10, r10, 0xff
+	st.w	r12, [r14]
+	st.b	r10, [FP_FREE_TAIL_OFF + 6]
+	jmp.0	rx_dsptchr_done
+
 /* -------------------------------------------------------------------------
- * Helper Subroutine: fp_drain_port
+ * Helper Subroutine: fp_drain_port (ports 0..5 LAN, port 6 PON WAN multi-T-CONT)
  * ------------------------------------------------------------------------- */
 fp_drain_port:
 	movi	r8,  TX_SEQ_CTR_OFF
@@ -1358,6 +1495,16 @@ fp_drain_loop:
 	ld.w	r13, [r12]
 	nop
 
+	cmpi	r29, 6
+	bne.0	fp_drain_chk_seq
+	ext	r8,  r13, 6, 24, 0		/* entry tcont_q (0..39) */
+	movi	r12, WAN_TX_SEQ_CTR_OFF
+	add	r12, r12, r8
+	nop
+	nop
+	ld.b	r27, [r12]			/* WAN_TX_SEQ_CTR[entry_tcont_q] */
+	nop
+fp_drain_chk_seq:
 	ext	r8,  r13, 8, 16, 0
 	sub	r12, r27, r8
 	andi	r12, r12, 0x80
@@ -1484,7 +1631,7 @@ fp_slow_drain_notap:
 	nop
 	nop
 	addi	r29, r29, 1
-	cmpi	r29, 6
+	cmpi	r29, 7
 	blo.0	fp_rr_store
 	movi	r29, 0
 fp_rr_store:
@@ -1812,16 +1959,23 @@ fp_c3_q0_do:
 	movi	r8,  0
 	movi	r14, 0
 	movi	r22, 0
+	movi	r23, 0
 	ins	r8,  r19, 18, 0, 14		/* W0[31:14] = first_bn */
 	ins	r14, r15, 14, 0, 2		/* W1[15:2]  = pkt_len (written LAST @ +12!) */
 	ins	r22, r4,  1,  0, 31		/* W2[31]    = valid */
-	ins	r22, r20, 5,  3, 25		/* W2[29:25] = src_port */
+	ins	r22, r20, 5,  3, 25		/* W2[29:25] = src_port (0..6) */
 	ld.w	r13, [FP_TCAM_VERDICT_W2]
 	st.w	r0,  [FP_TCAM_VERDICT_W2]
 	or	r22, r22, r13
+	bset.0	r18, 26, fp_c3_q0_lan
+	ins	r23, r4,  1, 0,  31		/* W3[31]    = 1 (is_wan_meta) */
+	ins	r23, r15, 1, 21, 27		/* W3[27]    = W1[21] (ploam) */
+	ins	r23, r18, 8, 18, 18		/* W3[25:18] = wan_flow */
+	ins	r23, r20, 1, 1,  0		/* W3[0]     = exception (OMCI) */
+fp_c3_q0_lan:
 	st.w	r8,  [FP_C3_DESC_BUF + 0]
 	st.w	r22, [FP_C3_DESC_BUF + 4]
-	st.w	r0,  [FP_C3_DESC_BUF + 8]
+	st.w	r23, [FP_C3_DESC_BUF + 8]
 	st.w	r14, [FP_C3_DESC_BUF + 12]
 
 	mov	r12, r28
@@ -1862,16 +2016,23 @@ fp_c3_q1_do:
 	movi	r8,  0
 	movi	r14, 0
 	movi	r22, 0
+	movi	r23, 0
 	ins	r8,  r19, 18, 0, 14		/* W0[31:14] = first_bn */
 	ins	r14, r15, 14, 0, 2		/* W1[15:2]  = pkt_len (written LAST @ +12!) */
 	ins	r22, r4,  1,  0, 31		/* W2[31]    = valid */
-	ins	r22, r20, 5,  3, 25		/* W2[29:25] = src_port */
+	ins	r22, r20, 5,  3, 25		/* W2[29:25] = src_port (0..6) */
 	ld.w	r13, [FP_TCAM_VERDICT_W2]
 	st.w	r0,  [FP_TCAM_VERDICT_W2]
 	or	r22, r22, r13
+	bset.0	r18, 26, fp_c3_q1_lan
+	ins	r23, r4,  1, 0,  31		/* W3[31]    = 1 (is_wan_meta) */
+	ins	r23, r15, 1, 21, 27		/* W3[27]    = W1[21] (ploam) */
+	ins	r23, r18, 8, 18, 18		/* W3[25:18] = wan_flow */
+	ins	r23, r20, 1, 1,  0		/* W3[0]     = exception (OMCI) */
+fp_c3_q1_lan:
 	st.w	r8,  [FP_C7_DESC_BUF + 0]
 	st.w	r22, [FP_C7_DESC_BUF + 4]
-	st.w	r0,  [FP_C7_DESC_BUF + 8]
+	st.w	r23, [FP_C7_DESC_BUF + 8]
 	st.w	r14, [FP_C7_DESC_BUF + 12]
 
 	mov	r12, r28
@@ -1934,9 +2095,12 @@ tx_ring_loop:
 	ld.w	r15, [r18 + 0]
 	nop
 	cbz.0	r15, tx_ring_sleep
-	ld.w	r10, [r18 + 4]			/* egress: 0x20 + (port_id << 6) */
+	ld.w	r10, [r18 + 4]			/* egress: 0x20|(port<<6) or 0x2e|(tcont_q<<6) */
 	nop
-	ext	r19, r10, 3, 6, 0		/* r19 = port_id (0..5) */
+	ext	r20, r10, 6, 0, 0		/* bb_id (0x20 LAN / 0x2e WAN PON) */
+	cmpi	r20, 0x2e
+	beq.0	tx_ring_wan_start
+	ext	r19, r10, 3, 6, 0		/* r19 = LAN port_id (0..5) */
 	movi	r24, 0x8000			/* bounded wait if link drops (~650 us) */
 
 tx_ring_pace:
@@ -1968,6 +2132,38 @@ tx_ring_pace:
 	nop
 	jmp.0	tx_ring_pace
 
+tx_ring_wan_start:
+	ext	r19, r10, 6, 6, 0		/* r19 = tcont_q (0..39) */
+	movi	r24, 0x8000
+
+tx_ring_wan_pace:
+	movi	r20, WAN_TX_SEQ_CTR_OFF
+	movi	r21, WAN_HOST_TX_CNT_OFF
+	movi	r22, WAN_FP_TX_CNT_OFF
+	add	r20, r20, r19
+	add	r21, r21, r19
+	add	r22, r22, r19
+	nop
+	nop
+	ld.b	r20, [r20]			/* wan hw_seq */
+	ld.b	r23, [r21]			/* wan host_cnt (r21 keeps ptr) */
+	ld.b	r22, [r22]			/* wan fp_cnt */
+	nop
+	add	r14, r23, r22
+	sub	r14, r14, r20
+	andi	r14, r14, 0xff
+	nop
+	bset.0	r14, 7, tx_ring_resync
+	cmpi	r14, 6
+	blo.0	tx_ring_send
+
+	cbz.0	r24, tx_ring_sleep
+	subi	r24, r24, 1
+	call	tx_pace_yield
+	nop
+	nop
+	jmp.0	tx_ring_wan_pace
+
 tx_ring_resync:
 	sub	r23, r20, r22
 	andi	r23, r23, 0xff
@@ -1975,7 +2171,7 @@ tx_ring_resync:
 tx_ring_send:
 	addi	r23, r23, 1
 	andi	r23, r23, 0xff
-	st.b	r23, [r21]			/* commit HOST_TX_CNT[port]++ */
+	st.b	r23, [r21]			/* commit HOST_TX_CNT[p] or WAN_HOST_TX_CNT[q]++ */
 	ld.d	r12, [r18 + 8]			/* W2 (r12), W3 (r13) */
 	movi	r14, 0				/* W0 = 0 (r14:r15 = W0:W1) */
 	bb_msg	r12, r10, r14, b14=1, b13=0, cmd=0x01
@@ -2260,5 +2456,43 @@ tcam_qos_done:
 	movi	r12, 0
 
 tcam_ret:
+	ret
+	.nop	2
+
+/* -------------------------------------------------------------------------
+ * PON WAN Egress Helper: resolve (tcont_q, wan_flow) for egress_port == 6.
+ * Clobbers ONLY r8, r12, r13, r14. Returns r8 = 1 if pon_tx_en else 0.
+ * ------------------------------------------------------------------------- */
+fp_resolve_pon_egress:
+	ld.b	r8,  [PON_TX_CFG_OFF + 7]	/* flags: bit0 = pon_tx_en */
+	nop
+	andi	r8,  r8, 1
+	cbz.0	r8,  fp_pon_res_ret
+	ld.b	r12, [FP_NATC_OUT + 27]		/* encap_idx (0..15) */
+	movi	r13, PON_ENCAP_MAP_OFF
+	andi	r12, r12, 0x0f
+	shli	r12, r12, 1
+	add	r13, r13, r12			/* &PON_ENCAP_MAP[encap_idx] */
+	addi	r14, r13, 1			/* &PON_ENCAP_MAP[encap_idx].wan_flow */
+	nop
+	ld.b	r12, [r13]			/* mapped tcont_q (0..39, >=40 = default) */
+	nop
+	cmpi	r12, 40
+	bhs.0	fp_pon_use_def
+	ld.b	r14, [r14]			/* mapped wan_flow */
+	nop
+	jmp.0	fp_pon_res_store
+fp_pon_use_def:
+	ld.b	r14, [PON_TX_CFG_OFF + 0]	/* def_wan_flow */
+	ld.b	r12, [PON_TX_CFG_OFF + 1]	/* def_tcont_q */
+	nop
+	cmpi	r12, 40
+	blo.0	fp_pon_res_store
+	movi	r12, 0
+fp_pon_res_store:
+	st.w	r12, [FP_SCRATCH_TCONT]
+	st.w	r14, [FP_SCRATCH_WFLOW]
+	movi	r8,  1
+fp_pon_res_ret:
 	ret
 	.nop	2

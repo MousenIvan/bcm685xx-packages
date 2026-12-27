@@ -69,7 +69,18 @@ const STRING_KV_KEYS = {
 	bob_chiptype: true,
 	bob_chip_type: true,
 	bob_fcsn: true,
-	cal_source: true
+	cal_source: true,
+	hw_mode: true,
+	last_hw_lpbk_detail: true,
+	result: true,
+	detail: true,
+	operstate: true,
+	address: true,
+	laser_inhibit_mask: true,
+	llid_registered_mask: true,
+	pmi_pll0_sts: true,
+	pmi_pll1_sts: true,
+	pmi_cdr_sts: true
 };
 
 const SFF8472_FLAGS = [
@@ -116,6 +127,20 @@ function parse_num(v) {
 	if (match(s, /^-?[0-9]+$/))
 		return int(s);
 	return null;
+}
+
+function normalize_omcc_version(v) {
+	if (v == null)
+		return '';
+	let s = trim('' + v);
+	if (s == '')
+		return '';
+	let n = parse_num(s);
+	if (n == null && match(s, /^[0-9a-fA-F]{2}$/))
+		n = hex('0x' + s);
+	if (n == null || n < 0x80 || n > 0xb4)
+		return s;
+	return sprintf('0x%02x', n);
 }
 
 function round_dec(val, factor) {
@@ -173,6 +198,12 @@ export function parse_kv(text) {
 		let line = trim(raw_line);
 		if (!line || substr(line, 0, 1) == '#')
 			continue;
+		let first_eq = index(line, '=');
+		let first_key = first_eq > 0 ? trim(substr(line, 0, first_eq)) : '';
+		if (first_key == 'last_hw_lpbk_detail' || first_key == 'detail') {
+			out[first_key] = trim(substr(line, first_eq + 1));
+			continue;
+		}
 		let toks = split(line, /\s+/);
 		let eq_toks = 0;
 		for (let t in toks) {
@@ -282,7 +313,7 @@ function read_uci_pon() {
 		software_version: uci_str(sec, 'software_version', ''),
 		software_version_1: uci_str(sec, 'software_version_1', ''),
 		operator_id: uci_str(sec, 'operator_id', ''),
-		omcc_version: uci_str(sec, 'omcc_version', ''),
+		omcc_version: normalize_omcc_version(uci_str(sec, 'omcc_version', '')),
 		omci_extended: uci_str(sec, 'omci_extended', '1'),
 		disable_enhanced_security: uci_str(sec, 'disable_enhanced_security', '0'),
 		veip_entity_id: uci_str(sec, 'veip_entity_id', '0x0a01') || '0x0a01',
@@ -761,6 +792,137 @@ export function leds_status() {
 	};
 };
 
+export function read_pon0_netdev() {
+	let base = '/sys/class/net/pon0';
+	let present = is_dir(base);
+	if (!present) {
+		return {
+			present: false,
+			ifname: 'pon0',
+			operstate: 'absent',
+			carrier: false,
+			mtu: null,
+			address: '',
+			speed: null,
+			rx_packets: 0,
+			rx_bytes: 0,
+			rx_errors: 0,
+			rx_dropped: 0,
+			tx_packets: 0,
+			tx_bytes: 0,
+			tx_errors: 0,
+			tx_dropped: 0
+		};
+	}
+	let carrier_s = read_str(base + '/carrier');
+	let mtu_s = read_str(base + '/mtu');
+	let speed_s = read_str(base + '/speed');
+	let stat_num = function(name) {
+		let s = read_str(base + '/statistics/' + name);
+		return parse_num(s) ?? 0;
+	};
+	let speed_val = parse_num(speed_s);
+	if (speed_val != null && speed_val < 0)
+		speed_val = null;
+	return {
+		present: true,
+		ifname: 'pon0',
+		operstate: read_str(base + '/operstate') || 'unknown',
+		carrier: carrier_s != null ? to_bool(carrier_s) : false,
+		mtu: parse_num(mtu_s),
+		address: read_str(base + '/address') || '',
+		speed: speed_val,
+		rx_packets: stat_num('rx_packets'),
+		rx_bytes: stat_num('rx_bytes'),
+		rx_errors: stat_num('rx_errors'),
+		rx_dropped: stat_num('rx_dropped'),
+		tx_packets: stat_num('tx_packets'),
+		tx_bytes: stat_num('tx_bytes'),
+		tx_errors: stat_num('tx_errors'),
+		tx_dropped: stat_num('tx_dropped')
+	};
+};
+
+export function mac_telemetry() {
+	let drv = is_dir(SYS_PON);
+	let st_raw = drv ? read_str(SYS_PON + '/mac_status') : null;
+	let cnt_raw = drv ? read_str(SYS_PON + '/mac_counters') : null;
+	let lpbk_raw = drv ? read_str(SYS_PON + '/hw_selftest') : null;
+	let st_kv = parse_kv(st_raw);
+	let cnt_kv = parse_kv(cnt_raw);
+	let lpbk_kv = parse_kv(lpbk_raw);
+	let pon0 = read_pon0_netdev();
+
+	let mac_st = {
+		available: st_raw != null,
+		hw_active: st_kv.hw_active != null ? to_bool(st_kv.hw_active) : false,
+		hw_mode: '' + (st_kv.hw_mode || 'none'),
+		mac_regs_safe: st_kv.mac_regs_safe != null ? to_bool(st_kv.mac_regs_safe) : false,
+		rx_frame_sync: st_kv.rx_frame_sync != null ? to_bool(st_kv.rx_frame_sync) : false,
+		ds_fec: st_kv.ds_fec != null ? to_bool(st_kv.ds_fec) : false,
+		us_fec: st_kv.us_fec != null ? to_bool(st_kv.us_fec) : false,
+		eqd_tq: parse_num(st_kv.eqd_tq) ?? 0,
+		superframe_cnt: parse_num(st_kv.superframe_cnt) ?? 0,
+		local_mpcp_tq: parse_num(st_kv.local_mpcp_tq) ?? 0,
+		omci_flow: parse_num(st_kv.omci_flow) ?? 0,
+		omci_tcont: parse_num(st_kv.omci_tcont) ?? 0,
+		def_flow: parse_num(st_kv.def_flow) ?? 0,
+		def_tcont: parse_num(st_kv.def_tcont) ?? 0,
+		us_aes_enabled: st_kv.us_aes_enabled != null ? to_bool(st_kv.us_aes_enabled) : false,
+		laser_inhibit_mask: '' + (st_kv.laser_inhibit_mask || '0x00'),
+		loopback_active: st_kv.loopback_active != null ? to_bool(st_kv.loopback_active) : false,
+		last_hw_lpbk_pass: st_kv.last_hw_lpbk_pass != null ? to_bool(st_kv.last_hw_lpbk_pass) : false,
+		last_hw_lpbk_detail: '' + (st_kv.last_hw_lpbk_detail || ''),
+		llid_registered_mask: '' + (st_kv.llid_registered_mask || '0x00')
+	};
+
+	let counters = {
+		available: cnt_raw != null,
+		bip_errors: parse_num(cnt_kv.bip_errors) ?? 0,
+		fec_corr_bytes: parse_num(cnt_kv.fec_corr_bytes) ?? 0,
+		fec_corr_cw: parse_num(cnt_kv.fec_corr_cw) ?? 0,
+		fec_uncorr_cw: parse_num(cnt_kv.fec_uncorr_cw) ?? 0,
+		hec_errors: parse_num(cnt_kv.hec_errors) ?? 0,
+		xgem_rx_frames: parse_num(cnt_kv.xgem_rx_frames) ?? 0,
+		xgem_rx_bytes: parse_num(cnt_kv.xgem_rx_bytes) ?? 0,
+		xgem_tx_frames: parse_num(cnt_kv.xgem_tx_frames) ?? 0,
+		xgem_tx_bytes: parse_num(cnt_kv.xgem_tx_bytes) ?? 0,
+		epon_rx_frames: parse_num(cnt_kv.epon_rx_frames) ?? 0,
+		epon_tx_frames: parse_num(cnt_kv.epon_tx_frames) ?? 0,
+		epon_rx_crc_err: parse_num(cnt_kv.epon_rx_crc_err) ?? 0,
+		epon_mpcp_gates: parse_num(cnt_kv.epon_mpcp_gates) ?? 0,
+		epon_mpcp_reports: parse_num(cnt_kv.epon_mpcp_reports) ?? 0,
+		bbh_rx_in: parse_num(cnt_kv.bbh_rx_in) ?? 0,
+		bbh_rx_err: parse_num(cnt_kv.bbh_rx_err) ?? 0,
+		bbh_tx_pkt: parse_num(cnt_kv.bbh_tx_pkt) ?? 0,
+		bbh_tx_drop: parse_num(cnt_kv.bbh_tx_drop) ?? 0,
+		irq_gpon_rx: parse_num(cnt_kv.irq_gpon_rx) ?? 0,
+		irq_gpon_tx: parse_num(cnt_kv.irq_gpon_tx) ?? 0,
+		irq_ngpon_rx: parse_num(cnt_kv.irq_ngpon_rx) ?? 0,
+		irq_ngpon_tx: parse_num(cnt_kv.irq_ngpon_tx) ?? 0
+	};
+
+	let lpbk_res = '' + (lpbk_kv.result || (mac_st.last_hw_lpbk_pass ? 'PASS' : 'IDLE'));
+	let hw_selftest = {
+		available: lpbk_raw != null,
+		result: lpbk_res,
+		passed: uc(lpbk_res) == 'PASS',
+		detail: '' + (lpbk_kv.detail || mac_st.last_hw_lpbk_detail || ''),
+		hw_mode: '' + (lpbk_kv.hw_mode || mac_st.hw_mode || 'none'),
+		mac_regs_safe: lpbk_kv.mac_regs_safe != null ? to_bool(lpbk_kv.mac_regs_safe) : mac_st.mac_regs_safe,
+		laser_tx_enabled: lpbk_kv.laser_tx_enabled != null ? to_bool(lpbk_kv.laser_tx_enabled) : false
+	};
+
+	return {
+		ok: true,
+		available: st_raw != null || cnt_raw != null,
+		status: mac_st,
+		counters,
+		hw_selftest,
+		pon0
+	};
+};
+
 export function status() {
 	let drv = is_dir(SYS_PON);
 	let st_raw = drv ? read_str(SYS_PON + '/status') : null;
@@ -775,18 +937,38 @@ export function status() {
 		serdes_out.rescal = type(serdes_out.rescal_status) == 'int' ? sprintf('0x%08x', serdes_out.rescal_status) : serdes_out.rescal_status;
 	if (serdes_out.pll_lock == null && serdes_out.serdes_pll_lock != null)
 		serdes_out.pll_lock = to_bool(serdes_out.serdes_pll_lock);
+	if (serdes_out.pll0_locked != null)
+		serdes_out.pll0_locked = to_bool(serdes_out.pll0_locked);
+	if (serdes_out.pll1_locked != null)
+		serdes_out.pll1_locked = to_bool(serdes_out.pll1_locked);
+	if (serdes_out.dual_pll_mode != null)
+		serdes_out.dual_pll_mode = to_bool(serdes_out.dual_pll_mode);
+	if (serdes_out.cdr_locked != null)
+		serdes_out.cdr_locked = to_bool(serdes_out.cdr_locked);
+	if (serdes_out.mac_clocked != null)
+		serdes_out.mac_clocked = to_bool(serdes_out.mac_clocked);
+	if (serdes_out.dig_lpbk != null)
+		serdes_out.dig_lpbk = to_bool(serdes_out.dig_lpbk);
 	if (serdes_out.pmi == null && (serdes_out.pmi_ok != null || serdes_out.pmi_id_d0b9 != null)) {
 		let fmt16 = function(x) { return x == null ? null : (type(x) == 'int' ? sprintf('0x%04x', x) : ('' + x)); };
 		serdes_out.pmi = {
 			ready: serdes_out.pmi_ok != null ? to_bool(serdes_out.pmi_ok) : true,
 			d0b9: fmt16(serdes_out.pmi_id_d0b9),
 			d0b1: fmt16(serdes_out.pmi_id_d0b1),
-			d100: fmt16(serdes_out.pmi_id_d100)
+			d100: fmt16(serdes_out.pmi_id_d100),
+			pll0_sts: fmt16(serdes_out.pmi_pll0_sts),
+			pll1_sts: fmt16(serdes_out.pmi_pll1_sts),
+			cdr_sts: fmt16(serdes_out.pmi_cdr_sts)
 		};
 	}
+	let mac_t = mac_telemetry();
 	let xrdp_wan = {
 		bbh_tx_wan: serdes_out.bbh_tx_wan_0 != null ? sprintf('0x%08x', parse_num(serdes_out.bbh_tx_wan_0) || 0) : null,
-		bbh_rx_wan: serdes_out.bbh_rx_wan_0 != null ? sprintf('0x%08x', parse_num(serdes_out.bbh_rx_wan_0) || 0) : null
+		bbh_rx_wan: serdes_out.bbh_rx_wan_0 != null ? sprintf('0x%08x', parse_num(serdes_out.bbh_rx_wan_0) || 0) : null,
+		bbh_rx_in: mac_t.counters.bbh_rx_in,
+		bbh_rx_err: mac_t.counters.bbh_rx_err,
+		bbh_tx_pkt: mac_t.counters.bbh_tx_pkt,
+		bbh_tx_drop: mac_t.counters.bbh_tx_drop
 	};
 	let ploam_raw = drv ? read_str(SYS_PON + '/ploam_stats') : null;
 	let ploam_kv = parse_kv(ploam_raw);
@@ -880,6 +1062,10 @@ export function status() {
 		identity: fac.runtime,
 		serdes: serdes_out,
 		xrdp_wan,
+		mac: mac_t.status,
+		mac_counters: mac_t.counters,
+		hw_selftest: mac_t.hw_selftest,
+		pon0: mac_t.pon0,
 		ploam: ploam_kv,
 		optical: opt,
 		factory_identity: fac,
@@ -1568,6 +1754,10 @@ export function redacted_snapshot() {
 		serdes: st.serdes,
 		wan_serdes: st.serdes,
 		xrdp_wan: st.xrdp_wan,
+		mac: st.mac,
+		mac_counters: st.mac_counters,
+		hw_selftest: st.hw_selftest,
+		pon0: st.pon0,
 		ploam: st.ploam,
 		omci: st.omci,
 		datapath: st.datapath,
@@ -1671,7 +1861,86 @@ function push_omci_subcheck(checks, name, category, sub) {
 	}
 }
 
-export function run_selftest() {
+export function run_hw_selftest(mode) {
+	let target = (mode != null && trim('' + mode) != '') ? lc(trim('' + mode)) : 'run';
+	if (target == 'xgspon' || target == 'xgs-pon') {
+		return {
+			ok: false,
+			passed: false,
+			executed: false,
+			mode: target,
+			result: 'FAIL',
+			detail: 'XGS-PON (10G/10G) is hardware-blocked on Semtech GN28L97B (2.5G upstream max)',
+			error: 'XGS-PON is unsupported by board optics',
+			timestamp: time()
+		};
+	}
+	if (!match(target, /^(1|run|xgpon|gpon|epon-d10g|epon)$/)) {
+		return {
+			ok: false,
+			passed: false,
+			executed: false,
+			mode: target,
+			result: 'FAIL',
+			detail: 'Invalid hardware selftest mode (expected run|xgpon|gpon|epon-d10g|epon)',
+			error: 'Invalid mode',
+			timestamp: time()
+		};
+	}
+
+	let drv = is_dir(SYS_PON);
+	let path = SYS_PON + '/hw_selftest';
+	if (!drv || !fs.stat(path)) {
+		return {
+			ok: false,
+			passed: false,
+			executed: false,
+			mode: target,
+			result: 'SKIP',
+			detail: 'bcm6856_pon /sys/kernel/bcm6856_pon/hw_selftest unavailable',
+			error: 'Kernel hardware selftest sysfs node unavailable',
+			timestamp: time()
+		};
+	}
+
+	let wr_ok = write_str(path, target);
+	let wr_err = wr_ok ? null : (fs.error() || 'EIO');
+	let raw = read_str(path);
+	let kv = parse_kv(raw);
+	let st = status();
+	let res_str = '' + (kv.result || (st.hw_selftest && st.hw_selftest.result) || (wr_ok ? 'PASS' : 'FAIL'));
+	let passed = wr_ok && uc(res_str) == 'PASS';
+	let detail = '' + (kv.detail || (st.mac && st.mac.last_hw_lpbk_detail) || wr_err || '');
+	let laser_on = kv.laser_tx_enabled != null ? to_bool(kv.laser_tx_enabled) : !!st.laser_tx_enabled;
+
+	log_event('hw_selftest', sprintf('mode=%s result=%s laser_off=%s detail=%s',
+		target, passed ? 'PASS' : 'FAIL', laser_on ? '0' : '1', detail),
+		passed ? 'info' : 'warn', 'pon-ctl');
+
+	return {
+		ok: passed,
+		passed,
+		executed: true,
+		mode: target,
+		result: passed ? 'PASS' : 'FAIL',
+		detail,
+		hw_mode: '' + (kv.hw_mode || (st.mac && st.mac.hw_mode) || 'none'),
+		mac_regs_safe: kv.mac_regs_safe != null ? to_bool(kv.mac_regs_safe) : !!(st.mac && st.mac.mac_regs_safe),
+		laser_tx_enabled: laser_on,
+		serdes: st.serdes,
+		mac: st.mac,
+		mac_counters: st.mac_counters,
+		pon0: st.pon0,
+		raw,
+		error: passed ? null : (wr_err || detail || 'Hardware selftest failed'),
+		timestamp: time()
+	};
+};
+
+export function run_selftest(opts) {
+	if (type(opts) == 'object' && to_bool(opts.hw_only))
+		return run_hw_selftest(opts.mode);
+
 	let checks = [];
 	let drv = is_dir(SYS_PON);
 	let k_raw = drv ? read_str(SYS_PON + '/selftest') : null;

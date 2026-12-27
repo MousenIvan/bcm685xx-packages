@@ -127,6 +127,7 @@
 #define ME_IPV6_HOST		347u
 #define ME_HW_ONT_IMG_MODE	350u
 #define ME_HW_PM_351		351u
+#define ME_HW_PRIV_373		373u
 #define ME_PM_ETH_64_1		425u
 #define ME_PM_ETH_64_2		426u
 #define ME_PM_ENH_FEC		453u
@@ -256,8 +257,11 @@ struct omci_me332_state {
 	uint8_t auth_status; /* 1=wait, 2=onu_ready, 3=authenticated, 4=olt_failed */
 	uint8_t msk[16];
 	uint8_t msk_name[16];
+	uint8_t ploam_ik[16];
 	bool authenticated;
 	bool msk_ready;
+	bool ploam_ik_pending;
+	bool ploam_ik_installed;
 	struct omci_me332_bcast_key bcast_keys[OMCI_ME332_MAX_BCAST_KEYS];
 };
 
@@ -380,10 +384,12 @@ struct omci_state {
 	uint8_t sw_dl_window;
 	uint32_t sw_dl_bytes;
 
-	/* Reboot rate limiter (max 3 per 10 minutes) */
+	/* Reboot rate limiter (max 3 per 10 minutes) & safe PON-link bounce */
 	uint64_t reboot_ts_ms[3];
 	uint8_t reboot_count_window;
 	uint32_t reboot_events;
+	bool pending_pon_bounce;
+	uint64_t pon_bounce_at_ms;
 
 	/* Counters */
 	uint64_t rx_frames;
@@ -414,11 +420,13 @@ void omci_destroy(struct omci_state *st);
 void omci_apply_config(struct omci_state *st, const struct pon_daemon_config *cfg);
 void omci_mib_reset(struct omci_state *st);
 void omci_flush_retx_cache(struct omci_state *st);
+void omci_invalidate_retx_class(struct omci_state *st, uint16_t cls);
 
-/* Telemetry & datapath */
+/* Telemetry, hardware key plumbing & datapath */
 void omci_refresh_optical(struct omci_state *st);
 void omci_refresh_eth_carriers(struct omci_state *st);
 void omci_solve_datapath(struct omci_state *st);
+bool omci_flush_pending_hw_keys(struct omci_state *st);
 
 /* Frame processing (handles both 0x0A Baseline and 0x0B Extended) */
 bool omci_process_frame(struct omci_state *st, const uint8_t *req, size_t req_len,

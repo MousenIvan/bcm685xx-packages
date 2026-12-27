@@ -58,8 +58,15 @@ return {
 			}
 		},
 		selftest: {
-			call: function() {
-				return pon.run_selftest();
+			args: { hw_only: true, mode: 'run' },
+			call: function(req) {
+				return pon.run_selftest(req.args);
+			}
+		},
+		run_hw_selftest: {
+			args: { mode: 'run' },
+			call: function(req) {
+				return pon.run_hw_selftest(req.args && req.args.mode);
 			}
 		},
 		omci_status: {
