@@ -175,7 +175,7 @@ msgid "Base Full"
 msgstr "标称满频"
 
 msgid "VCO %d MHz · CCI %s MHz · ndiv %s"
-msgstr "VCO %d MHz · CCI %s MHz · ndiv %s"
+msgstr "VCO %dM · CCI %sM · ndiv %s"
 
 msgid "CPU Load & Turbo Engine"
 msgstr "双核负载与睿频引擎"
@@ -217,7 +217,7 @@ msgid "Stock %d mV · Maestro Closed-Loop"
 msgstr "原厂 %d mV · Maestro 闭环"
 
 msgid "SoC Die Temp & PB Ladder"
-msgstr "SoC 结温与五级温控"
+msgstr "SoC 结温"
 
 msgid "Stage %d · <=%dM"
 msgstr "第 %d 级 · <=%dM"
@@ -313,7 +313,7 @@ msgid "Dynamic Turbo & Frequency Policy"
 msgstr "动态睿频与频率策略"
 
 msgid "Instant <50 us mdiv0 scaling in base band · Hysteresis-gated PL2 VCO Turbo up to 1700 MHz"
-msgstr "基础区 <50 us 瞬切降温 · 重载滞回门控 PL2 VCO 睿频最高 1700 MHz"
+msgstr "基础区瞬切降温 · 重载 PL2 睿频最高 1700 MHz"
 
 msgid "Runs two parallel 64 MiB SHA-256 workers (128 MiB total, ~1.5–2s) across both Brahma-B53 cores. Long enough to auto-trigger PL2 Dynamic Turbo Boost while verifying bit-exact CPU/L2/CCI-400 integrity."
 msgstr "在双核 Brahma-B53 上并行运行 2×64 MiB（共 128 MiB，约 1.5–2 秒）SHA-256 运算，足以在动态模式下自动触发 PL2 睿频，同时逐位校验双核与 L2/CCI-400 数据完整性。"
@@ -379,7 +379,7 @@ msgid "Precision Boost Step-Down"
 msgstr "Precision Boost 阶梯降睿频"
 
 msgid "82°C -> 1650 MHz · 86°C -> 1600 MHz · 90°C -> 1500 MHz"
-msgstr "82°C → 1650 MHz · 86°C → 1600 MHz · 90°C → 1500 MHz"
+msgstr "82°→1650 · 86°→1600 · 90°→1500 MHz"
 
 msgid "High-Temp Protection"
 msgstr "高温保底降频"
