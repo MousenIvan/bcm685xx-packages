@@ -22,10 +22,12 @@
 #include <linux/dma-mapping.h>
 #include <linux/errno.h>
 #include <linux/gfp.h>
+#include <linux/if_arp.h>
 #include <linux/if_ether.h>
 #include <linux/if_vlan.h>
 #include <linux/in.h>
 #include <linux/inet.h>
+#include <linux/inetdevice.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/ip.h>
@@ -679,6 +681,20 @@ static int bcm6856_flow_build_key(struct bcm6856_rnr_dev *rnr,
 	if (flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_CVLAN))
 		return -EOPNOTSUPP;
 
+	if (flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_VLAN)) {
+		struct flow_match_vlan match;
+
+		flow_rule_match_vlan(rule, &match);
+		e->in_vlan_id = match.key->vlan_id;
+		e->in_vlan_proto = match.key->vlan_tpid;
+	}
+	if (flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_PPPOE)) {
+		struct flow_match_pppoe match;
+
+		flow_rule_match_pppoe(rule, &match);
+		e->in_pppoe_sid = ntohs(match.key->session_id);
+	}
+
 	if (flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_CONTROL)) {
 		struct flow_match_control match;
 
@@ -818,6 +834,227 @@ static int bcm6856_resolve_egress_port(struct bcm6856_rnr_dev *rnr,
 	return -ENODEV;
 }
 
+static void bcm6856_acct_push_ifindex(int *arr, u8 *cnt, int max_cnt, int ifidx)
+{
+	u8 i;
+
+	if (ifidx <= 0 || *cnt >= max_cnt)
+		return;
+	for (i = 0; i < *cnt; i++) {
+		if (arr[i] == ifidx)
+			return;
+	}
+	arr[(*cnt)++] = ifidx;
+}
+
+static int bcm6856_find_ppp_ifindex_rcu(bool is_ipv6, __be32 match_ip4)
+{
+	struct net_device *d;
+	int single_ppp = 0, ppp_cnt = 0;
+
+	for_each_netdev_rcu(&init_net, d) {
+		if (d->type != ARPHRD_PPP || !(d->flags & IFF_UP))
+			continue;
+		ppp_cnt++;
+		single_ppp = d->ifindex;
+		if (!is_ipv6 && match_ip4) {
+			struct in_device *in_dev = __in_dev_get_rcu(d);
+			const struct in_ifaddr *ifa;
+
+			if (in_dev) {
+				in_dev_for_each_ifa_rcu(ifa, in_dev) {
+					if (ifa->ifa_local == match_ip4)
+						return d->ifindex;
+				}
+			}
+		}
+	}
+	return (ppp_cnt == 1) ? single_ppp : 0;
+}
+
+static void bcm6856_flow_resolve_acct_devs(struct bcm6856_flow_entry *e,
+					   struct net_device *in_dev,
+					   struct net_device *out_dev)
+{
+	bool is_l3 = e->has_dmac_mangle && e->has_smac_mangle;
+	struct net_device *cur;
+
+	e->in_ifindex = in_dev ? in_dev->ifindex : 0;
+	e->ingress_port = 0xff;
+	if (in_dev)
+		(void)bcm6856_xrdp_netdev_port_id(in_dev, &e->ingress_port);
+
+	rcu_read_lock();
+
+	/* Ingress logical upper interfaces (VLAN / bridge L3 master / PPPoE) */
+	cur = in_dev;
+	if (cur) {
+#if IS_ENABLED(CONFIG_VLAN_8021Q)
+		if (is_vlan_dev(cur)) {
+			bcm6856_acct_push_ifindex(e->rx_acct_ifindices,
+						  &e->rx_acct_count,
+						  ARRAY_SIZE(e->rx_acct_ifindices),
+						  cur->ifindex);
+		} else if (e->in_vlan_id) {
+			__be16 proto = e->in_vlan_proto ? e->in_vlan_proto :
+				       htons(ETH_P_8021Q);
+			struct net_device *vdev =
+				__vlan_find_dev_deep_rcu(cur, proto, e->in_vlan_id);
+
+			if (vdev) {
+				bcm6856_acct_push_ifindex(e->rx_acct_ifindices,
+							  &e->rx_acct_count,
+							  ARRAY_SIZE(e->rx_acct_ifindices),
+							  vdev->ifindex);
+				cur = vdev;
+			}
+		}
+#endif
+		if (is_l3 && netif_is_bridge_port(cur)) {
+			struct net_device *br = netdev_master_upper_dev_get_rcu(cur);
+
+			if (br)
+				bcm6856_acct_push_ifindex(e->rx_acct_ifindices,
+							  &e->rx_acct_count,
+							  ARRAY_SIZE(e->rx_acct_ifindices),
+							  br->ifindex);
+		}
+		if (e->in_pppoe_sid) {
+			int ppp_idx = bcm6856_find_ppp_ifindex_rcu(e->is_ipv6,
+								   e->daddr4);
+
+			if (ppp_idx)
+				bcm6856_acct_push_ifindex(e->rx_acct_ifindices,
+							  &e->rx_acct_count,
+							  ARRAY_SIZE(e->rx_acct_ifindices),
+							  ppp_idx);
+		}
+	}
+
+	/* Egress logical upper interfaces (VLAN / bridge L3 master / PPPoE) */
+	cur = out_dev;
+	if (cur) {
+#if IS_ENABLED(CONFIG_VLAN_8021Q)
+		if (is_vlan_dev(cur)) {
+			bcm6856_acct_push_ifindex(e->tx_acct_ifindices,
+						  &e->tx_acct_count,
+						  ARRAY_SIZE(e->tx_acct_ifindices),
+						  cur->ifindex);
+		} else if ((e->res_flags & BCM6856_RES_VLAN_PUSH) && e->vlan_id) {
+			struct net_device *vdev =
+				__vlan_find_dev_deep_rcu(cur, htons(ETH_P_8021Q),
+							 e->vlan_id);
+
+			if (vdev) {
+				bcm6856_acct_push_ifindex(e->tx_acct_ifindices,
+							  &e->tx_acct_count,
+							  ARRAY_SIZE(e->tx_acct_ifindices),
+							  vdev->ifindex);
+				cur = vdev;
+			}
+		}
+#endif
+		if (is_l3 && netif_is_bridge_port(cur)) {
+			struct net_device *br = netdev_master_upper_dev_get_rcu(cur);
+
+			if (br)
+				bcm6856_acct_push_ifindex(e->tx_acct_ifindices,
+							  &e->tx_acct_count,
+							  ARRAY_SIZE(e->tx_acct_ifindices),
+							  br->ifindex);
+		}
+		if (e->res_flags & BCM6856_RES_PPPOE_PUSH) {
+			int ppp_idx = bcm6856_find_ppp_ifindex_rcu(e->is_ipv6,
+								   e->new_saddr4);
+
+			if (ppp_idx)
+				bcm6856_acct_push_ifindex(e->tx_acct_ifindices,
+							  &e->tx_acct_count,
+							  ARRAY_SIZE(e->tx_acct_ifindices),
+							  ppp_idx);
+		}
+	}
+
+	rcu_read_unlock();
+}
+
+static void bcm6856_add_logical_netdev_stats(struct net_device *d, u64 pkts,
+					     u64 bytes, bool is_rx)
+{
+	if (!d || (!pkts && !bytes))
+		return;
+
+#if IS_ENABLED(CONFIG_VLAN_8021Q)
+	if (is_vlan_dev(d)) {
+		struct vlan_pcpu_stats __percpu *vstats =
+			vlan_dev_priv(d)->vlan_pcpu_stats;
+
+		if (vstats) {
+			struct vlan_pcpu_stats *s;
+
+			local_bh_disable();
+			s = this_cpu_ptr(vstats);
+			u64_stats_update_begin(&s->syncp);
+			if (is_rx) {
+				u64_stats_add(&s->rx_packets, pkts);
+				u64_stats_add(&s->rx_bytes, bytes);
+			} else {
+				u64_stats_add(&s->tx_packets, pkts);
+				u64_stats_add(&s->tx_bytes, bytes);
+			}
+			u64_stats_update_end(&s->syncp);
+			local_bh_enable();
+		}
+		return;
+	}
+#endif
+
+	if (d->pcpu_stat_type == NETDEV_PCPU_STAT_TSTATS && d->tstats) {
+		struct pcpu_sw_netstats *tstats;
+
+		local_bh_disable();
+		tstats = this_cpu_ptr(d->tstats);
+		u64_stats_update_begin(&tstats->syncp);
+		if (is_rx) {
+			u64_stats_add(&tstats->rx_packets, pkts);
+			u64_stats_add(&tstats->rx_bytes, bytes);
+		} else {
+			u64_stats_add(&tstats->tx_packets, pkts);
+			u64_stats_add(&tstats->tx_bytes, bytes);
+		}
+		u64_stats_update_end(&tstats->syncp);
+		local_bh_enable();
+	}
+}
+
+static void bcm6856_flow_account_netdevs(const struct bcm6856_flow_entry *e,
+					 u64 d_pkts, u64 d_bytes)
+{
+	u8 i;
+
+	if (!d_pkts && !d_bytes)
+		return;
+
+	/* Feed offloaded PON downstream bytes into pon0 ndo_get_stats64() */
+	if (e->ingress_port == 6U)
+		bcm6856_xrdp_pon_add_offload_rx(d_pkts, d_bytes);
+
+	rcu_read_lock();
+	for (i = 0; i < e->rx_acct_count; i++) {
+		struct net_device *d =
+			dev_get_by_index_rcu(&init_net, e->rx_acct_ifindices[i]);
+
+		bcm6856_add_logical_netdev_stats(d, d_pkts, d_bytes, true);
+	}
+	for (i = 0; i < e->tx_acct_count; i++) {
+		struct net_device *d =
+			dev_get_by_index_rcu(&init_net, e->tx_acct_ifindices[i]);
+
+		bcm6856_add_logical_netdev_stats(d, d_pkts, d_bytes, false);
+	}
+	rcu_read_unlock();
+}
+
 static int bcm6856_flow_replace(struct bcm6856_rnr_dev *rnr,
 				struct net_device *dev,
 				struct flow_cls_offload *f)
@@ -826,6 +1063,7 @@ static int bcm6856_flow_replace(struct bcm6856_rnr_dev *rnr,
 	struct bcm6856_natc_result res = {};
 	struct bcm6856_flow_entry *e;
 	struct flow_action_entry *act;
+	struct net_device *out_dev = NULL;
 	u8 eth_hdr[12] = {};
 	u8 ports[4] = {};
 	u8 smac_idx = 0;
@@ -870,6 +1108,7 @@ static int bcm6856_flow_replace(struct bcm6856_rnr_dev *rnr,
 				ret = -EINVAL;
 				goto err_free;
 			}
+			out_dev = act->dev;
 			e->out_ifindex = act->dev->ifindex;
 			ret = bcm6856_resolve_egress_port(rnr, act->dev,
 							  &e->egress_port);
@@ -1108,6 +1347,8 @@ static int bcm6856_flow_replace(struct bcm6856_rnr_dev *rnr,
 		memcpy(&res.data[24], e->new_dmac, ETH_ALEN);
 	res.data[30] = smac_idx;
 
+	bcm6856_flow_resolve_acct_devs(e, dev, out_dev);
+
 	e->last_stats.last_jiffies = jiffies;
 	ret = bcm6856_natc_add(rnr, e->tbl_idx, &e->key, &res,
 			       &e->hash_idx, &e->ddr_idx);
@@ -1141,11 +1382,22 @@ static int bcm6856_flow_destroy(struct bcm6856_rnr_dev *rnr,
 				struct flow_cls_offload *f)
 {
 	struct bcm6856_flow_entry *e;
+	struct bcm6856_natc_stats cur = {};
 
 	e = rhashtable_lookup_fast(&rnr->flow_ht, &f->cookie,
 				   bcm6856_flow_ht_params);
 	if (!e)
 		return -ENOENT;
+
+	/* Flush final NATC hardware counter delta to logical upper netdevs before delete */
+	if (!bcm6856_natc_lookup_stats(rnr, e->tbl_idx, &e->key,
+				       e->ddr_idx, &cur)) {
+		u64 d_pkts = (cur.packets - e->last_stats.packets) & NATC_HIT_COUNT_MASK;
+		u64 d_bytes = (cur.bytes - e->last_stats.bytes) &
+			      GENMASK_ULL(NATC_BYTE_COUNT_BITS - 1, 0);
+
+		bcm6856_flow_account_netdevs(e, d_pkts, d_bytes);
+	}
 
 	rhashtable_remove_fast(&rnr->flow_ht, &e->node, bcm6856_flow_ht_params);
 	bcm6856_natc_del(rnr, e->tbl_idx, &e->key, e->ddr_idx);
@@ -1185,8 +1437,10 @@ static int bcm6856_flow_stats(struct bcm6856_rnr_dev *rnr,
 		  GENMASK_ULL(NATC_BYTE_COUNT_BITS - 1, 0);
 	e->last_stats.packets = cur.packets;
 	e->last_stats.bytes = cur.bytes;
-	if (d_pkts || d_bytes)
+	if (d_pkts || d_bytes) {
 		e->last_stats.last_jiffies = cur.last_jiffies;
+		bcm6856_flow_account_netdevs(e, d_pkts, d_bytes);
+	}
 
 	flow_stats_update(&f->stats, d_bytes, d_pkts, 0,
 			  e->last_stats.last_jiffies,

@@ -582,6 +582,15 @@ struct bcm6856_flow_entry {
 	__be32 new_daddr4;
 	__be16 new_sport;
 	__be16 new_dport;
+	int in_ifindex;
+	u8 ingress_port;
+	u16 in_vlan_id;
+	__be16 in_vlan_proto;
+	u16 in_pppoe_sid;
+	int rx_acct_ifindices[3];
+	u8 rx_acct_count;
+	int tx_acct_ifindices[3];
+	u8 tx_acct_count;
 	struct bcm6856_natc_key key;
 	struct bcm6856_natc_stats last_stats;
 };
