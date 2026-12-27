@@ -196,9 +196,6 @@ msgstr ""
 msgid "AVS Auto-Undervolted"
 msgstr ""
 
-msgid "Absent"
-msgstr ""
-
 msgid "Action failed"
 msgstr ""
 
@@ -272,9 +269,6 @@ msgid "Applying CNPL trTCM policer on %s (%d Mbps)…"
 msgstr ""
 
 msgid "Applying role…"
-msgstr ""
-
-msgid "Architecture"
 msgstr ""
 
 msgid "Armed (95°C -> 750 · 102°C -> 500 MHz)"
@@ -566,12 +560,6 @@ msgid "Disabled"
 msgstr ""
 
 msgid "Disabling NATC flow engine…"
-msgstr ""
-
-msgid "Domain"
-msgstr ""
-
-msgid "Down"
 msgstr ""
 
 msgid "Download JSON Snapshot"
@@ -1060,9 +1048,6 @@ msgstr ""
 msgid "NATC table 0 flushed"
 msgstr ""
 
-msgid "Name"
-msgstr ""
-
 msgid "Native IPv6 TCP/UDP L3 routing offloaded via NATC Table 1 (32-byte key, 8,192 flows, zero checksum recompute)"
 msgstr ""
 
@@ -1090,9 +1075,6 @@ msgstr ""
 msgid "No core records reported."
 msgstr ""
 
-msgid "No data"
-msgstr ""
-
 msgid "Non-destructive silicon self-test on reserved slot #509 (does not disturb active user rules #0–#63)."
 msgstr ""
 
@@ -1106,9 +1088,6 @@ msgid "ON"
 msgstr ""
 
 msgid "ON (%d/%d)"
-msgstr ""
-
-msgid "Off"
 msgstr ""
 
 msgid "Off (QUIC Allowed)"
@@ -1178,9 +1157,6 @@ msgid "PPPoE Encap"
 msgstr ""
 
 msgid "Packet-Driven Ready"
-msgstr ""
-
-msgid "Packets"
 msgstr ""
 
 msgid "Packets handled: %s"
@@ -1253,9 +1229,6 @@ msgid "Power ON"
 msgstr ""
 
 msgid "Power ON BPCM hardware domain %s (%s)?"
-msgstr ""
-
-msgid "Power State"
 msgstr ""
 
 msgid "Power-gate OFF BPCM hardware domain %s (%s) to save power and reduce SoC temperature?"
@@ -1612,9 +1585,6 @@ msgstr ""
 msgid "SoC master clock & reset fabric"
 msgstr ""
 
-msgid "Software"
-msgstr ""
-
 msgid "Source IPv4 / CIDR"
 msgstr ""
 
@@ -1643,9 +1613,6 @@ msgid "Stalls / Tail-Drops"
 msgstr ""
 
 msgid "Standby"
-msgstr ""
-
-msgid "Start"
 msgstr ""
 
 msgid "Start Core %d"
@@ -1921,9 +1888,6 @@ msgstr ""
 msgid "ns/lkp"
 msgstr ""
 
-msgid "pkts"
-msgstr ""
-
 msgid "slots"
 msgstr ""
 
@@ -1943,4 +1907,19 @@ msgid "Armed (88°C OC Exit · 95°C -> 750 · 102°C -> 500 MHz)"
 msgstr ""
 
 msgid "CPU Overclocking (Up to 1650 MHz)"
+msgstr ""
+
+msgid "Software Fallback"
+msgstr ""
+
+msgid "Power Domain"
+msgstr ""
+
+msgid "Link Down"
+msgstr ""
+
+msgid "Not Detected"
+msgstr ""
+
+msgid "Power On"
 msgstr ""

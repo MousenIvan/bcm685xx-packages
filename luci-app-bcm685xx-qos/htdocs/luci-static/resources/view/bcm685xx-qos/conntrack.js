@@ -509,7 +509,7 @@ return view.extend({
 								click: function() { doTcamQuickAction(f, 'hw_drop'); }
 							}, [_('TCAM HW Drop')]) : null,
 							E('button', { type: 'button', class: 'bcm-qos-btn-xs', title: _('One-Click Console Game UDP Boost (≠80,443 → Q6)'), click: function() { doConsoleBoost(cli); } }, [_('Game')]),
-							cli.mac ? E('button', { type: 'button', class: 'bcm-qos-btn-xs', title: _('Per-MAC Rate Limit (Core 0 TCAM + nftables)'), click: function() { openHostLimitModal(cli); } }, [_('Limit')]) : null
+							cli.mac ? E('button', { type: 'button', class: 'bcm-qos-btn-xs', title: _('Per-MAC Rate Limit (Core 0 TCAM + nftables)'), click: function() { openHostLimitModal(cli); } }, [_('HW Rate Limit')]) : null
 						]) : '—'
 					])
 				]);

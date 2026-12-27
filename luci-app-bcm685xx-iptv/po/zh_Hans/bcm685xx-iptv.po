@@ -105,12 +105,6 @@ msgstr "批量 M3U / TXT 转换"
 msgid "Bind IP"
 msgstr "绑定 IP"
 
-msgid "Bitrate"
-msgstr "码率"
-
-msgid "Bridge"
-msgstr "桥接"
-
 msgid "Bridge Guard"
 msgstr "网桥防护"
 
@@ -134,9 +128,6 @@ msgstr "内置 C11 转发器，支持环形缓冲、FCC、RTSP 回放及实时 s
 
 msgid "Bytes"
 msgstr "字节数"
-
-msgid "Channel"
-msgstr "频道"
 
 msgid "Clear All"
 msgstr "全部清空"
@@ -242,9 +233,6 @@ msgstr "关闭 IPTV 路由、网桥防护及代理服务。"
 
 msgid "Disabled"
 msgstr "已禁用"
-
-msgid "Down"
-msgstr "未连接"
 
 msgid "Download .m3u"
 msgstr "下载 .m3u"
@@ -444,9 +432,6 @@ msgstr "导入文件"
 msgid "Installed"
 msgstr "已安装"
 
-msgid "Interface"
-msgstr "接口"
-
 msgid "Isolated"
 msgstr "已隔离"
 
@@ -497,9 +482,6 @@ msgstr "最近组播组"
 
 msgid "Learned %s · Moves %s · CAM %d/48"
 msgstr "已学习 %s · 漂移 %s · CAM %d/48"
-
-msgid "Learning"
-msgstr "MAC 学习"
 
 msgid "Lease IP"
 msgstr "租约 IP"
@@ -624,14 +606,8 @@ msgstr "OMCI 检测到的组播 VLAN"
 msgid "ONU %s · %s"
 msgstr "ONU %s · %s"
 
-msgid "Off"
-msgstr "关闭"
-
 msgid "Offline"
 msgstr "离线"
-
-msgid "On"
-msgstr "开启"
 
 msgid "Online"
 msgstr "在线"
@@ -789,9 +765,6 @@ msgstr "已选中"
 msgid "Sent"
 msgstr "已发送"
 
-msgid "Service"
-msgstr "业务"
-
 msgid "Service & Mcast VLAN"
 msgstr "业务与组播 VLAN"
 
@@ -933,9 +906,6 @@ msgstr "上行 L3 接口"
 msgid "Uplink interface"
 msgstr "上行接口"
 
-msgid "Uptime"
-msgstr "运行时长"
-
 msgid "Util %.1f%% · Faults %s · PC %s"
 msgstr "利用率 %.1f%% · 故障 %s · PC %s"
 
@@ -986,3 +956,18 @@ msgstr "次复制"
 
 msgid "routes"
 msgstr "条路由"
+
+msgid "Stream Bitrate"
+msgstr "码率"
+
+msgid "IPTV Channel"
+msgstr "频道"
+
+msgid "Link Down"
+msgstr "已断开"
+
+msgid "Net Interface"
+msgstr "接口"
+
+msgid "WAN Service"
+msgstr "业务"

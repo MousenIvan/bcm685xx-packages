@@ -39,14 +39,8 @@ msgstr "四业务"
 msgid "802.1p Priority (PCP)"
 msgstr "802.1p 优先级（PCP）"
 
-msgid "Absent"
-msgstr "未检测到"
-
 msgid "Actions"
 msgstr "操作"
-
-msgid "Active"
-msgstr "已激活"
 
 msgid "Active interface \"%s\" still uses %s. Enable auto-disable or disable it manually to avoid DHCP/PPPoE interference."
 msgstr "原生接口 \"%s\" 仍在使用 %s。建议开启自动停用或手动禁用它，以避免与桥接拨号/DHCP 互相干扰。"
@@ -95,9 +89,6 @@ msgstr "流表绑定 %d"
 
 msgid "Bound in HW flowtable"
 msgstr "已绑定至硬件流表"
-
-msgid "Bridge"
-msgstr "桥接名称"
 
 msgid "Bridge %s cannot use uplink %s as a downstream LAN port."
 msgstr "桥接 %s 不能将上联口 %s 同时作为下联 LAN 口使用。"
@@ -228,9 +219,6 @@ msgstr "检测到的默认上联口：%s（存在 PON 网卡时为 pon0，否则
 msgid "Device %s is already enslaved in unmanaged bridge %s. Remove it in Network -> Interfaces -> Devices first."
 msgstr "设备 %s 已加入未托管网桥 %s。请先在「网络 -> 接口 -> 设备」中将其移出。"
 
-msgid "Disable"
-msgstr "停用"
-
 msgid "Disabled"
 msgstr "已禁用"
 
@@ -260,9 +248,6 @@ msgstr "编辑"
 
 msgid "Edit Bridge Rule"
 msgstr "编辑桥接规则"
-
-msgid "Egress"
-msgstr "出向端口"
 
 msgid "Enable"
 msgstr "启用"
@@ -513,9 +498,6 @@ msgstr "未入流表"
 msgid "Not in HW flowtable"
 msgstr "尚未绑定至硬件流表"
 
-msgid "Notice"
-msgstr "提示与警告"
-
 msgid "OMCI Mcast"
 msgstr "OMCI 组播"
 
@@ -560,9 +542,6 @@ msgstr "PON 光口上联"
 
 msgid "PON optical link down"
 msgstr "PON 光口未上线"
-
-msgid "Packets"
-msgstr "报文数"
 
 msgid "Pass raw %s (all VLANs intact) straight to %s so your main router handles all local ISP VLAN tags without configuring VLAN IDs here."
 msgstr "将裸 %s（全 VLAN 原样透传）直出至 %s，无需在此填写 VLAN，由下联主路由自行处理当地运营商 VLAN。"
@@ -611,9 +590,6 @@ msgstr "IPTV 桥接建议开启；自动设置 igmp_snooping=1 与 multicast_que
 
 msgid "Refresh"
 msgstr "刷新"
-
-msgid "Remove"
-msgstr "移除"
 
 msgid "Required on Broadcom BCM685xx so firewall4 puts the uplink and bridged LAN ports into the hardware flowtable."
 msgstr "Broadcom BCM685xx 必需项：使 firewall4 将上联口与桥接 LAN 口写入硬件流表。"
@@ -723,9 +699,6 @@ msgstr "取消勾选则仅保留配置，暂不下发到系统。"
 msgid "Unmanaged 802.1Q device %s conflicts with bridge %s. Remove it first."
 msgstr "未托管的 802.1Q VLAN 设备 %s 与桥接 %s 冲突，请先将其删除。"
 
-msgid "Unsaved Changes"
-msgstr "有未应用的更改"
-
 msgid "Untag"
 msgstr "去标签"
 
@@ -791,3 +764,15 @@ msgstr "博通 BCM685xx · PON 二层硬件桥接"
 
 msgid "luci-app-bcm685xx-multiwan is currently enabled and manages br-lan / pon0. Use Multi-WAN for bridging or disable it before activating this plugin. "
 msgstr "luci-app-bcm685xx-multiwan 当前已启用并接管了 br-lan / pon0。请直接使用多 WAN 插件配置桥接，或先将其停用。"
+
+msgid "Not Detected"
+msgstr "未检测到"
+
+msgid "Bridge Name"
+msgstr "桥接名称"
+
+msgid "Egress Port"
+msgstr "出向端口"
+
+msgid "Notice & Warnings"
+msgstr "提示与警告"

@@ -414,19 +414,19 @@ return view.extend({
 			var ifaces = (lastData && lastData.interfaces) || {};
 			var list = [];
 			(ifaces.pon || []).forEach(function(p) {
-				list.push({ name: p.name, up: !!p.carrier, speed: fmtSpeed(p.speed_mbps), downLabel: _('Down'), sub: _('Optical PON WAN') });
+				list.push({ name: p.name, up: !!p.carrier, speed: fmtSpeed(p.speed_mbps), downLabel: _('Link Down'), sub: _('Optical PON WAN') });
 			});
 			(ifaces.lan_ports || []).forEach(function(p) {
 				list.push({
 					name: p.name,
 					up: !!p.carrier,
 					speed: fmtSpeed(p.speed_mbps),
-					downLabel: _('Down'),
+					downLabel: _('Link Down'),
 					sub: p.role === 'eth_2g5' ? _('2.5G HSGMII (eth0)') : _('LAN Ethernet')
 				});
 			});
 			(ifaces.bridges || []).forEach(function(p) {
-				list.push({ name: p.name, up: !!p.carrier, speed: 'BR', downLabel: _('Down'), sub: _('Linux Bridge') });
+				list.push({ name: p.name, up: !!p.carrier, speed: 'BR', downLabel: _('Link Down'), sub: _('Linux Bridge') });
 			});
 			if (!list.length) {
 				dom.content(ifacesHost, [E('div', { 'class': 'bcm-empty' }, _('No BCM685xx physical interfaces detected.'))]);
@@ -589,7 +589,7 @@ return view.extend({
 				if (!g) return;
 				rows.push({
 					port: g.port,
-					role: key === 'service_port' ? _('Service') : _('Multicast'),
+					role: key === 'service_port' ? _('WAN Service') : _('Multicast'),
 					learning: g.learning === '0' ? ui.pill(_('Off'), 'ok') : (g.learning === '1' ? ui.pill(_('On'), 'warn') : '-'),
 					isolated: g.isolated === '1' ? ui.pill(_('On'), 'ok') : (g.isolated === '0' ? ui.pill(_('Off'), '') : '-'),
 					ucast: g.unicast_flood != null ? g.unicast_flood : '-',
@@ -672,7 +672,7 @@ return view.extend({
 
 				return {
 					name: b.name,
-					type: b.kind === 'device' ? _('Device') : _('Interface'),
+					type: b.kind === 'device' ? _('Device') : _('Net Interface'),
 					ports: (b.ports && b.ports.length) ? b.ports.join(' ') : '-',
 					snooping: on ? ui.pill(_('Enabled'), isLan ? 'warn' : 'ok') : ui.pill(_('Disabled'), ''),
 					toggle: sw

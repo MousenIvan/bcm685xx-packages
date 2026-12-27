@@ -154,9 +154,6 @@ msgstr ""
 msgid "ALL LAYERS PASS (L0–L4)"
 msgstr ""
 
-msgid "Absent"
-msgstr ""
-
 msgid "Actionable Hint"
 msgstr ""
 
@@ -170,9 +167,6 @@ msgid "Activation State"
 msgstr ""
 
 msgid "Activation state: %s"
-msgstr ""
-
-msgid "Active"
 msgstr ""
 
 msgid "Active %s / 16,384 · Added +%s / Deleted -%s / Err %s · Bound %d ports (%s)"
@@ -230,9 +224,6 @@ msgid "Auth: %s"
 msgstr ""
 
 msgid "Authenticated"
-msgstr ""
-
-msgid "Authentication"
 msgstr ""
 
 msgid "Authentication Failed (%s)"
@@ -421,9 +412,6 @@ msgstr ""
 msgid "Class 1/1M 1270 nm eye-safety & anti-rogue-ONU protection keeps TX locked OFF until explicitly confirmed and downstream OLT signal is present."
 msgstr ""
 
-msgid "Clear"
-msgstr ""
-
 msgid "Clear Identity Overrides"
 msgstr ""
 
@@ -550,9 +538,6 @@ msgstr ""
 msgid "Diagnostic Tools"
 msgstr ""
 
-msgid "Diagnostics"
-msgstr ""
-
 msgid "Direction"
 msgstr ""
 
@@ -562,16 +547,10 @@ msgstr ""
 msgid "Disable OMCI Enhanced Security (Class 332)"
 msgstr ""
 
-msgid "Disabled"
-msgstr ""
-
 msgid "Disc: %s"
 msgstr ""
 
 msgid "Disconnected"
-msgstr ""
-
-msgid "Down"
 msgstr ""
 
 msgid "Download Snapshot"
@@ -1264,9 +1243,6 @@ msgstr ""
 msgid "Native burst-mode 2.5G upstream driver on detected 1577/1270 nm optics + BCM68560 WAN SerDes."
 msgstr ""
 
-msgid "No"
-msgstr ""
-
 msgid "No Carrier"
 msgstr ""
 
@@ -1352,9 +1328,6 @@ msgid "OAM Model ID"
 msgstr ""
 
 msgid "OFF"
-msgstr ""
-
-msgid "OK"
 msgstr ""
 
 msgid "OLT Compatibility Profile"
@@ -1462,13 +1435,7 @@ msgstr ""
 msgid "OUI negotiated in EPON Extended OAM Info TLV (strictly decoupled from MPCP MAC)."
 msgstr ""
 
-msgid "Off"
-msgstr ""
-
 msgid "Offload Mode"
-msgstr ""
-
-msgid "On"
 msgstr ""
 
 msgid "One-Click OLT & Carrier Compatibility Presets"
@@ -1511,9 +1478,6 @@ msgid "Optical link, hardware offload, and service networks at a glance. Interfa
 msgstr ""
 
 msgid "Optical module reported TX Fault. Check Diagnostics."
-msgstr ""
-
-msgid "Optional"
 msgstr ""
 
 msgid "Optional 10-byte (or 20-char hex) credential returned for EPON CTC OAM branch 0xc7 leaf 0x0005."
@@ -1888,9 +1852,6 @@ msgstr ""
 msgid "Software flowtable / CPU forwarding"
 msgstr ""
 
-msgid "Source"
-msgstr ""
-
 msgid "Speed"
 msgstr ""
 
@@ -1981,9 +1942,6 @@ msgstr ""
 msgid "TX Hardware Capability"
 msgstr ""
 
-msgid "TX Power"
-msgstr ""
-
 msgid "Target / Output VLAN"
 msgstr ""
 
@@ -2072,9 +2030,6 @@ msgid "Unsynced"
 msgstr ""
 
 msgid "Untagged (0)"
-msgstr ""
-
-msgid "Up"
 msgstr ""
 
 msgid "Up / Down Rates"
@@ -2233,9 +2188,6 @@ msgstr ""
 msgid "bcm6856-rnr-offload not loaded"
 msgstr ""
 
-msgid "none"
-msgstr ""
-
 msgid "pon0 Traffic (RX / TX · Err / Drop)"
 msgstr ""
 
@@ -2258,4 +2210,31 @@ msgid "↓ %s hits"
 msgstr ""
 
 msgid "↓ Downstream"
+msgstr ""
+
+msgid "Not Present"
+msgstr ""
+
+msgid "Cleartext"
+msgstr ""
+
+msgid "Alarm Clear"
+msgstr ""
+
+msgid "Status OK"
+msgstr ""
+
+msgid "Data Source"
+msgstr ""
+
+msgid "Optical TX Power"
+msgstr ""
+
+msgid "Optical Diagnostics"
+msgstr ""
+
+msgid "Link Down"
+msgstr ""
+
+msgid "Not Bound"
 msgstr ""

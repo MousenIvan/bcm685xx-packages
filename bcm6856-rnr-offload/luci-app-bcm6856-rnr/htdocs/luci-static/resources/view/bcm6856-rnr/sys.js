@@ -309,7 +309,7 @@ return view.extend({
 					[_('Last Boot Reset Cause'), E('span', { 'class': 'rnr-mono' }, [(rst.cause || '—') + ' (' + (rst.reset_status || '0x0') + ')'])],
 					[_('3-Port HW LAN LED Offload'), rui.pill(leds.enabled ? _('Active (eth1..3 · 0x148)') : _('Disabled'), leds.enabled ? 'ok' : '')],
 					[_('ARMv8 PMUv3 Counters'), rui.pill(pmu.available ? _('%d HW Counters (%s)').format(pmu.counters || 7, pmu.device || 'a53') : _('Disabled'), pmu.available ? 'ok' : 'warn')],
-					[_('Kernel Crypto (AES-CE / ChaCha20)'), rui.pill((crypto.aes_ce && crypto.chacha20poly1305) ? _('AES-CE + ChaCha20-Poly1305 Ready') : (crypto.aes_ce ? _('AES-CE Only') : _('Software')), (crypto.aes_ce && crypto.chacha20poly1305) ? 'ok' : 'warn')],
+					[_('Kernel Crypto (AES-CE / ChaCha20)'), rui.pill((crypto.aes_ce && crypto.chacha20poly1305) ? _('AES-CE + ChaCha20-Poly1305 Ready') : (crypto.aes_ce ? _('AES-CE Only') : _('Software Fallback')), (crypto.aes_ce && crypto.chacha20poly1305) ? 'ok' : 'warn')],
 					[_('Hardware Watchdogs (WDT0 / WDT1)'), rui.pill(wdt.count >= 2 ? _('Dual Watchdog (WDT0 + WDT1)') : (wdt.wdt0 ? _('WDT0 Only') : _('Disabled')), wdt.count >= 2 ? 'ok' : '')],
 					[_('Hardware Entropy (RNG)'), rui.pill(rng.urngd_installed ? _('%s (+urngd)').format(rng.current || 'iproc-rng200') : _('%s (urngd removed)').format(rng.current || 'iproc-rng200'), rng.urngd_installed ? 'warn' : 'ok')],
 					[_('Si32192 FXS SLIC Power-Down (GPIO 24)'), E('div', { 'class': 'rnr-row', style: 'justify-content:flex-end;gap:8px' }, [
@@ -354,7 +354,7 @@ return view.extend({
 
 			dom.content(bpcmSlot, rui.card(_('19-Domain BPCM Hardware Power Gating'), [
 				rui.table([
-					{ label: _('Domain') },
+					{ label: _('Power Domain') },
 					{ label: _('PMB Addr'), mono: true },
 					{ label: _('Power State') },
 					{ label: _('Zone 0 Reg'), mono: true },

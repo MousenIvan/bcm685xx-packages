@@ -546,7 +546,7 @@ return view.extend({
 						E('table', { class: 'bcm-qos-table' }, [
 							E('thead', {}, [E('tr', {}, [
 								E('th', {}, [_('Slot')]),
-								E('th', {}, [_('Pattern')]),
+								E('th', {}, [_('Match Pattern')]),
 								E('th', {}, [_('HW Hits')]),
 								E('th', {}, [_('Action')])
 							])]),

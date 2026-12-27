@@ -12,9 +12,6 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-msgid "Active"
-msgstr "已激活"
-
 msgid "Active Clients"
 msgstr "在线客户端"
 
@@ -51,9 +48,6 @@ msgstr "连接追踪统计 (/proc/net/nf_conntrack) 与 BCM6856 NATC 硬件流�
 msgid "DL"
 msgstr "下行"
 
-msgid "Download"
-msgstr "下载速率"
-
 msgid "Filter by hostname, IP, or MAC..."
 msgstr "按主机名、IP 或 MAC 筛选..."
 
@@ -72,17 +66,11 @@ msgstr "硬件卸载终端"
 msgid "HW Offloaded Only"
 msgstr "仅显示硬件卸载终端"
 
-msgid "IPv4"
-msgstr "IPv4 地址"
-
 msgid "IPv4 / IPv6"
 msgstr "IPv4 / IPv6 地址"
 
 msgid "Live Sampling"
 msgstr "实时采样"
-
-msgid "MAC"
-msgstr "MAC 地址"
 
 msgid "NATC + Conntrack"
 msgstr "NATC + 连接追踪"
@@ -101,9 +89,6 @@ msgstr "在线终端"
 
 msgid "Real-time per-client throughput, session traffic, active flows, and Broadcom BCM6856 NATC hardware offload status."
 msgstr "实时展示每台终端的上下行速率、会话累计流量、活跃连接数与 Broadcom BCM6856 NATC 硬件卸载状态。"
-
-msgid "Reset Counters"
-msgstr "重置统计"
 
 msgid "Session Total"
 msgstr "会话累计"
@@ -144,8 +129,11 @@ msgstr "不可用"
 msgid "Unnamed"
 msgstr "未命名"
 
-msgid "Upload"
-msgstr "上传速率"
-
 msgid "flows"
 msgstr "条流"
+
+msgid "Downlink Rate"
+msgstr "下载速率"
+
+msgid "Uplink Rate"
+msgstr "上传速率"

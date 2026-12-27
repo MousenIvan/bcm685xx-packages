@@ -1310,7 +1310,7 @@ return view.extend({
 			(val.warnings || []).forEach(function(w) {
 				nodes.push(E('div', { 'class': 'pb-banner is-warn' }, [
 					E('div', { 'class': 'pb-banner-body' }, [
-						E('div', { 'class': 'pb-banner-title' }, _('Notice')),
+						E('div', { 'class': 'pb-banner-title' }, _('Notice & Warnings')),
 						E('div', {}, translateIssue(w))
 					])
 				]));
@@ -1351,7 +1351,7 @@ return view.extend({
 
 		var uplinkStateBadge = (isPon && ps.driver_loaded)
 			? ((ps.onu_state || 'O1') + (ps.active_mode && ps.active_mode !== 'none' ? (' · ' + ps.active_mode) : ''))
-			: (uplinkPresent ? (uplinkUp ? _('Link UP') : _('Link DOWN')) : _('Absent'));
+			: (uplinkPresent ? (uplinkUp ? _('Link UP') : _('Link DOWN')) : _('Not Detected'));
 
 		var uplinkSub = (pon.in_flowtable ? _('In Flowtable') : _('Not in FT')) +
 			(isPon && ps.rx_power_dbm != null ? (' · RX ' + Number(ps.rx_power_dbm).toFixed(2) + ' dBm') : '') +
@@ -1642,7 +1642,7 @@ return view.extend({
 			rows.length ? E('div', { 'class': 'pb-table-wrap' }, [
 				E('table', { 'class': 'pb-table' }, [
 					E('thead', {}, E('tr', {}, [
-						E('th', {}, _('Bridge')),
+						E('th', {}, _('Bridge Name')),
 						E('th', {}, _('Uplink')),
 						E('th', {}, _('Downstream LAN Ports')),
 						E('th', {}, _('Service & Features')),
@@ -1774,7 +1774,7 @@ return view.extend({
 				E('table', { 'class': 'pb-table' }, [
 					E('thead', {}, E('tr', {}, [
 						E('th', {}, _('Tuple')),
-						E('th', {}, _('Egress')),
+						E('th', {}, _('Egress Port')),
 						E('th', {}, _('VLAN / PPPoE')),
 						E('th', {}, _('Packets'))
 					])),

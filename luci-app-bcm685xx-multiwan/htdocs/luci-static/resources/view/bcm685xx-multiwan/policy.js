@@ -1128,8 +1128,8 @@ return view.extend({
 					if (r.match_app_cat && r.match_app_cat.length) parts.push(_('Categories:') + ' ' + r.match_app_cat.join(', '));
 					if (r.match_apps && r.match_apps.length) parts.push(r.match_apps.length + ' ' + _('apps'));
 					if (r.match_domains && r.match_domains.length) parts.push(r.match_domains.slice(0, 3).join(', ') + (r.match_domains.length > 3 ? '…' : ''));
-					if (r.src_ip) parts.push(_('Device') + ' ' + r.src_ip);
-					if (r.in_port) parts.push(_('Port') + ' ' + r.in_port);
+					if (r.src_ip) parts.push(_('Client Device') + ' ' + r.src_ip);
+					if (r.in_port) parts.push(_('LAN Port') + ' ' + r.in_port);
 					var tgtLabel = r.target || '-';
 					if (tgtLabel.indexOf('pool:') === 0) {
 						var pid = tgtLabel.slice(5);
@@ -1418,7 +1418,7 @@ return view.extend({
 							E('th', {}, _('Rule')),
 							E('th', {}, _('Status')),
 							E('th', {}, _('Match Criteria')),
-							E('th', {}, _('Target')),
+							E('th', {}, _('Target Egress')),
 							E('th', {}, _('On Offline')),
 							E('th', {}, _('Actions'))
 						])),
@@ -1564,7 +1564,7 @@ return view.extend({
 						it.has_custom ? E('button', {
 							'class': 'btn cbi-button cbi-button-negative',
 							'click': function() { mw.callResetIspDb(it.id).then(function() { reload(false); }).catch(mw.showRpcError); }
-						}, _('Reset')) : ''
+						}, _('Restore Built-in')) : ''
 					]))
 				]);
 			});
@@ -1584,7 +1584,7 @@ return view.extend({
 						E('thead', {}, E('tr', {}, [
 							E('th', {}, _('ISP Database')),
 							E('th', {}, _('Prefixes')),
-							E('th', {}, _('Source')),
+							E('th', {}, _('Rule Source')),
 							E('th', {}, _('Updated')),
 							E('th', {}, _('Actions'))
 						])),
@@ -1704,7 +1704,7 @@ return view.extend({
 				}, [
 					E('span', { 'class': 'mw-tier-tag' }, 'TIER 3a/3b →'),
 					E('span', { 'class': 'mw-tier-name' }, _('Auto-Pilot & /24 Affinity')),
-					E('span', { 'class': 'mw-tier-meta' }, g.autopilot_enabled ? ((apSum.classified || 0) + ' ' + _('routed')) : _('Standby'))
+					E('span', { 'class': 'mw-tier-meta' }, g.autopilot_enabled ? ((apSum.classified || 0) + ' ' + _('rules routed')) : _('Standby'))
 				]),
 				E('button', {
 					'type': 'button',

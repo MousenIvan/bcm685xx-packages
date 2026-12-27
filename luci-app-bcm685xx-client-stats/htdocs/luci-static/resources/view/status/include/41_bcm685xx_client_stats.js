@@ -133,8 +133,8 @@ return baseclass.extend({
 			{ label: showV6 ? _('IPv4 / IPv6') : _('IPv4'), mono: true },
 			{ label: _('MAC'), mono: true },
 			{ label: _('Flows'), numeric: true },
-			{ label: _('Upload'), numeric: true },
-			{ label: _('Download'), numeric: true },
+			{ label: _('Uplink Rate'), numeric: true },
+			{ label: _('Downlink Rate'), numeric: true },
 			{ label: _('Total Traffic') }
 		];
 

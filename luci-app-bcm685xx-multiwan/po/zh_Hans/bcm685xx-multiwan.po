@@ -157,9 +157,6 @@ msgstr "操作"
 msgid "Activate This Scene"
 msgstr "启用此场景并生效"
 
-msgid "Active"
-msgstr "已生效"
-
 msgid "Active Broadband"
 msgstr "生效宽带"
 
@@ -691,9 +688,6 @@ msgstr "接入你的宽带线路"
 msgid "Connect your fiber or Ethernet broadband lines in one click and assign simple roles to each LAN port."
 msgstr "一键接入光纤或网口宽带，并用直观的下拉菜单分配每个网口的家庭用途。"
 
-msgid "Connected"
-msgstr "已连通"
-
 msgid "Conservative"
 msgstr "稳健防抖"
 
@@ -895,9 +889,6 @@ msgstr "已发现的系统现有宽带接口"
 msgid "Detected existing OpenWrt WAN interface(s):"
 msgstr "检测到系统现有宽带接口："
 
-msgid "Device"
-msgstr "终端"
-
 msgid "Device / VLAN"
 msgstr "物理设备 / VLAN"
 
@@ -942,9 +933,6 @@ msgstr "仅监测下行（RX）"
 
 msgid "Downlink RX"
 msgstr "下行 RX"
-
-msgid "Download"
-msgstr "实时下行"
 
 msgid "Download File"
 msgstr "下载配置文件"
@@ -1307,7 +1295,7 @@ msgid "IP-sets"
 msgstr "条 IP 集"
 
 msgid "IPTV"
-msgstr "IPTV 电视"
+msgstr "IPTV"
 
 msgid "IPTV v2 Managed"
 msgstr "由 IPTV v2 接管"
@@ -1396,9 +1384,6 @@ msgstr "入站网口"
 msgid "Inline Packet Route Tracer"
 msgstr "内联报文路由追踪器"
 
-msgid "Interface"
-msgstr "接口名"
-
 msgid "Interface Mode"
 msgstr "界面模式"
 
@@ -1484,7 +1469,7 @@ msgid "Live DPI Discovery"
 msgstr "实时 DPI 发现"
 
 msgid "Live Download"
-msgstr "实时总下载"
+msgstr "实时下行"
 
 msgid "Live IP / Gateway"
 msgstr "当前 IP / 网关"
@@ -1505,7 +1490,7 @@ msgid "Live Traffic Steering Topology"
 msgstr "实时分流拓扑流向图"
 
 msgid "Live Upload"
-msgstr "实时总上传"
+msgstr "实时上行"
 
 msgid "Live broadband speeds, visual traffic flow, automatic app trial optimization, and zero-CPU ASIC hardware acceleration at a glance."
 msgstr "一屏掌握多宽带实时速率、可视化流量拓扑、智能试跑自动优选归类与零 CPU 硬件卸载状态。"
@@ -1542,9 +1527,6 @@ msgstr "极速低延迟"
 
 msgid "Lowest Latency First"
 msgstr "最低延迟优先（游戏/实时）"
-
-msgid "MAC"
-msgstr "MAC 地址"
 
 msgid "MAC-Bound IPTV DHCP Presets"
 msgstr "绑定 MAC 的 IPTV DHCP 快捷预设"
@@ -1708,9 +1690,6 @@ msgstr "需要单线复用 Tagged VLAN、同 VLAN macvlan 多拨、自定义 MAC
 msgid "Need zoomable topology canvas, 8-stage kernel pipeline, live ip rules, route tracer, or 1D-TCN telemetry?"
 msgstr "需要可缩放工程拓扑画布、8 阶内核流水线、实时 ip rule 透视、报文追踪器或 1D-TCN 拥塞预测？"
 
-msgid "Netmask"
-msgstr "子网掩码"
-
 msgid "No Active Broadband Lines"
 msgstr "当前无在线宽带"
 
@@ -1809,9 +1788,6 @@ msgstr "未加入 wan 防火墙区域"
 
 msgid "Observed Root Domains"
 msgstr "观测到的共用根域名"
-
-msgid "Off"
-msgstr "关闭"
 
 msgid "Offline"
 msgstr "离线"
@@ -2041,9 +2017,6 @@ msgstr "线路池与 P2P 聚合"
 msgid "Pools & Persistence"
 msgstr "线路池与会话保持"
 
-msgid "Port"
-msgstr "网口"
-
 msgid "Port Purpose"
 msgstr "网口用途"
 
@@ -2248,17 +2221,11 @@ msgstr "全离线时拒绝转发（防泄漏）"
 msgid "Remaining TTL"
 msgstr "剩余有效期"
 
-msgid "Remove"
-msgstr "移除"
-
 msgid "Replace All Pools, Rules & IP-Sets (Full Policy Restore)"
 msgstr "完整替换策略池、规则与 IP 集（整套策略恢复）"
 
 msgid "Reserved"
 msgstr "已预留"
-
-msgid "Reset"
-msgstr "恢复内置"
 
 msgid "Reset 1:1"
 msgstr "重置 1:1"
@@ -2271,9 +2238,6 @@ msgstr "已将 1D-TCN 权重重置为预训练基座并清除熔断状态。"
 
 msgid "Reset Auto-Pilot trial history."
 msgstr "已清空智能试跑历史并重新开始计时。"
-
-msgid "Reset Counters"
-msgstr "清零计数"
 
 msgid "Reset Trial"
 msgstr "重置试跑"
@@ -2434,14 +2398,8 @@ msgstr "自学习排除表（以下域名 / IP 永不参与自学习）"
 msgid "Self-Learning Exclusion List (domains, IPs or /24 CIDRs, one per line)"
 msgstr "自学习排除表（域名、IP 或 /24 网段，每行一条）"
 
-msgid "Service"
-msgstr "业务"
-
 msgid "Service ID"
 msgstr "业务标识"
-
-msgid "Service Type"
-msgstr "业务类型"
 
 msgid "Session Persistence HIT"
 msgstr "命中智能会话保持"
@@ -2542,9 +2500,6 @@ msgstr "快照已就绪"
 msgid "Software Forwarding"
 msgstr "软件转发模式"
 
-msgid "Source"
-msgstr "来源"
-
 msgid "Source IP"
 msgstr "源 IP"
 
@@ -2629,11 +2584,8 @@ msgstr "路由表 120–149"
 msgid "Tagged Single-Line Multiplexing (<vid>:<bridge_svc>)"
 msgstr "单线复用 Tagged VLAN（<下游VID>:<桥接业务ID>）"
 
-msgid "Target"
-msgstr "目标出口"
-
 msgid "Target Egress"
-msgstr "目标出口线路"
+msgstr "目标出口"
 
 msgid "Telecom (CTCIPTV)"
 msgstr "电信（CTCIPTV）"
@@ -2728,9 +2680,6 @@ msgstr "联通（CUIPTV）"
 msgid "Unknown"
 msgstr "未知"
 
-msgid "Untagged"
-msgstr "不带标签"
-
 msgid "Untagged Role"
 msgstr "Untagged 主角色"
 
@@ -2770,9 +2719,6 @@ msgstr "上联 VLAN ID"
 msgid "Uplink, TCAM Bypass & trackd"
 msgstr "上行、TCAM 旁路与 trackd"
 
-msgid "Upload"
-msgstr "实时上行"
-
 msgid "Use ISP Peer DNS"
 msgstr "使用运营商下发 DNS"
 
@@ -2795,7 +2741,7 @@ msgid "WAN Device"
 msgstr "WAN 设备"
 
 msgid "WAN Service"
-msgstr "宽带业务"
+msgstr "业务"
 
 msgid "WAN Services & Hardware Acceleration Status"
 msgstr "上行业务与硬件加速实时状态"
@@ -2944,9 +2890,6 @@ msgstr "nftables 未加载"
 msgid "no past leak"
 msgstr "无未来泄露"
 
-msgid "pkts"
-msgstr "包"
-
 msgid "pools"
 msgstr "个策略池"
 
@@ -2958,9 +2901,6 @@ msgstr "条网段至"
 
 msgid "replaces"
 msgstr "接管原接口"
-
-msgid "routed"
-msgstr "项已优选"
 
 msgid "rules"
 msgstr "条规则"
@@ -3042,3 +2982,24 @@ msgstr "运营商 CIDR 地址库仍在后台更新中，请稍后刷新查看最
 
 msgid "Run in Background"
 msgstr "后台运行"
+
+msgid "Client Device"
+msgstr "终端"
+
+msgid "LAN Port"
+msgstr "网口"
+
+msgid "Restore Built-in"
+msgstr "恢复内置"
+
+msgid "Rule Source"
+msgstr "来源"
+
+msgid "rules routed"
+msgstr "项已优选"
+
+msgid "VLAN Untagged"
+msgstr "不带标签"
+
+msgid "Net Interface"
+msgstr "接口"

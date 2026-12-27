@@ -1451,7 +1451,7 @@ return view.extend({
 					bui.table([
 						{ label: _('Regulator') },
 						{ label: _('Reg 6'), mono: true },
-						{ label: _('Target'), numeric: true, mono: true }
+						{ label: _('Target Voltage'), numeric: true, mono: true }
 					], swrRows, { emptyText: _('No SWREG telemetry.') }),
 					bui.table([
 						{ label: _('PVT Rail') },

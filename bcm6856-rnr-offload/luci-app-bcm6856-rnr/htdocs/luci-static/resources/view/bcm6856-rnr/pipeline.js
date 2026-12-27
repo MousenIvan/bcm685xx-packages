@@ -131,7 +131,7 @@ return view.extend({
 				return E('div', { 'class': 'rnr-port-tile' + (up ? ' is-up' : '') }, [
 					E('div', { 'class': 'rnr-between' }, [
 						E('span', { 'class': 'rnr-mono', style: 'font-weight:600;font-size:13.5px' }, [name]),
-						rui.pill(up ? (spd + ' ' + dupLabel) : _('Down'), up ? 'ok' : '')
+						rui.pill(up ? (spd + ' ' + dupLabel) : _('Link Down'), up ? 'ok' : '')
 					]),
 					E('span', { style: 'font-size:11.5px;color:var(--rnr-text-3)' }, [meta[name].desc]),
 					E('div', { 'class': 'rnr-between', style: 'font-size:11px;color:var(--rnr-text-3)' }, [
@@ -397,7 +397,7 @@ return view.extend({
 				], { compact: true, icon: 'activity' }),
 				rui.card(_('Si32192-FM1 FXS Voice'), [
 					rui.kvList([
-						[_('Device Tree / Driver'), rui.pill(voice.driver_bound ? _('Bound') : (voice.dt_present ? _('DT Ready') : _('Absent')), voice.driver_bound || voice.dt_present ? 'ok' : '')],
+						[_('Device Tree / Driver'), rui.pill(voice.driver_bound ? _('Bound') : (voice.dt_present ? _('DT Ready') : _('Not Detected')), voice.driver_bound || voice.dt_present ? 'ok' : '')],
 						[_('Bus / Reset GPIO'), (voice.hsspi_cs || 'CS1') + ' · GPIO ' + String(voice.reset_gpio != null ? voice.reset_gpio : 24)],
 						[_('PCM / ISI GPIOs'), Array.isArray(voice.pcm_isi_gpios) ? voice.pcm_isi_gpios.join(' / ') : '45 / 46 / 47 / 75'],
 						[_('Architecture'), _('Pure-source ROM DSP (zero PRAM blobs)')]

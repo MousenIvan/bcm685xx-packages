@@ -621,7 +621,7 @@ return view.extend({
 				E('div', { 'class': 'mw-table-wrap' }, [
 					E('table', { 'class': 'mw-table' }, [
 						E('thead', {}, E('tr', {}, [
-							E('th', {}, _('Interface')),
+							E('th', {}, _('Net Interface')),
 							E('th', {}, _('Protocol / State')),
 							E('th', {}, _('Device / VLAN')),
 							E('th', {}, _('Live IP / Gateway')),
@@ -641,7 +641,7 @@ return view.extend({
 			var effUp = (isExisting ? (ss.uplink_dev || '') : (s.uplink_dev || defaultUplink)) || defaultUplink;
 			var effVid = isExisting ? ss.vid : s.vid;
 			var isEthUp = presentPorts.indexOf(effUp) >= 0;
-			var vidLabel = effVid ? ('VID ' + effVid + (s.pcp ? ('.p' + s.pcp) : '')) : _('Untagged');
+			var vidLabel = effVid ? ('VID ' + effVid + (s.pcp ? ('.p' + s.pcp) : '')) : _('VLAN Untagged');
 			var sdInfo = splitDnsBySvc[s.id];
 			var sdLine = (sdInfo && sdInfo.ip) ? ('DNS: ' + sdInfo.ip + (sdInfo.source === 'split_dns' ? '' : ' (auto)')) : '';
 			var modeBadge = isExisting
@@ -705,7 +705,7 @@ return view.extend({
 			svcRows.length ? E('div', { 'class': 'mw-table-wrap' }, [
 				E('table', { 'class': 'mw-table' }, [
 					E('thead', {}, E('tr', {}, [
-						E('th', {}, _('Service')),
+						E('th', {}, _('WAN Service')),
 						E('th', {}, _('State')),
 						E('th', {}, _('Type / Mode')),
 						E('th', {}, _('Uplink Port / VLAN')),

@@ -58,7 +58,7 @@ function renderLiveVpn(container, data, canWrite, onToggleCore6) {
 	kmods.forEach(function(m) {
 		var statusBadge;
 		if (m.built_in)
-			statusBadge = q.badge(_('Built-in'), 'good');
+			statusBadge = q.badge(_('Kernel Built-in'), 'good');
 		else if (m.loaded)
 			statusBadge = q.badge(_('Loaded (ref %d)').format(m.refcnt), 'good');
 		else
@@ -94,7 +94,7 @@ function renderLiveVpn(container, data, canWrite, onToggleCore6) {
 			E('td', { class: 'bcm-qos-mono' }, [E('strong', {}, [i.name])]),
 			E('td', { class: 'bcm-qos-mono' }, [String(i.mtu || '—')]),
 			E('td', { class: 'bcm-qos-mono' }, [q.formatBytes(i.rx_bytes || 0) + ' / ' + q.formatBytes(i.tx_bytes || 0)]),
-			E('td', {}, [q.badge(isUp ? _('Active') : (i.operstate || _('Down')), isUp ? 'good' : 'warn')])
+			E('td', {}, [q.badge(isUp ? _('Active') : (i.operstate || _('Link Down')), isUp ? 'good' : 'warn')])
 		]);
 	});
 
@@ -244,7 +244,7 @@ function renderLiveVpn(container, data, canWrite, onToggleCore6) {
 			_('Active Tunnel & VPN Network Interfaces'),
 			q.badge(_('%d detected').format(ifaces.length), ifaces.length ? 'good' : ''),
 			[makeTable(
-				[_('Interface'), _('MTU'), _('RX / TX Volume'), _('State')],
+				[_('Net Interface'), _('MTU'), _('RX / TX Volume'), _('State')],
 				ifaceRows,
 				_('No active WireGuard, TUN/TAP, L2TP, PPTP, GRE, or VXLAN interfaces detected.')
 			)]

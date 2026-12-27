@@ -758,9 +758,6 @@ msgstr "动作 / 目标"
 msgid "Activates BCM6856 Runner Core 2 L7 DPI group traffic counting and kernel TLS/HTTP/QUIC behavior ring. Runs independently even when QoS shaping is disabled."
 msgstr "启用 BCM6856 Runner Core 2 L7 DPI 分组流量统计与内核 TLS/HTTP/QUIC 行为日志环；即使关闭 QoS 整形仍可独立运行。"
 
-msgid "Active"
-msgstr "已生效"
-
 msgid "Active & recent DPI flows"
 msgstr "活跃连接与近期 DPI 记录"
 
@@ -1193,9 +1190,6 @@ msgstr "审计不可用"
 msgid "Audited ASIC Flows"
 msgstr "已绑定审计芯片流"
 
-msgid "Auto"
-msgstr "自动识别"
-
 msgid "Auto (Prefer BCM6856 Runner FQ-CoDel, fallback to tc TBF)"
 msgstr "自动（优先 BCM6856 Runner 裸机 FQ-CoDel，否则回退 tc TBF）"
 
@@ -1622,9 +1616,6 @@ msgstr "特征库 (%d)"
 msgid "Catalog or rules updated; closing will refresh the page."
 msgstr "特征库或规则已更新，关闭后将刷新页面。"
 
-msgid "Category"
-msgstr "类别"
-
 msgid "Category *"
 msgstr "所属分类 *"
 
@@ -1633,9 +1624,6 @@ msgstr "分类 / 应用分组"
 
 msgid "Category: %s"
 msgstr "分类: %s"
-
-msgid "Channel"
-msgstr "通道"
 
 msgid "Check Status"
 msgstr "请检查状态"
@@ -1648,9 +1636,6 @@ msgstr "低延迟阈值 (ms，高于基线以下则提速)"
 
 msgid "Clean ΔRTT Threshold (ms, ramp up)"
 msgstr "畅通 ΔRTT 阈值（ms，低于则提速）"
-
-msgid "Clear"
-msgstr "清零"
 
 msgid "Clear All"
 msgstr "清除全部"
@@ -2177,9 +2162,6 @@ msgstr "明细 ▸"
 msgid "Detects BitTorrent/DHT/uTP, WebRTC DataChannel P2P (exempts SRTP voice/video), and multi-peer bulk UDP P2P swarms, demoting them to the BT/P2P queue and Group #25 cap."
 msgstr "识别 BitTorrent/DHT/uTP、WebRTC DataChannel P2P（豁免 SRTP 语音视频）及多节点大流量 UDP P2P，降级至 BT/P2P 队列并套用分组 #25 限速。"
 
-msgid "Device"
-msgstr "接口"
-
 msgid "Device Behavior Audit Detail (Deduplicated by Domain / App)"
 msgstr "单设备行为审计明细（按域名 / 应用去重汇总）"
 
@@ -2216,9 +2198,6 @@ msgstr "设备备注名称"
 msgid "Device Remark Name (Optional)"
 msgstr "设备备注名称（可选）"
 
-msgid "Device name"
-msgstr "设备名称"
-
 msgid "Device name updated: %s"
 msgstr "已更新终端名称：%s"
 
@@ -2243,9 +2222,6 @@ msgstr "光纤直连 PON 口（pon0）做 WAN："
 msgid "Direction"
 msgstr "方向"
 
-msgid "Disable"
-msgstr "关闭"
-
 msgid "Disable 6RD DIP-Remap"
 msgstr "关闭 6RD DIP 重映射"
 
@@ -2260,9 +2236,6 @@ msgstr "确定关闭 Smart SQM 总开关？关闭后所有硬件限速与静默�
 
 msgid "Disable QoS Rules & DPI"
 msgstr "关闭规则与首包 DPI"
-
-msgid "Disabled"
-msgstr "已停用"
 
 msgid "Disabled (software forwarding)"
 msgstr "已关闭（软件转发）"
@@ -2305,9 +2278,6 @@ msgstr "特征域名（TLS SNI + dnsmasq nftset）"
 
 msgid "Done & Refresh"
 msgstr "完成并刷新"
-
-msgid "Down"
-msgstr "断开"
 
 msgid "Download Limit"
 msgstr "下载限速"
@@ -2569,9 +2539,6 @@ msgstr "请先加载 DPI 模块并启用行为审计。"
 
 msgid "Enable scheduled batch archive upload to NAS via WebDAV"
 msgstr "开启 WebDAV NAS 定时批量归档"
-
-msgid "Enabled"
-msgstr "已开启"
 
 msgid "Enabled MIRE #%d: PON (7) -> LAN1 (%s)."
 msgstr "已启用镜像通道 #%d：PON (7) → LAN1 (%s)。"
@@ -3111,7 +3078,7 @@ msgid "Hardware ACL / Storm / Special-Packet / L2 TCAM Live Controls"
 msgstr "硬件 ACL TCAM / 风暴抑制 / 特殊报文 / 二层 TCAM 实时控制台"
 
 msgid "Hardware Acceleration"
-msgstr "硬件加速引擎"
+msgstr "芯片硬件加速"
 
 msgid "Hardware Acceleration & Offload"
 msgstr "硬件加速与卸载"
@@ -3575,9 +3542,6 @@ msgstr "Intel 主机"
 msgid "Interactive / Remote"
 msgstr "交互 / 远程办公"
 
-msgid "Interface"
-msgstr "接口名"
-
 msgid "Interval must be 1, 3, 6, 12, or 24 hours."
 msgstr "归档间隔须为 1、3、6、12 或 24 小时。"
 
@@ -3692,9 +3656,6 @@ msgstr "内核 TLS (kTLS) 与硬件真随机数源"
 msgid "Kernel Update Needed for HW Cascade"
 msgstr "需更新内核以支持硬件级联"
 
-msgid "Key"
-msgstr "键值"
-
 msgid "Keyword: %s ×"
 msgstr "关键词：%s ×"
 
@@ -3806,9 +3767,6 @@ msgstr "检测到旧版内核："
 msgid "Lightweight Small-Packet"
 msgstr "轻量小包提速"
 
-msgid "Limit"
-msgstr "硬件限速"
-
 msgid "Limited"
 msgstr "限速"
 
@@ -3817,9 +3775,6 @@ msgstr "文本行"
 
 msgid "Link"
 msgstr "链路"
-
-msgid "Link Speed"
-msgstr "协商速率"
 
 msgid "Link Up"
 msgstr "已连接"
@@ -4034,9 +3989,6 @@ msgstr "功能总开关"
 msgid "Master Smart SQM Enable"
 msgstr "总开关：启用智能硬件流控"
 
-msgid "Match"
-msgstr "匹配条件"
-
 msgid "Match & Hit Preview"
 msgstr "匹配特征与实时命中预览"
 
@@ -4114,9 +4066,6 @@ msgstr "令牌桶限速丢包：%d 包 · DPI 拦截：%d 包（%s）· 计速�
 
 msgid "Meter rate drops: %d pkts · DPI blocked: %d pkts (%s) · Runner NATC flows: %d · Tracked DPI flows: %d"
 msgstr "令牌桶限速丢包：%d 包 · DPI 拦截：%d 包（%s）· Runner NATC 流：%d · 跟踪 DPI 流：%d"
-
-msgid "Metric"
-msgstr "指标"
 
 msgid "Mi Home IoT"
 msgstr "米家设备"
@@ -4577,9 +4526,6 @@ msgstr "未选择"
 msgid "Not specified"
 msgstr "未指定"
 
-msgid "Notes"
-msgstr "说明"
-
 msgid "Notes: %s"
 msgstr "提示：%s"
 
@@ -4727,9 +4673,6 @@ msgstr "总计 %s 个收发描述符"
 msgid "Overnight window: active from %s on selected days until %s the next morning. Outside this window the rule pauses automatically."
 msgstr "跨日时段：所选星期从 %s 开始持续生效至次日 %s，其余时段规则自动暂停并释放硬件资源。"
 
-msgid "Owner"
-msgstr "归属"
-
 msgid "P2P / Anti-BT"
 msgstr "P2P / 反 BT"
 
@@ -4756,9 +4699,6 @@ msgstr "包率护栏"
 
 msgid "PPS Guard Threshold (pkt/s)"
 msgstr "包率熔断阈值（包/秒）"
-
-msgid "Packets"
-msgstr "包数"
 
 msgid "Packets copied from source ports are transmitted out of this Ethernet port."
 msgstr "从源端口镜像复制的数据帧将从此以太网口发出。"
@@ -5368,9 +5308,6 @@ msgstr "居家办公与视频会议"
 
 msgid "Remote audit logs · Syslog"
 msgstr "远程审计日志 · Syslog"
-
-msgid "Remove"
-msgstr "移除"
 
 msgid "Remove \"%s\" (%s) from catalog?"
 msgstr "确认从特征库移除「%s」(%s) 吗？"
@@ -6536,9 +6473,6 @@ msgstr "未命名设备"
 msgid "Unsupported"
 msgstr "不支持"
 
-msgid "Up"
-msgstr "已连接"
-
 msgid "Updated %s"
 msgstr "更新于 %s"
 
@@ -6649,9 +6583,6 @@ msgstr "已校验并自动去重，持久化保存至 /etc/bcm685xx-qos/app_sign
 
 msgid "Value"
 msgstr "数值"
-
-msgid "Vendor"
-msgstr "厂商"
 
 msgid "Video & Live"
 msgstr "视频与直播"
@@ -7268,9 +7199,6 @@ msgstr "博通 BCM68560_B1 网络安全 · UNIMAC tc clsact/mirred 镜像与 NAT
 msgid "Broadcom Brahma-B53 ARMv8 Crypto Extensions"
 msgstr "博通 Brahma-B53 ARMv8 硬件加密扩展"
 
-msgid "Built-in"
-msgstr "内核内建"
-
 msgid "Bypass %s · Direct %s · QoS %s"
 msgstr "代理旁路 %s · 直通 %s · QoS %s"
 
@@ -7420,9 +7348,6 @@ msgstr "已删除 TCAM HW_DROP 规则 #%d。"
 
 msgid "Descriptor queue full"
 msgstr "描述符队列满次数"
-
-msgid "Dest Port"
-msgstr "目的端口"
 
 msgid "Direct /dev/hwrng kernel entropy feeding is active; urngd is optional/redundant."
 msgstr "已通过 /dev/hwrng 直接向内核熵池供熵，urngd 为可选/冗余组件。"
@@ -7626,7 +7551,7 @@ msgid "Learned Entries"
 msgstr "已学习表项"
 
 msgid "Link Down"
-msgstr "未连接"
+msgstr "已断开"
 
 msgid "Link State"
 msgstr "链路状态"
@@ -7681,9 +7606,6 @@ msgstr "M2U 复制 %s · IGMP %s"
 
 msgid "M2U Subscribers"
 msgstr "M2U 订阅终端"
-
-msgid "MAC"
-msgstr "MAC 地址"
 
 msgid "MAC Spoof Lock ON"
 msgstr "MAC 防欺骗锁已开启"
@@ -7825,9 +7747,6 @@ msgstr "物理口 / 角色"
 
 msgid "Parsed %d port range(s) — enforced by nftables metering; single-port block rules auto-offload to Core 0 TCAM hw_drop (0% CPU)."
 msgstr "已解析 %d 组端口范围 — 由 nftables 计量执行；单端口阻断规则自动卸载至核心 0 TCAM hw_drop（0% CPU）。"
-
-msgid "Pattern"
-msgstr "匹配关键词"
 
 msgid "Per-Device Rate Limit / Monitor"
 msgstr "单终端限速 / 流量监控"
@@ -8332,3 +8251,15 @@ msgstr "提示：Runner 核心 2 硬件 L7 DPI 当前休眠或不可用，但 NA
 
 msgid "Unclassified flow (follows default baseline queue without explicit override)"
 msgstr "未显式分类连接（遵循默认基线队列，未覆盖队列优先级）"
+
+msgid "Kernel Built-in"
+msgstr "内核内建"
+
+msgid "Net Interface"
+msgstr "接口"
+
+msgid "HW Rate Limit"
+msgstr "硬件限速"
+
+msgid "Match Pattern"
+msgstr "匹配关键词"

@@ -162,9 +162,6 @@ msgstr "全部检查通过"
 msgid "ALL LAYERS PASS (L0–L4)"
 msgstr "全层级通过（L0–L4）"
 
-msgid "Absent"
-msgstr "不存在"
-
 msgid "Actionable Hint"
 msgstr "排查建议"
 
@@ -179,9 +176,6 @@ msgstr "激活状态"
 
 msgid "Activation state: %s"
 msgstr "激活状态：%s"
-
-msgid "Active"
-msgstr "已激活"
 
 msgid "Active %s / 16,384 · Added +%s / Deleted -%s / Err %s · Bound %d ports (%s)"
 msgstr "活跃 %s / 16,384 · 新增 +%s / 删除 -%s / 错误 %s · 绑定 %d 口（%s）"
@@ -239,9 +233,6 @@ msgstr "认证：%s"
 
 msgid "Authenticated"
 msgstr "认证通过"
-
-msgid "Authentication"
-msgstr "认证配置"
 
 msgid "Authentication Failed (%s)"
 msgstr "认证失败（%s）"
@@ -429,9 +420,6 @@ msgstr "中国联通 EPON / 华为局端"
 msgid "Class 1/1M 1270 nm eye-safety & anti-rogue-ONU protection keeps TX locked OFF until explicitly confirmed and downstream OLT signal is present."
 msgstr "Class 1/1M 1270 nm 激光人眼安全与防流氓光猫保护机制在明确确认且检测到 OLT 下行光信号前，始终将光发射锁定在关闭状态。"
 
-msgid "Clear"
-msgstr "正常"
-
 msgid "Clear Identity Overrides"
 msgstr "清除身份覆盖项"
 
@@ -558,9 +546,6 @@ msgstr "诊断代码"
 msgid "Diagnostic Tools"
 msgstr "诊断工具"
 
-msgid "Diagnostics"
-msgstr "诊断"
-
 msgid "Direction"
 msgstr "方向"
 
@@ -570,17 +555,11 @@ msgstr "在 PON 口关闭 Fraglist GRO"
 msgid "Disable OMCI Enhanced Security (Class 332)"
 msgstr "禁用 OMCI 增强认证（Class 332）"
 
-msgid "Disabled"
-msgstr "未启用"
-
 msgid "Disc: %s"
 msgstr "发现：%s"
 
 msgid "Disconnected"
 msgstr "未连接"
-
-msgid "Down"
-msgstr "断开"
 
 msgid "Download Snapshot"
 msgstr "下载当前快照"
@@ -1192,7 +1171,7 @@ msgid "Line registration and authentication do not guarantee Internet connectivi
 msgstr "线路注册与认证不等同于互联网连通，请在接口管理中确认 WAN 状态。"
 
 msgid "Link Up"
-msgstr "已连"
+msgstr "已连接"
 
 msgid "Live PON / OMCI Event Log"
 msgstr "实时 PON / OMCI 事件日志"
@@ -1271,9 +1250,6 @@ msgstr "Semtech GN28L97B 与 BCM68560 WAN SerDes 原生支持 2.5G 上行突发�
 
 msgid "Native burst-mode 2.5G upstream driver on detected 1577/1270 nm optics + BCM68560 WAN SerDes."
 msgstr "由当前检测到的 1577/1270 nm 光模块突发 2.5G 上行驱动与 BCM68560 WAN SerDes 原生支持。"
-
-msgid "No"
-msgstr "否"
 
 msgid "No Carrier"
 msgstr "无载波"
@@ -1361,9 +1337,6 @@ msgstr "OAM 型号标识"
 
 msgid "OFF"
 msgstr "关"
-
-msgid "OK"
-msgstr "正常"
 
 msgid "OLT Compatibility Profile"
 msgstr "OLT 局端兼容模板"
@@ -1470,14 +1443,8 @@ msgstr "ONU 序列号（SN）"
 msgid "OUI negotiated in EPON Extended OAM Info TLV (strictly decoupled from MPCP MAC)."
 msgstr "在 EPON 扩展 OAM 信息 TLV 中协商的组织 OUI（与 MPCP MAC 严格隔离）。"
 
-msgid "Off"
-msgstr "关闭"
-
 msgid "Offload Mode"
 msgstr "卸载模式"
-
-msgid "On"
-msgstr "开启"
 
 msgid "One-Click OLT & Carrier Compatibility Presets"
 msgstr "一键 OLT / 运营商兼容预设"
@@ -1520,9 +1487,6 @@ msgstr "光链路、硬件卸载与业务网络，集中查看。接口连接不
 
 msgid "Optical module reported TX Fault. Check Diagnostics."
 msgstr "光模块报告 TX Fault，请检查高级诊断。"
-
-msgid "Optional"
-msgstr "选填"
 
 msgid "Optional 10-byte (or 20-char hex) credential returned for EPON CTC OAM branch 0xc7 leaf 0x0005."
 msgstr "用于响应 EPON CTC OAM c7/0005 的可选 10 字节（或 20 位十六进制）认证信息。"
@@ -1896,9 +1860,6 @@ msgstr "软件版本"
 msgid "Software flowtable / CPU forwarding"
 msgstr "软件流表 / CPU 转发"
 
-msgid "Source"
-msgstr "来源"
-
 msgid "Speed"
 msgstr "速率"
 
@@ -1989,9 +1950,6 @@ msgstr "发射故障"
 msgid "TX Hardware Capability"
 msgstr "发射硬件能力"
 
-msgid "TX Power"
-msgstr "发送光功率"
-
 msgid "Target / Output VLAN"
 msgstr "目标 / 输出 VLAN"
 
@@ -2081,9 +2039,6 @@ msgstr "未同步"
 
 msgid "Untagged (0)"
 msgstr "无标签（0）"
-
-msgid "Up"
-msgstr "在线"
 
 msgid "Up / Down Rates"
 msgstr "上 / 下行速率"
@@ -2241,9 +2196,6 @@ msgstr "bc:61:4e（华为私有 OAM）"
 msgid "bcm6856-rnr-offload not loaded"
 msgstr "bcm6856-rnr-offload 未加载"
 
-msgid "none"
-msgstr "无"
-
 msgid "pon0 Traffic (RX / TX · Err / Drop)"
 msgstr "pon0 流量（收 / 发 · 错包 / 丢包）"
 
@@ -2267,3 +2219,30 @@ msgstr "↓ %s 命中"
 
 msgid "↓ Downstream"
 msgstr "↓ 下行"
+
+msgid "Not Present"
+msgstr "不存在"
+
+msgid "Cleartext"
+msgstr "明文"
+
+msgid "Alarm Clear"
+msgstr "正常"
+
+msgid "Status OK"
+msgstr "正常"
+
+msgid "Data Source"
+msgstr "来源"
+
+msgid "Optical TX Power"
+msgstr "发送光功率"
+
+msgid "Optical Diagnostics"
+msgstr "光口诊断"
+
+msgid "Link Down"
+msgstr "已断开"
+
+msgid "Not Bound"
+msgstr "无"

@@ -34,7 +34,7 @@
 		}
 	},
 	"admin/onu/diagnostics": {
-		"title": "Diagnostics",
+		"title": "Optical Diagnostics",
 		"order": 40,
 		"action": {
 			"type": "view",

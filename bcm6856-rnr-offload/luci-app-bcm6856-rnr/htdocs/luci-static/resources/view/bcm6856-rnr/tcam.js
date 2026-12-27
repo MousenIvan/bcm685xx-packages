@@ -579,7 +579,7 @@ return view.extend({
 			dom.content(rulesSlot, rui.card(_('Active Hardware TCAM Rules'), [
 				rui.table([
 					{ label: _('Slot'), mono: true },
-					{ label: _('Name') },
+					{ label: _('Rule Name') },
 					{ label: _('256-Bit Match Criteria') },
 					{ label: _('Hardware Action') },
 					{ label: _('HW Hits'), numeric: true },

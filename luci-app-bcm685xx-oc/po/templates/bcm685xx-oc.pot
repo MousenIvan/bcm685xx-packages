@@ -178,9 +178,6 @@ msgstr ""
 msgid "Die Temp"
 msgstr ""
 
-msgid "Dismiss"
-msgstr ""
-
 msgid "Dual-core 128 MiB bit-exact test PASSED at %d MHz (%.1f MB/s, peak %.1f °C)."
 msgstr ""
 
@@ -305,9 +302,6 @@ msgid "Maestro 16x ARS ROSC Baseline"
 msgstr ""
 
 msgid "Maestro PMC v3.1 Firmware"
-msgstr ""
-
-msgid "Manual"
 msgstr ""
 
 msgid "Manual %d mV"
@@ -454,9 +448,6 @@ msgstr ""
 msgid "Sweet Spot"
 msgstr ""
 
-msgid "Target"
-msgstr ""
-
 msgid "Testing…"
 msgstr ""
 
@@ -506,4 +497,7 @@ msgid "cpufreq Governor"
 msgstr ""
 
 msgid "schedutil (Recommended)"
+msgstr ""
+
+msgid "Target Voltage"
 msgstr ""

@@ -204,9 +204,6 @@ msgstr "ARMv8 PMUv3 性能计数器"
 msgid "AVS Auto-Undervolted"
 msgstr "AVS 自动降压调优"
 
-msgid "Absent"
-msgstr "未检测到"
-
 msgid "Action failed"
 msgstr "操作失败"
 
@@ -281,9 +278,6 @@ msgstr "正在为 %s 下发 CNPL trTCM 硬件限速 (%d Mbps)…"
 
 msgid "Applying role…"
 msgstr "正在应用角色…"
-
-msgid "Architecture"
-msgstr "架构实现"
 
 msgid "Armed (95°C -> 750 · 102°C -> 500 MHz)"
 msgstr "已就绪（95°C→750 · 102°C→500 MHz）"
@@ -575,12 +569,6 @@ msgstr "已禁用"
 
 msgid "Disabling NATC flow engine…"
 msgstr "正在关闭 NATC 流表引擎…"
-
-msgid "Domain"
-msgstr "电源域"
-
-msgid "Down"
-msgstr "断开"
 
 msgid "Download JSON Snapshot"
 msgstr "下载 JSON 快照"
@@ -1068,9 +1056,6 @@ msgstr "NATC 硬件快路径已启用"
 msgid "NATC table 0 flushed"
 msgstr "NATC 表 0 已清空"
 
-msgid "Name"
-msgstr "规则名称"
-
 msgid "Native IPv6 TCP/UDP L3 routing offloaded via NATC Table 1 (32-byte key, 8,192 flows, zero checksum recompute)"
 msgstr "经由 NATC 表 1 硬件卸载原生 IPv6 TCP/UDP 三层路由（32 字节键、8,192 条流、免重算校验和）"
 
@@ -1098,9 +1083,6 @@ msgstr "当前没有需要休眠的空闲工作核心"
 msgid "No core records reported."
 msgstr "暂无核心诊断记录。"
 
-msgid "No data"
-msgstr "暂无数据"
-
 msgid "Non-destructive silicon self-test on reserved slot #509 (does not disturb active user rules #0–#63)."
 msgstr "在保留槽位 #509 上执行无损硅片自检（完全不影响已生效的 #0–#63 用户规则）。"
 
@@ -1115,9 +1097,6 @@ msgstr "开启"
 
 msgid "ON (%d/%d)"
 msgstr "供电中 (%d/%d)"
-
-msgid "Off"
-msgstr "关闭"
 
 msgid "Off (QUIC Allowed)"
 msgstr "关闭 (放行 QUIC)"
@@ -1187,9 +1166,6 @@ msgstr "PPPoE 封装"
 
 msgid "Packet-Driven Ready"
 msgstr "报文驱动待命"
-
-msgid "Packets"
-msgstr "已处理报文"
 
 msgid "Packets handled: %s"
 msgstr "已处理真实报文：%s"
@@ -1262,9 +1238,6 @@ msgstr "上电开启"
 
 msgid "Power ON BPCM hardware domain %s (%s)?"
 msgstr "确认对 BPCM 硬件电源域 %s (%s) 上电开启？"
-
-msgid "Power State"
-msgstr "供电状态"
 
 msgid "Power-gate OFF BPCM hardware domain %s (%s) to save power and reduce SoC temperature?"
 msgstr "确认对 BPCM 硬件电源域 %s (%s) 断电休眠以降低功耗与芯片温度？"
@@ -1620,9 +1593,6 @@ msgstr "SoC 芯片结温"
 msgid "SoC master clock & reset fabric"
 msgstr "SoC 主时钟与复位控制总线"
 
-msgid "Software"
-msgstr "纯软件"
-
 msgid "Source IPv4 / CIDR"
 msgstr "源 IPv4 / CIDR"
 
@@ -1652,9 +1622,6 @@ msgstr "停顿 / 背压尾丢"
 
 msgid "Standby"
 msgstr "待机"
-
-msgid "Start"
-msgstr "开启"
 
 msgid "Start Core %d"
 msgstr "开启核心 %d"
@@ -1929,9 +1896,6 @@ msgstr "nft TPROXY 已就绪"
 msgid "ns/lkp"
 msgstr "ns/次"
 
-msgid "pkts"
-msgstr "包"
-
 msgid "slots"
 msgstr "槽"
 
@@ -1952,3 +1916,18 @@ msgstr "已就绪（88°C 退超频 · 95°C → 750 · 102°C → 500 MHz）"
 
 msgid "CPU Overclocking (Up to 1650 MHz)"
 msgstr "CPU 超频与调压（最高 1650 MHz）"
+
+msgid "Software Fallback"
+msgstr "纯软件"
+
+msgid "Power Domain"
+msgstr "电源域"
+
+msgid "Link Down"
+msgstr "已断开"
+
+msgid "Not Detected"
+msgstr "未检测到"
+
+msgid "Power On"
+msgstr "开启"

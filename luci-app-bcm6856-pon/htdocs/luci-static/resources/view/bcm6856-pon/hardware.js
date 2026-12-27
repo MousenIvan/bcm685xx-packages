@@ -30,7 +30,7 @@ function sourceBadge(facVal, actVal, ci, readonly, srcHint) {
 
 function crcBadge(crc, valid) {
 	if (!pon.isSet(crc) && valid === undefined)
-		return pon.badge(_('Absent'), 'muted');
+		return pon.badge(_('Not Present'), 'muted');
 	if (valid === false)
 		return pon.badge(_('CRC Mismatch'), 'danger');
 	return pon.badge(_('CRC32 Verified'), 'good');
@@ -165,7 +165,7 @@ return view.extend({
 			pon.badge('PLL0 ' + (pon.flag(sd.pll0_locked) ? _('Locked') : _('Unlocked')), pon.flag(sd.pll0_locked) ? 'good' : 'muted'),
 			pon.badge('PLL1 ' + (pon.flag(sd.pll1_locked) ? _('Locked') : _('Unlocked')), pon.flag(sd.pll1_locked) ? 'good' : 'muted'),
 			pon.badge('CDR ' + (pon.flag(sd.cdr_locked) ? _('Locked') : _('Unlocked')), pon.flag(sd.cdr_locked) ? 'good' : 'muted'),
-			pon.badge(_('MAC Clocked') + ': ' + (pon.flag(sd.mac_clocked) ? _('Yes') : _('No')), pon.flag(sd.mac_clocked) ? 'good' : 'muted')
+			pon.badge(_('MAC Clocked') + ': ' + (pon.flag(sd.mac_clocked) ? _('Locked') : _('Unlocked')), pon.flag(sd.mac_clocked) ? 'good' : 'muted')
 		]);
 		var siliconCard = pon.card(
 			_('Eagle ONU10G SerDes & Hardware PON MAC Silicon'),
@@ -203,7 +203,7 @@ return view.extend({
 								(p0.operstate || 'unknown') + ' · carrier=' + (pon.flag(p0.carrier) ? '1' : '0') +
 								' · MTU ' + pon.value(p0.mtu) + ' · ' + pon.value(p0.address)
 							])
-							: pon.badge(_('Absent'), 'muted') ],
+							: pon.badge(_('Not Present'), 'muted') ],
 					[ _('Dark-Fiber HW Loopback Selftest'),
 						E('span', {}, [
 							pon.badge(String(hs.result || 'IDLE').toUpperCase() === 'PASS' ? _('PASS') :
@@ -265,7 +265,7 @@ return view.extend({
 								E('th', {}, [ _('Parameter') ]),
 								E('th', {}, [ _('Factory NVMEM (ubi_factory)') ]),
 								E('th', {}, [ _('Active Runtime') ]),
-								E('th', {}, [ _('Source') ])
+								E('th', {}, [ _('Data Source') ])
 							])
 						]),
 						E('tbody', {}, trs)

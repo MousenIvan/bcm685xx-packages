@@ -116,11 +116,11 @@ function buildHwMacCard(st) {
 		pon.badge('PLL0 ' + (pon.flag(sd.pll0_locked) ? _('Locked') : _('Unlocked')), pon.flag(sd.pll0_locked) ? 'good' : 'muted'),
 		pon.badge('PLL1 ' + (pon.flag(sd.pll1_locked) ? _('Locked') : _('Unlocked')), pon.flag(sd.pll1_locked) ? 'good' : 'muted'),
 		pon.badge('CDR ' + (pon.flag(sd.cdr_locked) ? _('Locked') : _('Unlocked')), pon.flag(sd.cdr_locked) ? 'good' : 'muted'),
-		pon.badge(_('MAC Clocked') + ': ' + (pon.flag(sd.mac_clocked) ? _('Yes') : _('No')), pon.flag(sd.mac_clocked) ? 'good' : 'muted')
+		pon.badge(_('MAC Clocked') + ': ' + (pon.flag(sd.mac_clocked) ? _('Locked') : _('Unlocked')), pon.flag(sd.mac_clocked) ? 'good' : 'muted')
 	]);
 
 	var pon0Badge = !p0.present
-		? pon.badge(_('Absent'), 'muted')
+		? pon.badge(_('Not Present'), 'muted')
 		: pon.badge(
 			(p0.operstate || 'unknown') + ' · ' + (pon.flag(p0.carrier) ? _('Carrier Up') : _('No Carrier')),
 			pon.flag(p0.carrier) ? 'good' : 'warn'
@@ -299,7 +299,7 @@ function buildDatapathFold(st, omci) {
 						E('td', { class: 'tyf-mono' }, [ pon.value(pon.pick(g, [ 'port_id', 'gem_id', 'id' ])) ]),
 						E('td', { class: 'tyf-mono' }, [ pon.fmtAllocId(pon.pick(g, [ 'alloc_id', 'tcont_id', 'tcont' ])) ]),
 						E('td', {}, [ pon.textVal(pon.pick(g, [ 'direction', 'dir' ]), _('Bidirectional')) ]),
-						E('td', {}, [ pon.flag(g.encrypted) ? _('Encrypted') : _('Clear') ])
+						E('td', {}, [ pon.flag(g.encrypted) ? _('Encrypted') : _('Cleartext') ])
 					]);
 				}))
 			])
@@ -331,7 +331,7 @@ function buildDatapathFold(st, omci) {
 			E('table', { class: 'tyf-fe-table' }, [
 				E('thead', {}, [
 					E('tr', {}, [
-						E('th', {}, [ _('Source') ]),
+						E('th', {}, [ _('Data Source') ]),
 						E('th', {}, [ _('Port / Entity') ]),
 						E('th', {}, [ _('Filter / Input VLAN') ]),
 						E('th', {}, [ _('Target / Output VLAN') ]),
@@ -359,7 +359,7 @@ function buildDatapathFold(st, omci) {
 function alarmBadge(label, active, isWarn) {
 	if (active)
 		return pon.badge(label, isWarn ? 'warn' : 'danger');
-	return pon.badge(label + ': ' + _('OK'), 'good');
+	return pon.badge(label + ': ' + _('Status OK'), 'good');
 }
 
 return view.extend({
@@ -592,7 +592,7 @@ return view.extend({
 					[ _('GPIO 12 (TX_EN)'), gpioStr ],
 					[ _('GN28L97B Soft TX Disable'), softDisStr ],
 					[ _('WAN_TOP laser_oe'), oeStr ],
-					[ _('Rogue ONU Alarm'), pon.badge(pon.flag(st.rogue_alarm) ? _('Active') : _('Clear'), pon.flag(st.rogue_alarm) ? 'danger' : 'good') ],
+					[ _('Rogue ONU Alarm'), pon.badge(pon.flag(st.rogue_alarm) ? _('Active') : _('Alarm Clear'), pon.flag(st.rogue_alarm) ? 'danger' : 'good') ],
 					[ _('TX Block Reason'), pon.fmtBlockReason(lsr.blockReason) ],
 					[ _('SFF-8472 Alarm / Warning Flags'), pon.value(opt.alarm_flags) + ' / ' + pon.value(opt.warning_flags) ]
 				]),
@@ -602,7 +602,7 @@ return view.extend({
 					alarmBadge(_('Temp'), hasTempA || hasTempW, !hasTempA),
 					alarmBadge(_('Vcc'), hasVccA || hasVccW, !hasVccA),
 					alarmBadge(_('Bias'), hasBiasA || hasBiasW, !hasBiasA),
-					alarmBadge(_('TX Power'), hasTxPA || hasTxPW, !hasTxPA),
+					alarmBadge(_('Optical TX Power'), hasTxPA || hasTxPW, !hasTxPA),
 					alarmBadge(_('RX Power'), hasRxPA || hasRxPW, !hasRxPA)
 				]),
 				E('div', { class: 'tyf-actions' }, [ laserActionBtn, selftestBtn ]),

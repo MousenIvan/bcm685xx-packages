@@ -256,7 +256,7 @@ return view.extend({
 							E('p', { class: 'bcm-qos-note' }, [
 								monInfo
 									? _('Link: %s · Speed: %s · RX / TX: %s / %s').format(
-										monInfo.carrier ? _('Up') : _('Down'),
+										monInfo.carrier ? _('Link Up') : _('Link Down'),
 										fmtPortSpeed(monInfo),
 										q.formatBytes(monInfo.rx_bytes),
 										q.formatBytes(monInfo.tx_bytes)

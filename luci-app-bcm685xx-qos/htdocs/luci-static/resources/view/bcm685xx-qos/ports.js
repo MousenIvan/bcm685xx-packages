@@ -99,7 +99,7 @@ return view.extend({
 					E('div', { class: 'bcm-qos-table-wrap' }, [
 						E('table', { class: 'bcm-qos-table' }, [
 							E('thead', {}, [E('tr', {}, [
-								E('th', {}, [_('Interface')]),
+								E('th', {}, [_('Net Interface')]),
 								E('th', {}, [_('Link Speed')]),
 								E('th', {}, [_('802.3x Pause')]),
 								E('th', {}, [_('Linux tc Egress Qdisc')]),

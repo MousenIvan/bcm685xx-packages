@@ -112,7 +112,7 @@ function convertPlaylist(rawText, opts) {
 		if (line.indexOf('#EXTINF:') === 0) {
 			pendingExtinf = line;
 			var comma = line.lastIndexOf(',');
-			pendingTitle = comma >= 0 ? line.slice(comma + 1).trim() : _('Channel');
+			pendingTitle = comma >= 0 ? line.slice(comma + 1).trim() : _('IPTV Channel');
 			continue;
 		}
 		if (line.charAt(0) === '#')
@@ -322,7 +322,7 @@ return view.extend({
 				{ key: 'group', label: _('Group'), mono: true },
 				{ key: 'mode', label: _('Mode') },
 				{ key: 'clients', label: _('Clients'), numeric: true },
-				{ key: 'rate', label: _('Bitrate'), numeric: true },
+				{ key: 'rate', label: _('Stream Bitrate'), numeric: true },
 				{ key: 'bytes', label: _('Transferred'), numeric: true }
 			], chs.map(function(ch) {
 				return {
@@ -496,7 +496,7 @@ return view.extend({
 						ui.pill(_('%d valid multicast').format(res.count), 'ok', { dot: false })
 					]),
 					ui.table([
-						{ key: 'name', label: _('Channel') },
+						{ key: 'name', label: _('IPTV Channel') },
 						{ key: 'src', label: _('Source'), mono: true },
 						{ key: 'http', label: _('Proxy URL'), mono: true }
 					], res.preview)

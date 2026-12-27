@@ -36,13 +36,7 @@ msgstr ""
 msgid "802.1p Priority (PCP)"
 msgstr ""
 
-msgid "Absent"
-msgstr ""
-
 msgid "Actions"
-msgstr ""
-
-msgid "Active"
 msgstr ""
 
 msgid "Active interface \"%s\" still uses %s. Enable auto-disable or disable it manually to avoid DHCP/PPPoE interference."
@@ -91,9 +85,6 @@ msgid "Bindings %d"
 msgstr ""
 
 msgid "Bound in HW flowtable"
-msgstr ""
-
-msgid "Bridge"
 msgstr ""
 
 msgid "Bridge %s cannot use uplink %s as a downstream LAN port."
@@ -225,9 +216,6 @@ msgstr ""
 msgid "Device %s is already enslaved in unmanaged bridge %s. Remove it in Network -> Interfaces -> Devices first."
 msgstr ""
 
-msgid "Disable"
-msgstr ""
-
 msgid "Disabled"
 msgstr ""
 
@@ -256,9 +244,6 @@ msgid "Edit"
 msgstr ""
 
 msgid "Edit Bridge Rule"
-msgstr ""
-
-msgid "Egress"
 msgstr ""
 
 msgid "Enable"
@@ -510,9 +495,6 @@ msgstr ""
 msgid "Not in HW flowtable"
 msgstr ""
 
-msgid "Notice"
-msgstr ""
-
 msgid "OMCI Mcast"
 msgstr ""
 
@@ -556,9 +538,6 @@ msgid "PON Optical Uplink"
 msgstr ""
 
 msgid "PON optical link down"
-msgstr ""
-
-msgid "Packets"
 msgstr ""
 
 msgid "Pass raw %s (all VLANs intact) straight to %s so your main router handles all local ISP VLAN tags without configuring VLAN IDs here."
@@ -607,9 +586,6 @@ msgid "Recommended for IPTV bridges; sets igmp_snooping=1 and multicast_querier=
 msgstr ""
 
 msgid "Refresh"
-msgstr ""
-
-msgid "Remove"
 msgstr ""
 
 msgid "Required on Broadcom BCM685xx so firewall4 puts the uplink and bridged LAN ports into the hardware flowtable."
@@ -720,9 +696,6 @@ msgstr ""
 msgid "Unmanaged 802.1Q device %s conflicts with bridge %s. Remove it first."
 msgstr ""
 
-msgid "Unsaved Changes"
-msgstr ""
-
 msgid "Untag"
 msgstr ""
 
@@ -787,4 +760,16 @@ msgid "Broadcom BCM685xx · PON L2 Hardware Bridge"
 msgstr ""
 
 msgid "luci-app-bcm685xx-multiwan is currently enabled and manages br-lan / pon0. Use Multi-WAN for bridging or disable it before activating this plugin. "
+msgstr ""
+
+msgid "Not Detected"
+msgstr ""
+
+msgid "Bridge Name"
+msgstr ""
+
+msgid "Egress Port"
+msgstr ""
+
+msgid "Notice & Warnings"
 msgstr ""

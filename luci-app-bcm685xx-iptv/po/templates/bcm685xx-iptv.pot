@@ -102,12 +102,6 @@ msgstr ""
 msgid "Bind IP"
 msgstr ""
 
-msgid "Bitrate"
-msgstr ""
-
-msgid "Bridge"
-msgstr ""
-
 msgid "Bridge Guard"
 msgstr ""
 
@@ -130,9 +124,6 @@ msgid "Built-in C11 relay with ring buffer, FCC, RTSP replay, and live status.js
 msgstr ""
 
 msgid "Bytes"
-msgstr ""
-
-msgid "Channel"
 msgstr ""
 
 msgid "Clear All"
@@ -238,9 +229,6 @@ msgid "Disable IPTV routing, bridge guard, and proxy services."
 msgstr ""
 
 msgid "Disabled"
-msgstr ""
-
-msgid "Down"
 msgstr ""
 
 msgid "Download .m3u"
@@ -441,9 +429,6 @@ msgstr ""
 msgid "Installed"
 msgstr ""
 
-msgid "Interface"
-msgstr ""
-
 msgid "Isolated"
 msgstr ""
 
@@ -493,9 +478,6 @@ msgid "Last group"
 msgstr ""
 
 msgid "Learned %s · Moves %s · CAM %d/48"
-msgstr ""
-
-msgid "Learning"
 msgstr ""
 
 msgid "Lease IP"
@@ -621,13 +603,7 @@ msgstr ""
 msgid "ONU %s · %s"
 msgstr ""
 
-msgid "Off"
-msgstr ""
-
 msgid "Offline"
-msgstr ""
-
-msgid "On"
 msgstr ""
 
 msgid "Online"
@@ -786,9 +762,6 @@ msgstr ""
 msgid "Sent"
 msgstr ""
 
-msgid "Service"
-msgstr ""
-
 msgid "Service & Mcast VLAN"
 msgstr ""
 
@@ -930,9 +903,6 @@ msgstr ""
 msgid "Uplink interface"
 msgstr ""
 
-msgid "Uptime"
-msgstr ""
-
 msgid "Util %.1f%% · Faults %s · PC %s"
 msgstr ""
 
@@ -982,4 +952,19 @@ msgid "replicas"
 msgstr ""
 
 msgid "routes"
+msgstr ""
+
+msgid "Stream Bitrate"
+msgstr ""
+
+msgid "IPTV Channel"
+msgstr ""
+
+msgid "Link Down"
+msgstr ""
+
+msgid "Net Interface"
+msgstr ""
+
+msgid "WAN Service"
 msgstr ""

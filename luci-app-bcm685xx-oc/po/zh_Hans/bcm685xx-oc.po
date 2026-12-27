@@ -147,9 +147,6 @@ msgstr "CPU %d MHz"
 msgid "Turbo Active"
 msgstr "Turbo 睿频中"
 
-msgid "Manual"
-msgstr "手动模式"
-
 msgid "SP %d · %s"
 msgstr "体质 SP %d · %s"
 
@@ -170,9 +167,6 @@ msgstr "已触发硬件看门狗防变砖回退护盾"
 
 msgid "Last reboot was caused by HW_WDT. Persisted Turbo/overclock was automatically skipped and CPU stayed safely at stock 500–1500 MHz."
 msgstr "检测到上次重启为硬件看门狗复位（HW_WDT），已自动跳过开机睿频/超频配置并安全停留在原厂 500–1500 MHz。"
-
-msgid "Dismiss"
-msgstr "已知晓"
 
 msgid "Precision Boost thermal ladder active (Stage %d): CPU frequency ceiling automatically limited to %d MHz until SoC cools."
 msgstr "Precision Boost 温控阶梯已介入（第 %d 级）：CPU 主频上限已自动限制在 %d MHz，待 SoC 降温后自动恢复。"
@@ -495,9 +489,6 @@ msgstr "稳压器"
 msgid "Reg 6"
 msgstr "寄存器 6"
 
-msgid "Target"
-msgstr "目标电压"
-
 msgid "No SWREG telemetry."
 msgstr "暂无 SWREG 遥测数据。"
 
@@ -518,3 +509,6 @@ msgstr "底层 BIU_PLL、Maestro PMC 与 SWREG 硬件遥测"
 
 msgid "PMB 0x0026 · Locked"
 msgstr "PMB 0x0026 · 已锁定"
+
+msgid "Target Voltage"
+msgstr "目标电压"

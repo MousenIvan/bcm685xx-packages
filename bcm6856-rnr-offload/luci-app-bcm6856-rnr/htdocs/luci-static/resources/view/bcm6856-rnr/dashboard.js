@@ -1330,7 +1330,7 @@ return view.extend({
 				}
 			});
 
-			st.powerBtn = button(rec.id === 0 ? _('Protected') : _('Start'), {
+			st.powerBtn = button(rec.id === 0 ? _('Protected') : _('Power On'), {
 				small: true,
 				icon: 'power',
 				disabled: rec.id === 0,
@@ -1343,7 +1343,7 @@ return view.extend({
 						haltNow
 							? _('Halt Runner Core %d and put it into sleep state?').format(st.id)
 							: _('Wake and start Runner Core %d with its assigned microcode?').format(st.id),
-						haltNow ? _('Sleep') : _('Start'),
+						haltNow ? _('Sleep') : _('Power On'),
 						haltNow ? 'danger' : 'primary',
 						function () {
 							setBusy(st, true);
@@ -1506,7 +1506,7 @@ return view.extend({
 			st.resetBtn.disabled = st.busy || isCore0;
 			st.testBtn.disabled = st.busy || isCore0;
 			st.powerBtn.disabled = st.busy || isCore0;
-			var pwrLabel = isCore0 ? _('Protected') : (rec.online ? _('Sleep') : _('Start'));
+			var pwrLabel = isCore0 ? _('Protected') : (rec.online ? _('Sleep') : _('Power On'));
 			dom.content(st.powerBtn, [icon('power', 13), document.createTextNode(pwrLabel)]);
 			st.powerBtn.setAttribute('title', isCore0
 				? _('Core 0 NATC fastpath cannot be halted')

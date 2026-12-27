@@ -939,11 +939,11 @@ return view.extend({
 					]),
 					E('div', { 'class': 'mw-wan-metrics' }, [
 						E('div', { 'class': 'mw-wan-metric' }, [
-							E('div', { 'class': 'mw-wan-metric-k' }, _('Download')),
+							E('div', { 'class': 'mw-wan-metric-k' }, _('Live Download')),
 							E('div', { 'class': 'mw-wan-metric-v' }, mw.fmtBps(w.rx_bps))
 						]),
 						E('div', { 'class': 'mw-wan-metric' }, [
-							E('div', { 'class': 'mw-wan-metric-k' }, _('Upload')),
+							E('div', { 'class': 'mw-wan-metric-k' }, _('Live Upload')),
 							E('div', { 'class': 'mw-wan-metric-v' }, mw.fmtBps(w.tx_bps))
 						]),
 						E('div', { 'class': 'mw-wan-metric' }, [
@@ -980,8 +980,8 @@ return view.extend({
 				]);
 
 			var homeMetrics = [
-				{ id: 'rx', label: _('Download') },
-				{ id: 'tx', label: _('Upload') },
+				{ id: 'rx', label: _('Live Download') },
+				{ id: 'tx', label: _('Live Upload') },
 				{ id: 'rtt', label: _('Latency') }
 			];
 			var curHomeMetric = (state.metric === 'tx' || state.metric === 'rtt') ? state.metric : 'rx';
@@ -1200,7 +1200,7 @@ return view.extend({
 				E('table', { 'class': 'mw-table' }, [
 					E('thead', {}, E('tr', {}, [
 						E('th', {}, _('Rule')),
-						E('th', {}, _('Target')),
+						E('th', {}, _('Target Egress')),
 						E('th', {}, _('On Offline')),
 						E('th', {}, _('Matched Packets')),
 						E('th', {}, _('Matched Traffic')),
@@ -1297,7 +1297,7 @@ return view.extend({
 			var isRoute = mw.isRouteMode(s.mode);
 			var effUp = s.uplink_dev || (g.uplink_dev || 'eth0');
 			var isEthUp = presentPorts.indexOf(effUp) >= 0;
-			var vidLabel = s.vid ? ('VID ' + s.vid + (s.pcp ? ('.p' + s.pcp) : '')) : _('Untagged');
+			var vidLabel = s.vid ? ('VID ' + s.vid + (s.pcp ? ('.p' + s.pcp) : '')) : _('VLAN Untagged');
 			var modeBadgeText = (s.mode === 'existing')
 				? (_('Bound') + ': ' + (s.bind_iface || s.iface) + (s.bind_proto ? (' · ' + s.bind_proto) : ''))
 				: s.mode;
@@ -1374,7 +1374,7 @@ return view.extend({
 			svcRows.length ? E('div', { 'class': 'mw-table-wrap' }, [
 				E('table', { 'class': 'mw-table' }, [
 					E('thead', {}, E('tr', {}, [
-						E('th', {}, _('Service')),
+						E('th', {}, _('WAN Service')),
 						E('th', {}, _('Type / Mode')),
 						E('th', {}, _('Uplink Port / VLAN')),
 						E('th', {}, _('Live Rate / Util')),
@@ -1467,7 +1467,7 @@ return view.extend({
 				E('table', { 'class': 'mw-table' }, [
 					E('thead', {}, E('tr', {}, [
 						E('th', {}, _('Type')),
-						E('th', {}, _('Target')),
+						E('th', {}, _('Target Egress')),
 						E('th', {}, _('Learned IP / Subnet')),
 						E('th', {}, _('Reason')),
 						E('th', {}, _('TTL')),
@@ -1811,7 +1811,7 @@ return view.extend({
 					E('table', { 'class': 'mw-table' }, [
 						E('thead', {}, E('tr', {}, [
 							E('th', {}, _('Timestamp')),
-							E('th', {}, _('Service')),
+							E('th', {}, _('WAN Service')),
 							E('th', {}, _('Event')),
 							E('th', {}, _('Detail'))
 						])),

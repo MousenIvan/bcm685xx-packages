@@ -1073,10 +1073,10 @@ function lanSummaryFromPorts(portList, rates) {
 
 	if (upPorts.length === 1) {
 		var p = upPorts[0];
-		topLine = p.name + ' ' + (fmtSpd(p.speed) || _('Up'));
+		topLine = p.name + ' ' + (fmtSpd(p.speed) || _('Link Up'));
 	} else if (upPorts.length === 2) {
 		topLine = upPorts.map(function(p) {
-			return p.name + ' ' + (fmtSpd(p.speed) || _('Up'));
+			return p.name + ' ' + (fmtSpd(p.speed) || _('Link Up'));
 		}).join(' · ');
 	} else if (upPorts.length > 2) {
 		topLine = _('%d ports up').format(upPorts.length);
@@ -1091,7 +1091,7 @@ function lanSummaryFromPorts(portList, rates) {
 	}
 
 	var tip = lanPorts.map(function(p) {
-		return p.name + ': ' + (p.up ? (fmtSpd(p.speed) || _('Link Up')) : _('Down')) +
+		return p.name + ': ' + (p.up ? (fmtSpd(p.speed) || _('Link Up')) : _('Link Down')) +
 			(p.role ? (' · ' + p.role) : '');
 	}).join('\n');
 
@@ -1497,7 +1497,7 @@ function runnerOffloadCard(rnrStatus, rnrFlows, ponData, netDevs, fwFlags) {
 
 	/* Tier 1: DSPTCHR / BBH + SBPM / FPM */
 	var boundCnt = toNum(ft.bindings) || 0;
-	var boundIfs = (ft.interfaces && ft.interfaces.length) ? ft.interfaces.join(', ') : _('none');
+	var boundIfs = (ft.interfaces && ft.interfaces.length) ? ft.interfaces.join(', ') : _('Not Bound');
 	var dsptchrTip = [
 		'DSPTCHR · BBH_RX/TX · DMA0/1 (16-VIQ Task Dispatch)',
 		'BBH_RX_LAN: VIQ 0–5 (UNIMAC eth0 2.5G / eth1–3 1G) · DMA0',
@@ -1928,7 +1928,7 @@ function portsGrid(netDevs, rnrStatus) {
 		return note(_('No physical network ports reported.'));
 	return grid(list.map(function(p) {
 		var title = p.role ? (p.name + ' (' + p.role + ')') : p.name;
-		var stBadge = badge(!p.present ? _('Absent') : (p.up ? _('Connected') : _('Disconnected')), p.up ? 'good' : 'muted');
+		var stBadge = badge(!p.present ? _('Not Present') : (p.up ? _('Connected') : _('Disconnected')), p.up ? 'good' : 'muted');
 		return card(title, stBadge, rows([
 			[ _('Speed'), p.up && p.speed ? (p.speed + ' Mbps') : '—' ],
 			[ 'MTU', value(p.mtu) ],

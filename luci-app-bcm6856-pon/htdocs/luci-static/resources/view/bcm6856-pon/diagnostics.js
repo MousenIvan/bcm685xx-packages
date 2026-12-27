@@ -288,7 +288,7 @@ return view.extend({
 				[ _('WAN Netdev (pon0)'), p0.present
 					? (String(p0.operstate || 'unknown') + ' · carrier=' + (pon.flag(p0.carrier) ? '1' : '0') +
 						' · MTU ' + pon.value(p0.mtu) + ' · ' + pon.value(p0.address))
-					: _('Absent') ],
+					: _('Not Present') ],
 				[ _('PON-Tag / Deactivate Reason'), pon.value(st.pon_tag) + ' / ' + pon.value(st.ploam_deactivate_reason) ]
 			])
 		);
@@ -381,7 +381,7 @@ return view.extend({
 							', err ' + pon.fmtInt(p0.rx_errors) + ', drop ' + pon.fmtInt(p0.rx_dropped) + ') · ' +
 							'TX ' + pon.fmtInt(p0.tx_packets) + ' (' + pon.formatBytes(p0.tx_bytes) +
 							', err ' + pon.fmtInt(p0.tx_errors) + ', drop ' + pon.fmtInt(p0.tx_dropped) + ')')
-						: _('Absent') ]
+						: _('Not Present') ]
 			])
 		);
 
@@ -730,7 +730,7 @@ return view.extend({
 		return E('div', { class: 'tyf-pon cbi-map' }, [
 			pon.pageHeader(
 				boardModel,
-				_('Diagnostics'),
+				_('Optical Diagnostics'),
 				_('Inspect 5-layer L0–L4 registration verdicts, BCM68560 WAN_TOP RESCAL / PMI registers, OMCI / EPON OAM stack telemetry, non-intrusive hardware self-tests, and event logs.'),
 				updatedEl,
 				ui.createHandlerFn(self, refresh)

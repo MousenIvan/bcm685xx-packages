@@ -881,7 +881,7 @@ return view.extend({
 				badgeHook.textContent = _('N/A');
 				badgeVbat.className = 'fx-pill';
 				badgeVbat.textContent = 'VBAT -';
-				kpiChip.textContent = _('Absent');
+				kpiChip.textContent = _('Not Mounted');
 				kpiChipSub.textContent = _('No SLIC detected');
 				kpiState.textContent = '-';
 				kpiStateSub.textContent = '-';
