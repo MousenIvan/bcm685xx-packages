@@ -1946,3 +1946,9 @@ msgstr "IPv4 %s · IPv6 %s · %s"
 
 msgid "v6 Hits %s · Miss %s"
 msgstr "IPv6 命中 %s · 未命中 %s"
+
+msgid "Armed (88°C OC Exit · 95°C -> 750 · 102°C -> 500 MHz)"
+msgstr "已就绪（88°C 退超频 · 95°C → 750 · 102°C → 500 MHz）"
+
+msgid "CPU Overclocking (Up to 1650 MHz)"
+msgstr "CPU 超频与调压（最高 1650 MHz）"

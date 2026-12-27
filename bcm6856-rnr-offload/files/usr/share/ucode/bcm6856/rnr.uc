@@ -1504,18 +1504,20 @@ export function set_slic_reset(hold) {
 
 export function set_cpu_freq(mhz) {
 	let f = int(mhz);
-	if (index([ 1500, 1000, 750, 500 ], f) < 0)
-		return { ok: false, error: 'unsupported CPU frequency (allowed: 1500, 1000, 750, 500 MHz)' };
+	if (index([ 1650, 1625, 1600, 1575, 1550, 1525, 1500, 1000, 750, 500 ], f) < 0)
+		return { ok: false, error: 'unsupported CPU frequency (allowed: 500..1650 MHz)' };
 	if (!fs.stat(SYS_PLAT + '/cpu_freq_mhz'))
 		return { ok: false, error: 'bcm6856_sys cpu_freq_mhz sysfs unavailable' };
 	let ok = write_str(SYS_PLAT + '/cpu_freq_mhz', '' + f);
 	if (!ok)
 		return { ok: false, mhz: f, error: 'kernel rejected CPU clock change (possibly thermally throttled)' };
-	let cur = uci.cursor();
-	if (!cur.get('bcm6856_rnr', 'sys'))
-		cur.set('bcm6856_rnr', 'sys', 'sys');
-	cur.set('bcm6856_rnr', 'sys', 'cpu_freq_mhz', '' + f);
-	cur.commit('bcm6856_rnr');
+	if (f <= 1500) {
+		let cur = uci.cursor();
+		if (!cur.get('bcm6856_rnr', 'sys'))
+			cur.set('bcm6856_rnr', 'sys', 'sys');
+		cur.set('bcm6856_rnr', 'sys', 'cpu_freq_mhz', '' + f);
+		cur.commit('bcm6856_rnr');
+	}
 	return { ok: true, mhz: f };
 };
 
@@ -2355,8 +2357,8 @@ export function apply() {
 		});
 	}
 
-	/* Restore persisted CPU BIU_PLL Ch0 clock target */
-	if (fs.stat(SYS_PLAT + '/cpu_freq_mhz')) {
+	/* Restore persisted CPU BIU_PLL Ch0 clock target unless luci-app-bcm685xx-oc owns boot persistence */
+	if (fs.stat(SYS_PLAT + '/cpu_freq_mhz') && cur.get('bcm685xx_oc', 'global', 'persist') != '1') {
 		let f_cfg = int(cur.get('bcm6856_rnr', 'sys', 'cpu_freq_mhz') || 0);
 		if (index([ 1500, 1000, 750, 500 ], f_cfg) >= 0)
 			write_str(SYS_PLAT + '/cpu_freq_mhz', '' + f_cfg);

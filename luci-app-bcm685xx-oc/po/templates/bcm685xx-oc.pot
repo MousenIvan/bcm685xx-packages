@@ -1,0 +1,412 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "CPU Overclocking"
+msgstr ""
+
+msgid "Power Saving (Post-Divider Ch0)"
+msgstr ""
+
+msgid "Ultra-Cool"
+msgstr ""
+
+msgid "Eco"
+msgstr ""
+
+msgid "Balanced"
+msgstr ""
+
+msgid "Factory Default"
+msgstr ""
+
+msgid "Stock Default"
+msgstr ""
+
+msgid "Hardware Overclock (BIU_PLL VCO · Hard Cap 1650 MHz)"
+msgstr ""
+
+msgid "Recommended"
+msgstr ""
+
+msgid "Max Limit"
+msgstr ""
+
+msgid "Auto AVS Curve"
+msgstr ""
+
+msgid "1035 mV (Max)"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Confirm"
+msgstr ""
+
+msgid "Applying %d MHz and Maestro PMC v3.1 AVS settings…"
+msgstr ""
+
+msgid "Apply failed"
+msgstr ""
+
+msgid "applied and persisted for boot"
+msgstr ""
+
+msgid "applied for this session only"
+msgstr ""
+
+msgid "CPU clock set to %d MHz (%s)."
+msgstr ""
+
+msgid "Enable Boot-Time Overclock Persistence"
+msgstr ""
+
+msgid "Persist %d MHz overclock across reboots? Run the dual-core stability test first. If a hardware watchdog reset occurs, the anti-bootloop guard will automatically fall back to stock 1500 MHz."
+msgstr ""
+
+msgid "Apply & Persist"
+msgstr ""
+
+msgid "Restoring factory stock 1500 MHz and auto AVS…"
+msgstr ""
+
+msgid "Failed to restore stock defaults"
+msgstr ""
+
+msgid "Restored factory stock 1500 MHz, auto AVS voltage, and disabled boot overclock persistence."
+msgstr ""
+
+msgid "Running 96 MiB dual-core SHA-256 bit-exact stability & throughput verification…"
+msgstr ""
+
+msgid "Stability test failed to run"
+msgstr ""
+
+msgid "Dual-core bit-exact stress test PASSED at %d MHz (%.1f MB/s, peak %.1f °C)."
+msgstr ""
+
+msgid "Dual-core stress test FAILED — digest mismatch or non-zero exit! Lower clock or raise Vcore."
+msgstr ""
+
+msgid "Broadcom BCM685xx Brahma-B53 BIU_PLL frequency scaling, Maestro PMC v3.1 closed-loop AVS tuning, and thermal/watchdog guards"
+msgstr ""
+
+msgid "CPU %d MHz"
+msgstr ""
+
+msgid "1.0D %s"
+msgstr ""
+
+msgid "Die %s"
+msgstr ""
+
+msgid "Cap %d MHz"
+msgstr ""
+
+msgid "Refresh"
+msgstr ""
+
+msgid "Kernel module bcm6856_sys is not loaded. CPU overclocking and AVS telemetry are unavailable."
+msgstr ""
+
+msgid "Hardware Watchdog Anti-Bootloop Guard Triggered"
+msgstr ""
+
+msgid "Last reboot was caused by HW_WDT. Persisted overclock was automatically skipped and CPU stayed safely at stock 1500 MHz."
+msgstr ""
+
+msgid "Dismiss"
+msgstr ""
+
+msgid "Thermal guard is currently active: SoC temperature exceeded the protection threshold and CPU clock was stepped down automatically until DieTemp cools to <= 80 °C."
+msgstr ""
+
+msgid "Measured CPU Clock"
+msgstr ""
+
+msgid "1.0D Core Voltage"
+msgstr ""
+
+msgid "DAC %s · %smV"
+msgstr ""
+
+msgid "Cap %dmV"
+msgstr ""
+
+msgid "Stock %d mV · Maestro Closed-Loop"
+msgstr ""
+
+msgid "Boot & WDT Guard"
+msgstr ""
+
+msgid "Session Only"
+msgstr ""
+
+msgid "Last Reset: %s · Cap %d MHz"
+msgstr ""
+
+msgid "Zero-dip voltage-first ramp · 25 MHz glitch-free BIU_PLL stepping"
+msgstr ""
+
+msgid "Overclocked"
+msgstr ""
+
+msgid "Power Saving"
+msgstr ""
+
+msgid "Stock"
+msgstr ""
+
+msgid "VCO %d MHz · CCI-400 %s MHz · ndiv %s"
+msgstr ""
+
+msgid "Core Voltage (SWREG 0 · 1.0D)"
+msgstr ""
+
+msgid "Manual AVS"
+msgstr ""
+
+msgid "Auto AVS"
+msgstr ""
+
+msgid "DAC %s (%s mV)"
+msgstr ""
+
+msgid "Cap %d mV"
+msgstr ""
+
+msgid "Stock baseline %d mV · Maestro Closed-Loop"
+msgstr ""
+
+msgid "SoC Die Temperature"
+msgstr ""
+
+msgid "Throttled"
+msgstr ""
+
+msgid "Thermal Guard On"
+msgstr ""
+
+msgid "OC Exit 88°C · 750M 95°C · 500M 102°C"
+msgstr ""
+
+msgid "Boot Persistence & WDT Guard"
+msgstr ""
+
+msgid "Session"
+msgstr ""
+
+msgid "WDT Armed"
+msgstr ""
+
+msgid "WDT Off"
+msgstr ""
+
+msgid "Last Reset: %s · Hard Cap %d MHz"
+msgstr ""
+
+msgid "PMC DQM OK"
+msgstr ""
+
+msgid "SSBM Mode"
+msgstr ""
+
+msgid "Active"
+msgstr ""
+
+msgid "Target Hardware Profile: %d MHz"
+msgstr ""
+
+msgid "BIU_PLL VCO %d MHz (ndiv=%d, mdiv0=%d) · CCI-400 %s MHz · 1.0D Target ~%d mV · Runner 1400 MHz Isolated"
+msgstr ""
+
+msgid "Apply automatically on boot"
+msgstr ""
+
+msgid "Leave off while testing; a reboot always falls back safely to stock 1500 MHz."
+msgstr ""
+
+msgid "Hardware watchdog anti-bootloop guard"
+msgstr ""
+
+msgid "Automatically skips boot overclock and stays at 1500 MHz if last reset cause was HW_WDT."
+msgstr ""
+
+msgid "Apply & Persist (%d MHz)"
+msgstr ""
+
+msgid "Apply Live (%d MHz · Session Only)"
+msgstr ""
+
+msgid "Applying…"
+msgstr ""
+
+msgid "Restore Stock 1500 MHz"
+msgstr ""
+
+msgid "Frequency & Voltage Tuning"
+msgstr ""
+
+msgid "1.0D Core Voltage (Maestro Closed-Loop AVS · Hard Cap 1035 mV)"
+msgstr ""
+
+msgid "Pending Changes"
+msgstr ""
+
+msgid "Synced · %d MHz"
+msgstr ""
+
+msgid "Vcore is raised before stepping VCO up, and VCO is stepped down before relaxing Vcore (25 MHz glitch-free steps)"
+msgstr ""
+
+msgid "Runs two parallel 48 MiB SHA-256 workers (96 MiB total) across both Brahma-B53 cores and verifies bit-exact digest equality against the mathematical reference to detect silent CPU/L2/CCI-400 errors."
+msgstr ""
+
+msgid "Running Stress Test…"
+msgstr ""
+
+msgid "Run Dual-Core Stress Test (~2s)"
+msgstr ""
+
+msgid "Verification Verdict"
+msgstr ""
+
+msgid "PASS · Bit-Exact Match"
+msgstr ""
+
+msgid "FAIL · Checksum Mismatch"
+msgstr ""
+
+msgid "Measured Clock Under Test"
+msgstr ""
+
+msgid "Dual-Core SHA-256 Throughput"
+msgstr ""
+
+msgid "Die Temperature (Start -> Peak)"
+msgstr ""
+
+msgid "Core Voltage (PVT VIN)"
+msgstr ""
+
+msgid "No stability test run yet in this session."
+msgstr ""
+
+msgid "Hardware Protection Rules"
+msgstr ""
+
+msgid "CPU Overclock Hard Ceiling"
+msgstr ""
+
+msgid "1650 MHz (ndiv <= 66, VCO <= 3300 MHz)"
+msgstr ""
+
+msgid "1.0D Vcore Hard Ceiling"
+msgstr ""
+
+msgid "1035 mV (Broadcom pmc_avs.c spec)"
+msgstr ""
+
+msgid "Stage 1 Thermal Guard (>= 88 °C)"
+msgstr ""
+
+msgid "Auto-exit overclock -> stock 1500 MHz + AVS"
+msgstr ""
+
+msgid "Stage 2 / 3 Thermal Guard"
+msgstr ""
+
+msgid "95 °C -> 750 MHz · 102 °C -> 500 MHz · Release <= 80 °C"
+msgstr ""
+
+msgid "Independent Clock Domains"
+msgstr ""
+
+msgid "Runner 1400 MHz (RDPPLL), DDR3 & 50 MHz timer unaffected"
+msgstr ""
+
+msgid "Dual-Core Stability & Safety Guards"
+msgstr ""
+
+msgid "Last Test: PASS"
+msgstr ""
+
+msgid "Last Test: FAIL"
+msgstr ""
+
+msgid "96 MiB Bit-Exact"
+msgstr ""
+
+msgid "Validate stability before enabling boot persistence"
+msgstr ""
+
+msgid "BIU_PLL Lock / Status"
+msgstr ""
+
+msgid "Locked (%s)"
+msgstr ""
+
+msgid "Unlocked"
+msgstr ""
+
+msgid "NDIV / PDIV Registers"
+msgstr ""
+
+msgid "VCO / Ch0 (CPU) / Ch2 (CCI-400)"
+msgstr ""
+
+msgid "Maestro PMC v3.1 Firmware"
+msgstr ""
+
+msgid "DQM Online · State %d · Rev %s"
+msgstr ""
+
+msgid "State %d (DQM Offline)"
+msgstr ""
+
+msgid "SWREG 0 (1.0D) DAC / Target"
+msgstr ""
+
+msgid "BIU_PLL (PMB 0x0026) & Maestro PMC"
+msgstr ""
+
+msgid "SWREG Power Regulators & PVT ADC Rails"
+msgstr ""
+
+msgid "Regulator"
+msgstr ""
+
+msgid "Reg 6"
+msgstr ""
+
+msgid "Target"
+msgstr ""
+
+msgid "No SWREG telemetry."
+msgstr ""
+
+msgid "PVT Rail"
+msgstr ""
+
+msgid "Measured"
+msgstr ""
+
+msgid "ADC"
+msgstr ""
+
+msgid "No PVT voltage rails."
+msgstr ""
+
+msgid "Low-Level BIU_PLL, Maestro PMC & SWREG Telemetry"
+msgstr ""
+
+msgid "%.2f MHz (Target %d MHz)"
+msgstr ""
+
+msgid "%.1f MB/s (%d MiB in %d ms)"
+msgstr ""
+
+msgid "PMB 0x0026 · Locked"
+msgstr ""

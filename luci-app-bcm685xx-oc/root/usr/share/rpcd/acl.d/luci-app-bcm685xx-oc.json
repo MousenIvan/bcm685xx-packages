@@ -1,0 +1,28 @@
+{
+	"luci-app-bcm685xx-oc": {
+		"description": "Grant access to Broadcom BCM685xx CPU overclocking, Maestro PMC AVS voltage tuning, and stability verification",
+		"read": {
+			"ubus": {
+				"luci.bcm685xx-oc": [
+					"status"
+				]
+			},
+			"uci": [
+				"bcm685xx_oc"
+			]
+		},
+		"write": {
+			"ubus": {
+				"luci.bcm685xx-oc": [
+					"apply",
+					"reset_default",
+					"stress_test",
+					"dismiss_wdt_trip"
+				]
+			},
+			"uci": [
+				"bcm685xx_oc"
+			]
+		}
+	}
+}

@@ -1,0 +1,15 @@
+{
+	"admin/system/bcm685xx_oc": {
+		"title": "CPU Overclocking",
+		"order": 45,
+		"action": {
+			"type": "view",
+			"path": "bcm685xx-oc/overclock"
+		},
+		"depends": {
+			"acl": [
+				"luci-app-bcm685xx-oc"
+			]
+		}
+	}
+}

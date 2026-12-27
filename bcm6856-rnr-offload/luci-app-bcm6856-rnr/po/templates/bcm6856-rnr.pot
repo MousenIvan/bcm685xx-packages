@@ -1938,3 +1938,9 @@ msgstr ""
 
 msgid "v6 Hits %s · Miss %s"
 msgstr ""
+
+msgid "Armed (88°C OC Exit · 95°C -> 750 · 102°C -> 500 MHz)"
+msgstr ""
+
+msgid "CPU Overclocking (Up to 1650 MHz)"
+msgstr ""

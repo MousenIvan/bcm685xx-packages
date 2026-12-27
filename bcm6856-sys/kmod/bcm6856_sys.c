@@ -27,6 +27,7 @@
 #include <linux/interrupt.h>
 #include <linux/io.h>
 #include <linux/kobject.h>
+#include <linux/ktime.h>
 #include <linux/lockdep.h>
 #include <linux/math64.h>
 #include <linux/module.h>
@@ -36,6 +37,7 @@
 #include <linux/of_irq.h>
 #include <linux/platform_device.h>
 #include <linux/printk.h>
+#include <linux/stop_machine.h>
 #include <linux/sysfs.h>
 #include <linux/workqueue.h>
 #ifdef CONFIG_THERMAL
@@ -135,9 +137,27 @@
 #define PLL_CH0_MDIV_MASK		0xffU
 #define PLL_CH0_LOAD_EN			BIT(10)
 #define PLL_CH0_MDIV_OVERRIDE		BIT(15)
+#define PLL_RESETS_BYP_WAIT		BIT(20)
+#define PLL_NDIV_OVERRIDE		BIT(31)
+#define PLL_PDIV_OVERRIDE		BIT(31)
+#define PLL_STAT_LOCK			BIT(31)
+
+#define CPU_STOCK_NDIV_INT		60U	/* 60 * 50 = 3000 MHz VCO -> 1500 MHz CPU */
+#define CPU_OC_MAX_NDIV_INT		66U	/* 66 * 50 = 3300 MHz VCO -> 1650 MHz HARD CAP */
+#define CPU_OC_MAX_MHZ			1650U
+#define CPU_VCORE_STOCK_MIN_MV		860U
+#define CPU_VCORE_MANUAL_MIN_MV		900U
+#define CPU_VCORE_MAX_MV		1035U	/* Broadcom pmc_avs.c official ceiling */
+#define CPU_AVS_STOCK_MARGIN_MV		75U	/* Stock Maestro closed-loop ROSC margin */
+#define CPU_AVS_MIN_MARGIN_MV		50U
+#define CPU_AVS_MAX_MARGIN_MV		210U
+#define SWREG0_DAC_MIN			140U	/* 887.500 mV safety floor */
+#define SWREG0_DAC_MAX			187U	/* 1034.375 mV hard ceiling (<= 1035 mV) */
+
+#define CPU_THERM_THROTTLE_OC_MC	88000L	/* >= 88 C while OC -> drop to stock 1500 MHz */
 #define CPU_THERM_THROTTLE_L1_MC	95000L	/* >= 95 C -> 750 MHz */
 #define CPU_THERM_THROTTLE_L2_MC	102000L	/* >= 102 C -> 500 MHz */
-#define CPU_THERM_RELEASE_MC		85000L	/* <= 85 C -> restore user target */
+#define CPU_THERM_RELEASE_MC		80000L	/* <= 80 C -> restore user target */
 
 #define PHYS_BIUCFG_AUX			0x81060700UL
 #define SIZE_BIUCFG_AUX			0x40UL
@@ -153,6 +173,7 @@
 #define SSBM_RD_DATA			0x08U
 #define SSBM_STATUS			0x0cU
 #define SWR_EN				0x1000U
+#define SWR_WR_CMD_P			0xb400U
 #define SWR_READ_CMD_P			0xb800U
 #define SWR_BUSY_BIT			0x8000U
 #define SWR_SET_ADDR(ps, reg)		((((ps) << 5) | ((reg) & 0x1fU)) & 0x2ffU)
@@ -166,6 +187,21 @@
 #define SIZE_PMC_CTRL			0x40UL
 #define PMC_HOST_MBOX_IN		0x28U
 #define PMC_HOST_MBOX_OUT		0x2cU
+
+/* PMC v3.1 DQM0/DQM1 mailbox (0xffb01c00 + 0xffb05000) */
+#define PHYS_PMC_DQM			0xffb01c00UL
+#define SIZE_PMC_DQM			0x50UL
+#define PMC_DQM_NOT_EMPTY_STS		0x20U
+#define PHYS_PMC_DQM_DATA		0xffb05000UL
+#define SIZE_PMC_DQM_DATA		0x40UL
+#define PMC_DQM_REQ_OFF			0x00U	/* dqmQData[0] */
+#define PMC_DQM_RPL_OFF			0x10U	/* dqmQData[1] */
+#define PMC_DQM_RPL_STS			BIT(1)
+#define PMC_CMD_PING			0x05U
+#define PMC_CMD_REVISION		0x1cU
+#define PMC_CMD_CLOSE_AVS		0x22U
+#define PMC_CMD_GET_TRACKTEMP		0x24U
+#define PMC_CMD_SET_TRACKTEMP		0x25U
 
 static bool auto_gate_unwired = true;
 module_param(auto_gate_unwired, bool, 0444);
@@ -247,10 +283,13 @@ struct bcm6856_sys_priv {
 	void __iomem *ssbm;		/* 0xffb20060 */
 	void __iomem *pmc_maestro;	/* 0xffb20400 */
 	void __iomem *pmc_ctrl;		/* 0xffb01000 */
+	void __iomem *pmc_dqm;		/* 0xffb01c00 */
+	void __iomem *pmc_dqm_data;	/* 0xffb05000 */
 
 	struct mutex pvt_lock;
 	struct mutex bpcm_lock;
 	struct mutex ssbm_lock;
+	struct mutex pmc_dqm_lock;
 	struct mutex cpu_clk_lock;
 	struct device *hwmon_dev;
 #ifdef CONFIG_THERMAL
@@ -265,10 +304,22 @@ struct bcm6856_sys_priv {
 	bool slic_held_reset;
 	bool slic_managed_by_fxs;
 	bool hw_lan_leds_enabled;
+	bool pmc_dqm_ok;
+	u8 pmc_msg_seq;
+	u32 pmc_rev_change;
+	u32 pmc_rev_version;
+	bool pmc_tracktemp;
 	u32 cpu_vco_khz;
 	u32 cpu_measured_khz;
+	u32 cpu_user_mhz;
+	u32 cpu_active_mhz;
 	u32 cpu_user_mdiv0;
 	u32 cpu_active_mdiv0;
+	u32 cpu_active_ndiv;
+	u32 cpu_vcore_user_mv;		/* 0 = auto curve, else 900..1035 mV */
+	u32 cpu_vcore_active_min_mv;
+	u32 swreg0_boot_dac;
+	u32 swreg0_boot_mv;
 	bool cpu_therm_throttled;
 };
 
@@ -450,7 +501,7 @@ static const struct hwmon_chip_info bcm6856_hwmon_chip = {
 };
 
 #ifdef CONFIG_THERMAL
-static int bcm6856_cpu_apply_mdiv0_locked(struct bcm6856_sys_priv *priv, u32 mdiv0);
+static int bcm6856_cpu_set_freq_locked(struct bcm6856_sys_priv *priv, u32 mhz);
 
 static int bcm6856_thermal_get_temp(struct thermal_zone_device *tzd, int *temp)
 {
@@ -465,32 +516,44 @@ static int bcm6856_thermal_get_temp(struct thermal_zone_device *tzd, int *temp)
 	mc = bcm6856_pvt_convert(0, adc);
 	*temp = (int)mc;
 
-	/* Graceful glitch-free CPU Ch0 thermal protection before 105 C HOT */
-	if (priv->cpu_vco_khz >= 2900000U && priv->cpu_vco_khz <= 3100000U) {
+	/*
+	 * 3-stage thermal guard before 105 C HOT:
+	 *   >= 88 C while overclocked -> drop back to stock 1500 MHz + stock AVS
+	 *   >= 95 C                   -> throttle to 750 MHz
+	 *   >= 102 C                  -> throttle to 500 MHz
+	 *   <= 80 C                   -> restore user target
+	 */
+	if (priv->cpu_vco_khz >= 2900000U && priv->cpu_vco_khz <= 3400000U) {
 		mutex_lock(&priv->cpu_clk_lock);
-		if (mc >= CPU_THERM_THROTTLE_L2_MC && priv->cpu_active_mdiv0 < 6U) {
-			if (!bcm6856_cpu_apply_mdiv0_locked(priv, 6U)) {
+		if (mc >= CPU_THERM_THROTTLE_L2_MC && priv->cpu_active_mhz > 500U) {
+			if (!bcm6856_cpu_set_freq_locked(priv, 500U)) {
 				priv->cpu_therm_throttled = true;
 				dev_warn(priv->dev,
 					 "SoC DieTemp %ld.%01ld C >= 102 C: throttling CPU to 500 MHz (Runner 1400 MHz unaffected)\n",
 					 mc / 1000, abs(mc % 1000) / 100);
 			}
-		} else if (mc >= CPU_THERM_THROTTLE_L1_MC && priv->cpu_active_mdiv0 < 4U) {
-			if (!bcm6856_cpu_apply_mdiv0_locked(priv, 4U)) {
+		} else if (mc >= CPU_THERM_THROTTLE_L1_MC && priv->cpu_active_mhz > 750U) {
+			if (!bcm6856_cpu_set_freq_locked(priv, 750U)) {
 				priv->cpu_therm_throttled = true;
 				dev_warn(priv->dev,
 					 "SoC DieTemp %ld.%01ld C >= 95 C: throttling CPU to 750 MHz (Runner 1400 MHz unaffected)\n",
 					 mc / 1000, abs(mc % 1000) / 100);
 			}
+		} else if (mc >= CPU_THERM_THROTTLE_OC_MC && priv->cpu_active_mhz > 1500U) {
+			if (!bcm6856_cpu_set_freq_locked(priv, 1500U)) {
+				priv->cpu_therm_throttled = true;
+				dev_warn(priv->dev,
+					 "SoC DieTemp %ld.%01ld C >= 88 C: exiting overclock -> stock 1500 MHz + AVS\n",
+					 mc / 1000, abs(mc % 1000) / 100);
+			}
 		} else if (priv->cpu_therm_throttled && mc <= CPU_THERM_RELEASE_MC) {
-			u32 restore = priv->cpu_user_mdiv0 ? priv->cpu_user_mdiv0 : 2U;
+			u32 restore = priv->cpu_user_mhz ? priv->cpu_user_mhz : 1500U;
 
-			if (!bcm6856_cpu_apply_mdiv0_locked(priv, restore)) {
+			if (!bcm6856_cpu_set_freq_locked(priv, restore)) {
 				priv->cpu_therm_throttled = false;
 				dev_info(priv->dev,
-					 "SoC DieTemp %ld.%01ld C <= 85 C: restored CPU clock to %u MHz\n",
-					 mc / 1000, abs(mc % 1000) / 100,
-					 priv->cpu_vco_khz / (restore * 1000U));
+					 "SoC DieTemp %ld.%01ld C <= 80 C: restored CPU clock to %u MHz\n",
+					 mc / 1000, abs(mc % 1000) / 100, restore);
 			}
 		}
 		mutex_unlock(&priv->cpu_clk_lock);
@@ -1088,6 +1151,78 @@ static int bcm6856_ssbm_read(struct bcm6856_sys_priv *priv, u32 ps, u32 reg,
 	return 0;
 }
 
+static int bcm6856_ssbm_wait_idle(struct bcm6856_sys_priv *priv)
+{
+	int i;
+
+	for (i = 0; i < 1000; i++) {
+		if (!(readl_relaxed(priv->ssbm + SSBM_CTRL) & SWR_BUSY_BIT))
+			return 0;
+		udelay(1);
+	}
+	return -ETIMEDOUT;
+}
+
+/*
+ * Broadcom BCM6856 SWREG SSBM write with reg0 bit-1 latch strobe
+ * (matches Broadcom swrw() in pmc_drv.c / pmc_avs.c).
+ */
+static int bcm6856_ssbm_write_reg(struct bcm6856_sys_priv *priv, u32 ps,
+				  u32 reg, u16 val)
+{
+	u32 reg0 = val;
+	int ret;
+
+	if (!priv->ssbm || ps > 3U || reg > 31U)
+		return -EINVAL;
+
+	mutex_lock(&priv->ssbm_lock);
+	ret = bcm6856_ssbm_wait_idle(priv);
+	if (ret)
+		goto out;
+
+	writel_relaxed(SWR_EN, priv->ssbm + SSBM_CTRL);
+	if (reg != 0U) {
+		writel_relaxed(SWR_READ_CMD_P | SWR_SET_ADDR(ps, 0U),
+			       priv->ssbm + SSBM_CTRL);
+		ret = bcm6856_ssbm_wait_idle(priv);
+		if (ret)
+			goto out;
+		reg0 = readl_relaxed(priv->ssbm + SSBM_RD_DATA) & 0xffffU;
+	}
+
+	writel_relaxed(val, priv->ssbm + SSBM_WR_DATA);
+	writel_relaxed(SWR_WR_CMD_P | SWR_SET_ADDR(ps, reg),
+		       priv->ssbm + SSBM_CTRL);
+	ret = bcm6856_ssbm_wait_idle(priv);
+	if (ret)
+		goto out;
+
+	/* Toggle reg 0 bit 1 (0 -> 1 -> 0) to latch updated SWREG register */
+	writel_relaxed(reg0 & ~0x2U, priv->ssbm + SSBM_WR_DATA);
+	writel_relaxed(SWR_WR_CMD_P | SWR_SET_ADDR(ps, 0U),
+		       priv->ssbm + SSBM_CTRL);
+	ret = bcm6856_ssbm_wait_idle(priv);
+	if (ret)
+		goto out;
+
+	writel_relaxed(reg0 | 0x2U, priv->ssbm + SSBM_WR_DATA);
+	writel_relaxed(SWR_WR_CMD_P | SWR_SET_ADDR(ps, 0U),
+		       priv->ssbm + SSBM_CTRL);
+	ret = bcm6856_ssbm_wait_idle(priv);
+	if (ret)
+		goto out;
+
+	writel_relaxed(reg0 & ~0x2U, priv->ssbm + SSBM_WR_DATA);
+	writel_relaxed(SWR_WR_CMD_P | SWR_SET_ADDR(ps, 0U),
+		       priv->ssbm + SSBM_CTRL);
+	ret = bcm6856_ssbm_wait_idle(priv);
+
+out:
+	mutex_unlock(&priv->ssbm_lock);
+	return ret;
+}
+
 static u32 bcm6856_measure_cpu_khz(void)
 {
 	unsigned long flags;
@@ -1109,12 +1244,12 @@ static u32 bcm6856_measure_cpu_khz(void)
 	isb();
 
 	/*
-	 * Busy-poll CNTVCT_EL0 (50 MHz crystal) instead of udelay(): on ARM64
-	 * udelay() enters WFE sleep which clock-gates PMCCNTR_EL0.
+	 * Busy-poll CNTVCT_EL0 (50 MHz crystal) for 500 us instead of udelay():
+	 * on ARM64 udelay() enters WFE sleep which clock-gates PMCCNTR_EL0.
 	 */
 	asm volatile("mrs %0, cntvct_el0" : "=r"(t0));
 	asm volatile("mrs %0, pmccntr_el0" : "=r"(c0));
-	target = t0 + div64_u64(freq, 1000ULL);
+	target = t0 + div64_u64(freq, 2000ULL);
 	do {
 		asm volatile("mrs %0, cntvct_el0" : "=r"(t1));
 	} while (t1 < target);
@@ -1158,13 +1293,200 @@ static u32 bcm6856_biu_pll_calc_vco_khz(u32 decndiv, u32 decpdiv,
 			      (u64)dec_pdiv * (1ULL << 20));
 }
 
-static int bcm6856_biu_pll_read_state(u32 *vco_khz_out, u32 *mdiv0_out)
+static int bcm6856_pmc_dqm_cmd(struct bcm6856_sys_priv *priv, u8 cmd_id,
+			       u8 island, u32 w2, u32 w3,
+			       u32 *rsp_w2, u32 *rsp_w3)
 {
-	u32 ch01 = 0, decndiv = 0, decpdiv = 0;
-	u32 vco_khz, mdiv0;
+	u32 seq, word0, word1, rw0, rw2, rw3;
+	ktime_t deadline;
+
+	if (!priv->pmc_dqm || !priv->pmc_dqm_data)
+		return -ENODEV;
+
+	mutex_lock(&priv->pmc_dqm_lock);
+
+	/* Drain any stale reply words in DQM1 */
+	while (readl_relaxed(priv->pmc_dqm + PMC_DQM_NOT_EMPTY_STS) & PMC_DQM_RPL_STS) {
+		(void)readl_relaxed(priv->pmc_dqm_data + PMC_DQM_RPL_OFF + 0x00U);
+		(void)readl_relaxed(priv->pmc_dqm_data + PMC_DQM_RPL_OFF + 0x04U);
+		(void)readl_relaxed(priv->pmc_dqm_data + PMC_DQM_RPL_OFF + 0x08U);
+		(void)readl_relaxed(priv->pmc_dqm_data + PMC_DQM_RPL_OFF + 0x0cU);
+	}
+
+	seq = ++priv->pmc_msg_seq;
+	if (!seq)
+		seq = ++priv->pmc_msg_seq;
+
+	word0 = (u32)cmd_id | ((seq & 0xffU) << 16);
+	word1 = ((u32)(island & 0xfU)) << 26;
+
+	writel_relaxed(word0, priv->pmc_dqm_data + PMC_DQM_REQ_OFF + 0x00U);
+	writel_relaxed(word1, priv->pmc_dqm_data + PMC_DQM_REQ_OFF + 0x04U);
+	writel_relaxed(w2,    priv->pmc_dqm_data + PMC_DQM_REQ_OFF + 0x08U);
+	writel_relaxed(w3,    priv->pmc_dqm_data + PMC_DQM_REQ_OFF + 0x0cU);
+	wmb();
+
+	deadline = ktime_add_ms(ktime_get(), 400);
+	while (!(readl_relaxed(priv->pmc_dqm + PMC_DQM_NOT_EMPTY_STS) & PMC_DQM_RPL_STS)) {
+		if (ktime_after(ktime_get(), deadline)) {
+			mutex_unlock(&priv->pmc_dqm_lock);
+			return -ETIMEDOUT;
+		}
+		usleep_range(50, 150);
+	}
+
+	rw0 = readl_relaxed(priv->pmc_dqm_data + PMC_DQM_RPL_OFF + 0x00U);
+	(void)readl_relaxed(priv->pmc_dqm_data + PMC_DQM_RPL_OFF + 0x04U);
+	rw2 = readl_relaxed(priv->pmc_dqm_data + PMC_DQM_RPL_OFF + 0x08U);
+	rw3 = readl_relaxed(priv->pmc_dqm_data + PMC_DQM_RPL_OFF + 0x0cU);
+	mutex_unlock(&priv->pmc_dqm_lock);
+
+	if (((rw0 >> 16) & 0xffU) != (seq & 0xffU))
+		return -EPROTO;
+	if ((rw0 >> 8) & 0xffU)
+		return -EIO;
+
+	if (rsp_w2)
+		*rsp_w2 = rw2;
+	if (rsp_w3)
+		*rsp_w3 = rw3;
+	return 0;
+}
+
+static u32 bcm6856_auto_vcore_mv(struct bcm6856_sys_priv *priv, u32 mhz)
+{
+	u32 base = priv->swreg0_boot_mv ? priv->swreg0_boot_mv : 919U;
+
+	if (mhz <= 1500U)
+		return base;
+	if (mhz <= 1550U)
+		return max(base, 950U);
+	if (mhz <= 1600U)
+		return max(base, 975U);
+	return max(base, 1000U); /* 1625..1650 MHz */
+}
+
+static u32 bcm6856_mv_to_swreg0_dac(u32 mv)
+{
+	u32 dac;
+
+	if (mv <= 450U)
+		return SWREG0_DAC_MIN;
+	dac = (mv * 1000U - 450000U + 1562U) / 3125U;
+	if (dac < SWREG0_DAC_MIN)
+		dac = SWREG0_DAC_MIN;
+	if (dac > SWREG0_DAC_MAX)
+		dac = SWREG0_DAC_MAX;
+	return dac;
+}
+
+static int bcm6856_apply_vcore_locked(struct bcm6856_sys_priv *priv, u32 target_mhz)
+{
+	u32 base_mv, want_mv, margin_mv, w2, w3;
+	u32 r6 = 0, last_dac = 0, cur_dac = 0, uv;
+	int stable = 0, polls, ret;
+
+	lockdep_assert_held(&priv->cpu_clk_lock);
+
+	base_mv = priv->swreg0_boot_mv ? priv->swreg0_boot_mv : 919U;
+	want_mv = priv->cpu_vcore_user_mv ? priv->cpu_vcore_user_mv :
+		  bcm6856_auto_vcore_mv(priv, target_mhz);
+	if (want_mv > CPU_VCORE_MAX_MV)
+		want_mv = CPU_VCORE_MAX_MV;
+
+	if (!priv->pmc_dqm_ok) {
+		/* Fallback if Maestro DQM is offline: monotonic SSBM DAC ramp */
+		u32 target_dac = bcm6856_mv_to_swreg0_dac(want_mv);
+
+		if (!priv->ssbm)
+			return -ENODEV;
+		ret = bcm6856_ssbm_read(priv, 0, 6, &r6);
+		if (ret)
+			return ret;
+		cur_dac = (r6 >> 8) & 0xffU;
+		while (cur_dac != target_dac) {
+			u16 next_r6;
+
+			cur_dac = (cur_dac < target_dac) ? (cur_dac + 1U) : (cur_dac - 1U);
+			next_r6 = (u16)((r6 & 0x00ffU) | (cur_dac << 8));
+			ret = bcm6856_ssbm_write_reg(priv, 0, 6, next_r6);
+			if (ret)
+				return ret;
+			usleep_range(1800, 2500);
+		}
+		uv = 450000U + 3125U * cur_dac;
+		priv->cpu_vcore_active_min_mv = (uv + 500U) / 1000U;
+		return 0;
+	}
+
+	/*
+	 * Compute Maestro closed-loop AVS ROSC margin relative to stock boot
+	 * baseline (75 mV -> ~920 mV). Maestro owns SWREG 0 (1.0D) continuously,
+	 * so shifting margin_slow/margin_fast keeps hardware AVS closed-loop
+	 * tracking active at the requested voltage without fighting Maestro.
+	 */
+	if (want_mv >= base_mv)
+		margin_mv = CPU_AVS_STOCK_MARGIN_MV + (want_mv - base_mv);
+	else
+		margin_mv = (base_mv - want_mv < CPU_AVS_STOCK_MARGIN_MV) ?
+			    (CPU_AVS_STOCK_MARGIN_MV - (base_mv - want_mv)) :
+			    CPU_AVS_MIN_MARGIN_MV;
+	if (margin_mv < CPU_AVS_MIN_MARGIN_MV)
+		margin_mv = CPU_AVS_MIN_MARGIN_MV;
+	if (margin_mv > CPU_AVS_MAX_MARGIN_MV)
+		margin_mv = CPU_AVS_MAX_MARGIN_MV;
+
+	w2 = ((u32)CPU_VCORE_MAX_MV << 16) | margin_mv;
+	w3 = ((u32)want_mv << 16) | margin_mv;
+	ret = bcm6856_pmc_dqm_cmd(priv, PMC_CMD_CLOSE_AVS, 0, w2, w3, NULL, NULL);
+	if (ret) {
+		dev_warn(priv->dev,
+			 "PMC CloseAVS(margin=%u min=%u max=%u mV) failed: %d\n",
+			 margin_mv, want_mv, CPU_VCORE_MAX_MV, ret);
+		return ret;
+	}
+
+	/*
+	 * Wait for Maestro AVS convergence loop to settle before any upward
+	 * BIU_PLL frequency step (CloseAVS sweeps up from ~865 mV in ~200 ms).
+	 */
+	for (polls = 0; polls < 40; polls++) {
+		msleep(25);
+		if (bcm6856_ssbm_read(priv, 0, 6, &r6))
+			continue;
+		cur_dac = (r6 >> 8) & 0xffU;
+		if (polls >= 6 && cur_dac == last_dac) {
+			if (++stable >= 3)
+				break;
+		} else {
+			stable = 0;
+		}
+		last_dac = cur_dac;
+	}
+
+	uv = 450000U + 3125U * cur_dac;
+	priv->cpu_vcore_active_min_mv = (uv + 500U) / 1000U;
+	dev_info(priv->dev,
+		 "PMC CloseAVS converged (margin=%u mV, req=%u mV, cap=%u mV): SWREG0 1.0D dac=0x%02x (%u.%03u mV, %d ms)\n",
+		 margin_mv, want_mv, CPU_VCORE_MAX_MV, cur_dac,
+		 uv / 1000U, uv % 1000U, (polls + 1) * 25);
+	return 0;
+}
+
+static int bcm6856_biu_pll_read_state(u32 *vco_khz_out, u32 *mdiv0_out,
+				      u32 *ndiv_out)
+{
+	u32 ch01 = 0, ndiv = 0, pdiv = 0, decndiv = 0, decpdiv = 0;
+	u32 vco_khz, mdiv0, eff_ndiv, eff_pdiv;
 	int ret;
 
 	ret = bcm6856_xrdp_bpcm_read(PMB_ADDR_BIU_PLL, PLL_CLASSIC_CH01_CFG, &ch01);
+	if (ret)
+		return ret;
+	ret = bcm6856_xrdp_bpcm_read(PMB_ADDR_BIU_PLL, PLL_CLASSIC_NDIV, &ndiv);
+	if (ret)
+		return ret;
+	ret = bcm6856_xrdp_bpcm_read(PMB_ADDR_BIU_PLL, PLL_CLASSIC_PDIV, &pdiv);
 	if (ret)
 		return ret;
 	ret = bcm6856_xrdp_bpcm_read(PMB_ADDR_BIU_PLL, PLL_CLASSIC_DECNDIV, &decndiv);
@@ -1174,8 +1496,18 @@ static int bcm6856_biu_pll_read_state(u32 *vco_khz_out, u32 *mdiv0_out)
 	if (ret)
 		return ret;
 
-	vco_khz = bcm6856_biu_pll_calc_vco_khz(decndiv, decpdiv,
-					       NULL, NULL, NULL);
+	if ((ndiv & PLL_NDIV_OVERRIDE) || (pdiv & PLL_PDIV_OVERRIDE)) {
+		eff_ndiv = ndiv & 0x3ffU;
+		eff_pdiv = pdiv & 0x7U;
+		if (!eff_pdiv)
+			eff_pdiv = 1U;
+		vco_khz = (u32)div64_u64(50000ULL * eff_ndiv, eff_pdiv);
+	} else {
+		vco_khz = bcm6856_biu_pll_calc_vco_khz(decndiv, decpdiv,
+						       &eff_ndiv, NULL,
+						       &eff_pdiv);
+	}
+
 	mdiv0 = (ch01 & PLL_CH0_MDIV_OVERRIDE) ?
 		(ch01 & PLL_CH0_MDIV_MASK) : ((decpdiv >> 16) & 0xffU);
 	if (!mdiv0)
@@ -1185,14 +1517,13 @@ static int bcm6856_biu_pll_read_state(u32 *vco_khz_out, u32 *mdiv0_out)
 		*vco_khz_out = vco_khz;
 	if (mdiv0_out)
 		*mdiv0_out = mdiv0;
+	if (ndiv_out)
+		*ndiv_out = eff_ndiv;
 	return 0;
 }
 
 /*
  * Glitch-free Ch0 divider scaling on BIU_PLL (PMB 0x0026 Classic word 0x0b).
- * Keeps VCO=3000 MHz locked and Ch2 (CCI-400/BIU 750 MHz) + RDPPLL (1400 MHz)
- * completely untouched. Strictly allowlists mdiv0 in {2, 3, 4, 6} ->
- * {1500, 1000, 750, 500} MHz.
  */
 static int bcm6856_cpu_apply_mdiv0_locked(struct bcm6856_sys_priv *priv, u32 mdiv0)
 {
@@ -1229,23 +1560,194 @@ static int bcm6856_cpu_apply_mdiv0_locked(struct bcm6856_sys_priv *priv, u32 mdi
 
 out:
 	mutex_unlock(&priv->bpcm_lock);
-	if (!ret)
-		priv->cpu_measured_khz = bcm6856_measure_cpu_khz();
 	return ret;
+}
+
+struct biu_ndiv_sm_ctx {
+	u32 prev_ndiv;
+	u32 next_ndiv;
+};
+
+static int bcm6856_biu_pll_step_ndiv_sm(void *arg)
+{
+	struct biu_ndiv_sm_ctx *ctx = arg;
+	u32 stat = 0, ndiv_val, pdiv_val;
+	int i, ret;
+
+	/*
+	 * Smooth +/-1 ndiv_int (+/-50 MHz VCO, +/-25 MHz CPU = +/-1.6%) slew
+	 * on 28nm Classic BIU_PLL inside stop_machine().
+	 * On Broadcom 28nm Classic PLL (clk_rst.c / pmc_dsl.c), BIT(31) must
+	 * be asserted on BOTH word 7 (ndiv) and word 8 (pdiv) to override
+	 * the hardware strap decndiv/decpdiv values.
+	 */
+	ndiv_val = (ctx->next_ndiv == CPU_STOCK_NDIV_INT) ?
+		   (ctx->next_ndiv & 0x3ffU) :
+		   ((ctx->next_ndiv & 0x3ffU) | PLL_NDIV_OVERRIDE);
+	pdiv_val = (ctx->next_ndiv == CPU_STOCK_NDIV_INT) ?
+		   1U : (1U | PLL_PDIV_OVERRIDE);
+
+	ret = bcm6856_xrdp_bpcm_write(PMB_ADDR_BIU_PLL, PLL_CLASSIC_NDIV,
+				      ndiv_val);
+	if (!ret)
+		ret = bcm6856_xrdp_bpcm_write(PMB_ADDR_BIU_PLL, PLL_CLASSIC_PDIV,
+					      pdiv_val);
+	if (ret)
+		goto rollback;
+
+	udelay(15);
+	for (i = 0; i < 400; i++) {
+		if (!bcm6856_xrdp_bpcm_read(PMB_ADDR_BIU_PLL, PLL_CLASSIC_STAT, &stat) &&
+		    (stat & PLL_STAT_LOCK))
+			return 0;
+		udelay(5);
+	}
+	ret = -ETIMEDOUT;
+
+rollback:
+	(void)bcm6856_xrdp_bpcm_write(PMB_ADDR_BIU_PLL, PLL_CLASSIC_NDIV,
+				      ctx->prev_ndiv == CPU_STOCK_NDIV_INT ?
+				      (ctx->prev_ndiv & 0x3ffU) :
+				      ((ctx->prev_ndiv & 0x3ffU) | PLL_NDIV_OVERRIDE));
+	(void)bcm6856_xrdp_bpcm_write(PMB_ADDR_BIU_PLL, PLL_CLASSIC_PDIV,
+				      ctx->prev_ndiv == CPU_STOCK_NDIV_INT ?
+				      1U : (1U | PLL_PDIV_OVERRIDE));
+	udelay(20);
+	return ret;
+}
+
+static int bcm6856_cpu_step_ndiv_locked(struct bcm6856_sys_priv *priv,
+					u32 target_ndiv)
+{
+	u32 cur_ndiv;
+	int ret = 0;
+
+	lockdep_assert_held(&priv->cpu_clk_lock);
+
+	if (target_ndiv < CPU_STOCK_NDIV_INT || target_ndiv > CPU_OC_MAX_NDIV_INT)
+		return -EINVAL;
+
+	cur_ndiv = priv->cpu_active_ndiv ? priv->cpu_active_ndiv : CPU_STOCK_NDIV_INT;
+	while (cur_ndiv != target_ndiv) {
+		struct biu_ndiv_sm_ctx ctx = {
+			.prev_ndiv = cur_ndiv,
+			.next_ndiv = (cur_ndiv < target_ndiv) ? (cur_ndiv + 1U) : (cur_ndiv - 1U),
+		};
+
+		mutex_lock(&priv->bpcm_lock);
+		ret = stop_machine(bcm6856_biu_pll_step_ndiv_sm, &ctx, NULL);
+		mutex_unlock(&priv->bpcm_lock);
+		if (ret)
+			return ret;
+
+		cur_ndiv = ctx.next_ndiv;
+		priv->cpu_active_ndiv = cur_ndiv;
+		priv->cpu_vco_khz = cur_ndiv * 50000U;
+		usleep_range(1000, 1500);
+	}
+
+	return 0;
+}
+
+static int bcm6856_cpu_mhz_to_pll(u32 mhz, u32 *ndiv_out, u32 *mdiv0_out)
+{
+	switch (mhz) {
+	case 500:  *ndiv_out = 60U; *mdiv0_out = 6U; return 0;
+	case 750:  *ndiv_out = 60U; *mdiv0_out = 4U; return 0;
+	case 1000: *ndiv_out = 60U; *mdiv0_out = 3U; return 0;
+	case 1500: *ndiv_out = 60U; *mdiv0_out = 2U; return 0;
+	case 1525: *ndiv_out = 61U; *mdiv0_out = 2U; return 0;
+	case 1550: *ndiv_out = 62U; *mdiv0_out = 2U; return 0;
+	case 1575: *ndiv_out = 63U; *mdiv0_out = 2U; return 0;
+	case 1600: *ndiv_out = 64U; *mdiv0_out = 2U; return 0;
+	case 1625: *ndiv_out = 65U; *mdiv0_out = 2U; return 0;
+	case 1650: *ndiv_out = 66U; *mdiv0_out = 2U; return 0;
+	default:   return -EINVAL;
+	}
+}
+
+static int bcm6856_cpu_set_freq_locked(struct bcm6856_sys_priv *priv, u32 mhz)
+{
+	u32 target_ndiv = 60U, target_mdiv0 = 2U;
+	u32 cur_mhz = priv->cpu_active_mhz ? priv->cpu_active_mhz : 1500U;
+	int ret;
+
+	lockdep_assert_held(&priv->cpu_clk_lock);
+
+	if (mhz > CPU_OC_MAX_MHZ)
+		return -EINVAL;
+	ret = bcm6856_cpu_mhz_to_pll(mhz, &target_ndiv, &target_mdiv0);
+	if (ret)
+		return ret;
+
+	if (mhz > cur_mhz) {
+		/*
+		 * Raising clock: if already overclocked, briefly park BIU_PLL at
+		 * stock 1500 MHz while Maestro CloseAVS runs its sweep so Vcore
+		 * never dips under an overclocked core, then step VCO smoothly UP.
+		 */
+		if (priv->cpu_active_ndiv > CPU_STOCK_NDIV_INT) {
+			ret = bcm6856_cpu_step_ndiv_locked(priv, CPU_STOCK_NDIV_INT);
+			if (ret)
+				return ret;
+		}
+		ret = bcm6856_apply_vcore_locked(priv, mhz);
+		if (ret && mhz > 1500U)
+			return ret;
+		if (priv->cpu_active_mdiv0 != target_mdiv0) {
+			ret = bcm6856_cpu_apply_mdiv0_locked(priv, target_mdiv0);
+			if (ret)
+				return ret;
+		}
+		if (priv->cpu_active_ndiv != target_ndiv) {
+			ret = bcm6856_cpu_step_ndiv_locked(priv, target_ndiv);
+			if (ret)
+				return ret;
+		}
+	} else {
+		/* Lowering clock: step VCO DOWN FIRST, then adjust mdiv0, then relax Vcore */
+		if (priv->cpu_active_ndiv > CPU_STOCK_NDIV_INT &&
+		    target_ndiv > CPU_STOCK_NDIV_INT) {
+			/* Re-running CloseAVS while lowering between OC points: park at 1500 first */
+			ret = bcm6856_cpu_step_ndiv_locked(priv, CPU_STOCK_NDIV_INT);
+			if (ret)
+				return ret;
+			(void)bcm6856_apply_vcore_locked(priv, mhz);
+			ret = bcm6856_cpu_step_ndiv_locked(priv, target_ndiv);
+			if (ret)
+				return ret;
+		} else {
+			if (priv->cpu_active_ndiv != target_ndiv) {
+				ret = bcm6856_cpu_step_ndiv_locked(priv, target_ndiv);
+				if (ret)
+					return ret;
+			}
+			if (priv->cpu_active_mdiv0 != target_mdiv0) {
+				ret = bcm6856_cpu_apply_mdiv0_locked(priv, target_mdiv0);
+				if (ret)
+					return ret;
+			}
+			(void)bcm6856_apply_vcore_locked(priv, mhz);
+		}
+	}
+
+	priv->cpu_active_mhz = mhz;
+	priv->cpu_measured_khz = bcm6856_measure_cpu_khz();
+	return 0;
 }
 
 static ssize_t cpu_freq_mhz_show(struct kobject *kobj,
 				 struct kobj_attribute *attr, char *buf)
 {
 	struct bcm6856_sys_priv *priv = g_sys_priv;
-	u32 vco_khz = 0, mdiv0 = 0;
+	u32 vco_khz = 0, mdiv0 = 0, ndiv = 0;
 	int ret;
 
 	if (!priv)
 		return -ENODEV;
 
 	mutex_lock(&priv->cpu_clk_lock);
-	ret = bcm6856_biu_pll_read_state(&vco_khz, &mdiv0);
+	ret = bcm6856_biu_pll_read_state(&vco_khz, &mdiv0, &ndiv);
 	mutex_unlock(&priv->cpu_clk_lock);
 	if (ret)
 		return ret;
@@ -1258,56 +1760,96 @@ static ssize_t cpu_freq_mhz_store(struct kobject *kobj,
 				  const char *buf, size_t count)
 {
 	struct bcm6856_sys_priv *priv = g_sys_priv;
-	u32 mhz, mdiv0;
+	u32 mhz, target_ndiv = 0, target_mdiv0 = 0;
 	int ret;
 
 	if (!priv)
 		return -ENODEV;
-	if (priv->cpu_vco_khz < 2900000U || priv->cpu_vco_khz > 3100000U)
+	if (priv->cpu_vco_khz < 2900000U || priv->cpu_vco_khz > 3400000U)
 		return -EOPNOTSUPP;
 
 	ret = kstrtou32(buf, 10, &mhz);
 	if (ret)
 		return ret;
 
-	switch (mhz) {
-	case 1500:
-		mdiv0 = 2U;
-		break;
-	case 1000:
-		mdiv0 = 3U;
-		break;
-	case 750:
-		mdiv0 = 4U;
-		break;
-	case 500:
-		mdiv0 = 6U;
-		break;
-	default:
+	if (mhz > CPU_OC_MAX_MHZ ||
+	    bcm6856_cpu_mhz_to_pll(mhz, &target_ndiv, &target_mdiv0))
 		return -EINVAL;
-	}
 
 	mutex_lock(&priv->cpu_clk_lock);
-	priv->cpu_user_mdiv0 = mdiv0;
-	if (priv->cpu_therm_throttled && mdiv0 < priv->cpu_active_mdiv0) {
+	priv->cpu_user_mhz = mhz;
+	priv->cpu_user_mdiv0 = target_mdiv0;
+	if (priv->cpu_therm_throttled && mhz > priv->cpu_active_mhz) {
 		mutex_unlock(&priv->cpu_clk_lock);
 		dev_warn(priv->dev,
-			 "CPU thermally throttled; target %u MHz queued until DieTemp <= 85 C\n",
+			 "CPU thermally throttled; target %u MHz queued until DieTemp <= 80 C\n",
 			 mhz);
 		return -EBUSY;
 	}
 
-	ret = bcm6856_cpu_apply_mdiv0_locked(priv, mdiv0);
+	ret = bcm6856_cpu_set_freq_locked(priv, mhz);
 	mutex_unlock(&priv->cpu_clk_lock);
 	if (ret)
 		return ret;
 
 	dev_info(priv->dev,
-		 "CPU clock set to %u MHz (BIU_PLL Ch0 mdiv0=%u, VCO=%u MHz locked, Ch2=750 MHz untouched)\n",
-		 mhz, mdiv0, priv->cpu_vco_khz / 1000U);
+		 "CPU clock set to %u MHz (ndiv=%u VCO=%u MHz mdiv0=%u measured=%u kHz)\n",
+		 mhz, priv->cpu_active_ndiv, priv->cpu_vco_khz / 1000U,
+		 priv->cpu_active_mdiv0, priv->cpu_measured_khz);
 	return count;
 }
 static struct kobj_attribute attr_cpu_freq_mhz = __ATTR_RW(cpu_freq_mhz);
+
+static ssize_t cpu_vcore_mv_show(struct kobject *kobj,
+				 struct kobj_attribute *attr, char *buf)
+{
+	struct bcm6856_sys_priv *priv = g_sys_priv;
+	u32 mv;
+
+	if (!priv)
+		return -ENODEV;
+
+	mutex_lock(&priv->cpu_clk_lock);
+	mv = priv->cpu_vcore_user_mv;
+	mutex_unlock(&priv->cpu_clk_lock);
+	return sysfs_emit(buf, "%u\n", mv);
+}
+
+static ssize_t cpu_vcore_mv_store(struct kobject *kobj,
+				  struct kobj_attribute *attr,
+				  const char *buf, size_t count)
+{
+	struct bcm6856_sys_priv *priv = g_sys_priv;
+	u32 mv;
+	int ret;
+
+	if (!priv)
+		return -ENODEV;
+	if (!priv->ssbm)
+		return -EOPNOTSUPP;
+
+	ret = kstrtou32(buf, 10, &mv);
+	if (ret)
+		return ret;
+	if (mv != 0U && (mv < CPU_VCORE_MANUAL_MIN_MV || mv > CPU_VCORE_MAX_MV))
+		return -EINVAL;
+
+	mutex_lock(&priv->cpu_clk_lock);
+	priv->cpu_vcore_user_mv = mv;
+	{
+		u32 saved_ndiv = priv->cpu_active_ndiv;
+
+		if (priv->pmc_dqm_ok && saved_ndiv > CPU_STOCK_NDIV_INT)
+			(void)bcm6856_cpu_step_ndiv_locked(priv, CPU_STOCK_NDIV_INT);
+		ret = bcm6856_apply_vcore_locked(priv,
+						 priv->cpu_active_mhz ? priv->cpu_active_mhz : 1500U);
+		if (priv->pmc_dqm_ok && saved_ndiv > CPU_STOCK_NDIV_INT)
+			(void)bcm6856_cpu_step_ndiv_locked(priv, saved_ndiv);
+	}
+	mutex_unlock(&priv->cpu_clk_lock);
+	return ret ? ret : count;
+}
+static struct kobj_attribute attr_cpu_vcore_mv = __ATTR_RW(cpu_vcore_mv);
 
 static ssize_t cpu_clk_status_show(struct kobject *kobj,
 				   struct kobj_attribute *attr, char *buf)
@@ -1321,17 +1863,27 @@ static ssize_t cpu_clk_status_show(struct kobject *kobj,
 	u32 dec_pdiv = 1, dec_ndiv_int = 0, dec_ndiv_frac = 0, vco_khz = 0;
 	u32 mdiv[6];
 	bool ch_en[6];
-	u32 meas_khz, user_mdiv0, active_mdiv0;
+	u32 meas_khz, user_mdiv0, active_mdiv0, user_mhz, active_mhz;
+	u32 vcore_user_mv, vcore_min_mv, boot_mv;
 	bool therm_throttled;
 	int len = 0, i, ps;
 
 	if (!priv)
 		return -ENODEV;
 
+	meas_khz = bcm6856_measure_cpu_khz();
 	mutex_lock(&priv->cpu_clk_lock);
-	meas_khz = priv->cpu_measured_khz;
+	if (meas_khz)
+		priv->cpu_measured_khz = meas_khz;
+	else
+		meas_khz = priv->cpu_measured_khz;
 	user_mdiv0 = priv->cpu_user_mdiv0;
 	active_mdiv0 = priv->cpu_active_mdiv0;
+	user_mhz = priv->cpu_user_mhz;
+	active_mhz = priv->cpu_active_mhz;
+	vcore_user_mv = priv->cpu_vcore_user_mv;
+	vcore_min_mv = priv->cpu_vcore_active_min_mv;
+	boot_mv = priv->swreg0_boot_mv;
 	therm_throttled = priv->cpu_therm_throttled;
 	mutex_unlock(&priv->cpu_clk_lock);
 
@@ -1359,10 +1911,17 @@ static ssize_t cpu_clk_status_show(struct kobject *kobj,
 		bcm6856_xrdp_bpcm_read(PMB_ADDR_BIU_PLL, PLL_CLASSIC_DECPDIV, &decpdiv);
 		bcm6856_xrdp_bpcm_read(PMB_ADDR_BIU_PLL, PLL_CLASSIC_DECCH25, &decch25);
 
-		vco_khz = bcm6856_biu_pll_calc_vco_khz(decndiv, decpdiv,
-						       &dec_ndiv_int,
-						       &dec_ndiv_frac,
-						       &dec_pdiv);
+		if ((ndiv & PLL_NDIV_OVERRIDE) || (pdiv & PLL_PDIV_OVERRIDE)) {
+			dec_ndiv_int = ndiv & 0x3ffU;
+			dec_ndiv_frac = (ndiv >> 10) & 0xfffffU;
+			dec_pdiv = (pdiv & 0x7U) ? (pdiv & 0x7U) : 1U;
+			vco_khz = (u32)div64_u64(50000ULL * dec_ndiv_int, dec_pdiv);
+		} else {
+			vco_khz = bcm6856_biu_pll_calc_vco_khz(decndiv, decpdiv,
+							       &dec_ndiv_int,
+							       &dec_ndiv_frac,
+							       &dec_pdiv);
+		}
 
 		mdiv[0] = (ch01 & PLL_CH0_MDIV_OVERRIDE) ?
 			  (ch01 & PLL_CH0_MDIV_MASK) : ((decpdiv >> 16) & 0xffU);
@@ -1461,9 +2020,19 @@ static ssize_t cpu_clk_status_show(struct kobject *kobj,
 	}
 
 	len += sysfs_emit_at(buf, len,
-			     "cpu_freq_ctrl user_mdiv0=%u active_mdiv0=%u therm_throttled=%d avail_mhz=1500,1000,750,500\n",
-			     user_mdiv0, active_mdiv0,
-			     therm_throttled ? 1 : 0);
+			     "pmc_dqm ok=%d rev=%u.%u tracktemp=%d\n",
+			     priv->pmc_dqm_ok ? 1 : 0,
+			     priv->pmc_rev_version, priv->pmc_rev_change,
+			     priv->pmc_tracktemp ? 1 : 0);
+
+	len += sysfs_emit_at(buf, len,
+			     "vcore_ctrl user_mv=%u active_min_mv=%u boot_mv=%u max_mv=%u\n",
+			     vcore_user_mv, vcore_min_mv, boot_mv, CPU_VCORE_MAX_MV);
+
+	len += sysfs_emit_at(buf, len,
+			     "cpu_freq_ctrl user_mhz=%u active_mhz=%u user_mdiv0=%u active_mdiv0=%u therm_throttled=%d oc_max_mhz=%u avail_mhz=1650,1625,1600,1575,1550,1525,1500,1000,750,500\n",
+			     user_mhz, active_mhz, user_mdiv0, active_mdiv0,
+			     therm_throttled ? 1 : 0, CPU_OC_MAX_MHZ);
 
 	return len;
 }
@@ -1480,6 +2049,7 @@ static struct attribute *bcm6856_sys_attrs[] = {
 	&attr_hw_lan_leds.attr,
 	&attr_cpu_clk_status.attr,
 	&attr_cpu_freq_mhz.attr,
+	&attr_cpu_vcore_mv.attr,
 	NULL,
 };
 
@@ -1506,6 +2076,7 @@ static int bcm6856_sys_probe(struct platform_device *pdev)
 	mutex_init(&priv->pvt_lock);
 	mutex_init(&priv->bpcm_lock);
 	mutex_init(&priv->ssbm_lock);
+	mutex_init(&priv->pmc_dqm_lock);
 	mutex_init(&priv->cpu_clk_lock);
 	atomic_set(&priv->dg_count, 0);
 	INIT_WORK(&priv->dg_work, bcm6856_dying_gasp_work);
@@ -1525,15 +2096,60 @@ static int bcm6856_sys_probe(struct platform_device *pdev)
 	priv->ssbm = devm_ioremap(&pdev->dev, PHYS_PROCMON_SSBM, SIZE_PROCMON_SSBM);
 	priv->pmc_maestro = devm_ioremap(&pdev->dev, PHYS_PMC_MAESTRO, SIZE_PMC_MAESTRO);
 	priv->pmc_ctrl = devm_ioremap(&pdev->dev, PHYS_PMC_CTRL, SIZE_PMC_CTRL);
+	priv->pmc_dqm = devm_ioremap(&pdev->dev, PHYS_PMC_DQM, SIZE_PMC_DQM);
+	priv->pmc_dqm_data = devm_ioremap(&pdev->dev, PHYS_PMC_DQM_DATA, SIZE_PMC_DQM_DATA);
 
 	priv->cpu_measured_khz = bcm6856_measure_cpu_khz();
-	if (!bcm6856_biu_pll_read_state(&priv->cpu_vco_khz, &priv->cpu_active_mdiv0)) {
+	if (priv->ssbm) {
+		u32 r6 = 0;
+
+		if (!bcm6856_ssbm_read(priv, 0, 6, &r6)) {
+			u32 dac = (r6 >> 8) & 0xffU;
+			u32 uv = 450000U + 3125U * dac;
+
+			if (dac >= SWREG0_DAC_MIN && dac <= SWREG0_DAC_MAX) {
+				priv->swreg0_boot_dac = dac;
+				priv->swreg0_boot_mv = (uv + 500U) / 1000U;
+			}
+		}
+	}
+	if (!priv->swreg0_boot_dac) {
+		priv->swreg0_boot_dac = 150U;
+		priv->swreg0_boot_mv = 919U;
+	}
+	priv->cpu_vcore_active_min_mv = priv->swreg0_boot_mv;
+	if (!bcm6856_biu_pll_read_state(&priv->cpu_vco_khz,
+					&priv->cpu_active_mdiv0,
+					&priv->cpu_active_ndiv)) {
 		priv->cpu_user_mdiv0 = priv->cpu_active_mdiv0;
+		priv->cpu_active_mhz = priv->cpu_vco_khz / (priv->cpu_active_mdiv0 * 1000U);
+		priv->cpu_user_mhz = priv->cpu_active_mhz;
 		dev_info(&pdev->dev,
-			 "BIU_PLL online: VCO=%u MHz Ch0=%u MHz (mdiv0=%u, measured=%u kHz)\n",
-			 priv->cpu_vco_khz / 1000U,
-			 priv->cpu_vco_khz / (priv->cpu_active_mdiv0 * 1000U),
-			 priv->cpu_active_mdiv0, priv->cpu_measured_khz);
+			 "BIU_PLL online: VCO=%u MHz ndiv=%u Ch0=%u MHz (mdiv0=%u, measured=%u kHz, oc_cap=%u MHz)\n",
+			 priv->cpu_vco_khz / 1000U, priv->cpu_active_ndiv,
+			 priv->cpu_active_mhz, priv->cpu_active_mdiv0,
+			 priv->cpu_measured_khz, CPU_OC_MAX_MHZ);
+	}
+
+	/* Probe live Maestro PMC v3.1 DQM health (read-only GetRevision & GetTrackTemp) */
+	if (priv->pmc_maestro && priv->pmc_ctrl &&
+	    (readl_relaxed(priv->pmc_maestro + PMC_MAESTRO_CORE_EN) & BIT(0)) &&
+	    ((readl_relaxed(priv->pmc_ctrl + PMC_HOST_MBOX_IN) & 7U) == 6U)) {
+		u32 chg = 0, rev = 0, tt = 0;
+
+		if (!bcm6856_pmc_dqm_cmd(priv, PMC_CMD_REVISION, 0, 0, 0, &chg, &rev)) {
+			priv->pmc_dqm_ok = true;
+			priv->pmc_rev_change = chg;
+			priv->pmc_rev_version = rev;
+			if (!bcm6856_pmc_dqm_cmd(priv, PMC_CMD_GET_TRACKTEMP, 0, 0, 0, &tt, NULL))
+				priv->pmc_tracktemp = !!tt;
+			dev_info(&pdev->dev,
+				 "PMC v3.1 DQM online: rev=%u.%u tracktemp=%d\n",
+				 rev, chg, priv->pmc_tracktemp ? 1 : 0);
+		} else {
+			dev_warn(&pdev->dev,
+				 "PMC v3.1 DQM probe timed out (keeping AVS telemetry read-only)\n");
+		}
 	}
 
 	if (!priv->pmb || !priv->top_misc) {

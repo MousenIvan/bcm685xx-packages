@@ -239,9 +239,15 @@ return view.extend({
 				rui.kvList([
 					[_('Maestro PMC v3.1 Closed-Loop AVS'), rui.pill(ck.maestro_alive ? _('Active (Main Loop · State 6)') : _('Inactive (State %d)').format(ck.maestro_state || 0), ck.maestro_alive ? 'ok' : 'warn')],
 					[_('On-Chip SWREG 0 (1.0D Vcore)'), E('span', { 'class': 'rnr-mono' }, ['DAC %s (%s) · %s'.format(dacHex, dacMv, _('AVS Auto-Undervolted'))])],
-					[_('Auto Thermal Throttle Guard'), rui.pill(ck.therm_throttled ? _('Throttled Active') : _('Armed (95°C -> 750 · 102°C -> 500 MHz)'), ck.therm_throttled ? 'warn' : 'ok')]
+					[_('Auto Thermal Throttle Guard'), rui.pill(ck.therm_throttled ? _('Throttled Active') : _('Armed (88°C OC Exit · 95°C -> 750 · 102°C -> 500 MHz)'), ck.therm_throttled ? 'warn' : 'ok')]
 				])
 			]);
+
+			var ocLinkBtn = E('a', {
+				'class': 'rnr-btn rnr-btn-sm',
+				href: L.url('admin/system/bcm685xx_oc'),
+				style: 'text-decoration:none'
+			}, [rui.icon('zap', 13), document.createTextNode(_('CPU Overclocking (Up to 1650 MHz)'))]);
 
 			dom.content(clkSlot, rui.card(_('Brahma-B53 CPU Clock Scaling & PMC v3.1 AVS'), [
 				detailGrid,
@@ -252,7 +258,8 @@ return view.extend({
 			], {
 				compact: true,
 				icon: 'cpu',
-				badge: rui.pill(ck.therm_throttled ? _('Thermal Throttled · %d MHz').format(activeMhz) : _('BIU_PLL 0x0026 · %d MHz').format(activeMhz), ck.therm_throttled ? 'warn' : 'ok'),
+				badge: rui.pill(ck.therm_throttled ? _('Thermal Throttled · %d MHz').format(activeMhz) : _('BIU_PLL 0x0026 · %d MHz').format(activeMhz), ck.therm_throttled ? 'warn' : (activeMhz > 1500 ? 'accent' : 'ok')),
+				actions: [ocLinkBtn],
 				subtitle: _('Real-time ARMv8 PMUv3 clock verification, glitch-free Ch0 divider switching, and on-chip 1.0D SWREG AVS telemetry')
 			}));
 		}

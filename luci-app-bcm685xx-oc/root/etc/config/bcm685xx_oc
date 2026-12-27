@@ -1,0 +1,5 @@
+config oc 'global'
+	option persist '0'
+	option cpu_freq_mhz '1500'
+	option vcore_mv '0'
+	option wdt_guard '1'

@@ -1,0 +1,387 @@
+#!/usr/bin/ucode
+// SPDX-License-Identifier: GPL-2.0-or-later
+// rpcd ucode backend for luci-app-bcm685xx-oc (Broadcom BCM685xx CPU Overclocking & AVS).
+
+'use strict';
+
+import * as fs from 'fs';
+import * as uci from 'uci';
+
+const SYS_DIR = '/sys/kernel/bcm6856_sys';
+const TRIP_FILE = '/var/run/bcm685xx-oc-wdt-trip';
+const ALLOWED_MHZ = [ 1650, 1625, 1600, 1575, 1550, 1525, 1500, 1000, 750, 500 ];
+const OC_MAX_MHZ = 1650;
+const VCORE_MIN_MV = 900;
+const VCORE_MAX_MV = 1035;
+
+/* Exact SHA-256 of 48 MiB (768 x 64 KiB) of zero bytes. */
+const ZERO_48M_SHA256 = '152ba99dbaf6c7dde5955a8484835194ed4fc0f20a0ea774667f148a25cb03c4';
+
+function read_str(path) {
+	let data = fs.readfile(path);
+	return data != null ? trim(data) : null;
+}
+
+function write_str(path, val) {
+	let f = fs.open(path, 'w');
+	if (!f)
+		return false;
+	let n = f.write('' + val);
+	f.close();
+	return n != null && n >= 0;
+}
+
+function parse_pvt() {
+	let raw = read_str(SYS_DIR + '/pvt_status');
+	let out = {
+		die_temp_c: null,
+		die_adc: null,
+		vin_mv: null,
+		rails: []
+	};
+	if (!raw)
+		return out;
+
+	for (let line in split(raw, '\n')) {
+		let m = match(line, /^DieTemp:\s+(-?[0-9]+\.[0-9]+)\s+C\s+\(adc=([0-9]+)\)/);
+		if (m) {
+			out.die_temp_c = +m[1];
+			out.die_adc = int(m[2]);
+			continue;
+		}
+		let r = match(line, /^([A-Za-z0-9._]+)\s+([0-9]+)\s+mV\s+\(adc=([0-9]+)\)/);
+		if (r) {
+			let mv = int(r[2]);
+			let adc = int(r[3]);
+			if (r[1] == 'VIN')
+				out.vin_mv = mv;
+			if (adc >= 32) {
+				push(out.rails, {
+					name: r[1],
+					mv,
+					adc
+				});
+			}
+		}
+	}
+	return out;
+}
+
+function parse_reset_reason() {
+	let raw = read_str(SYS_DIR + '/reset_reason') || '';
+	let m = match(raw, /cause=([A-Z0-9_]+)/);
+	return {
+		cause: m ? m[1] : 'UNKNOWN',
+		raw
+	};
+}
+
+function parse_cpu_clk() {
+	let raw = read_str(SYS_DIR + '/cpu_clk_status');
+	if (!raw)
+		return { available: false };
+
+	let out = {
+		available: true,
+		measured_khz: null,
+		vco_khz: null,
+		ndiv_int: null,
+		pdiv: 1,
+		ndiv_hex: null,
+		pdiv_hex: null,
+		resets_hex: null,
+		stat_hex: null,
+		lock: false,
+		ch0_mdiv: null,
+		ch0_khz: null,
+		ch2_mdiv: null,
+		ch2_khz: null,
+		maestro_alive: false,
+		maestro_state: 0,
+		pmc_dqm_ok: false,
+		pmc_rev: '',
+		pmc_tracktemp: false,
+		swreg_dac: null,
+		swreg_dac_hex: null,
+		swreg_mv: null,
+		swregs: [],
+		vcore_user_mv: 0,
+		vcore_active_min_mv: null,
+		vcore_boot_mv: null,
+		vcore_max_mv: VCORE_MAX_MV,
+		user_mhz: 1500,
+		active_mhz: 1500,
+		therm_throttled: false,
+		oc_max_mhz: OC_MAX_MHZ,
+		avail_mhz: ALLOWED_MHZ
+	};
+
+	for (let line in split(raw, '\n')) {
+		let m;
+		if ((m = match(line, /^measured_cpu_khz=([0-9]+)/))) {
+			out.measured_khz = int(m[1]);
+		} else if ((m = match(line, /^biu_pll id=.*resets=(0x[0-9a-fA-F]+)\s+stat=(0x[0-9a-fA-F]+)\s+lock=([01])/))) {
+			out.resets_hex = m[1];
+			out.stat_hex = m[2];
+			out.lock = (m[3] == '1');
+		} else if ((m = match(line, /^biu_pll ndiv=(0x[0-9a-fA-F]+)\s+pdiv=(0x[0-9a-fA-F]+)/))) {
+			out.ndiv_hex = m[1];
+			out.pdiv_hex = m[2];
+		} else if ((m = match(line, /^biu_pll vco_khz=([0-9]+)\s+\(ndiv_int=([0-9]+)\s+frac=[0-9]+\s+pdiv=([0-9]+)\)/))) {
+			out.vco_khz = int(m[1]);
+			out.ndiv_int = int(m[2]);
+			out.pdiv = int(m[3]);
+		} else if ((m = match(line, /^biu_pll_ch0 en=[01] mdiv=([0-9]+) freq_khz=([0-9]+)/))) {
+			out.ch0_mdiv = int(m[1]);
+			out.ch0_khz = int(m[2]);
+		} else if ((m = match(line, /^biu_pll_ch2 en=[01] mdiv=([0-9]+) freq_khz=([0-9]+)/))) {
+			out.ch2_mdiv = int(m[1]);
+			out.ch2_khz = int(m[2]);
+		} else if ((m = match(line, /^pmc_maestro core_en=(0x[0-9a-fA-F]+).*state=([0-9]+)/))) {
+			out.maestro_alive = (m[1] != '0x00000000' && int(m[2]) == 6);
+			out.maestro_state = int(m[2]);
+		} else if ((m = match(line, /^pmc_dqm ok=([01]) rev=([0-9.]+) tracktemp=([01])/))) {
+			out.pmc_dqm_ok = (m[1] == '1');
+			out.pmc_rev = m[2];
+			out.pmc_tracktemp = (m[3] == '1');
+		} else if ((m = match(line, /^swreg([0-3])_([A-Za-z0-9.]+)\s+r0=(0x[0-9a-fA-F]+)\s+r3=(0x[0-9a-fA-F]+)\s+r6=(0x[0-9a-fA-F]+)\s+r7=(0x[0-9a-fA-F]+)/))) {
+			let rec = {
+				index: int(m[1]),
+				rail: m[2],
+				r0: m[3],
+				r3: m[4],
+				r6: m[5],
+				r7: m[6],
+				dac: null,
+				target_mv: null
+			};
+			let dm = match(line, /dac=([0-9]+)\s+\((0x[0-9a-fA-F]+)\)\s+target_mv=([0-9]+\.[0-9]+)/);
+			if (dm) {
+				rec.dac = int(dm[1]);
+				rec.dac_hex = dm[2];
+				rec.target_mv = +dm[3];
+				if (rec.index == 0) {
+					out.swreg_dac = rec.dac;
+					out.swreg_dac_hex = rec.dac_hex;
+					out.swreg_mv = rec.target_mv;
+				}
+			}
+			push(out.swregs, rec);
+		} else if ((m = match(line, /^vcore_ctrl user_mv=([0-9]+) active_min_mv=([0-9]+) boot_mv=([0-9]+) max_mv=([0-9]+)/))) {
+			out.vcore_user_mv = int(m[1]);
+			out.vcore_active_min_mv = int(m[2]);
+			out.vcore_boot_mv = int(m[3]);
+			out.vcore_max_mv = int(m[4]);
+		} else if ((m = match(line, /^cpu_freq_ctrl user_mhz=([0-9]+) active_mhz=([0-9]+) user_mdiv0=[0-9]+ active_mdiv0=[0-9]+ therm_throttled=([01]) oc_max_mhz=([0-9]+)/))) {
+			out.user_mhz = int(m[1]);
+			out.active_mhz = int(m[2]);
+			out.therm_throttled = (m[3] == '1');
+			out.oc_max_mhz = int(m[4]);
+		}
+	}
+	return out;
+}
+
+function read_config() {
+	let cur = uci.cursor();
+	let persist = cur.get('bcm685xx_oc', 'global', 'persist') == '1';
+	let freq = int(cur.get('bcm685xx_oc', 'global', 'cpu_freq_mhz') || 1500);
+	let vcore = int(cur.get('bcm685xx_oc', 'global', 'vcore_mv') || 0);
+	let wdt_raw = cur.get('bcm685xx_oc', 'global', 'wdt_guard');
+	let wdt_guard = (wdt_raw == null || wdt_raw == '1');
+	return {
+		persist,
+		cpu_freq_mhz: freq,
+		vcore_mv: vcore,
+		wdt_guard
+	};
+}
+
+function build_status() {
+	let clk = parse_cpu_clk();
+	let pvt = parse_pvt();
+	let rst = parse_reset_reason();
+	let cfg = read_config();
+	let trip = read_str(TRIP_FILE);
+
+	return {
+		available: clk.available,
+		oc_max_mhz: clk.oc_max_mhz || OC_MAX_MHZ,
+		vcore_min_mv: VCORE_MIN_MV,
+		vcore_max_mv: clk.vcore_max_mv || VCORE_MAX_MV,
+		avail_mhz: clk.avail_mhz || ALLOWED_MHZ,
+		clock: clk,
+		vcore: {
+			user_mv: clk.vcore_user_mv || 0,
+			active_min_mv: clk.vcore_active_min_mv,
+			boot_mv: clk.vcore_boot_mv || 920,
+			max_mv: clk.vcore_max_mv || VCORE_MAX_MV,
+			swreg_dac: clk.swreg_dac,
+			swreg_dac_hex: clk.swreg_dac_hex,
+			swreg_mv: clk.swreg_mv,
+			vin_mv: pvt.vin_mv,
+			swregs: clk.swregs || []
+		},
+		thermal: pvt,
+		reset: rst,
+		config: cfg,
+		wdt_tripped: trip != null,
+		wdt_trip_info: trip || ''
+	};
+}
+
+function save_config(persist, mhz, vcore_mv, wdt_guard) {
+	let cur = uci.cursor();
+	if (!cur.get('bcm685xx_oc', 'global'))
+		cur.set('bcm685xx_oc', 'global', 'oc');
+	cur.set('bcm685xx_oc', 'global', 'persist', persist ? '1' : '0');
+	cur.set('bcm685xx_oc', 'global', 'cpu_freq_mhz', '' + (persist ? mhz : 1500));
+	cur.set('bcm685xx_oc', 'global', 'vcore_mv', '' + (persist ? vcore_mv : 0));
+	cur.set('bcm685xx_oc', 'global', 'wdt_guard', wdt_guard ? '1' : '0');
+	cur.commit('bcm685xx_oc');
+}
+
+function run_stress() {
+	let p0 = parse_pvt();
+	let c0 = parse_cpu_clk();
+	if (!c0.available)
+		return { ok: false, error: 'bcm6856_sys kernel module not loaded' };
+
+	/*
+	 * Deterministic dual-core 48 MiB x 2 = 96 MiB SHA-256 verification.
+	 * Uses /dev/zero so both Brahma-B53 cores must match the exact expected
+	 * digest bit-for-bit, catching any CPU/L2/CCI-400 instability while
+	 * measuring real dual-core compute throughput and peak die temperature.
+	 */
+	let t0 = clock(true);
+	let cmd = 'sh -c \'(dd if=/dev/zero bs=65536 count=768 2>/dev/null | sha256sum > /tmp/.bcm_oc_h0) & p0=$!; ' +
+		'(dd if=/dev/zero bs=65536 count=768 2>/dev/null | sha256sum > /tmp/.bcm_oc_h1) & p1=$!; ' +
+		'wait $p0 $p1\'';
+	let rc = system(cmd);
+	let t1 = clock(true);
+
+	let c1 = parse_cpu_clk();
+	let p1 = parse_pvt();
+	let h0_raw = read_str('/tmp/.bcm_oc_h0') || '';
+	let h1_raw = read_str('/tmp/.bcm_oc_h1') || '';
+	fs.unlink('/tmp/.bcm_oc_h0');
+	fs.unlink('/tmp/.bcm_oc_h1');
+
+	let h0 = split(h0_raw, /\s+/)[0] || '';
+	let h1 = split(h1_raw, /\s+/)[0] || '';
+
+	let dur_ms = (t1[0] - t0[0]) * 1000.0 + (t1[1] - t0[1]) / 1000000.0;
+	if (dur_ms < 1.0)
+		dur_ms = 1.0;
+	let total_mib = 96.0;
+	let throughput_mbs = total_mib / (dur_ms / 1000.0);
+
+	let pass = (rc == 0 && length(h0) == 64 && h0 == h1 && h0 == ZERO_48M_SHA256);
+	let peak_temp = p1.die_temp_c;
+	if (p0.die_temp_c != null && (peak_temp == null || p0.die_temp_c > peak_temp))
+		peak_temp = p0.die_temp_c;
+
+	return {
+		ok: true,
+		pass,
+		rc,
+		core0_hash: h0,
+		core1_hash: h1,
+		expected_hash: ZERO_48M_SHA256,
+		active_mhz: c1.active_mhz,
+		measured_mhz: c1.measured_khz != null ? (c1.measured_khz / 1000.0) : null,
+		start_temp_c: p0.die_temp_c,
+		peak_temp_c: peak_temp,
+		vcore_vin_mv: p1.vin_mv,
+		swreg_mv: c1.swreg_mv,
+		total_mib,
+		duration_ms: int(dur_ms + 0.5),
+		throughput_mbs: int(throughput_mbs * 10 + 0.5) / 10.0,
+		therm_throttled: c1.therm_throttled
+	};
+}
+
+const methods = {
+	status: {
+		call: function() {
+			return build_status();
+		}
+	},
+
+	apply: {
+		args: {
+			mhz: 1500,
+			vcore_mv: 0,
+			persist: false,
+			wdt_guard: true
+		},
+		call: function(req) {
+			let mhz = int(req.args.mhz || 0);
+			let vcore = int(req.args.vcore_mv || 0);
+			let persist = (req.args.persist === true || req.args.persist == 1 || req.args.persist == '1');
+			let wdt_guard = !(req.args.wdt_guard === false || req.args.wdt_guard == 0 || req.args.wdt_guard == '0');
+
+			if (mhz > OC_MAX_MHZ || index(ALLOWED_MHZ, mhz) < 0)
+				return { ok: false, error: sprintf('Unsupported frequency %d MHz (hard ceiling: %d MHz)', mhz, OC_MAX_MHZ) };
+			if (vcore != 0 && (vcore < VCORE_MIN_MV || vcore > VCORE_MAX_MV))
+				return { ok: false, error: sprintf('Unsupported Vcore %d mV (allowed: 0=auto or %d..%d mV)', vcore, VCORE_MIN_MV, VCORE_MAX_MV) };
+			if (!fs.stat(SYS_DIR + '/cpu_freq_mhz'))
+				return { ok: false, error: 'bcm6856_sys kernel module not loaded' };
+
+			let cur_mhz = int(read_str(SYS_DIR + '/cpu_freq_mhz') || 1500);
+			let ok_v = true;
+			let ok_f = true;
+
+			if (mhz > cur_mhz) {
+				if (fs.stat(SYS_DIR + '/cpu_vcore_mv'))
+					ok_v = write_str(SYS_DIR + '/cpu_vcore_mv', '' + vcore);
+				if (!ok_v)
+					return { ok: false, error: 'Kernel rejected Vcore target' };
+				ok_f = write_str(SYS_DIR + '/cpu_freq_mhz', '' + mhz);
+			} else {
+				ok_f = write_str(SYS_DIR + '/cpu_freq_mhz', '' + mhz);
+				if (ok_f && fs.stat(SYS_DIR + '/cpu_vcore_mv'))
+					ok_v = write_str(SYS_DIR + '/cpu_vcore_mv', '' + vcore);
+			}
+
+			if (!ok_f)
+				return { ok: false, error: 'Kernel rejected CPU clock change (check thermal throttle state)' };
+			if (!ok_v)
+				return { ok: false, error: 'Kernel rejected Vcore change' };
+
+			fs.unlink(TRIP_FILE);
+			save_config(persist, mhz, vcore, wdt_guard);
+			return { ok: true, status: build_status() };
+		}
+	},
+
+	reset_default: {
+		call: function() {
+			if (!fs.stat(SYS_DIR + '/cpu_freq_mhz'))
+				return { ok: false, error: 'bcm6856_sys kernel module not loaded' };
+
+			let ok_f = write_str(SYS_DIR + '/cpu_freq_mhz', '1500');
+			let ok_v = fs.stat(SYS_DIR + '/cpu_vcore_mv') ? write_str(SYS_DIR + '/cpu_vcore_mv', '0') : true;
+			fs.unlink(TRIP_FILE);
+			save_config(false, 1500, 0, true);
+			if (!ok_f || !ok_v)
+				return { ok: false, error: 'Failed to restore stock 1500 MHz defaults', status: build_status() };
+			return { ok: true, status: build_status() };
+		}
+	},
+
+	dismiss_wdt_trip: {
+		call: function() {
+			fs.unlink(TRIP_FILE);
+			return { ok: true };
+		}
+	},
+
+	stress_test: {
+		call: function() {
+			return run_stress();
+		}
+	}
+};
+
+return { 'luci.bcm685xx-oc': methods };
