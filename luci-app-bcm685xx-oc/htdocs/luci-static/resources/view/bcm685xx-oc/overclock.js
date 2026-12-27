@@ -200,8 +200,8 @@ function formatDurationMs(ms) {
 }
 
 function renderVfEfficiencyChart(rows, opts) {
-	var W = 560, H = 270;
-	var padL = 46, padR = 44, padT = 24, padB = 34;
+	var W = 640, H = 256;
+	var padL = 46, padR = 44, padT = 24, padB = 30;
 	var plotW = W - padL - padR;
 	var plotH = H - padT - padB;
 	var n = rows.length;
@@ -415,10 +415,15 @@ function renderVfEfficiencyChart(rows, opts) {
 
 	var svg = svgEl('svg', {
 		viewBox: '0 0 ' + W + ' ' + H,
-		style: 'width:100%;height:auto;display:block;overflow:visible'
+		preserveAspectRatio: 'xMidYMid meet',
+		style: 'width:100%;height:256px;max-height:264px;display:block;overflow:visible'
 	}, kids);
 
-	return E('div', { 'class': 'bcm-stack', style: 'gap:6px' }, [legend, svg]);
+	var chartBox = E('div', {
+		style: 'flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px;padding:10px 12px 6px;border:1px solid var(--bcm-line);border-radius:8px;background:var(--bcm-surface-2)'
+	}, [legend, svg]);
+
+	return chartBox;
 }
 
 function confirmAction(title, message, confirmLabel) {
@@ -1262,7 +1267,7 @@ return view.extend({
 			]);
 
 			/* 2. Left: Dual-Axis V/F + Efficiency Curve SVG */
-			var chartPanel = E('div', { 'class': 'bcm-stack', style: 'gap:6px;min-width:0' }, [
+			var chartPanel = E('div', { 'class': 'bcm-stack', style: 'gap:6px;min-width:0;height:100%' }, [
 				E('div', { 'class': 'bcm-between', style: 'gap:8px' }, [
 					E('span', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [_('Adaptive V/F & Efficiency Curve')]),
 					E('span', { 'class': 'bcm-mono', style: 'font-size:11px;color:var(--bcm-text-3)' }, [
@@ -1275,7 +1280,7 @@ return view.extend({
 					targetMhz: selMaxMhz,
 					recMax: recMax
 				}),
-				E('div', { style: 'font-size:11.5px;color:var(--bcm-text-3);line-height:1.5' }, [
+				E('div', { style: 'font-size:11.5px;color:var(--bcm-text-3);line-height:1.45' }, [
 					_('500–1500 MHz stays at stock AVS (~100% CPU energy efficiency, lower idle heat); >1500 MHz scales Vcore by +dV with diminishing efficiency above the SP recommended knee.')
 				])
 			]);
@@ -1323,8 +1328,8 @@ return view.extend({
 				]);
 			});
 
-			var vfTableEl = E('div', { style: 'overflow-x:auto;border:1px solid var(--bcm-line);border-radius:8px;background:var(--bcm-surface-2)' }, [
-				E('table', { style: 'width:100%;border-collapse:collapse;font-size:11.5px' }, [
+			var vfTableEl = E('div', { style: 'flex:1;overflow-x:auto;border:1px solid var(--bcm-line);border-radius:8px;background:var(--bcm-surface-2);display:flex;flex-direction:column' }, [
+				E('table', { style: 'width:100%;height:100%;border-collapse:collapse;font-size:11.5px' }, [
 					E('thead', {}, [
 						E('tr', { style: 'border-bottom:1px solid var(--bcm-line);color:var(--bcm-text-3);font-size:11px' }, [
 							E('th', { style: 'padding:6px 8px;text-align:left;font-weight:600' }, [_('Clock')]),
@@ -1339,7 +1344,7 @@ return view.extend({
 				])
 			]);
 
-			var tablePanel = E('div', { 'class': 'bcm-stack', style: 'gap:6px;min-width:0' }, [
+			var tablePanel = E('div', { 'class': 'bcm-stack', style: 'gap:6px;min-width:0;height:100%' }, [
 				E('div', { 'class': 'bcm-between', style: 'gap:8px' }, [
 					E('span', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [_('Hardware V/F & Efficiency Table (12 OPPs)')]),
 					E('span', { style: 'font-size:11px;color:var(--bcm-text-3)' }, [_('Click row to select target')])
@@ -1348,8 +1353,7 @@ return view.extend({
 			]);
 
 			var analyticsGrid = E('div', {
-				'class': 'bcm-grid bcm-grid-2',
-				style: 'align-items:start'
+				'class': 'bcm-grid bcm-grid-2'
 			}, [chartPanel, tablePanel]);
 
 			dom.content(vfSlot, bui.card(_('Silicon Quality (SP), V/F Table & Efficiency Curve'), [
