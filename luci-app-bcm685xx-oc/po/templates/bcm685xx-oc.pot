@@ -73,6 +73,15 @@ msgstr ""
 msgid "Active Target Behavior Preview"
 msgstr ""
 
+msgid "Adaptive %d+%d -> Capped 1034 mV (Rec <= %d MHz)"
+msgstr ""
+
+msgid "Adaptive %d+%d = %d mV"
+msgstr ""
+
+msgid "Adaptive V/F · Rec <= %d MHz"
+msgstr ""
+
 msgid "Apply & Persist"
 msgstr ""
 
@@ -121,6 +130,9 @@ msgstr ""
 msgid "Boost Off"
 msgstr ""
 
+msgid "Boot AVS %d mV · Headroom +%d mV · Rec Max %d MHz"
+msgstr ""
+
 msgid "C0 %d%% · C1 %d%%"
 msgstr ""
 
@@ -149,6 +161,9 @@ msgid "Cap %dmV"
 msgstr ""
 
 msgid "Confirm"
+msgstr ""
+
+msgid "Conservative Silicon (SS)"
 msgstr ""
 
 msgid "Cool Eco scaling set to %d–%d MHz (%s)."
@@ -181,7 +196,7 @@ msgstr ""
 msgid "Dual-core stress test FAILED — digest mismatch or non-zero exit! Lower clock or raise Vcore."
 msgstr ""
 
-msgid "Dynamic %d–%d MHz (%s) · Stock AVS ~%d mV · Zero VCO/Voltage Switching"
+msgid "Dynamic %d–%d MHz (%s) · Stock AVS %d mV · Zero VCO/Voltage Switching"
 msgstr ""
 
 msgid "Dynamic Turbo & Frequency Policy"
@@ -211,6 +226,9 @@ msgstr ""
 msgid "Engaged"
 msgstr ""
 
+msgid "Excellent Silicon (FF)"
+msgstr ""
+
 msgid "FAIL · Checksum Mismatch"
 msgstr ""
 
@@ -220,7 +238,7 @@ msgstr ""
 msgid "Failed to restore stock defaults"
 msgstr ""
 
-msgid "Fixed %d MHz · VCO %d MHz (ndiv=%d, mdiv0=%d) · CCI %s MHz · 1.0D ~%d mV"
+msgid "Fixed %d MHz · VCO %d MHz (ndiv=%d, mdiv0=%d) · CCI %s MHz · 1.0D %s"
 msgstr ""
 
 msgid "Fixed Manual Clock"
@@ -235,6 +253,9 @@ msgstr ""
 msgid "Full Headroom"
 msgstr ""
 
+msgid "Golden Silicon (FF+)"
+msgstr ""
+
 msgid "Hardware Watchdog Anti-Bootloop Guard Triggered"
 msgstr ""
 
@@ -244,7 +265,7 @@ msgstr ""
 msgid "High-Temp Protection"
 msgstr ""
 
-msgid "Idle %d–1500 MHz @ ~%d mV (<50 us mdiv0) -> Sustained Load >=%d%% (%dms) Boosts to %d MHz @ ~%d mV -> Cooldown %ds"
+msgid "Idle %d–1500 MHz @ %d mV (<50 us mdiv0) -> Load >=%d%% (%dms) Boosts %d MHz (%s) -> Cooldown %ds"
 msgstr ""
 
 msgid "Idle Floor Frequency (Cool Standby at Stock AVS ~0.92V)"
@@ -295,10 +316,16 @@ msgstr ""
 msgid "Manual"
 msgstr ""
 
+msgid "Manual %d mV"
+msgstr ""
+
 msgid "Manual AVS"
 msgstr ""
 
 msgid "Measured"
+msgstr ""
+
+msgid "Measured live from 16 on-die ARS ring oscillators (Maestro PMC v3.1). Adaptive V/F adds +dV relative to this chip's own AVS baseline (capped at 1034 mV)."
 msgstr ""
 
 msgid "NDIV / PDIV Registers"
@@ -385,10 +412,19 @@ msgstr ""
 msgid "Runs two parallel 64 MiB SHA-256 workers (128 MiB total, ~1.5–2s) across both Brahma-B53 cores. Long enough to auto-trigger PL2 Dynamic Turbo Boost while verifying bit-exact CPU/L2/CCI-400 integrity."
 msgstr ""
 
+msgid "SP %d · %s"
+msgstr ""
+
+msgid "SS (20) · TT (55) · FF (75) · FF+ (90+)"
+msgstr ""
+
 msgid "SWREG 0 (1.0D) DAC / Target"
 msgstr ""
 
 msgid "SWREG Power Regulators & PVT ADC Rails"
+msgstr ""
+
+msgid "Silicon Quality Prediction (SP Score)"
 msgstr ""
 
 msgid "Snappy (0.5s / 5s)"
@@ -406,6 +442,9 @@ msgstr ""
 msgid "Stage %d · <=%dM"
 msgstr ""
 
+msgid "Standard Silicon (TT)"
+msgstr ""
+
 msgid "State %d (DQM Offline)"
 msgstr ""
 
@@ -413,6 +452,9 @@ msgid "Stock"
 msgstr ""
 
 msgid "Stock %d mV · Maestro Closed-Loop"
+msgstr ""
+
+msgid "Stock AVS %d mV"
 msgstr ""
 
 msgid "Sweet Spot"

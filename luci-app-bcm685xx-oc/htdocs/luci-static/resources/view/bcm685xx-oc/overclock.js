@@ -87,14 +87,33 @@ var VCORE_OPTIONS = [
 	{ mv: 1035, label: _('1035 mV (Max)') }
 ];
 
+function freqDeltaMv(mhz) {
+	if (mhz <= 1500) return 0;
+	if (mhz <= 1525) return 18;
+	if (mhz <= 1550) return 30;
+	if (mhz <= 1575) return 42;
+	if (mhz <= 1600) return 55;
+	if (mhz <= 1625) return 68;
+	if (mhz <= 1650) return 80;
+	if (mhz <= 1675) return 95;
+	return 110;
+}
+
 function autoVcoreMv(mhz, bootMv) {
-	var base = bootMv || 920;
-	if (mhz <= 1500) return base;
-	if (mhz <= 1550) return Math.max(base, 950);
-	if (mhz <= 1600) return Math.max(base, 975);
-	if (mhz <= 1650) return Math.max(base, 1000);
-	if (mhz <= 1675) return Math.max(base, 1020);
-	return Math.max(base, 1035);
+	var base = bootMv || 919;
+	return Math.min(base + freqDeltaMv(mhz), 1034);
+}
+
+function siliconMeta(sil) {
+	var sp = (sil && sil.sp_score != null) ? sil.sp_score : 75;
+	var bin = (sil && sil.bin) || (sp >= 85 ? 'FF+' : (sp >= 70 ? 'FF' : (sp >= 52 ? 'TT' : 'SS')));
+	if (sp >= 85)
+		return { sp: sp, bin: bin, grade: _('Golden Silicon (FF+)'), tone: 'ok' };
+	if (sp >= 70)
+		return { sp: sp, bin: bin, grade: _('Excellent Silicon (FF)'), tone: 'ok' };
+	if (sp >= 52)
+		return { sp: sp, bin: bin, grade: _('Standard Silicon (TT)'), tone: 'accent' };
+	return { sp: sp, bin: bin, grade: _('Conservative Silicon (SS)'), tone: 'warn' };
 }
 
 function findFreqSpec(mhz) {
@@ -163,6 +182,7 @@ return view.extend({
 		var alertSlot = E('div');
 		var msgSlot = E('div');
 		var kpiSlot = E('div');
+		var silSlot = E('div');
 		var ctrlSlot = E('div');
 		var stressSlot = E('div');
 		var hwSlot = E('div');
@@ -361,6 +381,7 @@ return view.extend({
 			var vinStr = vc.vin_mv != null ? (vc.vin_mv + ' mV') : (vc.swreg_mv != null ? (vc.swreg_mv.toFixed(0) + ' mV') : '—');
 			var dieStr = th.die_temp_c != null ? (th.die_temp_c.toFixed(1) + ' °C') : '—';
 			var freqTone = ck.therm_throttled ? 'warn' : (activeMhz > 1500 ? 'accent' : 'ok');
+			var sm = siliconMeta(state.silicon);
 
 			dom.content(headerSlot, bui.header(_('CPU Dynamic Turbo & Overclocking'), {
 				icon: 'zap',
@@ -368,6 +389,7 @@ return view.extend({
 				badges: [
 					bui.pill(_('CPU %d MHz').format(activeMhz), freqTone),
 					bui.pill(tb.engaged ? _('Turbo Active') : (cf.available ? (cf.governor || 'schedutil') : _('Manual')), tb.engaged ? 'accent' : 'ok'),
+					bui.pill(_('SP %d · %s').format(sm.sp, sm.bin), sm.tone),
 					bui.pill(_('1.0D %s').format(vinStr), (vc.vin_mv || 0) >= 1015 ? 'warn' : 'accent'),
 					bui.pill(_('Die %s').format(dieStr), tempTone(th.die_temp_c))
 				],
@@ -491,13 +513,58 @@ return view.extend({
 			], 4));
 		}
 
+		function renderSiliconCard() {
+			var sil = state.silicon || {};
+			var vc = state.vcore || {};
+			var bootMv = sil.boot_mv || vc.boot_mv || 919;
+			var headroom = sil.headroom_mv != null ? sil.headroom_mv : Math.max(0, 1034 - bootMv);
+			var recMax = sil.rec_max_mhz || 1700;
+			var sm = siliconMeta(sil);
+
+			var scoreBlock = E('div', { 'class': 'bcm-row', style: 'gap:14px;align-items:center;flex-wrap:wrap' }, [
+				E('div', { style: 'display:flex;align-items:baseline;gap:4px;min-width:108px' }, [
+					E('span', { style: 'font-size:12px;font-weight:700;color:var(--bcm-text-3);letter-spacing:0.04em' }, ['SP']),
+					E('span', { 'class': 'bcm-mono', style: 'font-size:30px;font-weight:700;line-height:1;color:var(--bcm-text)' }, [String(sm.sp)]),
+					E('span', { 'class': 'bcm-mono', style: 'font-size:12px;color:var(--bcm-text-3)' }, ['/ 100'])
+				]),
+				E('div', { 'class': 'bcm-stack', style: 'gap:4px;flex:1;min-width:240px' }, [
+					E('div', { 'class': 'bcm-row', style: 'gap:8px;align-items:center;flex-wrap:wrap' }, [
+						bui.pill(sm.grade, sm.tone),
+						E('span', { 'class': 'bcm-mono', style: 'font-size:12px;color:var(--bcm-text-2)' }, [
+							_('Boot AVS %d mV · Headroom +%d mV · Rec Max %d MHz').format(bootMv, headroom, recMax)
+						])
+					]),
+					E('div', { style: 'font-size:12px;color:var(--bcm-text-3)' }, [
+						_('Measured live from 16 on-die ARS ring oscillators (Maestro PMC v3.1). Adaptive V/F adds +dV relative to this chip\'s own AVS baseline (capped at 1034 mV).')
+					])
+				]),
+				E('div', { style: 'min-width:210px;flex:0 1 260px' }, [
+					bui.capacityBar(Math.max(0, sm.sp - 20), 80, {
+						tone: sm.tone,
+						label: _('SS (20) · TT (55) · FF (75) · FF+ (90+)'),
+						rightText: 'SP ' + sm.sp
+					})
+				])
+			]);
+
+			dom.content(silSlot, bui.card(_('Silicon Quality Prediction (SP Score)'), [scoreBlock], {
+				icon: 'cpu',
+				badge: bui.pill(_('Adaptive V/F · Rec <= %d MHz').format(recMax), sm.tone, { dot: false })
+			}));
+		}
+
 		function renderControls() {
 			var ck = state.clock || {};
 			var cf = state.cpufreq || {};
 			var vc = state.vcore || {};
 			var activeMhz = ck.active_mhz || 1500;
 			var spec = findFreqSpec(selMaxMhz);
-			var effVcore = selVcore ? selVcore : autoVcoreMv(selMaxMhz, vc.boot_mv);
+			var bootMv = (state.silicon && state.silicon.boot_mv) || vc.boot_mv || 919;
+			var deltaMv = freqDeltaMv(selMaxMhz);
+			var rawTargetMv = bootMv + deltaMv;
+			var effVcore = selVcore ? selVcore : autoVcoreMv(selMaxMhz, bootMv);
+			var vcoreClamped = (!selVcore && rawTargetMv > 1034);
+			var recMax = (state.silicon && state.silicon.rec_max_mhz) || 1700;
 
 			var modeRow = E('div', { 'class': 'bcm-stack', style: 'gap:6px' }, [
 				E('div', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [_('Operating Mode')]),
@@ -647,16 +714,24 @@ return view.extend({
 				}))
 			]);
 
+			var vcoreNote = selVcore
+				? _('Manual %d mV').format(selVcore)
+				: (deltaMv > 0
+					? (vcoreClamped
+						? _('Adaptive %d+%d -> Capped 1034 mV (Rec <= %d MHz)').format(bootMv, deltaMv, recMax)
+						: _('Adaptive %d+%d = %d mV').format(bootMv, deltaMv, effVcore))
+					: _('Stock AVS %d mV').format(bootMv));
+
 			var previewDesc = (selMode === 'dynamic' && selMaxMhz > 1500)
-				? _('Idle %d–1500 MHz @ ~%d mV (<50 us mdiv0) -> Sustained Load >=%d%% (%dms) Boosts to %d MHz @ ~%d mV -> Cooldown %ds').format(
-					selMinMhz, vc.boot_mv || 919, selUpPct, selEngageMs, selMaxMhz, effVcore, Math.round(selCooldownMs / 1000)
+				? _('Idle %d–1500 MHz @ %d mV (<50 us mdiv0) -> Load >=%d%% (%dms) Boosts %d MHz (%s) -> Cooldown %ds').format(
+					selMinMhz, bootMv, selUpPct, selEngageMs, selMaxMhz, vcoreNote, Math.round(selCooldownMs / 1000)
 				)
 				: (selMode === 'fixed'
-					? _('Fixed %d MHz · VCO %d MHz (ndiv=%d, mdiv0=%d) · CCI %s MHz · 1.0D ~%d mV').format(
-						selMaxMhz, spec.ndiv * 50, spec.ndiv, spec.mdiv0, String(spec.ch2), effVcore
+					? _('Fixed %d MHz · VCO %d MHz (ndiv=%d, mdiv0=%d) · CCI %s MHz · 1.0D %s').format(
+						selMaxMhz, spec.ndiv * 50, spec.ndiv, spec.mdiv0, String(spec.ch2), vcoreNote
 					)
-					: _('Dynamic %d–%d MHz (%s) · Stock AVS ~%d mV · Zero VCO/Voltage Switching').format(
-						selMinMhz, selMaxMhz, selMode === 'eco' ? 'schedutil' : selGov, vc.boot_mv || 919
+					: _('Dynamic %d–%d MHz (%s) · Stock AVS %d mV · Zero VCO/Voltage Switching').format(
+						selMinMhz, selMaxMhz, selMode === 'eco' ? 'schedutil' : selGov, bootMv
 					));
 
 			var previewBox = E('div', {
@@ -886,6 +961,7 @@ return view.extend({
 			renderHeader();
 			renderAlerts();
 			renderKpis();
+			renderSiliconCard();
 			renderControls();
 			renderStress();
 			renderHardwareDetails();
@@ -929,6 +1005,7 @@ return view.extend({
 			alertSlot,
 			msgSlot,
 			kpiSlot,
+			silSlot,
 			E('div', { 'class': 'bcm-grid bcm-grid-2' }, [ctrlSlot, stressSlot]),
 			hwSlot
 		]);

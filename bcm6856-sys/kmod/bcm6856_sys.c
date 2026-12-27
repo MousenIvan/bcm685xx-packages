@@ -1451,21 +1451,60 @@ static int bcm6856_pmc_dqm_cmd(struct bcm6856_sys_priv *priv, u8 cmd_id,
 	return 0;
 }
 
+static u32 bcm6856_freq_vcore_delta_mv(u32 mhz)
+{
+	if (mhz <= 1500U)
+		return 0U;
+	if (mhz <= 1525U)
+		return 18U;
+	if (mhz <= 1550U)
+		return 30U;
+	if (mhz <= 1575U)
+		return 42U;
+	if (mhz <= 1600U)
+		return 55U;
+	if (mhz <= 1625U)
+		return 68U;
+	if (mhz <= 1650U)
+		return 80U;
+	if (mhz <= 1675U)
+		return 95U;
+	return 110U; /* 1700 MHz */
+}
+
 static u32 bcm6856_auto_vcore_mv(struct bcm6856_sys_priv *priv, u32 mhz)
 {
 	u32 base = priv->swreg0_boot_mv ? priv->swreg0_boot_mv : 919U;
+	u32 target = base + bcm6856_freq_vcore_delta_mv(mhz);
 
-	if (mhz <= 1500U)
-		return base;
-	if (mhz <= 1550U)
-		return max(base, 950U);
-	if (mhz <= 1600U)
-		return max(base, 975U);
-	if (mhz <= 1650U)
-		return max(base, 1000U);
-	if (mhz <= 1675U)
-		return max(base, 1020U);
-	return max(base, 1030U); /* 1700 MHz Turbo ceiling (DAC <= 0xbb / 1034.375 mV) */
+	return min_t(u32, target, CPU_VCORE_MAX_MV - 1U);
+}
+
+static u32 bcm6856_silicon_sp_score(u32 boot_mv)
+{
+	if (boot_mv <= 870U)
+		return 100U;
+	if (boot_mv >= 1030U)
+		return 20U;
+	return 100U - ((boot_mv - 870U) / 2U);
+}
+
+static u32 bcm6856_silicon_rec_max_mhz(u32 boot_mv)
+{
+	u32 headroom = (boot_mv < CPU_VCORE_MAX_MV - 1U) ?
+		       ((CPU_VCORE_MAX_MV - 1U) - boot_mv) : 0U;
+
+	if (headroom >= 110U)
+		return 1700U;
+	if (headroom >= 95U)
+		return 1675U;
+	if (headroom >= 80U)
+		return 1650U;
+	if (headroom >= 55U)
+		return 1600U;
+	if (headroom >= 30U)
+		return 1550U;
+	return 1500U;
 }
 
 static u32 bcm6856_target_vcore_mv(struct bcm6856_sys_priv *priv, u32 mhz)
@@ -2585,8 +2624,11 @@ static ssize_t cpu_clk_status_show(struct kobject *kobj,
 			     priv->pmc_tracktemp ? 1 : 0);
 
 	len += sysfs_emit_at(buf, len,
-			     "vcore_ctrl user_mv=%u active_min_mv=%u boot_mv=%u max_mv=%u\n",
-			     vcore_user_mv, vcore_min_mv, boot_mv, CPU_VCORE_MAX_MV);
+			     "vcore_ctrl user_mv=%u active_min_mv=%u boot_mv=%u max_mv=%u sp_score=%u headroom_mv=%u rec_max_mhz=%u curve=adaptive_delta\n",
+			     vcore_user_mv, vcore_min_mv, boot_mv, CPU_VCORE_MAX_MV,
+			     bcm6856_silicon_sp_score(boot_mv),
+			     boot_mv < (CPU_VCORE_MAX_MV - 1U) ? ((CPU_VCORE_MAX_MV - 1U) - boot_mv) : 0U,
+			     bcm6856_silicon_rec_max_mhz(boot_mv));
 
 	len += sysfs_emit_at(buf, len,
 			     "cpu_freq_ctrl user_mhz=%u active_mhz=%u user_mdiv0=%u active_mdiv0=%u therm_throttled=%d therm_stage=%u therm_cap_mhz=%u oc_max_mhz=%u avail_mhz=1700,1675,1650,1625,1600,1575,1550,1525,1500,1000,750,500\n",
@@ -2892,6 +2934,13 @@ static void bcm6856_sys_remove(struct platform_device *pdev)
 		priv->cpufreq_registered = false;
 	}
 #endif
+	/* Restore stock 1500 MHz & stock AVS baseline on clean unload so reload re-reads true boot_mv */
+	if (priv->cpu_vco_khz >= 2900000U && priv->cpu_vco_khz <= 3500000U) {
+		mutex_lock(&priv->cpu_clk_lock);
+		priv->cpu_vcore_user_mv = 0U;
+		(void)bcm6856_cpu_set_freq_locked(priv, CPU_BASE_MAX_MHZ);
+		mutex_unlock(&priv->cpu_clk_lock);
+	}
 	if (priv->dg_irq > 0) {
 		if (priv->top_misc) {
 			u32 v = readl_relaxed(priv->top_misc + TOP_DG_CTRL);

@@ -64,7 +64,7 @@ msgid "Calm (1.5s / 12s)"
 msgstr "沉稳（1.5s 触发 / 12s 回落）"
 
 msgid "Auto AVS Curve"
-msgstr "自动 AVS 阶梯（推荐）"
+msgstr "自适应相对增压曲线（推荐）"
 
 msgid "1035 mV (Max)"
 msgstr "1035 mV（上限）"
@@ -273,14 +273,56 @@ msgstr "当前"
 msgid "1.0D Core Voltage Policy (Maestro Closed-Loop AVS · Hard Cap 1035 mV)"
 msgstr "1.0D 核心电压策略（Maestro 闭环 AVS · 硬上限 1035 mV）"
 
-msgid "Idle %d–1500 MHz @ ~%d mV (<50 us mdiv0) -> Sustained Load >=%d%% (%dms) Boosts to %d MHz @ ~%d mV -> Cooldown %ds"
-msgstr "空闲 %d–1500 MHz @ 约 %d mV（<50 us 瞬切）→ 持续负载 >=%d%%（%dms）自动睿频至 %d MHz @ 约 %d mV → 空闲 %ds 平滑回落"
+msgid "Manual %d mV"
+msgstr "手动 %d mV"
 
-msgid "Fixed %d MHz · VCO %d MHz (ndiv=%d, mdiv0=%d) · CCI %s MHz · 1.0D ~%d mV"
-msgstr "手动锁定 %d MHz · VCO %d MHz（ndiv=%d, mdiv0=%d）· CCI %s MHz · 1.0D 目标约 %d mV"
+msgid "Adaptive %d+%d -> Capped 1034 mV (Rec <= %d MHz)"
+msgstr "自适应 %d+%d → 封顶 1034 mV（建议 <= %d MHz）"
 
-msgid "Dynamic %d–%d MHz (%s) · Stock AVS ~%d mV · Zero VCO/Voltage Switching"
-msgstr "动态调频 %d–%d MHz（%s）· 原厂 AVS 约 %d mV · 全程零 VCO/电压切换抖动"
+msgid "Adaptive %d+%d = %d mV"
+msgstr "自适应 %d+%d = %d mV"
+
+msgid "Stock AVS %d mV"
+msgstr "原厂 AVS %d mV"
+
+msgid "Idle %d–1500 MHz @ %d mV (<50 us mdiv0) -> Load >=%d%% (%dms) Boosts %d MHz (%s) -> Cooldown %ds"
+msgstr "空闲 %d–1500 MHz @ %d mV（<50 us 瞬切）→ 负载 >=%d%%（%dms）睿频至 %d MHz（%s）→ 空闲 %ds 回落"
+
+msgid "Fixed %d MHz · VCO %d MHz (ndiv=%d, mdiv0=%d) · CCI %s MHz · 1.0D %s"
+msgstr "手动锁定 %d MHz · VCO %d MHz（ndiv=%d, mdiv0=%d）· CCI %s MHz · 1.0D %s"
+
+msgid "Dynamic %d–%d MHz (%s) · Stock AVS %d mV · Zero VCO/Voltage Switching"
+msgstr "动态调频 %d–%d MHz（%s）· 原厂 AVS %d mV · 全程零 VCO/电压切换抖动"
+
+msgid "SP %d · %s"
+msgstr "体质 SP %d · %s"
+
+msgid "Golden Silicon (FF+)"
+msgstr "超级大雕 (FF+)"
+
+msgid "Excellent Silicon (FF)"
+msgstr "优秀偏雕 (FF)"
+
+msgid "Standard Silicon (TT)"
+msgstr "标准均衡 (TT)"
+
+msgid "Conservative Silicon (SS)"
+msgstr "保守偏雷 (SS)"
+
+msgid "Boot AVS %d mV · Headroom +%d mV · Rec Max %d MHz"
+msgstr "开机 AVS 基准 %d mV · 加压余量 +%d mV · 推荐睿频上限 %d MHz"
+
+msgid "Measured live from 16 on-die ARS ring oscillators (Maestro PMC v3.1). Adaptive V/F adds +dV relative to this chip's own AVS baseline (capped at 1034 mV)."
+msgstr "由片上 16 组 ARS 环形振荡器（Maestro PMC v3.1）冷启动实测得出；自适应曲线按本颗芯片自身 AVS 本底做相对增量加压（硬上限 1034 mV）。"
+
+msgid "SS (20) · TT (55) · FF (75) · FF+ (90+)"
+msgstr "偏雷 20 · 标准 55 · 优秀 75 · 大雕 90+"
+
+msgid "Silicon Quality Prediction (SP Score)"
+msgstr "芯片硅片体质评估（SP 体质分）"
+
+msgid "Adaptive V/F · Rec <= %d MHz"
+msgstr "自适应曲线 · 推荐 <= %d MHz"
 
 msgid "Active Target Behavior Preview"
 msgstr "目标运行行为预览"

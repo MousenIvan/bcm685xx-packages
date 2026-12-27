@@ -207,6 +207,10 @@ function parse_cpu_clk() {
 		vcore_active_min_mv: null,
 		vcore_boot_mv: null,
 		vcore_max_mv: VCORE_MAX_MV,
+		sp_score: null,
+		headroom_mv: null,
+		rec_max_mhz: null,
+		vcore_curve: 'adaptive_delta',
 		user_mhz: 1500,
 		active_mhz: 1500,
 		therm_throttled: false,
@@ -272,6 +276,15 @@ function parse_cpu_clk() {
 			out.vcore_active_min_mv = int(m[2]);
 			out.vcore_boot_mv = int(m[3]);
 			out.vcore_max_mv = int(m[4]);
+			let sm = match(line, /sp_score=([0-9]+) headroom_mv=([0-9]+) rec_max_mhz=([0-9]+)/);
+			if (sm) {
+				out.sp_score = int(sm[1]);
+				out.headroom_mv = int(sm[2]);
+				out.rec_max_mhz = int(sm[3]);
+			}
+			let cm = match(line, /curve=([a-z0-9_]+)/);
+			if (cm)
+				out.vcore_curve = cm[1];
 		} else if ((m = match(line, /^cpu_freq_ctrl user_mhz=([0-9]+) active_mhz=([0-9]+) user_mdiv0=[0-9]+ active_mdiv0=[0-9]+ therm_throttled=([01])/))) {
 			out.user_mhz = int(m[1]);
 			out.active_mhz = int(m[2]);
@@ -324,6 +337,37 @@ function read_config() {
 	};
 }
 
+function calc_silicon(clk) {
+	let boot_mv = clk.vcore_boot_mv || 919;
+	let sp = clk.sp_score;
+	if (sp == null) {
+		if (boot_mv <= 870) sp = 100;
+		else if (boot_mv >= 1030) sp = 20;
+		else sp = 100 - int((boot_mv - 870) / 2);
+	}
+	let headroom = clk.headroom_mv;
+	if (headroom == null)
+		headroom = (boot_mv < 1034) ? (1034 - boot_mv) : 0;
+	let rec_max = clk.rec_max_mhz;
+	if (rec_max == null) {
+		if (headroom >= 110) rec_max = 1700;
+		else if (headroom >= 95) rec_max = 1675;
+		else if (headroom >= 80) rec_max = 1650;
+		else if (headroom >= 55) rec_max = 1600;
+		else if (headroom >= 30) rec_max = 1550;
+		else rec_max = 1500;
+	}
+	let bin = (sp >= 85) ? 'FF+' : ((sp >= 70) ? 'FF' : ((sp >= 52) ? 'TT' : 'SS'));
+	return {
+		boot_mv,
+		sp_score: sp,
+		headroom_mv: headroom,
+		rec_max_mhz: rec_max,
+		bin,
+		curve: clk.vcore_curve || 'adaptive_delta'
+	};
+}
+
 function build_status() {
 	let clk = parse_cpu_clk();
 	let pvt = parse_pvt();
@@ -332,6 +376,7 @@ function build_status() {
 	let cf = parse_cpufreq(turbo);
 	let cfg = read_config();
 	let trip = read_str(TRIP_FILE);
+	let sil = calc_silicon(clk);
 
 	return {
 		available: clk.available,
@@ -342,6 +387,7 @@ function build_status() {
 		clock: clk,
 		cpufreq: cf,
 		turbo,
+		silicon: sil,
 		vcore: {
 			user_mv: clk.vcore_user_mv || 0,
 			active_min_mv: clk.vcore_active_min_mv,
