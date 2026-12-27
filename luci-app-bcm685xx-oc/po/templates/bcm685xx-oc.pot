@@ -82,6 +82,9 @@ msgstr ""
 msgid "Adaptive V/F · Rec <= %d MHz"
 msgstr ""
 
+msgid "Any <= %d MHz · 25 MHz PLL steps (ndiv=%d)"
+msgstr ""
+
 msgid "Apply & Persist"
 msgstr ""
 
@@ -175,6 +178,9 @@ msgstr ""
 msgid "Core Voltage (PVT VIN)"
 msgstr ""
 
+msgid "Custom Ceiling:"
+msgstr ""
+
 msgid "DAC %s · %smV"
 msgstr ""
 
@@ -257,6 +263,9 @@ msgid "Full Headroom"
 msgstr ""
 
 msgid "Golden Silicon (FF+)"
+msgstr ""
+
+msgid "Hard Cap"
 msgstr ""
 
 msgid "Hardware Watchdog Anti-Bootloop Guard Triggered"
@@ -382,6 +391,9 @@ msgstr ""
 msgid "Quiet Eco Ceiling (Runner 1400 MHz Hardware Offload Unaffected)"
 msgstr ""
 
+msgid "Recommended"
+msgstr ""
+
 msgid "Refresh"
 msgstr ""
 
@@ -428,6 +440,9 @@ msgid "SWREG Power Regulators & PVT ADC Rails"
 msgstr ""
 
 msgid "Silicon Quality Prediction (SP Score)"
+msgstr ""
+
+msgid "Snapped to hardware PLL step: %d MHz (ndiv=%d)"
 msgstr ""
 
 msgid "Snappy (0.5s / 5s)"

@@ -36,6 +36,21 @@ msgstr "原厂"
 msgid "Sweet Spot"
 msgstr "甜点"
 
+msgid "Recommended"
+msgstr "推荐"
+
+msgid "Hard Cap"
+msgstr "硬上限"
+
+msgid "Custom Ceiling:"
+msgstr "自定义上限："
+
+msgid "Snapped to hardware PLL step: %d MHz (ndiv=%d)"
+msgstr "已按 25 MHz 步进对齐硬件频点：%d MHz（ndiv=%d）"
+
+msgid "Any <= %d MHz · 25 MHz PLL steps (ndiv=%d)"
+msgstr "可输入 <= %d MHz，按 25 MHz PLL 步进对齐（ndiv=%d）"
+
 msgid "Turbo Cap"
 msgstr "睿频上限"
 

@@ -491,6 +491,16 @@ function run_stress() {
 	};
 }
 
+function snap_mhz(val) {
+	if (val < 500 || val > OC_MAX_MHZ)
+		return null;
+	for (let f in ALLOWED_MHZ) {
+		if (f <= val)
+			return f;
+	}
+	return 500;
+}
+
 const methods = {
 	status: {
 		call: function() {
@@ -521,8 +531,14 @@ const methods = {
 			if (mode != 'dynamic' && mode != 'fixed' && mode != 'eco')
 				mode = 'dynamic';
 
-			let max_mhz = int(a.max_mhz || a.mhz || 1500);
-			let min_mhz = int(a.min_mhz || 500);
+			let raw_max = int(a.max_mhz || a.mhz || 1500);
+			let raw_min = int(a.min_mhz || 500);
+			if (raw_max < 500 || raw_max > OC_MAX_MHZ)
+				return { ok: false, error: sprintf('Unsupported max frequency %d MHz (hard ceiling: %d MHz)', raw_max, OC_MAX_MHZ) };
+			if (raw_min < 500 || raw_min > OC_MAX_MHZ)
+				return { ok: false, error: sprintf('Unsupported min frequency %d MHz', raw_min) };
+			let max_mhz = snap_mhz(raw_max);
+			let min_mhz = snap_mhz(raw_min);
 			let gov = a.governor || 'schedutil';
 			let boost = (a.boost === true || a.boost == 1 || a.boost == '1');
 			let turbo_auto = !(a.turbo_auto === false || a.turbo_auto == 0 || a.turbo_auto == '0');
@@ -534,10 +550,6 @@ const methods = {
 			let persist = (a.persist === true || a.persist == 1 || a.persist == '1');
 			let wdt_guard = !(a.wdt_guard === false || a.wdt_guard == 0 || a.wdt_guard == '0');
 
-			if (max_mhz > OC_MAX_MHZ || index(ALLOWED_MHZ, max_mhz) < 0)
-				return { ok: false, error: sprintf('Unsupported max frequency %d MHz (hard ceiling: %d MHz)', max_mhz, OC_MAX_MHZ) };
-			if (min_mhz > OC_MAX_MHZ || index(ALLOWED_MHZ, min_mhz) < 0)
-				return { ok: false, error: sprintf('Unsupported min frequency %d MHz', min_mhz) };
 			if (min_mhz > max_mhz)
 				min_mhz = max_mhz;
 			if (vcore != 0 && (vcore < VCORE_MIN_MV || vcore > VCORE_MAX_MV))

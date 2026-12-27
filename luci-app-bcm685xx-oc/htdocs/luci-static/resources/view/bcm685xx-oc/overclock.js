@@ -59,18 +59,26 @@ var ALL_FREQ_SPECS = [
 ];
 
 var DYNAMIC_MIN_OPTS = [500, 750, 1000];
-var DYNAMIC_MAX_OPTS = [
-	{ mhz: 1500, label: _('1500 MHz · Stock (No OC)') },
-	{ mhz: 1600, label: '1600 MHz · +6.7%' },
-	{ mhz: 1650, label: _('1650 MHz · Sweet Spot') },
-	{ mhz: 1700, label: _('1700 MHz · Max Turbo') }
-];
+var DYNAMIC_MAX_PRESETS = [1500, 1550, 1600, 1650, 1675, 1700];
 
 var ECO_MAX_OPTS = [
 	{ mhz: 750,  label: '750 MHz' },
 	{ mhz: 1000, label: _('1000 MHz · Cool') },
 	{ mhz: 1500, label: _('1500 MHz · Stock') }
 ];
+
+function snapToValidMhz(val, hardCap) {
+	var cap = hardCap || 1700;
+	var n = parseInt(val, 10);
+	if (!isFinite(n)) return 1500;
+	if (n > cap) n = cap;
+	if (n < 500) n = 500;
+	for (var i = ALL_FREQ_SPECS.length - 1; i >= 0; i--) {
+		if (ALL_FREQ_SPECS[i].mhz <= n)
+			return ALL_FREQ_SPECS[i].mhz;
+	}
+	return 500;
+}
 
 var TURBO_PRESETS = [
 	{ id: 'snappy',   label: _('Snappy (0.5s / 5s)'),     up: 65, down: 30, engage: 500,  cooldown: 5000 },
@@ -182,9 +190,9 @@ return view.extend({
 		var alertSlot = E('div');
 		var msgSlot = E('div');
 		var kpiSlot = E('div');
-		var silSlot = E('div');
-		var ctrlSlot = E('div');
-		var stressSlot = E('div');
+		var ctrlSlot = E('div', { style: 'display:flex;flex-direction:column;min-width:0;height:100%' });
+		var stressSlot = E('div', { style: 'display:flex;flex-direction:column;min-width:0;flex:1' });
+		var silSlot = E('div', { style: 'min-width:0' });
 		var hwSlot = E('div');
 
 		var state = initialData || bui.cacheGet(CACHE_KEY, 15000) || {};
@@ -200,6 +208,7 @@ return view.extend({
 		var selGov = 'schedutil';
 		var selMinMhz = 500;
 		var selMaxMhz = 1500;
+		var selRawInput = '';
 		var selTurboAuto = true;
 		var selUpPct = 75;
 		var selDownPct = 35;
@@ -250,6 +259,7 @@ return view.extend({
 				selVcore = vc.user_mv != null ? vc.user_mv : (cfg.vcore_mv || 0);
 				selPersist = !!cfg.persist;
 				selWdtGuard = cfg.wdt_guard !== false;
+				selRawInput = '';
 				selInitialized = true;
 			}
 		}
@@ -629,16 +639,59 @@ return view.extend({
 					}))
 				]));
 
+				var ocCap = state.oc_max_mhz || 1700;
+				var customMaxInput = E('input', {
+					type: 'number',
+					min: '500',
+					max: String(ocCap),
+					step: '25',
+					value: selRawInput || String(selMaxMhz),
+					disabled: busy || stressRunning || state.available === false,
+					style: 'width:92px;padding:4px 8px;border-radius:6px;border:1px solid var(--bcm-line);background:var(--bcm-surface-2);color:var(--bcm-text);font-family:var(--bcm-font-mono);font-size:12px',
+					change: function (ev) {
+						var raw = parseInt(ev.target.value, 10);
+						var snapped = snapToValidMhz(raw, ocCap);
+						selRawInput = (isFinite(raw) && raw !== snapped) ? String(raw) : '';
+						selMaxMhz = snapped;
+						if (selMinMhz > selMaxMhz) selMinMhz = Math.min(1000, selMaxMhz);
+						renderControls();
+					},
+					keydown: function (ev) {
+						if (ev.key === 'Enter') {
+							ev.preventDefault();
+							ev.target.blur();
+						}
+					}
+				});
+
+				var snapHint = (selRawInput && parseInt(selRawInput, 10) !== selMaxMhz)
+					? _('Snapped to hardware PLL step: %d MHz (ndiv=%d)').format(selMaxMhz, spec.ndiv)
+					: _('Any <= %d MHz · 25 MHz PLL steps (ndiv=%d)').format(ocCap, spec.ndiv);
+
 				modeBody.push(E('div', { 'class': 'bcm-stack', style: 'gap:6px' }, [
 					E('div', { style: 'font-size:12px;font-weight:600;color:var(--bcm-text-2)' }, [_('Dynamic Turbo Boost Ceiling (Up to 1700 MHz Hard Cap)')]),
-					E('div', { 'class': 'bcm-row', style: 'flex-wrap:wrap;gap:6px' }, DYNAMIC_MAX_OPTS.map(function (o) {
-						return bui.button(o.label, {
-							kind: selMaxMhz === o.mhz ? 'primary' : 'secondary',
+					E('div', { 'class': 'bcm-row', style: 'flex-wrap:wrap;gap:6px' }, DYNAMIC_MAX_PRESETS.map(function (m) {
+						var lbl = m + ' MHz';
+						if (m === 1500) lbl += ' · ' + _('Stock');
+						else if (m === recMax) lbl += ' · ' + _('Recommended');
+						else if (m === ocCap) lbl += ' · ' + _('Hard Cap');
+						return bui.button(lbl, {
+							kind: selMaxMhz === m ? 'primary' : 'secondary',
 							small: true,
 							disabled: busy || stressRunning,
-							onClick: function () { selMaxMhz = o.mhz; renderControls(); }
+							onClick: function () {
+								selRawInput = '';
+								selMaxMhz = m;
+								renderControls();
+							}
 						});
-					}))
+					})),
+					E('div', { 'class': 'bcm-row', style: 'gap:8px;align-items:center;flex-wrap:wrap;padding-top:2px' }, [
+						E('span', { style: 'font-size:12px;color:var(--bcm-text-3)' }, [_('Custom Ceiling:')]),
+						customMaxInput,
+						E('span', { 'class': 'bcm-mono', style: 'font-size:12px;color:var(--bcm-text-2)' }, ['MHz']),
+						E('span', { 'class': 'bcm-mono', style: 'font-size:11px;color:var(--bcm-text-3)' }, [snapHint])
+					])
 				]));
 
 				if (selMaxMhz > 1500) {
@@ -781,18 +834,24 @@ return view.extend({
 				})
 			]);
 
-			dom.content(ctrlSlot, bui.card(_('Dynamic Turbo & Frequency Policy'), [
-				E('div', { 'class': 'bcm-stack', style: 'gap:12px' }, [modeRow].concat(modeBody).concat([
+			var ctrlFooter = E('div', { 'class': 'bcm-stack', style: 'gap:10px;margin-top:auto' }, [
+				switches,
+				actionRow
+			]);
+
+			var ctrlCard = bui.card(_('Dynamic Turbo & Frequency Policy'), [
+				E('div', { 'class': 'bcm-stack', style: 'gap:12px;flex:1' }, [modeRow].concat(modeBody).concat([
 					vcoreSection,
 					previewBox,
-					switches,
-					actionRow
+					ctrlFooter
 				]))
 			], {
 				icon: 'sliders',
 				badge: bui.pill(cf.available ? ('%s · %d MHz'.format(cf.governor || 'schedutil', activeMhz)) : ('%d MHz'.format(activeMhz)), activeMhz > 1500 ? 'accent' : 'ok'),
 				subtitle: _('Instant <50 us mdiv0 scaling in base band · Hysteresis-gated PL2 VCO Turbo up to 1700 MHz')
-			}));
+			});
+			ctrlCard.style.flex = '1';
+			dom.content(ctrlSlot, ctrlCard);
 		}
 
 		function renderStress() {
@@ -862,15 +921,17 @@ return view.extend({
 				])
 			]));
 
-			dom.content(stressSlot, bui.card(_('Stability Test & Residency Telemetry'), [
-				E('div', { 'class': 'bcm-stack', style: 'gap:12px' }, bodyKids)
+			var stressCard = bui.card(_('Stability Test & Residency Telemetry'), [
+				E('div', { 'class': 'bcm-stack', style: 'gap:12px;flex:1' }, bodyKids)
 			], {
 				icon: 'shield',
 				badge: stressResult
 					? bui.pill(stressResult.pass ? _('Last Test: PASS') : _('Last Test: FAIL'), stressResult.pass ? 'ok' : 'err')
 					: bui.pill(_('128 MiB Bit-Exact'), '', { dot: false }),
 				subtitle: _('Validate stability and observe real cpufreq residency distribution')
-			}));
+			});
+			stressCard.style.flex = '1';
+			dom.content(stressSlot, stressCard);
 		}
 
 		function renderHardwareDetails() {
@@ -1003,9 +1064,9 @@ return view.extend({
 			alertSlot,
 			msgSlot,
 			kpiSlot,
-			E('div', { 'class': 'bcm-grid bcm-grid-2', style: 'align-items:start' }, [
+			E('div', { 'class': 'bcm-grid bcm-grid-2' }, [
 				ctrlSlot,
-				E('div', { 'class': 'bcm-stack', style: 'gap:var(--bcm-sp-4)' }, [stressSlot, silSlot])
+				E('div', { 'class': 'bcm-stack', style: 'gap:var(--bcm-sp-4);height:100%' }, [stressSlot, silSlot])
 			]),
 			hwSlot
 		]);
