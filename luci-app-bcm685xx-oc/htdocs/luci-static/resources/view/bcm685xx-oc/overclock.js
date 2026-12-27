@@ -242,7 +242,8 @@ return view.extend({
 					} else {
 						selMode = 'dynamic';
 						selGov = (liveGov === 'ondemand' || liveGov === 'conservative') ? liveGov : 'schedutil';
-						selMinMhz = cf.scaling_min_mhz || 500;
+						var liveMin = cf.scaling_min_mhz || 500;
+						selMinMhz = (tb.engaged || liveMin > 1000) ? (cfg.min_freq_mhz || 500) : liveMin;
 						selMaxMhz = cf.boost ? (cf.user_max_mhz || 1700) : 1500;
 					}
 				} else {
@@ -646,7 +647,7 @@ return view.extend({
 					max: String(ocCap),
 					step: '25',
 					value: selRawInput || String(selMaxMhz),
-					disabled: busy || stressRunning || state.available === false,
+					disabled: (busy || stressRunning || state.available === false) ? '' : null,
 					style: 'width:92px;padding:4px 8px;border-radius:6px;border:1px solid var(--bcm-line);background:var(--bcm-surface-2);color:var(--bcm-text);font-family:var(--bcm-font-mono);font-size:12px',
 					change: function (ev) {
 						var raw = parseInt(ev.target.value, 10);

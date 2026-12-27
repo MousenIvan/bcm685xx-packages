@@ -193,7 +193,7 @@ msgid "VCO %d MHz · CCI %s MHz · ndiv %s"
 msgstr "VCO %dM · CCI %sM · ndiv %s"
 
 msgid "CPU Load & Turbo Engine"
-msgstr "双核负载与睿频引擎"
+msgstr "双核负载与睿频"
 
 msgid "Engaged"
 msgstr "睿频已触发"
