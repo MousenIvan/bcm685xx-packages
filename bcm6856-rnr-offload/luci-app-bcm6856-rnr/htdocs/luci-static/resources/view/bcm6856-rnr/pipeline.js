@@ -472,7 +472,11 @@ return view.extend({
 		if (cached) { try { apply(cached); } catch (e) {} }
 		refresh();
 
-		function stopPoll() { if (pollFn) { try { poll.remove(pollFn); } catch (e) {} pollFn = null; } }
+		function stopPoll() {
+			if (pollFn) { try { poll.remove(pollFn); } catch (e) {} pollFn = null; }
+			if (typeof window !== 'undefined' && window.removeEventListener)
+				window.removeEventListener('pagehide', stopPoll);
+		}
 		pollFn = function () {
 			if (typeof document !== 'undefined') {
 				if (document.hidden) return Promise.resolve();

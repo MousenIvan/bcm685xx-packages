@@ -11,6 +11,9 @@ apply_rnr() {
 	if [ -x /usr/sbin/bcm6856-mihomo-tune ]; then
 		/usr/sbin/bcm6856-mihomo-tune apply >/dev/null 2>&1 || true
 	fi
+	if [ -x /usr/libexec/bcm685xx-qos-apply ] && [ -f /etc/config/bcm685xx_qos ]; then
+		/usr/libexec/bcm685xx-qos-apply rnr-resync >/dev/null 2>&1 || true
+	fi
 }
 
 start_service() {

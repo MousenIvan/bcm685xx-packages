@@ -15,7 +15,20 @@ return view.extend({
 		var liveMount = E('div');
 		var npuBadgeMount = E('span', { style: 'display:inline-flex;align-items:center' });
 		var refreshNpuBadge = rnrHook.mountBadge(npuBadgeMount, ['qos', 'dpi'], _('BCM6856 Runner SQM'));
-		var strictSel = null;
+		var canWrite = L.hasViewPermission();
+		var strictDefaultOpt = E('option', { value: '-1', selected: 'selected' }, [_('Preset Default SP')]);
+		var strictSel = E('select', { class: 'bcm-qos-sel', disabled: !canWrite ? 'disabled' : null, title: _('Strict Priority Top Bands') }, [
+			strictDefaultOpt,
+			E('option', { value: '0' }, [_('0 SP (All WRR)')]),
+			E('option', { value: '1' }, [_('1 SP (Q7)')]),
+			E('option', { value: '2' }, [_('2 SP (Q7-Q6)')]),
+			E('option', { value: '3' }, [_('3 SP (Q7-Q5)')]),
+			E('option', { value: '4' }, [_('4 SP (Q7-Q4)')]),
+			E('option', { value: '5' }, [_('5 SP (Q7-Q3)')]),
+			E('option', { value: '6' }, [_('6 SP (Q7-Q2)')]),
+			E('option', { value: '7' }, [_('7 SP (Q7-Q1)')]),
+			E('option', { value: '8' }, [_('8 SP (All Strict)')])
+		]);
 
 		function applyQueuePreset(presetId, refreshFn) {
 			var sb = strictSel ? parseInt(strictSel.value, 10) : -1;
@@ -43,19 +56,6 @@ return view.extend({
 		}
 
 		var lastRefresh = null;
-		var canWrite = L.hasViewPermission();
-		var CORE1_DEFAULTS = [
-			{ q: 7, label: _('Control / DNS / ICMP'), dscp: 'CS6 (48)', wrr: 32, sp: true },
-			{ q: 6, label: _('Games / Voice / ACK'),  dscp: 'EF (46)',  wrr: 32, sp: true },
-			{ q: 5, label: _('Interactive / Remote'), dscp: 'AF41 (34)', wrr: 20, sp: false },
-			{ q: 4, label: _('Video / Web Fast'),     dscp: 'AF31 (26)', wrr: 12, sp: false },
-			{ q: 3, label: _('Web Balanced'),         dscp: 'AF21 (18)', wrr: 8,  sp: false },
-			{ q: 2, label: _('Default / Normal'),     dscp: 'BE (0)',   wrr: 6,  sp: false },
-			{ q: 1, label: _('Elephant / CDN Bulk'),  dscp: 'AF11 (10)', wrr: 2,  sp: false },
-			{ q: 0, label: _('BT / P2P / Scavenger'), dscp: 'CS1 (8)',  wrr: 1,  sp: false }
-		];
-		var CORE1_BY_Q = {};
-		CORE1_DEFAULTS.forEach(function(d) { CORE1_BY_Q[d.q] = d; });
 
 		function renderLive(data) {
 			var dpi = data.dpi || {};
@@ -220,7 +220,7 @@ return view.extend({
 				: (Array.isArray(tq.quanta) && tq.quanta.length === 8 ? tq.quanta : [1, 2, 6, 8, 12, 20, 32, 32]);
 			var core1List = (Array.isArray(fe.core1_queues) && fe.core1_queues.length === 8)
 				? fe.core1_queues
-				: CORE1_DEFAULTS.map(function(def) {
+				: qos.QUEUE_META.map(function(def) {
 					return {
 						q: def.q,
 						label: null,
@@ -242,7 +242,7 @@ return view.extend({
 				: (spCnt === 0 ? _('HW 8-WRR') : _('HW %d-SP + %d-WRR').format(spCnt, 8 - spCnt));
 			var qRows = core1List.map(function(item) {
 				var qIdx = item.q != null ? Number(item.q) : 2;
-				var def = CORE1_BY_Q[qIdx] || { label: 'Q' + qIdx, dscp: '—', wrr: 1, sp: false };
+				var def = qos.QUEUE_BY_COS[qIdx] || { label: 'Q' + qIdx, dscp: '—', wrr: 1, sp: false };
 				var tone = 'q' + Math.max(0, Math.min(7, qIdx));
 				var pkts = Number(item.packets || 0);
 				var pct = totalC1Pkts > 0 ? Math.round((pkts / totalC1Pkts) * 100) : 0;
@@ -268,14 +268,9 @@ return view.extend({
 				]);
 			});
 
-			strictSel = E('select', { class: 'bcm-qos-sel', disabled: !canWrite ? 'disabled' : null, title: _('Strict Priority Top Bands') }, [
-				E('option', { value: '-1', selected: 'selected' }, _('Preset Default SP')),
-				E('option', { value: '0' }, _('0 SP (All WRR)')),
-				E('option', { value: '1' }, _('1 SP (Q7)')),
-				E('option', { value: '2' }, _('2 SP (Q7-Q6)')),
-				E('option', { value: '3' }, _('3 SP (Q7-Q5)')),
-				E('option', { value: '8' }, _('8 SP (All Strict)'))
-			]);
+			var savedStrictVal = strictSel.value;
+			strictDefaultOpt.textContent = _('Preset Default SP (live: %d SP)').format(spCnt);
+			strictSel.value = savedStrictVal;
 
 			var qPresets = [
 				{ id: 'smart_default', label: _('Smart Default') },

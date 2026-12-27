@@ -2520,43 +2520,50 @@ export function parse_rnr_cores_detail(text) {
 			if (k == 'role' && v != '') rec.role = v;
 			else if (k == 'powered') rec.powered = (v == '1');
 			else if (k == 'en' || k == 'active') rec.active = (v == '1');
-			else if (k == 'pkts') rec.pkts = +v;
-			else if (k == 'faults' || k == 'drops') rec.drops = +v;
-			else if (substr(k, 0, 1) == 's' && length(k) == 2) {
+			else if (k == 'pkts') rec.pkts = (+v) || 0;
+			else if (k == 'faults' || k == 'drops') rec.drops = (+v) || 0;
+			else if (match(k, /^s([0-8])$/) != null) {
 				let si = +substr(k, 1);
-				if (si >= 0 && si <= 8) rec.s[si] = +v;
-			} else if (substr(k, 0, 1) == 'q' && length(k) == 2) {
+				rec.s[si] = (+v) || 0;
+			} else if (match(k, /^q([0-7])$/) != null) {
 				let qi = +substr(k, 1);
-				if (qi >= 0 && qi <= 7) {
-					if (rec.q == null) rec.q = [0, 0, 0, 0, 0, 0, 0, 0];
-					rec.q[qi] = +v;
-				}
+				if (rec.q == null) rec.q = [0, 0, 0, 0, 0, 0, 0, 0];
+				rec.q[qi] = (+v) || 0;
 			} else if (k == 'quanta') {
 				let parts = split(v, ',');
 				if (length(parts) == 8) {
 					rec.quanta = [];
-					for (let qv in parts) push(rec.quanta, +qv || 1);
+					for (let qv in parts) {
+						let qn = (+qv) || 1;
+						if (qn < 1) qn = 1;
+						push(rec.quanta, qn);
+					}
 				}
 			} else if (k == 'sp_mask') {
-				rec.sp_mask = (substr(v, 0, 2) == '0x' || substr(v, 0, 2) == '0X') ? hex(v) : (+v || 0);
+				if (match(v, /^0[xX][0-9a-fA-F]+$/))
+					rec.sp_mask = hex(v);
+				else if (match(v, /^[0-9]+$/))
+					rec.sp_mask = +v;
+				else
+					rec.sp_mask = 0;
 			}
 		}
 		push(out.cores, rec);
 		out.by_id['' + cid] = rec;
 		if (cid == 1) {
-			let qarr = rec.q || [rec.s[3], 0, rec.s[2], 0, 0, rec.s[1], 0, rec.s[0]];
+			let qarr = rec.q || [rec.s[3] || 0, 0, rec.s[2] || 0, 0, 0, rec.s[1] || 0, 0, rec.s[0] || 0];
 			out.tx_qos = {
 				active: rec.active,
 				pkts: rec.pkts,
 				drops: rec.drops,
-				q0: qarr[0], q1: qarr[1], q2: qarr[2], q3: qarr[3],
-				q4: qarr[4], q5: qarr[5], q6: qarr[6], q7: qarr[7],
+				q0: qarr[0] || 0, q1: qarr[1] || 0, q2: qarr[2] || 0, q3: qarr[3] || 0,
+				q4: qarr[4] || 0, q5: qarr[5] || 0, q6: qarr[6] || 0, q7: qarr[7] || 0,
 				quanta: rec.quanta || [1, 2, 6, 8, 12, 20, 32, 32],
 				sp_mask: rec.sp_mask != null ? rec.sp_mask : 0xc0,
-				cnpl_green: rec.s[4],
-				cnpl_yellow: rec.s[5],
-				cnpl_red: rec.s[6],
-				tx_bytes: rec.s[7] + (rec.s[8] * 4294967296)
+				cnpl_green: rec.s[4] || 0,
+				cnpl_yellow: rec.s[5] || 0,
+				cnpl_red: rec.s[6] || 0,
+				tx_bytes: (rec.s[7] || 0) + ((rec.s[8] || 0) * 4294967296)
 			};
 		}
 	}
@@ -2860,7 +2867,7 @@ export function parse_rnr_tcam_rules(text) {
 		out.available = true;
 		if (substr(s, 0, 5) == 'rule ') {
 			let r = {
-				slot: 0, enabled: false, action: 'none', q: 0, dscp_rmk: -1, hits: 0,
+				slot: 0, enabled: false, action: 'none', q: 0, q_en: null, dscp_rmk: -1, hits: 0,
 				port: 'any', vlan: 'any', et: 'any', proto: 'any', dscp: 'any',
 				src: 'any', dst: 'any', sport: 'any', dport: 'any',
 				smac: 'any', dmac: 'any', name: ''
@@ -2871,10 +2878,15 @@ export function parse_rnr_tcam_rules(text) {
 				let k = substr(tok, 0, eq);
 				let v = substr(tok, eq + 1);
 				if (k == 'en') r.enabled = (v == '1');
-				else if (k == 'slot' || k == 'q' || k == 'dscp_rmk' || k == 'hits') r[k] = +v;
+				else if (k == 'q_en') r.q_en = (v == '1');
+				else if (k == 'slot' || k == 'q' || k == 'dscp_rmk' || k == 'hits') {
+					if (match(v, /^-?[0-9]+$/)) r[k] = +v;
+				}
 				else if (k == 'name') r.name = (v == '-') ? '' : v;
 				else if (exists(r, k)) r[k] = v;
 			}
+			if (r.q_en == null)
+				r.q_en = (r.action == 'qos_classify');
 			push(out.rules, r);
 			continue;
 		}
@@ -3283,7 +3295,7 @@ export function parse_tc_mirror_filters(dev, ingress_out, egress_out) {
 			if (cur == null) continue;
 			if (match(s, /\bin_hw\b/) != null)
 				cur.in_hw = true;
-			let mm = match(s, /mirred\s*\([^)]*Egress Mirror to device\s+((?:eth|lan)[0-9]+)/i);
+			let mm = match(s, /mirred\s*\([^)]*Egress Mirror to device\s+((eth|lan)[0-9]+)/i);
 			if (mm != null)
 				cur.target = mm[1];
 		}

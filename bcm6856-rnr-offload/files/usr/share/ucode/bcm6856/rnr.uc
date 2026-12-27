@@ -119,6 +119,27 @@ function parse_num(s) {
 	return int(str) || 0;
 }
 
+export function parse_int_range(v, min_v, max_v) {
+	if (v == null || type(v) == 'bool')
+		return null;
+	let n;
+	if (type(v) == 'int') {
+		n = v;
+	} else {
+		let s = trim('' + v);
+		if (!match(s, /^-?[0-9]+$/))
+			return null;
+		n = int(s);
+	}
+	if (n == null || n != n)
+		return null;
+	if (min_v != null && n < min_v)
+		return null;
+	if (max_v != null && n > max_v)
+		return null;
+	return n;
+};
+
 function parse_kv(text) {
 	let out = {};
 	if (!text)
@@ -588,7 +609,7 @@ function compute_core0_util(en, total_pkts) {
 }
 
 function parse_cores_detail() {
-	let det = read_str(SYS_ROOT + '/cores_detail');
+	let det = read_debug('cores_detail') || read_str(SYS_ROOT + '/cores_detail');
 	let map = {};
 	if (!det || match(det, /^mapped=0/))
 		return map;
@@ -736,12 +757,19 @@ export function core_status(fp_in, natc_en_in) {
 				if (d.q0 != null || d.q7 != null) {
 					tx_queues = [];
 					for (let q = 0; q < 8; q++)
-						push(tx_queues, int(d['q' + q] || 0));
+						push(tx_queues, int(d['q' + q]) || 0);
 				}
 				if (d.quanta != null) {
-					tx_quanta = [];
-					for (let qv in split('' + d.quanta, ','))
-						push(tx_quanta, int(qv || 1));
+					let parts = split('' + d.quanta, ',');
+					if (length(parts) == 8) {
+						tx_quanta = [];
+						for (let qv in parts) {
+							let v = int(qv) || 1;
+							if (v < 1)
+								v = 1;
+							push(tx_quanta, v);
+						}
+					}
 				}
 				if (d.sp_mask != null)
 					tx_sp_mask = parse_num(d.sp_mask);
@@ -1011,21 +1039,19 @@ export function qos_status() {
 };
 
 export function set_qos_policer(port, cir_kbps, pir_kbps, burst_kb) {
-	if (port == null || !match('' + port, /^[0-9]+$/))
+	let pid = parse_int_range(port, 0, 5);
+	if (pid == null)
 		return { ok: false, error: 'port out of range (0..5)' };
-	let pid = int(port);
-	let cir = int(cir_kbps || 0);
-	let pir = int(pir_kbps || 0);
-	let burst = int(burst_kb || 0);
-	if (pid < 0 || pid >= 6)
-		return { ok: false, error: 'port out of range (0..5)' };
-	if (cir < 0 || cir > 10000000)
+	let cir = (cir_kbps == null || cir_kbps === '') ? 0 : parse_int_range(cir_kbps, 0, 10000000);
+	if (cir == null)
 		return { ok: false, error: 'cir_kbps out of range (0..10000000)' };
-	if (pir < 0 || pir > 10000000)
+	let pir = (pir_kbps == null || pir_kbps === '') ? 0 : parse_int_range(pir_kbps, 0, 10000000);
+	if (pir == null)
 		return { ok: false, error: 'pir_kbps out of range (0..10000000)' };
 	if (pir > 0 && cir > 0 && pir < cir)
 		return { ok: false, error: 'pir_kbps must be >= cir_kbps' };
-	if (burst < 0 || burst > 65535)
+	let burst = (burst_kb == null || burst_kb === '') ? 0 : parse_int_range(burst_kb, 0, 65535);
+	if (burst == null)
 		return { ok: false, error: 'burst_kb out of range (0..65535)' };
 	if (!fs.stat(SYS_ROOT + '/qos_policer'))
 		return { ok: false, error: 'qos_policer sysfs unavailable' };
@@ -1783,18 +1809,33 @@ function sanitize_tcam_token(s) {
 	return v;
 }
 
+function is_managed_tcam_rule(r) {
+	if (!r)
+		return false;
+	let slot = parse_int_range(r.slot, 0, 63);
+	let name = '' + (r.name || '');
+	if (slot != null && slot >= 32 && slot <= 63 && match(name, /^qos_/))
+		return true;
+	if (slot != null && slot >= 24 && slot <= 31 && match(name, /^mwan_/))
+		return true;
+	return false;
+}
+
 function build_tcam_add_cmd(r) {
 	let parts = [ 'add' ];
-	if (r.slot != null && r.slot !== '' && int(r.slot) >= 0 && int(r.slot) < 64)
-		push(parts, 'slot=' + int(r.slot));
+	let slot_n = parse_int_range(r.slot, 0, 63);
+	if (slot_n != null)
+		push(parts, 'slot=' + slot_n);
 	let act = sanitize_tcam_token(r.action || 'qos_classify');
 	push(parts, 'action=' + act);
 	if (r.enabled != null)
 		push(parts, 'en=' + ((r.enabled === true || r.enabled == '1' || r.enabled == 'true') ? '1' : '0'));
-	if (r.q != null && r.q !== '')
-		push(parts, 'q=' + int(r.q));
-	if (r.dscp_rmk != null && r.dscp_rmk !== '' && int(r.dscp_rmk) >= 0)
-		push(parts, 'dscp_rmk=' + int(r.dscp_rmk));
+	let q_n = parse_int_range(r.q, 0, 7);
+	if (q_n != null)
+		push(parts, 'q=' + q_n);
+	let dscp_n = parse_int_range(r.dscp_rmk, 0, 63);
+	if (dscp_n != null)
+		push(parts, 'dscp_rmk=' + dscp_n);
 	for (let k in [ 'port', 'vlan', 'et', 'proto', 'dscp', 'src', 'dst', 'sport', 'dport', 'smac', 'dmac', 'name' ]) {
 		let val = sanitize_tcam_token(r[k]);
 		if (val && val != 'any' && val != '-')
@@ -1816,11 +1857,13 @@ export function tcam_status() {
 		if (substr(line, 0, 5) != 'rule ')
 			continue;
 		let kv = parse_kv(substr(line, 5));
+		let act = kv.action || 'qos_classify';
 		push(rules, {
 			slot: int(kv.slot || 0),
 			enabled: int(kv.en || 0) == 1,
-			action: kv.action || 'qos_classify',
+			action: act,
 			q: int(kv.q || 0),
+			q_en: kv.q_en != null ? (int(kv.q_en) == 1) : (act == 'qos_classify'),
 			dscp_rmk: kv.dscp_rmk != null ? int(kv.dscp_rmk) : -1,
 			hits: int(kv.hits || 0),
 			port: kv.port != null ? ('' + kv.port) : 'any',
@@ -1879,16 +1922,27 @@ export function tcam_add_rule(rule) {
 	let act = sanitize_tcam_token(rule.action || 'qos_classify');
 	if (index([ 'hw_drop', 'proxy_bypass', 'direct_fastpath', 'qos_classify' ], act) < 0)
 		return { ok: false, error: 'invalid TCAM action: ' + act };
-	let q_val = (rule.q != null && rule.q !== '') ? int(rule.q) : 6;
-	if (q_val < 0 || q_val > 7)
-		return { ok: false, error: 'q out of range (0..7)' };
-	let dscp_rmk_val = (rule.dscp_rmk != null && rule.dscp_rmk !== '') ? int(rule.dscp_rmk) : -1;
-	if (dscp_rmk_val < -1 || dscp_rmk_val > 63)
-		return { ok: false, error: 'dscp_rmk out of range (-1..63)' };
+	let q_omitted = (rule.q == null || rule.q === '' || rule.q === -1 || trim('' + rule.q) == '-1');
+	let q_val = null;
+	if (!q_omitted) {
+		q_val = parse_int_range(rule.q, 0, 7);
+		if (q_val == null)
+			return { ok: false, error: 'q out of range (0..7)' };
+	} else if (act == 'qos_classify') {
+		q_val = 6;
+	}
+	let dscp_omitted = (rule.dscp_rmk == null || rule.dscp_rmk === '' || rule.dscp_rmk === -1 || trim('' + rule.dscp_rmk) == '-1');
+	let dscp_rmk_val = -1;
+	if (!dscp_omitted) {
+		dscp_rmk_val = parse_int_range(rule.dscp_rmk, 0, 63);
+		if (dscp_rmk_val == null)
+			return { ok: false, error: 'dscp_rmk out of range (-1..63)' };
+	}
 	let slot = -1;
-	if (rule.slot != null && rule.slot !== '' && int(rule.slot) != -1) {
-		slot = int(rule.slot);
-		if (slot < 0 || slot >= 64)
+	let slot_omitted = (rule.slot == null || rule.slot === '' || rule.slot === -1 || trim('' + rule.slot) == '-1');
+	if (!slot_omitted) {
+		slot = parse_int_range(rule.slot, 0, 63);
+		if (slot == null)
 			return { ok: false, error: 'slot out of range (0..63)' };
 	}
 	let before = tcam_status();
@@ -1896,14 +1950,15 @@ export function tcam_add_rule(rule) {
 	for (let r in before.rules)
 		used['' + r.slot] = true;
 	if (slot < 0) {
-		for (let i = 0; i < 64; i++) {
+		/* Auto-allocate strictly within manual slots #0..#23 (preserve #24..#31 Multi-WAN & #32..#63 QoS) */
+		for (let i = 0; i < 24; i++) {
 			if (!used['' + i]) {
 				slot = i;
 				break;
 			}
 		}
 		if (slot < 0)
-			return { ok: false, error: 'all 64 user TCAM slots are full' };
+			return { ok: false, error: 'all 24 manual TCAM slots (0..23) are full' };
 	}
 	let rcopy = {
 		slot,
@@ -1936,7 +1991,8 @@ export function tcam_add_rule(rule) {
 	cur.set('bcm6856_rnr', sec, 'slot', '' + slot);
 	cur.set('bcm6856_rnr', sec, 'enabled', rcopy.enabled ? '1' : '0');
 	cur.set('bcm6856_rnr', sec, 'action', sanitize_tcam_token(rcopy.action));
-	cur.set('bcm6856_rnr', sec, 'q', '' + rcopy.q);
+	if (rcopy.q != null)
+		cur.set('bcm6856_rnr', sec, 'q', '' + rcopy.q);
 	if (rcopy.dscp_rmk >= 0)
 		cur.set('bcm6856_rnr', sec, 'dscp_rmk', '' + rcopy.dscp_rmk);
 	for (let k in [ 'port', 'vlan', 'et', 'proto', 'dscp', 'src', 'dst', 'sport', 'dport', 'smac', 'dmac', 'name' ]) {
@@ -1951,8 +2007,8 @@ export function tcam_add_rule(rule) {
 export function tcam_del_rule(slot) {
 	if (!fs.stat(SYS_ROOT + '/tcam_rules'))
 		return { ok: false, error: 'tcam_rules sysfs unavailable' };
-	let s = int(slot);
-	if (s < 0 || s >= 64)
+	let s = parse_int_range(slot, 0, 63);
+	if (s == null)
 		return { ok: false, error: 'slot out of range (0..63)' };
 	let ok = write_str(SYS_ROOT + '/tcam_rules', 'del ' + s);
 	let cur = uci.cursor();
@@ -1964,8 +2020,8 @@ export function tcam_del_rule(slot) {
 export function tcam_toggle_rule(slot, enabled) {
 	if (!fs.stat(SYS_ROOT + '/tcam_rules'))
 		return { ok: false, error: 'tcam_rules sysfs unavailable' };
-	let s = int(slot);
-	if (s < 0 || s >= 64)
+	let s = parse_int_range(slot, 0, 63);
+	if (s == null)
 		return { ok: false, error: 'slot out of range (0..63)' };
 	let on = (enabled === true || enabled == '1' || enabled == 'true');
 	let ok = write_str(SYS_ROOT + '/tcam_rules', sprintf('toggle %d %d', s, on ? 1 : 0));
@@ -1980,11 +2036,19 @@ export function tcam_toggle_rule(slot, enabled) {
 export function tcam_flush() {
 	if (!fs.stat(SYS_ROOT + '/tcam_rules'))
 		return { ok: false, error: 'tcam_rules sysfs unavailable' };
-	let ok = write_str(SYS_ROOT + '/tcam_rules', 'flush');
+	let ok = true;
+	let cur_st = tcam_status();
+	for (let r in (cur_st.rules || [])) {
+		if (is_managed_tcam_rule(r))
+			continue;
+		if (!write_str(SYS_ROOT + '/tcam_rules', 'del ' + r.slot))
+			ok = false;
+	}
 	let cur = uci.cursor();
 	let secs = [];
 	cur.foreach('bcm6856_rnr', 'tcam_rule', function(s) {
-		push(secs, s['.name']);
+		if (!is_managed_tcam_rule(s))
+			push(secs, s['.name']);
 	});
 	for (let name in secs)
 		cur.delete('bcm6856_rnr', name);
@@ -2274,12 +2338,18 @@ export function apply() {
 		}
 	}
 
-	/* Restore persisted 512x256b hardware TCAM classifier rules */
+	/* Restore persisted 512x256b hardware TCAM classifier rules (preserve QoS #32..#63 & Multi-WAN #24..#31) */
 	if (fs.stat(SYS_ROOT + '/tcam_rules')) {
 		let tcam_en = cur.get('bcm6856_rnr', 'tcam', 'enabled');
-		write_str(SYS_ROOT + '/tcam_rules', 'flush');
+		let cur_tcam = tcam_status();
+		for (let r in (cur_tcam.rules || [])) {
+			if (!is_managed_tcam_rule(r))
+				write_str(SYS_ROOT + '/tcam_rules', 'del ' + r.slot);
+		}
 		write_str(SYS_ROOT + '/tcam_rules', 'enable ' + ((tcam_en == null || tcam_en == '1') ? '1' : '0'));
 		cur.foreach('bcm6856_rnr', 'tcam_rule', function(s) {
+			if (is_managed_tcam_rule(s))
+				return;
 			let cmd = build_tcam_add_cmd(s);
 			write_str(SYS_ROOT + '/tcam_rules', cmd);
 		});
@@ -2473,4 +2543,41 @@ export function set_feature(id, enabled) {
 
 	let ok = write_str(SYS_ROOT + '/features', sprintf('0x%08x', cur_mask));
 	return { ok, id, enabled: flag, feature_mask: sprintf('0x%08x', cur_mask) };
+};
+
+export function set_tx_quanta(args) {
+	if (!fs.stat(SYS_ROOT + '/core_ctrl'))
+		return { ok: false, error: 'core_ctrl sysfs unavailable' };
+	let toks = [];
+	if (type(args) == 'array') {
+		for (let a in args) {
+			let t = trim('' + (a ?? ''));
+			if (t != '')
+				push(toks, t);
+		}
+	} else if (args != null) {
+		for (let t in split(trim('' + args), /\s+/)) {
+			if (t != '')
+				push(toks, t);
+		}
+	}
+	if (length(toks) == 1 && lc(toks[0]) == 'default') {
+		let ok = write_str(SYS_ROOT + '/core_ctrl', 'tx_quanta default');
+		return { ok, cmd: 'tx_quanta default', error: ok ? null : 'kernel rejected tx_quanta default' };
+	}
+	if (length(toks) != 8)
+		return { ok: false, error: 'tx_quanta requires "default" or 8 queue values (q0..q7, e.g. 1 2 6 8 12 20 S32 S32)' };
+	let norm = [];
+	for (let t in toks) {
+		let m = match(t, /^([sS])?([0-9]+)$/);
+		if (!m)
+			return { ok: false, error: 'invalid tx_quanta token: ' + t };
+		let qn = parse_int_range(m[2], 1, 32);
+		if (qn == null)
+			return { ok: false, error: 'tx_quanta value out of range (1..32): ' + t };
+		push(norm, (m[1] ? 'S' : '') + qn);
+	}
+	let cmd = 'tx_quanta ' + join(' ', norm);
+	let ok = write_str(SYS_ROOT + '/core_ctrl', cmd);
+	return { ok, cmd, quanta: norm, error: ok ? null : 'kernel rejected tx_quanta command' };
 };

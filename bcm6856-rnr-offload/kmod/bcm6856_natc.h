@@ -458,6 +458,7 @@ struct bcm6856_tcam_rule {
 	bool enabled;
 	u16 slot;
 	u8 action;
+	bool has_qos_q;
 	u8 qos_q;
 	bool dscp_remark_en;
 	u8 dscp_remark_val;

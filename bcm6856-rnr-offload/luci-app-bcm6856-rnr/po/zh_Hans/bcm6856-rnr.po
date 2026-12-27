@@ -252,9 +252,6 @@ msgstr "全部"
 msgid "All 8/8 cores active (+ 14-Check DoS Shield + IPTV M2U/VXLAN + Core 7 Dual-CPU RX RSS Q1 + QUIC HW drop)"
 msgstr "全 8/8 核满血在线（+ 14项硬件防攻击 + IPTV 组播/VXLAN + 核心 7 双核硬件 RSS Q1 + QUIC 硬件拦截）"
 
-msgid "All TCAM hardware rules flushed"
-msgstr "已清空全部 TCAM 硬件规则"
-
 msgid "All fields are combined with AND; blank fields are hardware ternary wildcards (Don't Care). Lower slot index wins first."
 msgstr "所有填写条件按逻辑与（AND）组合，留空字段为硬件三态通配符（任意匹配）。槽位编号越小优先级越高。"
 
@@ -384,8 +381,8 @@ msgstr "Brahma-B53 CPU 已无毛刺切换至 %d MHz（Runner 1400 MHz 与 CCI-40
 msgid "Broadcom XRDP 2×Quad · 128-Thread Topology & Memory Hierarchy"
 msgstr "博通 XRDP 双 Quad · 128 硬件线程拓扑与三层存储架构"
 
-msgid "Burst Pacer & 4Q TX QoS"
-msgstr "突发整形与 QoS"
+msgid "Burst Pacer & 8Q TX QoS"
+msgstr "突发整形与 8 队列发送 QoS"
 
 msgid "Bus / Reset GPIO"
 msgstr "总线 / 复位 GPIO"
@@ -708,11 +705,11 @@ msgstr "清空"
 msgid "Flush All"
 msgstr "清空全部"
 
-msgid "Flush All TCAM Rules"
-msgstr "清空全部 TCAM 规则"
-
 msgid "Flush Flows"
 msgstr "清空流表"
+
+msgid "Flush Manual TCAM Rules"
+msgstr "清空手动 TCAM 规则"
 
 msgid "Flush NATC Flow Table"
 msgstr "清空 NATC 流表"
@@ -750,8 +747,8 @@ msgstr "绿 / 黄 / 红 计数"
 msgid "GN28L97B BoB Optical DDM"
 msgstr "GN28L97B BoB 光模块 DDM"
 
-msgid "Gaming / VoIP RT Q0"
-msgstr "游戏 / 语音低延迟 Q0"
+msgid "Gaming / VoIP RT Q6"
+msgstr "游戏 / 语音实时 Q6 优先"
 
 msgid "Gated"
 msgstr "已断电"
@@ -939,8 +936,8 @@ msgstr "未激活（状态 %d）"
 msgid "Ingress Port"
 msgstr "入站网口"
 
-msgid "Invalidate all hardware TCAM entries and clear saved TCAM rules? Core 0 will automatically enter 3-cycle bypass mode."
-msgstr "确认失效全部硬件 TCAM 表项并清空已保存的规则？核心 0 将自动切回 3 周期旁路模式。"
+msgid "Invalidate manual hardware TCAM entries (#0–#23) and clear saved manual rules? Managed Multi-WAN (#24–#31) and Smart QoS (#32–#63) slots are preserved. If no rules remain, Core 0 enters 3-cycle bypass mode."
+msgstr "确认失效手动硬件 TCAM 表项（#0–#23）并清空已保存的手动规则？托管的 Multi-WAN（#24–#31）与智能 QoS（#32–#63）槽位将被保留。若无剩余规则，核心 0 将自动进入 3 周期旁路模式。"
 
 msgid "Isolated"
 msgstr "独立隔离"
@@ -1008,14 +1005,17 @@ msgstr "已锁定"
 msgid "Maestro PMC v3.1 Closed-Loop AVS"
 msgstr "Maestro PMC v3.1 闭环 AVS"
 
+msgid "Manual TCAM hardware rules (#0–#23) flushed; managed QoS and Multi-WAN slots preserved"
+msgstr "已清空手动 TCAM 硬件规则（#0–#23）；已保留托管 QoS 与 Multi-WAN 槽位"
+
 msgid "Mask %s"
 msgstr "掩码 %s"
 
 msgid "Match DSCP (0–63)"
 msgstr "匹配 DSCP（0–63）"
 
-msgid "Match DSCP EF (46) UDP traffic into hardware Q0 RT queue with EF remark"
-msgstr "将 DSCP EF (46) 的 UDP 游戏/语音流量直接送入硬件 Q0 实时队列并重标 EF"
+msgid "Match DSCP EF (46) UDP traffic into hardware Q6 Games/Voice queue with EF remark"
+msgstr "匹配 DSCP EF (46) UDP 流量送入硬件 Q6 游戏/语音队列并重标 EF"
 
 msgid "Measured"
 msgstr "实测值"
@@ -1025,6 +1025,9 @@ msgstr "实测 CPU 主频（PMCCNTR）"
 
 msgid "Microcode"
 msgstr "微码引擎"
+
+msgid "Multi-WAN"
+msgstr "多线 Multi-WAN"
 
 msgid "N/A"
 msgstr "不可用"
@@ -1320,32 +1323,44 @@ msgstr "正在休眠空闲 Runner 核心…"
 msgid "Q0 %s · Q1 %s · IER %s"
 msgstr "Q0 %s · Q1 %s · IER %s"
 
-msgid "Q0 · RT"
-msgstr "Q0 · 实时队列"
+msgid "Q0 · BT / P2P / Scavenger"
+msgstr "Q0 · BT / P2P / 后台下载"
 
-msgid "Q0 · Real-Time (Game / VoIP)"
-msgstr "Q0 · 实时优先（游戏 / 语音）"
+msgid "Q0 · BT / P2P / Scavenger (Lowest)"
+msgstr "Q0 · BT / P2P / 后台下载（最低）"
 
-msgid "Q1 · Interactive"
-msgstr "Q1 · 交互队列"
+msgid "Q1 · Elephant / CDN Bulk"
+msgstr "Q1 · 大象流 / CDN 大包"
 
-msgid "Q1 · Interactive / Proxy"
-msgstr "Q1 · 交互优先（代理 / SSH）"
+msgid "Q2 · Default / Normal"
+msgstr "Q2 · 默认 / 普通流量"
 
-msgid "Q2 · Default"
-msgstr "Q2 · 默认队列"
+msgid "Q3 · Web Balanced"
+msgstr "Q3 · 网页均衡通道"
 
-msgid "Q3 · Bulk"
-msgstr "Q3 · 批量队列"
+msgid "Q4 · Video / Web Fast"
+msgstr "Q4 · 视频 / 网页快通道"
 
-msgid "Q3 · Bulk / Background"
-msgstr "Q3 · 后台大流量"
+msgid "Q5 · Interactive / Remote"
+msgstr "Q5 · 交互 / 远程办公"
+
+msgid "Q6 · Games / Voice / ACK"
+msgstr "Q6 · 游戏 / 语音 / 纯 ACK"
+
+msgid "Q7 · Control / DNS / ICMP"
+msgstr "Q7 · 控制面 / DNS / ICMP"
+
+msgid "Q7 · Control / DNS / ICMP (Highest)"
+msgstr "Q7 · 控制面 / DNS / ICMP（最高）"
 
 msgid "QoS Classify & DSCP Remark"
 msgstr "QoS 队列分类与 DSCP 硬件重标"
 
 msgid "QoS Classify & Remark"
 msgstr "QoS 分类与重标"
+
+msgid "QoS Managed"
+msgstr "QoS 托管"
 
 msgid "Quad / Core"
 msgstr "Quad / 核心"
@@ -1386,20 +1401,29 @@ msgstr "刷新"
 msgid "Released"
 msgstr "已释放"
 
-msgid "Remark AF31 (26) · Low-Latency"
-msgstr "重标 AF31 (26) · 低延迟交互"
+msgid "Remark AF11 (10) · CDN Bulk"
+msgstr "重标 AF11 (10) · 大象流 / CDN 大包"
 
-msgid "Remark AF41 (34) · Video"
-msgstr "重标 AF41 (34) · 视频流媒体"
+msgid "Remark AF21 (18) · Web Balanced"
+msgstr "重标 AF21 (18) · 网页均衡通道"
+
+msgid "Remark AF31 (26) · Video / Fast"
+msgstr "重标 AF31 (26) · 视频 / 网页快通道"
+
+msgid "Remark AF41 (34) · Interactive"
+msgstr "重标 AF41 (34) · 交互 / 远程办公"
 
 msgid "Remark BE (0) · Best Effort"
 msgstr "重标 BE (0) · 普通尽力而为"
 
-msgid "Remark CS1 (8) · Bulk"
-msgstr "重标 CS1 (8) · 低优后台流量"
+msgid "Remark CS1 (8) · BT / P2P"
+msgstr "重标 CS1 (8) · BT / P2P / 后台下载"
 
-msgid "Remark EF (46) · Real-Time"
-msgstr "重标 EF (46) · 最高实时优先"
+msgid "Remark CS6 (48) · Control / DNS"
+msgstr "重标 CS6 (48) · 控制面 / DNS"
+
+msgid "Remark EF (46) · Games / VoIP"
+msgstr "重标 EF (46) · 游戏 / 语音"
 
 msgid "Remove hardware TCAM rule #%d%s from BCM68560_B1 TCAM banks and UCI config?"
 msgstr "确认从 BCM68560_B1 硬件 TCAM 存储体与 UCI 配置中删除规则 #%d%s？"
@@ -1884,8 +1908,8 @@ msgstr "例：53 或 8000/0xfff8"
 msgid "e.g. aa:bb:cc:dd:ee:ff"
 msgstr "例：aa:bb:cc:dd:ee:ff"
 
-msgid "e.g. game_q0 / block_iot"
-msgstr "例：game_q0 / block_iot"
+msgid "e.g. game_q6 / block_iot"
+msgstr "例：game_q6 / block_iot"
 
 msgid "hrtimer"
 msgstr "软定时器"
@@ -1922,66 +1946,3 @@ msgstr "IPv4 %s · IPv6 %s · %s"
 
 msgid "v6 Hits %s · Miss %s"
 msgstr "IPv6 命中 %s · 未命中 %s"
-
-msgid "Burst Pacer & 8Q TX QoS"
-msgstr "突发整形与 8 队列发送 QoS"
-
-msgid "Gaming / VoIP RT Q6"
-msgstr "游戏 / 语音实时 Q6 优先"
-
-msgid "Match DSCP EF (46) UDP traffic into hardware Q6 Games/Voice queue with EF remark"
-msgstr "匹配 DSCP EF (46) UDP 流量送入硬件 Q6 游戏/语音队列并重标 EF"
-
-msgid "Q0 · BT / P2P / Scavenger"
-msgstr "Q0 · BT / P2P / 后台下载"
-
-msgid "Q0 · BT / P2P / Scavenger (Lowest)"
-msgstr "Q0 · BT / P2P / 后台下载（最低）"
-
-msgid "Q1 · Elephant / CDN Bulk"
-msgstr "Q1 · 大象流 / CDN 批量下载"
-
-msgid "Q2 · Default / Normal"
-msgstr "Q2 · 默认 / 常规流量"
-
-msgid "Q3 · Web Balanced"
-msgstr "Q3 · 网页均衡流量"
-
-msgid "Q4 · Video / Web Fast"
-msgstr "Q4 · 流媒体视频 / 高速网页"
-
-msgid "Q5 · Interactive / Remote"
-msgstr "Q5 · 交互会议 / 远程代理"
-
-msgid "Q6 · Games / Voice / ACK"
-msgstr "Q6 · 游戏 / 语音 / 纯 ACK"
-
-msgid "Q7 · Control / DNS / ICMP"
-msgstr "Q7 · 控制信令 / DNS / ICMP"
-
-msgid "Q7 · Control / DNS / ICMP (Highest)"
-msgstr "Q7 · 控制信令 / DNS / ICMP（最高）"
-
-msgid "Remark AF11 (10) · CDN Bulk"
-msgstr "重标 AF11 (10) · 大象流 / CDN"
-
-msgid "Remark AF21 (18) · Web Balanced"
-msgstr "重标 AF21 (18) · 网页均衡"
-
-msgid "Remark AF31 (26) · Video / Fast"
-msgstr "重标 AF31 (26) · 视频 / 高速网页"
-
-msgid "Remark AF41 (34) · Interactive"
-msgstr "重标 AF41 (34) · 交互 / 远程"
-
-msgid "Remark CS1 (8) · BT / P2P"
-msgstr "重标 CS1 (8) · BT / P2P 后台"
-
-msgid "Remark CS6 (48) · Control / DNS"
-msgstr "重标 CS6 (48) · 控制 / DNS"
-
-msgid "Remark EF (46) · Games / VoIP"
-msgstr "重标 EF (46) · 游戏 / 语音"
-
-msgid "e.g. game_q6 / block_iot"
-msgstr "例如 game_q6 / block_iot"

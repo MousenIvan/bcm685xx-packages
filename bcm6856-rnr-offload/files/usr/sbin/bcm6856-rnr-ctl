@@ -63,7 +63,10 @@ case 'tcam_flush':
 	res = rnr.tcam_flush();
 	break;
 case 'tcam_del':
-	res = rnr.tcam_del_rule(int(ARGV[1] || 0));
+	if (ARGV[1] == null || !match(trim('' + ARGV[1]), /^[0-9]+$/))
+		res = { ok: false, error: 'Usage: bcm6856-rnr-ctl tcam_del <slot 0..63>' };
+	else
+		res = rnr.tcam_del_rule(ARGV[1]);
 	break;
 case 'tcam_enable':
 	res = rnr.tcam_set_enabled(ARGV[1] ?? '1');
@@ -93,7 +96,14 @@ case 'qos':
 	res = rnr.qos_status();
 	break;
 case 'set_qos':
-	res = rnr.set_qos_policer(int(ARGV[1] || 0), int(ARGV[2] || 0), int(ARGV[3] || 0), int(ARGV[4] || 0));
+	if (ARGV[1] == null || !match(trim('' + ARGV[1]), /^[0-9]+$/) ||
+	    ARGV[2] == null || !match(trim('' + ARGV[2]), /^[0-9]+$/))
+		res = { ok: false, error: 'Usage: bcm6856-rnr-ctl set_qos <port 0..5> <cir_kbps> [pir_kbps] [burst_kb]' };
+	else
+		res = rnr.set_qos_policer(ARGV[1], ARGV[2], ARGV[3] ?? '0', ARGV[4] ?? '0');
+	break;
+case 'tx_quanta':
+	res = rnr.set_tx_quanta(slice(ARGV, 1));
 	break;
 case 'cnpl_selftest':
 	res = rnr.cnpl_selftest();
@@ -117,7 +127,7 @@ case 'm2u':
 	res = rnr.m2u_status();
 	break;
 default:
-	warn('Usage: bcm6856-rnr-ctl <status|apply|enable [0|1]|disable|flows|stats|selftest|flush|set_feature <id> <0|1>|profile <balanced|performance|eco>|bench [core]|dpi|fdb|dos|m2u|qos|set_qos <port> <cir_kbps> [pir_kbps] [burst_kb]|cnpl_selftest|hash|hash_selftest|fastpath|natc|cores|qm|fpm|cnpl|sbpm|tcam|unimac|phy|optical|voice>\n');
+	warn('Usage: bcm6856-rnr-ctl <status|apply|enable [0|1]|disable|flows|stats|selftest|flush|set_feature <id> <0|1>|profile <balanced|performance|eco>|bench [core]|dpi|fdb|dos|m2u|qos|set_qos <port> <cir_kbps> [pir_kbps] [burst_kb]|tx_quanta <default|q0..q7>|cnpl_selftest|hash|hash_selftest|fastpath|natc|cores|qm|fpm|cnpl|sbpm|tcam|tcam_del <slot>|tcam_flush|tcam_enable [0|1]|tcam_selftest|unimac|phy|optical|voice>\n');
 	exit(1);
 }
 

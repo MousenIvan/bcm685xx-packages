@@ -13,6 +13,7 @@ const RNR_QOS_PATH = '/sys/kernel/bcm6856_rnr/qos_policer';
 const RNR_CORE_CTRL_PATH = '/sys/kernel/bcm6856_rnr/core_ctrl';
 const RNR_DPI_PATH = '/sys/kernel/bcm6856_rnr/dpi_audit';
 const RNR_TCAM_PATH = '/sys/kernel/bcm6856_rnr/tcam_rules';
+const RNR_TCAM_DBG_PATH = '/sys/kernel/debug/bcm6856_rnr/tcam_rules';
 const RNR_FLUSH_PATH = '/sys/kernel/bcm6856_rnr/flush';
 const RNR_CTL_BIN = '/usr/sbin/bcm6856-rnr-ctl';
 const TCAM_QOS_SLOT_MIN = 32;
@@ -266,23 +267,12 @@ function flush_dnsmasq_reload() {
 }
 
 /* --- 3. App-Limit & Runner Core 2 DPI Sync --- */
-function apply_applimits_and_dpi(enabled, app_sections, app_limits, dpi_sec, catalog, now_tm) {
-	let oaf_loaded = qos.load_oaf_text();
-	let oaf = qos.parse_oaf_config(oaf_loaded.text || '', 5);
-	if (catalog == null)
-		catalog = qos.load_app_catalog();
-	let audit_plan = qos.build_audit_group_plan(
-		enabled ? app_sections : [], catalog, oaf, enabled ? dpi_sec : null,
-		enabled ? app_limits : [], now_tm
-	);
-	let al_plan = qos.build_applimit_nft_plan(enabled, audit_plan, catalog);
-
-	/* Fill remaining Runner Core 2 hardware DPI rule slots from active app_rules & OAF */
-	let rnr_pats = [...al_plan.rnr_dpi_patterns];
+function collect_rnr_dpi_patterns(enabled, app_sections, catalog, oaf, base_patterns) {
+	let rnr_pats = [...(base_patterns || [])];
 	let pat_seen = {};
 	for (let p in rnr_pats) pat_seen[p] = true;
 	if (enabled && length(rnr_pats) < 16) {
-		for (let od in (oaf.doms || [])) {
+		for (let od in ((oaf && oaf.doms) || [])) {
 			if (length(rnr_pats) >= 16) break;
 			if (!pat_seen[od.domain] && length(od.domain) <= 58) {
 				pat_seen[od.domain] = true;
@@ -308,6 +298,36 @@ function apply_applimits_and_dpi(enabled, app_sections, app_limits, dpi_sec, cat
 			}
 		}
 	}
+	return rnr_pats;
+}
+
+function apply_rnr_dpi_only(enabled, app_sections, app_limits, dpi_sec, catalog, now_tm) {
+	let oaf_loaded = qos.load_oaf_text();
+	let oaf = qos.parse_oaf_config(oaf_loaded.text || '', 5);
+	if (catalog == null)
+		catalog = qos.load_app_catalog();
+	let audit_plan = qos.build_audit_group_plan(
+		enabled ? app_sections : [], catalog, oaf, enabled ? dpi_sec : null,
+		enabled ? app_limits : [], now_tm
+	);
+	let al_plan = qos.build_applimit_nft_plan(enabled, audit_plan, catalog);
+	let rnr_pats = collect_rnr_dpi_patterns(enabled, app_sections, catalog, oaf, al_plan.rnr_dpi_patterns);
+	return sync_rnr_dpi_rules(enabled, rnr_pats);
+}
+
+function apply_applimits_and_dpi(enabled, app_sections, app_limits, dpi_sec, catalog, now_tm) {
+	let oaf_loaded = qos.load_oaf_text();
+	let oaf = qos.parse_oaf_config(oaf_loaded.text || '', 5);
+	if (catalog == null)
+		catalog = qos.load_app_catalog();
+	let audit_plan = qos.build_audit_group_plan(
+		enabled ? app_sections : [], catalog, oaf, enabled ? dpi_sec : null,
+		enabled ? app_limits : [], now_tm
+	);
+	let al_plan = qos.build_applimit_nft_plan(enabled, audit_plan, catalog);
+
+	/* Fill remaining Runner Core 2 hardware DPI rule slots from active app_rules & OAF */
+	let rnr_pats = collect_rnr_dpi_patterns(enabled, app_sections, catalog, oaf, al_plan.rnr_dpi_patterns);
 
 	let errors = sync_rnr_dpi_rules(enabled, rnr_pats);
 	apply_dnsmasq_nftset('91-bcm685xx-qos-applimit.conf', al_plan.dnsmasq_conf);
@@ -324,7 +344,7 @@ function apply_applimits_and_dpi(enabled, app_sections, app_limits, dpi_sec, cat
 
 	let active_al_sets = {};
 	for (let sdef in (al_plan.sets_nft || [])) {
-		let sm = match(sdef, /^set\s+(bcm685xx_qos_(?:blk|catblk|lim|catlim)_[A-Za-z0-9_]+)/);
+		let sm = match(sdef, /^set\s+(bcm685xx_qos_(blk|catblk|lim|catlim)_[A-Za-z0-9_]+)/);
 		if (sm != null)
 			active_al_sets[sm[1]] = true;
 	}
@@ -338,7 +358,7 @@ function apply_applimits_and_dpi(enabled, app_sections, app_limits, dpi_sec, cat
 	let existing_sets_raw = read_cmd([nft, 'list', 'sets', 'table', 'inet', 'fw4']);
 	let seen_stale = {};
 	for (let line in split(existing_sets_raw || '', '\n')) {
-		let sm = match(trim(line), /^set\s+(bcm685xx_qos_(?:blk|catblk|lim|catlim)_[A-Za-z0-9_]+)\s*\{/);
+		let sm = match(trim(line), /^set\s+(bcm685xx_qos_(blk|catblk|lim|catlim)_[A-Za-z0-9_]+)\s*\{/);
 		if (sm != null && !exists(active_al_sets, sm[1]) && !exists(seen_stale, sm[1])) {
 			seen_stale[sm[1]] = true;
 			push(batch, `destroy set inet fw4 ${sm[1]}`);
@@ -549,7 +569,8 @@ function apply_nftables(enabled, classify_sections, global_sec, app_sections, dp
 		if (!ensure_run_dir()) return 1;
 		let batch = [
 			'add table inet fw4',
-			'destroy chain inet fw4 bcm685xx_qos_mangle'
+			'destroy chain inet fw4 bcm685xx_qos_mangle',
+			'destroy chain inet fw4 bcm685xx_qos_output'
 		];
 		let active_map = {};
 		for (let c in (gen.active_cos_sets || [])) active_map['' + c] = true;
@@ -632,31 +653,47 @@ function apply_core1_quanta(enabled, global_sec, ports) {
 
 	let pid = (global_sec && global_sec.queue_preset) ? global_sec.queue_preset : 'smart_default';
 	let pdef = qos.QUEUE_PRESETS[pid] || qos.QUEUE_PRESETS.smart_default;
-	let strict_n = pdef.strict_bands;
+	let global_sb = global_sec ? qos.parse_uint(global_sec.strict_bands, 0, 8) : null;
+	let strict_n = global_sb != null ? global_sb : pdef.strict_bands;
 	let qvals = [
-		pdef.quanta['0'] || 500,  pdef.quanta['1'] || 1200,
-		pdef.quanta['2'] || 3000, pdef.quanta['3'] || 4000,
-		pdef.quanta['4'] || 6000, pdef.quanta['5'] || 10000,
-		pdef.quanta['6'] || 16000, pdef.quanta['7'] || 16000
+		pdef.quanta['0'] || 500,   pdef.quanta['1'] || 1200,
+		pdef.quanta['2'] || 3000,  pdef.quanta['3'] || 4000,
+		pdef.quanta['4'] || 6000,  pdef.quanta['5'] || 10000,
+		pdef.quanta['6'] || 14000, pdef.quanta['7'] || 16000
 	];
 
-	/* Prefer explicit enabled port ETS/SP parameters if configured */
+	/* Pick preferred enabled ETS/SP port (WAN pppoe-wan/eth0 first; never let cake/tbf/none hijack) */
+	let picked = null;
+	let picked_prio = -1;
 	for (let p in (ports || [])) {
 		if (!qos.is_truthy(p.enabled ?? '1')) continue;
 		let mode = lc(trim('' + (p.egress_mode || '')));
-		if (mode == 'sp') {
-			strict_n = 8;
-			break;
+		if (mode != 'sp' && mode != 'ets') continue;
+		let dev = trim('' + (p.device || ''));
+		let prio = (dev == 'pppoe-wan') ? 3 : ((dev == 'eth0' || dev == 'wan') ? 2 : 1);
+		if (prio > picked_prio) {
+			picked = p;
+			picked_prio = prio;
 		}
-		if (mode == 'ets' || p.strict_bands != null) {
-			if (p.strict_bands != null && match('' + p.strict_bands, /^[0-8]$/))
-				strict_n = +p.strict_bands;
-			for (let b = 0; b < 8; b++) {
-				let rawq = p['quantum_' + b];
-				if (rawq != null && match('' + rawq, /^[0-9]+$/) && +rawq > 0)
-					qvals[b] = +rawq;
+	}
+
+	if (picked != null) {
+		let mode = lc(trim('' + (picked.egress_mode || '')));
+		if (global_sb == null) {
+			if (mode == 'sp') {
+				strict_n = 8;
+			} else {
+				let psb = qos.parse_uint(picked.strict_bands, 0, 8);
+				if (psb != null)
+					strict_n = psb;
 			}
-			break;
+		}
+		if (mode == 'ets') {
+			for (let b = 0; b < 8; b++) {
+				let qv = qos.parse_uint(picked['quantum_' + b], 1, 65535);
+				if (qv != null)
+					qvals[b] = qv;
+			}
 		}
 	}
 
@@ -676,19 +713,22 @@ function apply_core1_quanta(enabled, global_sec, ports) {
 }
 
 /* --- 7b. BCM6856 Core 0 Hardware TCAM QoS/ACL Auto-Offload (Managed Slots 32..63) --- */
-function cos_to_core1_q(cos) {
-	let c = +cos;
-	if (c == null || c < 0) c = 2;
-	if (c > 7) c = 7;
+function cos_to_core1_q(cos, fallback) {
+	let c = qos.parse_uint(cos, 0, 7) ?? (fallback ?? 2);
 	return { q: c, dscp: qos.COS_DSCP_MAP[c] ?? 0 };
 }
 
-function sync_qos_tcam_rules(enabled, hosts, classifies, consoles, app_limits, now_tm) {
+function sync_qos_tcam_rules(enabled, hosts, classifies, consoles, app_limits, now_tm, global_sec) {
 	if (!getenv('BCM685XX_DRY_RUN') && !access(RNR_TCAM_PATH, 'w'))
 		return 0;
-	let cur = qos.parse_rnr_tcam_rules(readfile(RNR_TCAM_PATH));
+	let tcam_raw = readfile(RNR_TCAM_DBG_PATH);
+	if (tcam_raw == null || tcam_raw == '')
+		tcam_raw = readfile(RNR_TCAM_PATH);
+	let cur = qos.parse_rnr_tcam_rules(tcam_raw);
 	if (!getenv('BCM685XX_DRY_RUN') && !cur.ready)
 		return 0;
+
+	let dscp_marking = qos.is_truthy((global_sec && global_sec.dscp_marking) ?? '1');
 
 	/* Free ONLY previously managed qos_* slots in 32..63; preserve all manual slots 0..31 & non-qos rules */
 	let occupied = {};
@@ -771,48 +811,70 @@ function sync_qos_tcam_rules(enabled, hosts, classifies, consoles, app_limits, n
 		let pv = qos.validate_custom_port_input(al.ports);
 		if (!pv.ok || !length(pv.specs)) continue;
 		for (let sp in pv.specs) {
-			if (sp.start != sp.end) continue;
+			if (sp.pmin == null || sp.pmin != sp.pmax) continue;
 			for (let pn in pnums) {
 				let s1 = next_slot();
-				if (s1 >= 0) push(cmds, `add slot=${s1} action=hw_drop en=1 proto=${pn} dport=${sp.start} name=qos_ab_${pn}_${sp.start}`);
+				if (s1 >= 0) push(cmds, `add slot=${s1} action=hw_drop en=1 proto=${pn} dport=${sp.pmin} name=qos_ab_${pn}_${sp.pmin}`);
 			}
 		}
 	}
 
-	/* 4. Console Game & Classify rules -> Core 0 TCAM qos_classify (native 8-Queue Q0..Q7 + HW IPv4 DSCP remark) */
+	/* 4. Console Game (UDP-only so TCP/443 bulk game downloads never starve Q6) & Classify rules -> Core 0 TCAM qos_classify */
 	for (let cg in (consoles || [])) {
 		if (!qos.is_truthy(cg.enabled ?? '1')) continue;
-		let qm = cos_to_core1_q(cg.cos ?? 6);
+		let qm = cos_to_core1_q(cg.cos, 6);
+		let dscp_part = dscp_marking ? ` dscp_rmk=${qm.dscp}` : '';
 		let mac = qos.normalize_mac(cg.mac);
-		let ip = trim('' + (cg.ip ?? ''));
+		let ip_raw = trim('' + (cg.ip ?? ''));
+		let nip = ip_raw != '' ? qos.normalize_ip(ip_raw) : null;
 		if (mac) {
 			let s1 = next_slot();
-			if (s1 >= 0) push(cmds, `add slot=${s1} action=qos_classify en=1 q=${qm.q} dscp_rmk=${qm.dscp} et=0x0800 smac=${mac} name=qos_cg_${s1}`);
+			if (s1 >= 0) push(cmds, `add slot=${s1} action=qos_classify en=1 q=${qm.q}${dscp_part} et=0x0800 proto=17 smac=${mac} name=qos_cg_${s1}`);
 			let s2 = next_slot();
-			if (s2 >= 0) push(cmds, `add slot=${s2} action=qos_classify en=1 q=${qm.q} et=0x86dd smac=${mac} name=qos_cg6_${s2}`);
-		} else if (match(ip, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/)) {
+			if (s2 >= 0) push(cmds, `add slot=${s2} action=qos_classify en=1 q=${qm.q} et=0x86dd proto=17 smac=${mac} name=qos_cg6_${s2}`);
+		} else if (nip != null && nip.family == 'ip') {
 			let s1 = next_slot();
-			if (s1 >= 0) push(cmds, `add slot=${s1} action=qos_classify en=1 q=${qm.q} dscp_rmk=${qm.dscp} src=${ip} name=qos_cg_${s1}`);
+			if (s1 >= 0) push(cmds, `add slot=${s1} action=qos_classify en=1 q=${qm.q}${dscp_part} et=0x0800 proto=17 src=${nip.value} name=qos_cg_${s1}`);
 		}
 	}
 
 	for (let cl in (classifies || [])) {
 		if (!qos.is_truthy(cl.enabled ?? '1')) continue;
+		/* Skip TCAM offload when unmapped match constraints or negated ports are present (let nftables handle precisely) */
+		if (trim('' + (cl.src_port ?? '')) != '' ||
+		    trim('' + (cl.dscp ?? '')) != '' ||
+		    trim('' + (cl.src_mac ?? '')) != '')
+			continue;
+		let dp_raw = trim('' + (cl.dst_port ?? ''));
+		if (substr(dp_raw, 0, 1) == '!')
+			continue;
+
 		let fam = lc(trim('' + (cl.family ?? 'any')));
 		let is_v6_only = (fam == 'ipv6' || fam == 'ip6');
-		let qm = cos_to_core1_q(cl.cos ?? 2);
+		let is_v4_only = (fam == 'ipv4' || fam == 'ip');
+		let qm = cos_to_core1_q(cl.cos, 2);
+		let explicit_dscp = trim('' + (cl.dscp_set ?? '')) != '' ? qos.parse_dscp(cl.dscp_set) : null;
+		let dscp_rmk_val = (explicit_dscp != null) ? explicit_dscp : (dscp_marking ? qm.dscp : null);
 		let pr = lc(trim('' + (cl.proto ?? 'any')));
 		let pnums = pr == 'tcp' ? [6] : (pr == 'udp' ? [17] : (pr == 'icmp' ? [is_v6_only ? 58 : 1] : (pr == 'tcp_udp' ? [6, 17] : [0])));
-		let src = trim('' + (cl.src_ip ?? ''));
-		let dst = trim('' + (cl.dst_ip ?? ''));
+		let src_raw = trim('' + (cl.src_ip ?? ''));
+		let dst_raw = trim('' + (cl.dst_ip ?? ''));
+		let src = '', dst = '';
 		if (is_v6_only) {
-			if (src != '' || dst != '') continue;
+			if (src_raw != '' || dst_raw != '') continue;
 		} else {
-			if (src != '' && !match(src, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/)) continue;
-			if (dst != '' && !match(dst, /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+(\/[0-9]+)?$/)) continue;
+			if (src_raw != '') {
+				let ns = qos.normalize_ip(src_raw);
+				if (ns == null || ns.family != 'ip') continue;
+				src = ns.value;
+			}
+			if (dst_raw != '') {
+				let nd = qos.normalize_ip(dst_raw);
+				if (nd == null || nd.family != 'ip') continue;
+				dst = nd.value;
+			}
 		}
 		let dports = [];
-		let dp_raw = trim('' + (cl.dst_port ?? ''));
 		if (dp_raw != '') {
 			for (let tok in split(dp_raw, /[,\s]+/)) {
 				if (match(tok, /^[0-9]+$/) && +tok >= 1 && +tok <= 65535)
@@ -826,9 +888,15 @@ function sync_qos_tcam_rules(enabled, hosts, classifies, consoles, app_limits, n
 				if (pn == 0 && dp == 0 && src == '' && dst == '') continue;
 				let s1 = next_slot();
 				if (s1 < 0) break;
-				let parts = is_v6_only
-					? [`add slot=${s1} action=qos_classify en=1 q=${qm.q} et=0x86dd`]
-					: [`add slot=${s1} action=qos_classify en=1 q=${qm.q} dscp_rmk=${qm.dscp}`];
+				let parts = [`add slot=${s1} action=qos_classify en=1 q=${qm.q}`];
+				if (is_v6_only) {
+					push(parts, 'et=0x86dd');
+				} else {
+					if (dscp_rmk_val != null)
+						push(parts, `dscp_rmk=${dscp_rmk_val}`);
+					if (is_v4_only || src != '' || dst != '')
+						push(parts, 'et=0x0800');
+				}
 				if (pn > 0) push(parts, `proto=${pn}`);
 				if (src != '') push(parts, `src=${src}`);
 				if (dst != '') push(parts, `dst=${dst}`);
@@ -1093,11 +1161,17 @@ if (mode == 'apply') {
 	rc += apply_host_blocks(cfg.enabled, cfg.hosts, now_tm);
 	rc += apply_dos_nft(cfg.enabled, cfg.global_sec);
 	rc += apply_nftables(cfg.enabled, cfg.classifies, cfg.global_sec, cfg.app_rules, cfg.dpi_sec, cfg.audit_sec, cfg.consoles, shared_catalog);
-	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm);
+	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm, cfg.global_sec);
 	rc += apply_core1_quanta(cfg.enabled, cfg.global_sec, cfg.ports);
 	rc += apply_cnpl_policers(cfg.enabled, cfg.ports);
 	rc += apply_ports(cfg.enabled, cfg.ports, null);
 	rc += apply_mirror(cfg.enabled, cfg.global_sec);
+} else if (mode == 'rnr-resync') {
+	let shared_catalog = qos.load_app_catalog();
+	rc += apply_rnr_dpi_only(cfg.enabled, cfg.app_rules, cfg.app_limits, cfg.dpi_sec, shared_catalog, now_tm);
+	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm, cfg.global_sec);
+	rc += apply_core1_quanta(cfg.enabled, cfg.global_sec, cfg.ports);
+	rc += apply_cnpl_policers(cfg.enabled, cfg.ports);
 } else if (mode == 'nft-only' || mode == 'gate-only') {
 	let shared_catalog = qos.load_app_catalog();
 	rc += apply_applimits_and_dpi(cfg.enabled, cfg.app_rules, cfg.app_limits, cfg.dpi_sec, shared_catalog, now_tm);
@@ -1105,20 +1179,20 @@ if (mode == 'apply') {
 	rc += apply_host_limits_nft(cfg.enabled, cfg.hosts, now_tm);
 	rc += apply_host_blocks(cfg.enabled, cfg.hosts, now_tm);
 	rc += apply_dos_nft(cfg.enabled, cfg.global_sec);
-	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm);
+	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm, cfg.global_sec);
 } else if (mode == 'dpi-only' || mode == 'audit-only' || mode == 'applimit-only') {
 	ensure_conntrack_acct();
 	let shared_catalog = qos.load_app_catalog();
 	rc += apply_applimits_and_dpi(cfg.enabled, cfg.app_rules, cfg.app_limits, cfg.dpi_sec, shared_catalog, now_tm);
 	rc += apply_nftables(cfg.enabled, cfg.classifies, cfg.global_sec, cfg.app_rules, cfg.dpi_sec, cfg.audit_sec, cfg.consoles, shared_catalog);
-	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm);
+	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm, cfg.global_sec);
 } else if (mode == 'schedule-sync') {
 	ensure_conntrack_acct();
 	let shared_catalog = qos.load_app_catalog();
 	rc += apply_host_limits_nft(cfg.enabled, cfg.hosts, now_tm);
 	rc += apply_host_blocks(cfg.enabled, cfg.hosts, now_tm);
 	rc += apply_applimits_and_dpi(cfg.enabled, cfg.app_rules, cfg.app_limits, cfg.dpi_sec, shared_catalog, now_tm);
-	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm);
+	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm, cfg.global_sec);
 } else if (mode == 'ports-only') {
 	rc += apply_core1_quanta(cfg.enabled, cfg.global_sec, cfg.ports);
 	rc += apply_cnpl_policers(cfg.enabled, cfg.ports);
@@ -1126,7 +1200,7 @@ if (mode == 'apply') {
 } else if (mode == 'hostpol-only') {
 	rc += apply_host_limits_nft(cfg.enabled, cfg.hosts, now_tm);
 	rc += apply_host_blocks(cfg.enabled, cfg.hosts, now_tm);
-	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm);
+	rc += sync_qos_tcam_rules(cfg.enabled, cfg.hosts, cfg.classifies, cfg.consoles, cfg.app_limits, now_tm, cfg.global_sec);
 } else if (mode == 'mirror-only') {
 	rc += apply_mirror(cfg.enabled, cfg.global_sec);
 } else if (mode == 'dos-only') {
@@ -1137,7 +1211,7 @@ if (mode == 'apply') {
 	rc += apply_host_blocks(false, [], now_tm);
 	rc += apply_dos_nft(false, {});
 	rc += apply_nftables(false, [], {}, [], {}, { enabled: '0' }, [], null);
-	rc += sync_qos_tcam_rules(false, [], [], [], [], now_tm);
+	rc += sync_qos_tcam_rules(false, [], [], [], [], now_tm, {});
 	rc += apply_core1_quanta(false, {}, []);
 	rc += apply_cnpl_policers(false, []);
 	rc += apply_ports(false, [], null);
@@ -1150,7 +1224,7 @@ if (mode == 'apply') {
 	}
 	rc += apply_ports(cfg.enabled, cfg.ports, target_dev);
 } else {
-	warn('usage: bcm685xx-qos-apply [apply|stop|nft-only|dpi-only|audit-only|applimit-only|schedule-sync|gate-only|ports-only|hostpol-only|mirror-only|dos-only|iface <dev>]\n');
+	warn('usage: bcm685xx-qos-apply [apply|stop|rnr-resync|nft-only|dpi-only|audit-only|applimit-only|schedule-sync|gate-only|ports-only|hostpol-only|mirror-only|dos-only|iface <dev>]\n');
 	cleanup_temps();
 	release_apply_lock();
 	exit(2);

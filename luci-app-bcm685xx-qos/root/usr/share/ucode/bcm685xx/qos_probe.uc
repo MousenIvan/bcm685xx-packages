@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 'use strict';
 
-import { open } from 'fs';
+import { open, readfile } from 'fs';
 import * as qos from 'bcm685xx.qos';
+
+export function read_rnr_cores_detail_raw() {
+	let raw = readfile('/sys/kernel/debug/bcm6856_rnr/cores_detail');
+	if (raw == null || trim(raw) == '')
+		raw = readfile('/sys/kernel/bcm6856_rnr/cores_detail');
+	return raw;
+};
 
 const ZERO_MAC = '00:00:00:00:00:00';
 
@@ -411,7 +418,7 @@ export function parse_tc_qdisc_probe(qdisc_raw) {
 export function analyze_qos_probe(ctx) {
 	let rnr_status = ctx.rnr_status || null;
 	let rnr_qos = ctx.rnr_qos || qos.parse_rnr_qos_policer(null);
-	let rnr_cores = ctx.rnr_cores || qos.parse_rnr_cores_detail(null);
+	let rnr_cores = ctx.rnr_cores || qos.parse_rnr_cores_detail(read_rnr_cores_detail_raw());
 	let rnr_dpi = ctx.rnr_dpi || qos.parse_rnr_dpi_audit(null);
 	let rnr_dos = ctx.rnr_dos || qos.parse_rnr_dos_status(null);
 	let hostpol = ctx.hostpol || { available: false, backend: 'bcm685xx_nft_host_limit', entries_used: 0, entries_max: qos.HOSTPOL_MAX_ENTRIES, items: [] };
@@ -464,8 +471,10 @@ export function analyze_qos_probe(ctx) {
 	/* 2. BCM6856 Runner Core 1 tx_qos_engine & CNPL trTCM policers */
 	if (rnr_qos.available) {
 		let tq = rnr_cores.tx_qos || {};
+		let q_quanta = (type(tq.quanta) == 'array' && length(tq.quanta) == 8) ? join(',', tq.quanta) : '-';
+		let sp_hex = sprintf('0x%02x', tq.sp_mask != null ? tq.sp_mask : 0xc0);
 		add_check('rnr_cnpl', rnr_qos.ready ? 'pass' : 'warn', 'Runner Core 1 CNPL & QM QoS',
-			`ready=${rnr_qos.ready ? 1 : 0} mode=${rnr_qos.mode} active_ports=${rnr_qos.active_count}/${rnr_qos.total_policers} G=${rnr_qos.green_total} Y=${rnr_qos.yellow_total} R=${rnr_qos.red_total} (Q0=${tq.q0 || 0} Q1=${tq.q1 || 0} Q2=${tq.q2 || 0} Q3=${tq.q3 || 0})`);
+			`ready=${rnr_qos.ready ? 1 : 0} mode=${rnr_qos.mode} active_ports=${rnr_qos.active_count}/${rnr_qos.total_policers} G=${rnr_qos.green_total} Y=${rnr_qos.yellow_total} R=${rnr_qos.red_total} (Q7=${tq.q7 || 0} Q6=${tq.q6 || 0} Q5=${tq.q5 || 0} Q4=${tq.q4 || 0} Q3=${tq.q3 || 0} Q2=${tq.q2 || 0} Q1=${tq.q1 || 0} Q0=${tq.q0 || 0} quanta=${q_quanta} sp_mask=${sp_hex})`);
 	} else {
 		add_check('rnr_cnpl', 'warn', 'Runner Core 1 CNPL & QM QoS',
 			'CNPL policer sysfs unavailable (/sys/kernel/bcm6856_rnr/qos_policer)');
@@ -690,7 +699,9 @@ export function format_probe_report(rep, opts) {
 	}
 	if (rep.rnr_qos && rep.rnr_qos.available) {
 		let tq = (rep.rnr_cores && rep.rnr_cores.tx_qos) || {};
-		push(lines, `  Core 1 (QoS/CNPL): ready=${rep.rnr_qos.ready ? 1 : 0} active=${rep.rnr_qos.active_count}/${rep.rnr_qos.total_policers} G=${rep.rnr_qos.green_total} Y=${rep.rnr_qos.yellow_total} R=${rep.rnr_qos.red_total} | Q0..3=${tq.q0 || 0}/${tq.q1 || 0}/${tq.q2 || 0}/${tq.q3 || 0}`);
+		let q_quanta = (type(tq.quanta) == 'array' && length(tq.quanta) == 8) ? join(',', tq.quanta) : '-';
+		let sp_hex = sprintf('0x%02x', tq.sp_mask != null ? tq.sp_mask : 0xc0);
+		push(lines, `  Core 1 (QoS/CNPL): ready=${rep.rnr_qos.ready ? 1 : 0} active=${rep.rnr_qos.active_count}/${rep.rnr_qos.total_policers} G=${rep.rnr_qos.green_total} Y=${rep.rnr_qos.yellow_total} R=${rep.rnr_qos.red_total} | Q7..0=${tq.q7 || 0}/${tq.q6 || 0}/${tq.q5 || 0}/${tq.q4 || 0}/${tq.q3 || 0}/${tq.q2 || 0}/${tq.q1 || 0}/${tq.q0 || 0} quanta=${q_quanta} sp_mask=${sp_hex}`);
 	}
 	if (rep.rnr_dpi && rep.rnr_dpi.available) {
 		push(lines, `  Core 2 (L7 DPI): pkts=${rep.rnr_dpi.pkts} sni=${rep.rnr_dpi.tls_sni} http=${rep.rnr_dpi.http_host} dns=${rep.rnr_dpi.dns} quic=${rep.rnr_dpi.quic} p2p=${rep.rnr_dpi.p2p} rules=${length(rep.rnr_dpi.rules)} hits=${rep.rnr_dpi.rule_hits}`);

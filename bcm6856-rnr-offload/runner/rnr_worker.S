@@ -66,8 +66,8 @@
 .equ TX_Q_CONS,       0x00a0	/* 8 x BE32 consumer byte offsets for Q0..Q7 (0x00a0..0x00bf) */
 .equ TX_Q_PKTS,       0x00c0	/* 8 x BE32 hardware TX packet counters Q0..Q7 (0x00c0..0x00df) */
 .equ TX_RED_PROD,     0x00e0	/* BE32 producer idx 0..31 into TX_RED_FREE_RING */
-.equ TX_CUR_Q,        0x00e4	/* scratch */
-.equ TX_CUR_BUDGET,   0x00e8	/* scratch */
+.equ TX_SP_RAW,       0x00e4	/* raw TX_Q_QUANTA[q] byte (bit7=SP, [6:0]=quantum) */
+.equ TX_SP_STREAK,    0x00e8	/* bounded consecutive SP preemption counter (< 8) */
 .equ TX_DID_WORK,     0x00ec	/* scratch */
 .equ TX_HAD_BLOCKED,  0x00f0	/* 1 if any port/queue deferred on busy egress port */
 .equ TX_BLOCK_BUDGET, 0x00f4	/* bounded retry counter for deferred queues/SBPM free */
@@ -223,10 +223,12 @@ role_tx_qos:
 	st.w	r24, [MB_MAGIC]
 	movi	r8, 4096
 	st.w	r8, [TX_BLOCK_BUDGET]
+	st.w	r0, [TX_SP_STREAK]
 
 	/* Seed default smart_default quanta [1,2,6,8,12,20,SP32,SP32] if host left 0 */
 	ld.w	r8, [TX_Q_QUANTA]
 	ld.w	r9, [TX_Q_QUANTA + 4]
+	nop					/* 1-cycle SRAM load-use delay for r9 */
 	or	r8, r8, r9
 	cbnz.0	r8, txq_quanta_ready
 	movi.hi.z r8, 0x0102
@@ -499,6 +501,7 @@ txq_next_queue:
 	nop
 	ld.b	r19, [r14]
 	nop
+	st.w	r19, [TX_SP_RAW]		/* preserve raw byte with bit7=SP intact */
 	andi	r19, r19, 0x7f
 	cbnz.0	r19, txq_q_ok
 	movi	r19, 1				/* safety floor: never 0 */
@@ -526,8 +529,6 @@ txq_slot_loop:
 	nop
 	cbz.0	r15, txq_queue_done
 
-	movi	r8, 1
-	st.w	r8, [TX_DID_WORK]
 	ld.w	r10, [r20 + 4]			/* egress: 0x20 + (port_id << 6) */
 	ld.d	r12, [r20 + 8]			/* W2 (r12), W3 (r13) */
 	ext	r22, r10, 3, 6, 0		/* r22 = port_id (0..5) */
@@ -650,7 +651,7 @@ txq_red_free_sbpm:
 
 txq_pace_start:
 	/* Non-blocking pace BBH_TX PD FIFO (<5 in-flight): yield max 8 tries then
-	 * defer to next priority queue so a slow 100M port NEVER blocks Q0/Q1! */
+	 * defer to next priority queue so a slow 100M port NEVER blocks Q7/Q6! */
 	movi	r25, 8
 txq_pace_loop:
 	movi	r8, TX_C0_SNAP
@@ -764,6 +765,9 @@ txq_no_carry:
 	st.w	r8, [r26]
 
 txq_slot_advance:
+	/* Mark genuine forward progress only when slot is actually transmitted/dropped */
+	movi	r8, 1
+	st.w	r8, [TX_DID_WORK]
 	/* Release slot W1=0 back to ARM64 and advance consumer within 512B ring */
 	st.w	r0, [r20 + 0]
 	addi	r20, r20, 16
@@ -782,11 +786,33 @@ txq_slot_advance:
 
 txq_queue_done:
 	cbz.0	r18, txq_all_queues_done
+	/* True hardware Strict Priority preemption (TX_Q_QUANTA[q] bit7 == 1):
+	 * if an SP queue transmitted >=1 pkt (r21 < r19), immediately return to
+	 * txq_outer (Phase 1 SBPM freer + Q7) up to 8 consecutive times before
+	 * yielding once to lower queues for starvation protection. */
+	ld.w	r8, [TX_SP_RAW]
+	ld.w	r9, [TX_SP_STREAK]
+	nop					/* 1-cycle load-use delay for r9 */
+	bclr.0	r8, 7, txq_step_down
+	cmp	r21, r19
+	beq.0	txq_step_down			/* 0 pkts sent (empty/deferred) -> step down */
+	cmpi	r9, 8
+	bhs.0	txq_sp_yield_down
+	addi	r9, r9, 1
+	st.w	r9, [TX_SP_STREAK]
+	movi	r8, 4096
+	st.w	r8, [TX_BLOCK_BUDGET]
+	jmp.0	txq_outer
+
+txq_sp_yield_down:
+	st.w	r0, [TX_SP_STREAK]
+
+txq_step_down:
 	subi	r18, r18, 1
 	jmp.0	txq_next_queue
 
 txq_all_queues_done:
-
+	st.w	r0, [TX_SP_STREAK]
 	ld.w	r8, [TX_DID_WORK]
 	nop
 	cbz.0	r8, txq_chk_blocked

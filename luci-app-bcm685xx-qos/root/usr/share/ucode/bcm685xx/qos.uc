@@ -69,19 +69,19 @@ export const QUEUE_PRESETS = {
 		id: 'smart_default',
 		name: 'Smart Default',
 		strict_bands: 2,
-		quanta: { '5': 10000, '4': 6000, '3': 4000, '2': 3000, '1': 1200, '0': 500 }
+		quanta: { '7': 16000, '6': 14000, '5': 10000, '4': 6000, '3': 4000, '2': 3000, '1': 1200, '0': 500 }
 	},
 	esports: {
 		id: 'esports',
 		name: 'Esports Ultra-Low Latency',
 		strict_bands: 3,
-		quanta: { '4': 6000, '3': 4000, '2': 2500, '1': 800, '0': 300 }
+		quanta: { '7': 16000, '6': 14000, '5': 10000, '4': 6000, '3': 4000, '2': 2500, '1': 800, '0': 300 }
 	},
 	media_priority: {
 		id: 'media_priority',
 		name: 'Media Priority',
 		strict_bands: 1,
-		quanta: { '6': 8000, '5': 7000, '4': 6500, '3': 4500, '2': 2500, '1': 1000, '0': 400 }
+		quanta: { '7': 10000, '6': 8000, '5': 7000, '4': 6500, '3': 4500, '2': 2500, '1': 1000, '0': 400 }
 	},
 	fair_all: {
 		id: 'fair_all',
@@ -1176,6 +1176,41 @@ export function build_audit_group_plan(app_sections, catalog, oaf_parsed, dpi_se
 	};
 };
 
+function cos_meta_mark_hex(cos) {
+	return sprintf('0x%08x', DPI_MARK_COS_VALID | ((cos & 7) << DPI_MARK_COS_SHIFT));
+}
+
+function inject_dscp_stmts(stmt_list) {
+	let dscp_stmts = [];
+	for (let s in stmt_list) {
+		let m = match(s, /meta priority set 0:([0-7]) return/);
+		if (m != null && index(s, 'dscp set') < 0) {
+			let dval = COS_DSCP_MAP[+m[1]];
+			let has_v4 = index(s, 'meta nfproto ipv4') >= 0 || index(s, 'ip saddr') >= 0 || index(s, 'ip daddr') >= 0;
+			let has_v6 = index(s, 'meta nfproto ipv6') >= 0 || index(s, 'ip6 saddr') >= 0 || index(s, 'ip6 daddr') >= 0;
+			if (has_v4 && !has_v6) {
+				push(dscp_stmts, replace(s, 'meta priority set 0:' + m[1] + ' return', `ip dscp set ${dval} meta priority set 0:${m[1]} return`));
+				continue;
+			}
+			if (has_v6 && !has_v4) {
+				push(dscp_stmts, replace(s, 'meta priority set 0:' + m[1] + ' return', `ip6 dscp set ${dval} meta priority set 0:${m[1]} return`));
+				continue;
+			}
+			if (!has_v4 && !has_v6 && index(s, 'ipv6-icmp') < 0) {
+				/* Dual-stack rule: split into IPv4 + IPv6 DSCP marking so BCM6856 Core 1 Q0..Q7 & CAKE diffserv both see DSCP */
+				let body_trim = replace(s, /^\t+/, '');
+				let s4 = '\t\tmeta nfproto ipv4 ' + replace(body_trim, 'meta priority set 0:' + m[1] + ' return', `ip dscp set ${dval} meta priority set 0:${m[1]} return`);
+				let s6 = '\t\tmeta nfproto ipv6 ' + replace(body_trim, 'meta priority set 0:' + m[1] + ' return', `ip6 dscp set ${dval} meta priority set 0:${m[1]} return`);
+				push(dscp_stmts, s4);
+				push(dscp_stmts, s6);
+				continue;
+			}
+		}
+		push(dscp_stmts, s);
+	}
+	return dscp_stmts;
+}
+
 function build_single_nft_stmt(fam, l4proto, src_ip, dst_ip, sport, dport, dscp, dscp_set, mac, cos, tag, extra_mark_hex, lock_done) {
 	if (fam != 'ip' && fam != 'ip6')
 		return null;
@@ -1225,8 +1260,9 @@ function build_single_nft_stmt(fam, l4proto, src_ip, dst_ip, sport, dport, dscp,
 		DPI_MARK_COS_VALID | ((cos & 7) << DPI_MARK_COS_SHIFT);
 	if (extra_mark_hex)
 		m_bits |= extra_mark_hex;
+	let mm_hex = cos_meta_mark_hex(cos);
 	push(parts, sprintf('ct mark set ct mark & 0x00ffffff | 0x%08x', m_bits));
-	push(parts, `counter meta priority set 0:${cos} return`);
+	push(parts, `counter meta mark set meta mark & 0xf0ffffff | ${mm_hex} meta priority set 0:${cos} return`);
 	push(parts, `comment "${tag}"`);
 	return '\t\t' + join(' ', parts);
 }
@@ -1276,7 +1312,8 @@ export function build_nft_rules(enabled, classify_sections, global_sec, app_sect
 	/* 1. Manual Cockpit Reclassify Override (highest precedence) */
 	for (let c = 7; c >= 0; c--) {
 		let val = DPI_MARK_MANUAL | DPI_MARK_COS_VALID | (c << DPI_MARK_COS_SHIFT);
-		push(stmts, sprintf('\t\tct mark & 0x1f000000 == 0x%08x counter meta priority set 0:%d return comment "bcm685xx-qos:__manual_q%d"', val, c, c));
+		let mm_hex = cos_meta_mark_hex(c);
+		push(stmts, sprintf('\t\tct mark & 0x1f000000 == 0x%08x counter meta mark set meta mark & 0xf0ffffff | %s meta priority set 0:%d return comment "bcm685xx-qos:__manual_q%d"', val, mm_hex, c, c));
 	}
 
 	let wait_for_sni = !!keep_sni_window ||
@@ -1434,7 +1471,8 @@ export function build_nft_rules(enabled, classify_sections, global_sec, app_sect
 	if (hw.is_truthy(dpi_sec.enabled ?? '1')) {
 		for (let c = 7; c >= 0; c--) {
 			let val = DPI_MARK_COS_VALID | (c << DPI_MARK_COS_SHIFT);
-			push(stmts, sprintf('\t\tct mark & 0x0f000000 == 0x%08x counter meta priority set 0:%d return comment "bcm685xx-qos:__dpi_q%d"', val, c, c));
+			let mm_hex = cos_meta_mark_hex(c);
+			push(stmts, sprintf('\t\tct mark & 0x0f000000 == 0x%08x counter meta mark set meta mark & 0xf0ffffff | %s meta priority set 0:%d return comment "bcm685xx-qos:__dpi_q%d"', val, mm_hex, c, c));
 		}
 	}
 
@@ -1459,6 +1497,12 @@ export function build_nft_rules(enabled, classify_sections, global_sec, app_sect
 			else
 				s2 = replace(s2, ' counter meta priority set ', ' ct mark set ct mark | 0x80000000 counter meta priority set ');
 		}
+		let cm = match(s2, /counter meta priority set 0:([0-7]) return/);
+		if (cm != null) {
+			let mm_hex = cos_meta_mark_hex(+cm[1]);
+			s2 = replace(s2, `counter meta priority set 0:${cm[1]} return`,
+				`counter meta mark set meta mark & 0xf0ffffff | ${mm_hex} meta priority set 0:${cm[1]} return`);
+		}
 		if (!exists(seen, s2)) {
 			seen[s2] = true;
 			push(stmts, s2);
@@ -1466,38 +1510,76 @@ export function build_nft_rules(enabled, classify_sections, global_sec, app_sect
 	}
 
 	/* 6. Pure TCP ACK Boost (uplink ACK protection during saturated downloads) */
-	if (hw.is_truthy(global_sec.pure_ack_boost ?? '1')) {
-		let ack_cos = hw.parse_uint(global_sec.pure_ack_cos ?? '6', 0, COS_MAX) ?? 6;
-		push(stmts, `\t\tmeta l4proto tcp tcp flags & (fin | syn | rst | psh | ack) == ack meta length <= 80 counter meta priority set 0:${ack_cos} return comment "bcm685xx-qos:__pure_ack"`);
+	let pure_ack_en = hw.is_truthy(global_sec.pure_ack_boost ?? '1');
+	let ack_cos = hw.parse_uint(global_sec.pure_ack_cos ?? '6', 0, COS_MAX) ?? 6;
+	let ack_mm = cos_meta_mark_hex(ack_cos);
+	if (pure_ack_en) {
+		push(stmts, `\t\tmeta l4proto tcp tcp flags & (fin | syn | rst | psh | ack) == ack meta length <= 80 counter meta mark set meta mark & 0xf0ffffff | ${ack_mm} meta priority set 0:${ack_cos} return comment "bcm685xx-qos:__pure_ack"`);
 	}
 
-	/* 7. Web Multi-Queue Hash Balancing (spread unclassified 80/443 across Q4/Q3/Q2) */
+	/* 7. Web Multi-Queue Hash Balancing (spread unclassified 80/443 across Q4/Q3/Q2 with meta mark + priority) */
 	if (hw.is_truthy(global_sec.web_jhash ?? '1')) {
-		push(stmts, '\t\tmeta nfproto ipv4 tcp dport { 80, 443 } counter meta priority set jhash ip saddr . ip daddr . tcp sport . tcp dport mod 3 map { 0 : 0:4, 1 : 0:3, 2 : 0:2 } return comment "bcm685xx-qos:__web_jhash"');
-		push(stmts, '\t\tmeta nfproto ipv4 tcp sport { 80, 443 } counter meta priority set jhash ip saddr . ip daddr . tcp sport . tcp dport mod 3 map { 0 : 0:4, 1 : 0:3, 2 : 0:2 } return comment "bcm685xx-qos:__web_jhash"');
-		push(stmts, '\t\tmeta nfproto ipv6 tcp dport { 80, 443 } counter meta priority set jhash ip6 saddr . ip6 daddr . tcp sport . tcp dport mod 3 map { 0 : 0:4, 1 : 0:3, 2 : 0:2 } return comment "bcm685xx-qos:__web_jhash"');
-		push(stmts, '\t\tmeta nfproto ipv6 tcp sport { 80, 443 } counter meta priority set jhash ip6 saddr . ip6 daddr . tcp sport . tcp dport mod 3 map { 0 : 0:4, 1 : 0:3, 2 : 0:2 } return comment "bcm685xx-qos:__web_jhash"');
-	}
-
-	/* 8. Small-Packet Interactive Priority */
-	if (hw.is_truthy(global_sec.small_pkt_prio ?? '1')) {
-		let sp_bytes = hw.parse_uint(global_sec.small_pkt_bytes ?? '256', 64, 1024) ?? 256;
-		let sp_cos = hw.parse_uint(global_sec.small_pkt_cos ?? '6', 0, COS_MAX) ?? 6;
-		let sp_mode = (global_sec.small_pkt_mode == 'all') ? 'all' : 'udp_icmp';
-		if (sp_mode == 'all') {
-			push(stmts, `\t\tmeta l4proto != tcp meta length <= ${sp_bytes} counter meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
-			push(stmts, `\t\tmeta l4proto tcp tcp flags & psh != 0 meta length <= ${sp_bytes} counter meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
-		} else {
-			push(stmts, `\t\tmeta nfproto ipv4 meta l4proto { icmp, udp } meta length <= ${sp_bytes} counter meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
-			push(stmts, `\t\tmeta nfproto ipv6 meta l4proto { ipv6-icmp, udp } meta length <= ${sp_bytes} counter meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
-			push(stmts, `\t\ttcp dport { 22, 53, 853 } meta length <= ${sp_bytes} counter meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
+		for (let fpair in [['ipv4', 'ip'], ['ipv6', 'ip6']]) {
+			let nf = fpair[0], ipk = fpair[1];
+			let tuple = `${ipk} saddr . ${ipk} daddr . tcp sport . tcp dport`;
+			for (let dir_kw in ['dport', 'sport']) {
+				push(stmts, `\t\tmeta nfproto ${nf} tcp ${dir_kw} { 80, 443 } jhash ${tuple} mod 3 seed 0x6856 == 0 counter meta mark set meta mark & 0xf0ffffff | 0x0c000000 meta priority set 0:4 return comment "bcm685xx-qos:__web_jhash"`);
+				push(stmts, `\t\tmeta nfproto ${nf} tcp ${dir_kw} { 80, 443 } jhash ${tuple} mod 3 seed 0x6856 == 1 counter meta mark set meta mark & 0xf0ffffff | 0x0b000000 meta priority set 0:3 return comment "bcm685xx-qos:__web_jhash"`);
+				push(stmts, `\t\tmeta nfproto ${nf} tcp ${dir_kw} { 80, 443 } counter meta mark set meta mark & 0xf0ffffff | 0x0a000000 meta priority set 0:2 return comment "bcm685xx-qos:__web_jhash"`);
+			}
 		}
 	}
 
-	/* 9. Baseline Default CoS */
+	/* 8. Small-Packet Interactive Priority */
+	let small_pkt_en = hw.is_truthy(global_sec.small_pkt_prio ?? '1');
+	let sp_bytes = hw.parse_uint(global_sec.small_pkt_bytes ?? '256', 64, 1024) ?? 256;
+	let sp_cos = hw.parse_uint(global_sec.small_pkt_cos ?? '6', 0, COS_MAX) ?? 6;
+	let sp_mm = cos_meta_mark_hex(sp_cos);
+	let sp_mode = (global_sec.small_pkt_mode == 'all') ? 'all' : 'udp_icmp';
+	if (small_pkt_en) {
+		if (sp_mode == 'all') {
+			push(stmts, `\t\tmeta l4proto != tcp meta length <= ${sp_bytes} counter meta mark set meta mark & 0xf0ffffff | ${sp_mm} meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
+			push(stmts, `\t\tmeta l4proto tcp tcp flags & psh != 0 meta length <= ${sp_bytes} counter meta mark set meta mark & 0xf0ffffff | ${sp_mm} meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
+		} else {
+			push(stmts, `\t\tmeta nfproto ipv4 meta l4proto { icmp, udp } meta length <= ${sp_bytes} counter meta mark set meta mark & 0xf0ffffff | ${sp_mm} meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
+			push(stmts, `\t\tmeta nfproto ipv6 meta l4proto { ipv6-icmp, udp } meta length <= ${sp_bytes} counter meta mark set meta mark & 0xf0ffffff | ${sp_mm} meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
+			push(stmts, `\t\ttcp dport { 22, 53, 853 } meta length <= ${sp_bytes} counter meta mark set meta mark & 0xf0ffffff | ${sp_mm} meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__small_pkt"`);
+		}
+	}
+
+	/* 9. Baseline Default CoS (preserve Core 0 TCAM qos_classify skb->priority 0x6850..0x6857) */
 	let def_cos = hw.parse_uint(global_sec.default_cos ?? '2', 0, COS_MAX) ?? 2;
-	if (def_cos > 0)
-		push(stmts, `\t\tcounter meta priority set 0:${def_cos} return comment "bcm685xx-qos:__default"`);
+	let def_mm = cos_meta_mark_hex(def_cos);
+	push(stmts, `\t\tmeta priority != 0x6850-0x6857 counter meta mark set meta mark & 0xf0ffffff | ${def_mm} meta priority set 0:${def_cos} return comment "bcm685xx-qos:__default"`);
+
+	/* Companion lightweight output hook for router-originated traffic (mihomo TPROXY upstream, WireGuard, DNS, ICMP, SSH) */
+	let q7_mm = cos_meta_mark_hex(7);
+	let out_stmts = [
+		'\t\toifname "lo" return',
+		'\t\tct mark & 0x08000000 == 0x08000000 meta mark set meta mark & 0xf0ffffff | ct mark & 0x0f000000 return',
+		`\t\tmeta nfproto ipv4 meta l4proto icmp counter meta mark set meta mark & 0xf0ffffff | ${q7_mm} meta priority set 0:7 return comment "bcm685xx-qos:__out_ctrl"`,
+		`\t\tmeta nfproto ipv6 meta l4proto ipv6-icmp counter meta mark set meta mark & 0xf0ffffff | ${q7_mm} meta priority set 0:7 return comment "bcm685xx-qos:__out_ctrl"`,
+		`\t\tudp dport { 53, 853 } counter meta mark set meta mark & 0xf0ffffff | ${q7_mm} meta priority set 0:7 return comment "bcm685xx-qos:__out_ctrl"`,
+		`\t\ttcp dport { 22, 53, 853 } counter meta mark set meta mark & 0xf0ffffff | ${q7_mm} meta priority set 0:7 return comment "bcm685xx-qos:__out_ctrl"`,
+		`\t\ttcp sport 22 counter meta mark set meta mark & 0xf0ffffff | ${q7_mm} meta priority set 0:7 return comment "bcm685xx-qos:__out_ctrl"`
+	];
+	if (pure_ack_en) {
+		push(out_stmts, `\t\tmeta l4proto tcp tcp flags & (fin | syn | rst | psh | ack) == ack meta length <= 80 counter meta mark set meta mark & 0xf0ffffff | ${ack_mm} meta priority set 0:${ack_cos} return comment "bcm685xx-qos:__out_pure_ack"`);
+	}
+	if (small_pkt_en) {
+		if (sp_mode == 'all') {
+			push(out_stmts, `\t\tmeta l4proto != tcp meta length <= ${sp_bytes} counter meta mark set meta mark & 0xf0ffffff | ${sp_mm} meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__out_small_pkt"`);
+			push(out_stmts, `\t\tmeta l4proto tcp tcp flags & psh != 0 meta length <= ${sp_bytes} counter meta mark set meta mark & 0xf0ffffff | ${sp_mm} meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__out_small_pkt"`);
+		} else {
+			push(out_stmts, `\t\tmeta l4proto udp meta length <= ${sp_bytes} counter meta mark set meta mark & 0xf0ffffff | ${sp_mm} meta priority set 0:${sp_cos} return comment "bcm685xx-qos:__out_small_pkt"`);
+		}
+	}
+
+	let dscp_en = hw.is_truthy(global_sec.dscp_marking ?? '1');
+	if (dscp_en) {
+		stmts = inject_dscp_stmts(stmts);
+		out_stmts = inject_dscp_stmts(out_stmts);
+	}
 
 	let body = ['# Managed by luci-app-bcm685xx-qos — do not edit manually'];
 	if (!no_dom_nftset) {
@@ -1506,37 +1588,11 @@ export function build_nft_rules(enabled, classify_sections, global_sec, app_sect
 	}
 	push(body, 'chain bcm685xx_qos_mangle {');
 	push(body, '\ttype filter hook forward priority mangle + 5; policy accept;');
-	if (hw.is_truthy(global_sec.dscp_marking ?? '1')) {
-		let dscp_stmts = [];
-		for (let s in stmts) {
-			let m = match(s, /meta priority set 0:([0-7]) return/);
-			if (m != null && index(s, 'dscp set') < 0) {
-				let dval = COS_DSCP_MAP[+m[1]];
-				let has_v4 = index(s, 'meta nfproto ipv4') >= 0 || index(s, 'ip saddr') >= 0 || index(s, 'ip daddr') >= 0;
-				let has_v6 = index(s, 'meta nfproto ipv6') >= 0 || index(s, 'ip6 saddr') >= 0 || index(s, 'ip6 daddr') >= 0;
-				if (has_v4 && !has_v6) {
-					push(dscp_stmts, replace(s, 'meta priority set 0:' + m[1] + ' return', `ip dscp set ${dval} meta priority set 0:${m[1]} return`));
-					continue;
-				}
-				if (has_v6 && !has_v4) {
-					push(dscp_stmts, replace(s, 'meta priority set 0:' + m[1] + ' return', `ip6 dscp set ${dval} meta priority set 0:${m[1]} return`));
-					continue;
-				}
-				if (!has_v4 && !has_v6 && index(s, 'ipv6-icmp') < 0) {
-					/* Dual-stack rule: split into IPv4 + IPv6 DSCP marking so BCM6856 Core 1 Q0..Q7 & CAKE diffserv both see DSCP */
-					let body_trim = replace(s, /^\t+/, '');
-					let s4 = '\t\tmeta nfproto ipv4 ' + replace(body_trim, 'meta priority set 0:' + m[1] + ' return', `ip dscp set ${dval} meta priority set 0:${m[1]} return`);
-					let s6 = '\t\tmeta nfproto ipv6 ' + replace(body_trim, 'meta priority set 0:' + m[1] + ' return', `ip6 dscp set ${dval} meta priority set 0:${m[1]} return`);
-					push(dscp_stmts, s4);
-					push(dscp_stmts, s6);
-					continue;
-				}
-			}
-			push(dscp_stmts, s);
-		}
-		stmts = dscp_stmts;
-	}
 	push(body, join('\n', stmts));
+	push(body, '}');
+	push(body, 'chain bcm685xx_qos_output {');
+	push(body, '\ttype filter hook output priority mangle + 5; policy accept;');
+	push(body, join('\n', out_stmts));
 	push(body, '}');
 	push(body, '');
 
@@ -1548,7 +1604,7 @@ export function build_nft_rules(enabled, classify_sections, global_sec, app_sect
 
 	return {
 		content: join('\n', body),
-		rule_count: length(stmts),
+		rule_count: length(stmts) + length(out_stmts),
 		warnings,
 		dnsmasq_conf: dnsmasq_out,
 		active_cos_sets: no_dom_nftset ? [] : app_plan.active_cos_sets,

@@ -64,10 +64,21 @@ export function valid_ifname(s) {
 	return match(str, /^[A-Za-z0-9][A-Za-z0-9._-]{0,14}$/) != null;
 }
 
+export function has_ctrl_char(s) {
+	if (type(s) != 'string')
+		return false;
+	for (let i = 0; i < length(s); i++) {
+		let c = ord(s, i);
+		if (c < 32 || c == 127)
+			return true;
+	}
+	return false;
+}
+
 export function valid_vendorid(s) {
 	if (type(s) != 'string' || length(s) < 1 || length(s) > 128 || has_ctrl_char(s))
 		return false;
-	return match(s, /^[A-Za-z0-9 ._:@\/+=,()\[\]-]{1,128}$/) != null;
+	return match(s, /^[]A-Za-z0-9 ._:@\/+=,()[-]{1,128}$/) != null;
 }
 
 export function valid_clientid_hex(s) {
@@ -133,17 +144,6 @@ export function valid_mcast_ipv4(s) {
 	if (a == 224 && b == 0 && c == 0)
 		return false;
 	return true;
-}
-
-export function has_ctrl_char(s) {
-	if (type(s) != 'string')
-		return false;
-	for (let i = 0; i < length(s); i++) {
-		let c = ord(s, i);
-		if (c < 32 || c == 127)
-			return true;
-	}
-	return false;
 }
 
 export function parse_kv(text) {

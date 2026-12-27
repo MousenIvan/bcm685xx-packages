@@ -114,7 +114,7 @@ function ping_rtt_ms(host) {
 	let out = p.read('all') || '';
 	let rc = p.close();
 	if (rc != 0) return null;
-	let m = match(out, /time=([0-9]+(?:\.[0-9]+)?)\s*ms/);
+	let m = match(out, /time=([0-9]+(\.[0-9]+)?)\s*ms/);
 	if (m == null) return null;
 	return +m[1];
 }

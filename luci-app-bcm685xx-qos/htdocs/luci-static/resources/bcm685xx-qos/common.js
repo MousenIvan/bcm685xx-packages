@@ -112,8 +112,26 @@ var ROUTES = {
 };
 
 var CATALOG_CACHE_KEY = 'bcm_qos_app_catalog_v1';
-var CSS_VER = '20261227f2';
+var CSS_VER = '20261227f3';
 var _catalogMemCache = null;
+
+var QUEUE_META = [
+	{ q: 7, label: _('Control / DNS / ICMP'), dscp: 'CS6 (48)',  dscpVal: 48, dscpKey: 'cs6',  wrr: 32, sp: true },
+	{ q: 6, label: _('Games / Voice / ACK'),  dscp: 'EF (46)',   dscpVal: 46, dscpKey: 'ef',   wrr: 32, sp: true },
+	{ q: 5, label: _('Interactive / Remote'), dscp: 'AF41 (34)', dscpVal: 34, dscpKey: 'af41', wrr: 20, sp: false },
+	{ q: 4, label: _('Video / Web Fast'),     dscp: 'AF31 (26)', dscpVal: 26, dscpKey: 'af31', wrr: 12, sp: false },
+	{ q: 3, label: _('Web Balanced'),         dscp: 'AF21 (18)', dscpVal: 18, dscpKey: 'af21', wrr: 8,  sp: false },
+	{ q: 2, label: _('Default / Normal'),     dscp: 'BE (0)',    dscpVal: 0,  dscpKey: 'cs0',  wrr: 6,  sp: false },
+	{ q: 1, label: _('Elephant / CDN Bulk'),  dscp: 'AF11 (10)', dscpVal: 10, dscpKey: 'af11', wrr: 2,  sp: false },
+	{ q: 0, label: _('BT / P2P / Scavenger'), dscp: 'CS1 (8)',   dscpVal: 8,  dscpKey: 'cs1',  wrr: 1,  sp: false }
+];
+
+var QUEUE_BY_COS = {};
+var DSCP_NAME_BY_VAL = {};
+QUEUE_META.forEach(function(item) {
+	QUEUE_BY_COS[item.q] = item;
+	DSCP_NAME_BY_VAL[item.dscpVal] = item.dscp;
+});
 
 function invalidateAppCatalogCache() {
 	_catalogMemCache = null;
@@ -303,21 +321,32 @@ function badge(text, tone) {
 	return E('span', { class: 'bcm-qos-badge ' + (tone ? 'bcm-qos-' + tone : '') }, [text]);
 }
 
-function queueTag(cos) {
-	var c = Number(cos);
+function queueTag(cos, opts) {
+	var isMissing = (cos === null || cos === undefined || cos === '' || typeof cos === 'boolean');
+	var c = isMissing ? NaN : Number(cos);
 	if (c === -2) {
 		return E('span', {
 			class: 'bcm-qos-q-tag q-block',
 			title: _('Blocked by App / Domain Blacklist (dropped by fw4 / Runner L7 DPI)')
 		}, [_('Blocked')]);
 	}
-	if (!isFinite(c) || c < 0 || c > 7) {
+	if ((opts && opts.unclassified && (!isFinite(c) || c < 0 || c > 7)) || c === -3) {
+		return E('span', {
+			class: 'bcm-qos-q-tag q-audit',
+			title: _('Unclassified flow (follows default baseline queue without explicit override)')
+		}, ['—']);
+	}
+	if (!isFinite(c) || c < 0 || c > 7 || Math.floor(c) !== c) {
 		return E('span', {
 			class: 'bcm-qos-q-tag q-audit',
 			title: _('Audit only (tracked by Runner Core 2 L7 DPI & group counters without overriding queue priority)')
 		}, [_('Audit')]);
 	}
-	return E('span', { class: 'bcm-qos-q-tag q' + c }, ['Q' + c]);
+	var meta = QUEUE_BY_COS[c];
+	return E('span', {
+		class: 'bcm-qos-q-tag q' + c,
+		title: meta ? ('Q' + c + ' · ' + meta.label + ' (' + meta.dscp + ')') : ('Q' + c)
+	}, ['Q' + c]);
 }
 
 function sourceLabel(src) {
@@ -796,6 +825,9 @@ function setupLivePage(title, subtitle, liveMount, onData, formNode, opts) {
 return baseclass.extend({
 	CSS_VER: CSS_VER,
 	ROUTES: ROUTES,
+	QUEUE_META: QUEUE_META,
+	QUEUE_BY_COS: QUEUE_BY_COS,
+	DSCP_NAME_BY_VAL: DSCP_NAME_BY_VAL,
 	callStatus: callStatusRpc,
 	callStatusScoped: callStatusScopedRpc,
 	callConntrack: callConntrackRpc,

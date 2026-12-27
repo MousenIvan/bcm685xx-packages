@@ -30,27 +30,27 @@ function formatTcamMatch(r) {
 
 function formatTcamAction(r) {
 	var act = String(r.action || 'none');
-	if (act === 'qos_classify') {
-		var txt = 'qos_classify → Q' + (r.q != null ? r.q : 0);
-		if (r.dscp_rmk != null && Number(r.dscp_rmk) >= 0)
-			txt += ' · DSCP ' + r.dscp_rmk;
-		return txt;
+	var metaMap = {
+		qos_classify:    { label: _('QoS Classify'),    tone: 'good' },
+		hw_drop:         { label: _('HW Drop'),         tone: 'danger' },
+		proxy_bypass:    { label: _('Proxy Bypass'),    tone: 'warn' },
+		direct_fastpath: { label: _('Direct Fastpath'), tone: 'info' }
+	};
+	var meta = metaMap[act] || { label: act, tone: '' };
+	var parts = [q.badge(meta.label, meta.tone)];
+	var showQueue = (act === 'qos_classify') || (act === 'proxy_bypass' && Number(r.q_en) === 1);
+	if (showQueue) {
+		var rawQ = (r.q !== null && r.q !== undefined && r.q !== '') ? Number(r.q) : NaN;
+		var qIdx = isFinite(rawQ) ? Math.max(0, Math.min(7, rawQ)) : (act === 'qos_classify' ? 6 : 2);
+		parts.push(q.queueTag(qIdx));
 	}
-	return act;
+	if (act === 'qos_classify' && r.dscp_rmk != null && r.dscp_rmk !== '' && Number(r.dscp_rmk) >= 0) {
+		var dVal = Number(r.dscp_rmk);
+		var dName = (q.DSCP_NAME_BY_VAL && q.DSCP_NAME_BY_VAL[dVal]) || String(r.dscp_rmk);
+		parts.push(E('span', { class: 'bcm-qos-drill-tag is-accent' }, [_('DSCP %s').format(dName)]));
+	}
+	return E('div', { style: 'display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap' }, parts);
 }
-
-var CORE1_DEFAULTS = [
-	{ q: 7, label: _('Control / DNS / ICMP'), dscp: 'CS6 (48)', wrr: 32, sp: true },
-	{ q: 6, label: _('Games / Voice / ACK'),  dscp: 'EF (46)',  wrr: 32, sp: true },
-	{ q: 5, label: _('Interactive / Remote'), dscp: 'AF41 (34)', wrr: 20, sp: false },
-	{ q: 4, label: _('Video / Web Fast'),     dscp: 'AF31 (26)', wrr: 12, sp: false },
-	{ q: 3, label: _('Web Balanced'),         dscp: 'AF21 (18)', wrr: 8,  sp: false },
-	{ q: 2, label: _('Default / Normal'),     dscp: 'BE (0)',   wrr: 6,  sp: false },
-	{ q: 1, label: _('Elephant / CDN Bulk'),  dscp: 'AF11 (10)', wrr: 2,  sp: false },
-	{ q: 0, label: _('BT / P2P / Scavenger'), dscp: 'CS1 (8)',  wrr: 1,  sp: false }
-];
-var CORE1_BY_Q = {};
-CORE1_DEFAULTS.forEach(function(d) { CORE1_BY_Q[d.q] = d; });
 
 return view.extend({
 	handleSaveApply: null,
@@ -63,6 +63,7 @@ return view.extend({
 		var refreshRnrBadge = rnrHook.mountBadge(rnrBadgeMount, ['qos', 'natc', 'dpi'], _('Runner Core 1'));
 		var canWrite = L.hasViewPermission();
 		var lastRefresh = null;
+		var qmFoldOpen = false;
 
 		function renderLive(data) {
 			var d = data || {};
@@ -188,7 +189,7 @@ return view.extend({
 			/* 2. Core 1 Native 8-Queue (Q7..Q0) Live Breakdown */
 			var core1List = (Array.isArray(fe.core1_queues) && fe.core1_queues.length === 8)
 				? fe.core1_queues
-				: CORE1_DEFAULTS.map(function(def) {
+				: q.QUEUE_META.map(function(def) {
 					return {
 						q: def.q,
 						label: null,
@@ -203,7 +204,7 @@ return view.extend({
 			core1List.forEach(function(item) { totalC1Pkts += Number(item.packets || 0); });
 			var c1Rows = core1List.map(function(item) {
 				var qIdx = item.q != null ? Number(item.q) : 2;
-				var def = CORE1_BY_Q[qIdx] || { label: 'Q' + qIdx, dscp: '—', wrr: 1, sp: false };
+				var def = q.QUEUE_BY_COS[qIdx] || { label: 'Q' + qIdx, dscp: '—', wrr: 1, sp: false };
 				var tone = 'q' + Math.max(0, Math.min(7, qIdx));
 				var pkts = Number(item.packets || 0);
 				var pct = totalC1Pkts > 0 ? Math.round((pkts / totalC1Pkts) * 100) : 0;
@@ -254,17 +255,21 @@ return view.extend({
 				{ lbl: _('DQM Full Events'), val: qmHasData ? fmtNum(qmFull) : '—', sub: _('Descriptor queue full'), warn: qmFull > 0 },
 				{ lbl: _('DQM Non-Empty Queues'), val: qmHasData ? fmtNum(qmNotEmpty) : '—', sub: _('Active QM queues'), warn: false }
 			];
-			var qmFold = (rnr.fpm_raw || rnr.sbpm_raw || rnr.cnpl_raw || rnr.qm_raw) ? E('details', { class: 'bcm-qos-fold' }, [
-				E('summary', {}, [_('Raw XRDP Register Snapshots (QM / FPM / SBPM / CNPL)')]),
-				E('pre', {}, [
-					[
-						rnr.qm_raw ? ('[QM]\n' + rnr.qm_raw) : '',
-						rnr.fpm_raw ? ('[FPM]\n' + rnr.fpm_raw) : '',
-						rnr.sbpm_raw ? ('[SBPM]\n' + rnr.sbpm_raw) : '',
-						rnr.cnpl_raw ? ('[CNPL]\n' + rnr.cnpl_raw) : ''
-					].filter(Boolean).join('\n\n')
-				])
-			]) : null;
+			var qmFold = null;
+			if (rnr.fpm_raw || rnr.sbpm_raw || rnr.cnpl_raw || rnr.qm_raw) {
+				qmFold = E('details', { class: 'bcm-qos-fold', open: qmFoldOpen ? 'open' : null }, [
+					E('summary', {}, [_('Raw XRDP Register Snapshots (QM / FPM / SBPM / CNPL)')]),
+					E('pre', {}, [
+						[
+							rnr.qm_raw ? ('[QM]\n' + rnr.qm_raw) : '',
+							rnr.fpm_raw ? ('[FPM]\n' + rnr.fpm_raw) : '',
+							rnr.sbpm_raw ? ('[SBPM]\n' + rnr.sbpm_raw) : '',
+							rnr.cnpl_raw ? ('[CNPL]\n' + rnr.cnpl_raw) : ''
+						].filter(Boolean).join('\n\n')
+					])
+				]);
+				qmFold.addEventListener('toggle', function() { qmFoldOpen = !!qmFold.open; });
+			}
 
 			var cardQm = q.card(
 				_('QM 160-Queue Structured Telemetry'),
@@ -413,12 +418,10 @@ return view.extend({
 
 			/* 5. Compact Core 0 TCAM Managed QoS Rules (#32–#63) Table */
 			var tcamRows = qosTcamRules.map(function(r) {
-				var act = String(r.action || 'none');
-				var actTone = act === 'hw_drop' ? 'danger' : (act === 'qos_classify' ? 'good' : 'info');
 				return E('tr', {}, [
 					E('td', { class: 'bcm-qos-mono' }, [E('strong', {}, ['#' + r.slot])]),
 					E('td', { class: 'bcm-qos-mono' }, [r.name || '—']),
-					E('td', {}, [q.badge(formatTcamAction(r), actTone)]),
+					E('td', {}, [formatTcamAction(r)]),
 					E('td', { class: 'bcm-qos-mono bcm-qos-wrap' }, [formatTcamMatch(r)]),
 					E('td', {}, [q.badge(r.enabled ? _('Active') : _('Disabled'), r.enabled ? 'good' : '')]),
 					E('td', { class: 'bcm-qos-mono' }, [E('strong', {}, [fmtNum(r.hits || 0)])])

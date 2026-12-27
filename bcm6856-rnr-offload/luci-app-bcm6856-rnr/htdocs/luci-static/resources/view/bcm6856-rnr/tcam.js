@@ -122,8 +122,15 @@ function fmtMatchSummary(r) {
 function fmtActionCell(r) {
 	var meta = ACTION_META[r.action] || { label: String(r.action || '—'), tone: '' };
 	var kids = [rui.pill(meta.label, meta.tone, { dot: false })];
-	if (r.action === 'qos_classify' || r.action === 'proxy_bypass') {
-		var qIdx = Math.max(0, Math.min(7, rui.toNum(r.q) || 0));
+	var rName = String(r.name || '');
+	var showQueue = (r.action === 'qos_classify') ||
+		(r.action === 'proxy_bypass' && r.q_en !== 0 && r.q_en !== '0' && r.q_en !== false &&
+			!rName.startsWith('qos_lim_') && !rName.startsWith('mwan_'));
+	if (showQueue) {
+		var rawQ = rui.toNum(r.q);
+		var qIdx = (rawQ === null || isNaN(rawQ))
+			? (r.action === 'qos_classify' ? 6 : 2)
+			: Math.max(0, Math.min(7, rawQ));
 		kids.push(rui.pill(QOS_LABELS[qIdx], 'accent', { dot: false }));
 	}
 	if (r.action === 'qos_classify' && r.dscp_rmk != null && r.dscp_rmk >= 0) {
@@ -149,6 +156,7 @@ return view.extend({
 		var selftestSlot = E('div');
 
 		var lastRes = null;
+		var canWrite = L.hasViewPermission();
 		var busy = false;
 		var testBusy = false;
 		var testOutcome = null;
@@ -270,7 +278,7 @@ return view.extend({
 		}
 
 		function submitRule() {
-			if (busy) return;
+			if (busy || !canWrite) return;
 			var hasMatch = !!(fPort.value || fVlan.value.trim() || fEt.value || fProto.value ||
 				fDscp.value.trim() || fSrc.value.trim() || fDst.value.trim() ||
 				fSport.value.trim() || fDport.value.trim() || fSmac.value.trim() || fDmac.value.trim());
@@ -281,14 +289,20 @@ return view.extend({
 			var rawSlot = fSlot.value.trim();
 			var slotVal = -1;
 			if (rawSlot !== '') {
+				if (!/^[0-9]+$/.test(rawSlot)) {
+					flashMsg(_('Priority slot must be a number between 0 and 63 (or blank for Auto).'), 'warn');
+					return;
+				}
 				slotVal = parseInt(rawSlot, 10);
 				if (isNaN(slotVal) || slotVal < 0 || slotVal > 63) {
 					flashMsg(_('Priority slot must be a number between 0 and 63 (or blank for Auto).'), 'warn');
 					return;
 				}
 			}
-			var qVal = parseInt(fQueue.value, 10) || 0;
-			var dscpRmkVal = fAction.value === 'qos_classify' ? (parseInt(fDscpRmk.value, 10)) : -1;
+			var parsedQ = parseInt(fQueue.value, 10);
+			var qVal = isNaN(parsedQ) ? (fAction.value === 'qos_classify' ? 6 : 2) : Math.max(0, Math.min(7, parsedQ));
+			var parsedDscp = parseInt(fDscpRmk.value, 10);
+			var dscpRmkVal = (fAction.value === 'qos_classify' && !isNaN(parsedDscp)) ? parsedDscp : -1;
 
 			busy = true;
 			flashMsg(_('Programming 256-bit ternary entry into BCM68560_B1 TCAM hardware…'), '');
@@ -312,7 +326,7 @@ return view.extend({
 		}
 
 		function toggleMaster(nextOn) {
-			if (busy) return;
+			if (busy || !canWrite) return;
 			busy = true;
 			rui.callSafe(function () { return rui.callTcamSetEnabled(!!nextOn); }).then(function (r) {
 				busy = false;
@@ -327,7 +341,7 @@ return view.extend({
 		}
 
 		function toggleRule(slot, nextOn) {
-			if (busy) return;
+			if (busy || !canWrite) return;
 			busy = true;
 			rui.callSafe(function () { return rui.callTcamToggleRule(slot, !!nextOn); }).then(function (r) {
 				busy = false;
@@ -338,7 +352,7 @@ return view.extend({
 		}
 
 		function deleteRule(slot, name) {
-			if (busy) return;
+			if (busy || !canWrite) return;
 			rui.confirmModal(
 				_('Delete TCAM Rule #%d').format(slot),
 				_('Remove hardware TCAM rule #%d%s from BCM68560_B1 TCAM banks and UCI config?').format(slot, name ? (' (' + name + ')') : ''),
@@ -355,24 +369,24 @@ return view.extend({
 		}
 
 		function flushAll() {
-			if (busy) return;
+			if (busy || !canWrite) return;
 			rui.confirmModal(
-				_('Flush All TCAM Rules'),
-				_('Invalidate all hardware TCAM entries and clear saved TCAM rules? Core 0 will automatically enter 3-cycle bypass mode.'),
+				_('Flush Manual TCAM Rules'),
+				_('Invalidate manual hardware TCAM entries (#0–#23) and clear saved manual rules? Managed Multi-WAN (#24–#31) and Smart QoS (#32–#63) slots are preserved. If no rules remain, Core 0 enters 3-cycle bypass mode.'),
 				{ confirmLabel: _('Flush All'), danger: true }
 			).then(function (ok) {
 				if (!ok || busy) return;
 				busy = true;
 				rui.callSafe(rui.callTcamFlush).then(function (r) {
 					busy = false;
-					flashMsg((r && r.ok) ? _('All TCAM hardware rules flushed') : _('Flush failed'), (r && r.ok) ? 'ok' : 'err');
+					flashMsg((r && r.ok) ? _('Manual TCAM hardware rules (#0–#23) flushed; managed QoS and Multi-WAN slots preserved') : _('Flush failed'), (r && r.ok) ? 'ok' : 'err');
 					return refresh();
 				});
 			});
 		}
 
 		function clearHits() {
-			if (busy) return;
+			if (busy || !canWrite) return;
 			busy = true;
 			rui.callSafe(rui.callTcamClearHits).then(function (r) {
 				busy = false;
@@ -382,7 +396,7 @@ return view.extend({
 		}
 
 		function runSelftest() {
-			if (testBusy) return;
+			if (testBusy || !canWrite) return;
 			testBusy = true;
 			if (lastRes) renderSelftest(lastRes);
 			rui.callSafe(rui.callTcamSelftest).then(function (r) {
@@ -410,7 +424,7 @@ return view.extend({
 				return E('div', { 'class': 'rnr-feat-card' }, [
 					E('div', { 'class': 'rnr-between', style: 'gap:6px' }, [
 						E('span', { style: 'font-size:12.5px;font-weight:600;color:var(--rnr-text)' }, [p.title]),
-						rui.button(_('Use'), { small: true, onClick: function () { applyPreset(p); } })
+						rui.button(_('Use'), { small: true, disabled: !canWrite, onClick: function () { applyPreset(p); } })
 					]),
 					E('div', { style: 'font-size:11px;color:var(--rnr-text-3);line-height:1.4' }, [p.desc])
 				]);
@@ -451,8 +465,8 @@ return view.extend({
 					_('All fields are combined with AND; blank fields are hardware ternary wildcards (Don\'t Care). Lower slot index wins first.')
 				]),
 				E('div', { 'class': 'rnr-row', style: 'gap:8px' }, [
-					rui.button(_('Reset Form'), { small: true, onClick: resetForm }),
-					rui.button(_('Add Hardware TCAM Rule'), { small: true, kind: 'primary', icon: 'check', onClick: submitRule })
+					rui.button(_('Reset Form'), { small: true, disabled: !canWrite, onClick: resetForm }),
+					rui.button(_('Add Hardware TCAM Rule'), { small: true, kind: 'primary', icon: 'check', disabled: !canWrite, onClick: submitRule })
 				])
 			])
 		], {
@@ -481,10 +495,10 @@ return view.extend({
 				actions: [
 					E('div', { 'class': 'rnr-row', style: 'gap:8px;padding:0 6px' }, [
 						E('span', { style: 'font-size:12px;color:var(--rnr-text-2)' }, [_('TCAM Engine')]),
-						rui.toggleSwitch(en, toggleMaster, { disabled: !ready || busy, label: _('TCAM Engine') })
+						rui.toggleSwitch(en, toggleMaster, { disabled: !canWrite || !ready || busy, label: _('TCAM Engine') })
 					]),
-					rui.button(_('Clear Hits'), { small: true, disabled: !ready || busy, onClick: clearHits }),
-					rui.button(_('Flush All'), { small: true, kind: 'danger', icon: 'trash', disabled: !ready || busy, onClick: flushAll }),
+					rui.button(_('Clear Hits'), { small: true, disabled: !canWrite || !ready || busy, onClick: clearHits }),
+					rui.button(_('Flush All'), { small: true, kind: 'danger', icon: 'trash', disabled: !canWrite || !ready || busy, onClick: flushAll }),
 					rui.button(_('Refresh'), { small: true, icon: 'refresh', onClick: refresh })
 				]
 			}));
@@ -534,18 +548,27 @@ return view.extend({
 		function renderRules(res) {
 			var rules = (res && Array.isArray(res.rules)) ? res.rules : [];
 			var rows = rules.map(function (r) {
+				var rName = String(r.name || '');
+				var slotNum = Number(r.slot);
+				var isQosManaged = rName.startsWith('qos_') || (slotNum >= 32 && slotNum <= 63);
+				var isMwanManaged = !isQosManaged && (rName.startsWith('mwan_') || (slotNum >= 24 && slotNum <= 31));
+				var nameKids = [E('span', { style: 'font-weight:500;color:var(--rnr-text)' }, [r.name || _('Rule #%d').format(r.slot)])];
+				if (isQosManaged)
+					nameKids.push(rui.pill(_('QoS Managed'), 'accent', { dot: false }));
+				else if (isMwanManaged)
+					nameKids.push(rui.pill(_('Multi-WAN'), 'ok', { dot: false }));
 				var sw = rui.toggleSwitch(!!r.enabled, function (nextOn) {
 					toggleRule(r.slot, nextOn);
-				}, { disabled: busy });
+				}, { disabled: !canWrite || busy });
 				var delBtn = rui.button(_('Delete'), {
 					small: true,
 					kind: 'danger',
-					disabled: busy,
+					disabled: !canWrite || busy,
 					onClick: function () { deleteRule(r.slot, r.name); }
 				});
 				return [
 					E('span', { 'class': 'rnr-mono', style: 'font-weight:600' }, ['#' + r.slot]),
-					E('span', { style: 'font-weight:500;color:var(--rnr-text)' }, [r.name || _('Rule #%d').format(r.slot)]),
+					E('div', { 'class': 'rnr-row', style: 'gap:6px;flex-wrap:wrap' }, nameKids),
 					fmtMatchSummary(r),
 					fmtActionCell(r),
 					E('span', { 'class': 'rnr-num rnr-mono', style: 'font-weight:600' }, [rui.fmtNum(r.hits || 0)]),
@@ -601,7 +624,7 @@ return view.extend({
 					rui.button(testBusy ? _('Running…') : _('Run TCAM HW Self-Test'), {
 						small: true,
 						icon: 'activity',
-						disabled: !ready || testBusy,
+						disabled: !canWrite || !ready || testBusy,
 						onClick: runSelftest
 					})
 				])

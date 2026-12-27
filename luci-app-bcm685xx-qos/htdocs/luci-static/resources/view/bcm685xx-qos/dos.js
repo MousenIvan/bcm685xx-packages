@@ -763,7 +763,7 @@ return view.extend({
 				class: 'btn cbi-button bcm-qos-btn-sm',
 				click: function() {
 					resetBtn.disabled = true;
-					q.callClearDosFlood({}).then(function(res) {
+					q.callClearDosFlood('all').then(function(res) {
 						resetBtn.disabled = false;
 						if (res && res.ok === false) {
 							luciUi.addNotification(null, E('p', {}, [_('Reset failed: %s').format(res.error || _('Unknown error'))]), 'warning');

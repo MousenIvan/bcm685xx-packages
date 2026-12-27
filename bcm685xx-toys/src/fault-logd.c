@@ -717,7 +717,7 @@ static void read_xrdp_rnr_snap(struct xrdp_rnr_snap *out)
 	/* 2. /sys/kernel/bcm6856_rnr/cores_detail */
 	{
 		FILE *fp = fopen(SYS_RNR_DIR "/cores_detail", "r");
-		char line[512];
+		char line[1024];
 
 		if (fp) {
 			while (fgets(line, sizeof(line), fp)) {

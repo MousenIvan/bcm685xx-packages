@@ -260,6 +260,8 @@ rx_entry:
 
 	/* Check runtime fastpath enable flag (0 = clean host-bridge bypass) */
 	cbnz.0	r8, rx_fp_start
+	st.w	r0,  [FP_TCAM_VERDICT_W2]
+	st.w	r0,  [FP_TCAM_DSCP_DIRTY]
 
 /* Slowpath: push untouched packet descriptor to ARM64 RX ring 0x82c00800 */
 rx_slowpath:
@@ -444,7 +446,7 @@ fp_chk_pppoe:
 	ld.h	r14, [r14]			/* PPP protocol (0x0021 v4 / 0x0057 v6) */
 	movi	r12, PPPOE_VER_TYPE_CODE
 	cmp	r13, r12
-	bne.0	fp_nonip_slow
+	bne.0	fp_short_slow
 	addi	r21, r21, 8
 	addi	r26, r26, 8
 	ori	r27, r27, 2			/* in_flags.bit1 = in_pppoe */
@@ -456,7 +458,7 @@ fp_chk_pppoe:
 fp_pppoe_chk_v6:
 	movi	r12, PPP_IPV6
 	cmp	r14, r12
-	bne.0	fp_nonip_slow
+	bne.0	fp_short_slow
 	movi	r8, ETH_P_IPV6
 
 fp_l2_done:
@@ -1234,6 +1236,9 @@ fp_l2_set_sop:
 /* Shared BBH_TX forward & accounting:
  * r25 = (new_sop << 18) | bn0_first, r27 = new_pkt_len, r28 = hit_stat_off, r29 = port */
 fp_tx_emit:
+	/* Clear per-packet TCAM state before fastpath exit so no stale verdict leaks */
+	st.w	r0,  [FP_TCAM_VERDICT_W2]
+	st.w	r0,  [FP_TCAM_DSCP_DIRTY]
 	ld.w	r8,  [FP_DISPATCH_MASK_OFF]
 	nop
 	bclr.0	r8,  1, fp_tx_emit_direct
@@ -1437,6 +1442,8 @@ fp_txfull_drop:
 	st.w	r8,  [FP_STAT_TXFULL_OFF]
 
 fp_drop_sbpm_done:
+	st.w	r0,  [FP_TCAM_VERDICT_W2]
+	st.w	r0,  [FP_TCAM_DSCP_DIRTY]
 	ext	r13, r19, 14, 0, 0
 	movi	r8,  BB_ID_DISPATCHER_REORDER
 	ins	r13, r8,  6,  0, 14
@@ -2183,11 +2190,13 @@ tcam_act_bypass:
 	ext	r30, r13, 3, 16, 0		/* optional qos_q (0..7) */
 	addi	r14, r14, 1
 	st.w	r14, [FP_STAT_TCAM_BYPASS]
+	bclr.0	r13, 19, tcam_bypass_no_qos	/* stamp QoS W2 only when ctx[0] bit19 (qos_valid) is set */
 	movi	r14, 2				/* action=2 */
 	ins	r14, r29, 9, 0, 9		/* slot[17:9] */
 	ins	r14, r30, 3, 0, 20		/* qos_q[22:20] */
 	ins	r14, r4,  1, 0, 23		/* tcam_hit bit23 */
 	st.w	r14, [FP_TCAM_VERDICT_W2]
+tcam_bypass_no_qos:
 	movi	r12, 2				/* return 2 -> PROXY_BYPASS */
 	jmp.0	tcam_ret
 

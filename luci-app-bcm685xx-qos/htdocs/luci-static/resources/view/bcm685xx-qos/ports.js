@@ -221,7 +221,7 @@ return view.extend({
 		o.modalonly = true;
 
 		o = sPort.option(form.Value, 'strict_bands', _('Strict Top Queues (0..8)'));
-		o.datatype = 'range(0,8)'; o.default = '2'; o.rmempty = false; o.forcewrite = true;
+		o.datatype = 'range(0,8)'; o.default = '2'; o.rmempty = false;
 		o.depends('egress_mode', 'ets');
 		o.modalonly = true;
 

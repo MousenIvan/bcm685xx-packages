@@ -252,7 +252,7 @@ return view.extend({
 		var tableWrap = E('div');
 		var summaryBadge = E('span', { class: 'bcm-qos-badge' }, ['0']);
 		var tipNote = E('p', { class: 'bcm-qos-note', style: 'margin-top:10px' }, [
-			_('Tip: NATC Tbl0 (IPv4) / Tbl1 (IPv6) badges identify flows accelerated directly in BCM6856 Runner NATC hardware tables. For IPv4 flows, TCAM Q0 programs a Core 0 hardware TCAM entry into Core 1 Q0 (RT / EF) and TCAM Drop installs a wire-speed 0% CPU drop rule. Game boosts Console UDP traffic and Limit applies Core 0 TCAM proxy_bypass + nftables per-MAC metering.')
+			_('Tip: NATC Tbl0 (IPv4) / Tbl1 (IPv6) badges identify flows accelerated directly in BCM6856 Runner NATC hardware tables. For IPv4 flows, TCAM Q6 Boost programs a Core 0 hardware TCAM entry into Core 1 Q6 (Games / Voice / EF 46) and TCAM HW Drop installs a wire-speed 0% CPU drop rule. Game boosts Console UDP traffic and Limit applies Core 0 TCAM proxy_bypass + nftables per-MAC metering.')
 		]);
 
 		function syncDpiControls(dpiAvail, hasTagged) {
@@ -268,8 +268,8 @@ return view.extend({
 				filterSel.value = 'all';
 			}
 			tipNote.textContent = dpiAvail
-				? _('Tip: NATC Tbl0 (IPv4) / Tbl1 (IPv6) badges identify flows accelerated directly in BCM6856 Runner NATC hardware tables. For IPv4 flows, TCAM Q0 programs a Core 0 hardware TCAM entry into Core 1 Q0 (RT / EF) and TCAM Drop installs a wire-speed 0% CPU drop rule. Game boosts Console UDP traffic and Limit applies Core 0 TCAM proxy_bypass + nftables per-MAC metering.')
-				: _('Tip: Runner Core 2 L7 DPI is currently standby/unavailable. NATC Tbl0/Tbl1 hardware offload detection, IPv4 Core 0 TCAM Q0 Boost / HW Drop, Console UDP boost, and per-MAC rate limiting remain active.');
+				? _('Tip: NATC Tbl0 (IPv4) / Tbl1 (IPv6) badges identify flows accelerated directly in BCM6856 Runner NATC hardware tables. For IPv4 flows, TCAM Q6 Boost programs a Core 0 hardware TCAM entry into Core 1 Q6 (Games / Voice / EF 46) and TCAM HW Drop installs a wire-speed 0% CPU drop rule. Game boosts Console UDP traffic and Limit applies Core 0 TCAM proxy_bypass + nftables per-MAC metering.')
+				: _('Tip: Runner Core 2 L7 DPI is currently standby/unavailable. NATC Tbl0/Tbl1 hardware offload detection, IPv4 Core 0 TCAM Q6 Boost / HW Drop, Console UDP boost, and per-MAC rate limiting remain active.');
 		}
 		syncDpiControls(false, false);
 
@@ -483,7 +483,7 @@ return view.extend({
 					E('td', { class: 'bcm-qos-wrap' }, [offloadCell]),
 					E('td', {}, [
 						E('div', { style: 'display:flex;align-items:center;gap:5px;flex-wrap:wrap' }, [
-							qos.queueTag(f.cos),
+							qos.queueTag(f.cos, ((f.cos == null || Number(f.cos) < 0) && (!f.source || f.source === 'none')) ? { unclassified: true } : null),
 							E('span', { class: 'bcm-qos-note', style: 'margin:0' }, [qos.sourceLabel(f.source)])
 						].concat(flags))
 					]),

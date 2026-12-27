@@ -1773,7 +1773,7 @@ let tcam_sample =
 	'ready=1 enabled=1 active=3 capacity=512 user_slots=64 bank_en=0x03 srch256=100 hit256=40 srch512=0 hit512=0 fp_hits=40 fp_drop=2 fp_bypass=15 fp_direct=0 fp_qos=23\n' +
 	'rule slot=0 en=1 action=hw_drop q=0 dscp_rmk=-1 hits=2 port=any vlan=any et=0x0800 proto=17 dscp=any src=any dst=any sport=any dport=443 smac=any dmac=any name=manual_quic\n' +
 	'rule slot=24 en=1 action=proxy_bypass q=0 dscp_rmk=-1 hits=15 port=any vlan=any et=any proto=6 dscp=any src=192.168.1.50/32 dst=any sport=any dport=443 smac=any dmac=any name=mwan_old_rule\n' +
-	'rule slot=32 en=1 action=qos_classify q=0 dscp_rmk=46 hits=23 port=any vlan=any et=0x0800 proto=any dscp=any src=any dst=any sport=any dport=any smac=aa:bb:cc:dd:ee:ff dmac=any name=qos_cg_32\n';
+	'rule slot=32 en=1 action=qos_classify q=6 dscp_rmk=46 hits=23 port=any vlan=any et=0x0800 proto=any dscp=any src=any dst=any sport=any dport=any smac=aa:bb:cc:dd:ee:ff dmac=any name=qos_cg_32\n';
 let tcam_p = hw.parse_tcam_rules(tcam_sample);
 assert_true('tcam_parsed_ready', tcam_p.ready && tcam_p.enabled && tcam_p.fp_bypass == 15 && tcam_p.mwan_count == 1 && tcam_p.mwan_hits == 15);
 

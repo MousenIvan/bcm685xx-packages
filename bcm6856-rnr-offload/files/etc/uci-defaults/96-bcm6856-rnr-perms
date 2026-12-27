@@ -57,6 +57,38 @@ if [ -f /etc/config/bcm6856_rnr ]; then
 		fi
 		changed=1
 	fi
+
+	# One-time migration: remap legacy 4-queue TCAM rule q (0=highest..3=lowest) -> 8-queue (7=highest..0=lowest)
+	qver="$(uci -q get bcm6856_rnr.tcam.qos_q_ver)"
+	if [ "$qver" != "8q" ]; then
+		uci -q set bcm6856_rnr.tcam=tcam
+		if [ -r /lib/functions.sh ]; then
+			. /lib/functions.sh
+			_migrate_tcam_q() {
+				local sec="$1" act q new_q
+				config_get act "$sec" action
+				config_get q "$sec" q
+				[ -n "$q" ] || return 0
+				case "$act" in
+					qos_classify|proxy_bypass|"") ;;
+					*) return 0 ;;
+				esac
+				case "$q" in
+					0) new_q=6 ;;
+					1) new_q=4 ;;
+					2) new_q=2 ;;
+					3) new_q=0 ;;
+					*) return 0 ;;
+				esac
+				uci -q set "bcm6856_rnr.${sec}.q=${new_q}"
+			}
+			config_load bcm6856_rnr
+			config_foreach _migrate_tcam_q tcam_rule
+		fi
+		uci -q set bcm6856_rnr.tcam.qos_q_ver='8q'
+		changed=1
+	fi
+
 	[ "$changed" = "1" ] && uci -q commit bcm6856_rnr
 fi
 

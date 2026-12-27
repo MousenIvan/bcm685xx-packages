@@ -8,16 +8,15 @@
 'require bcm685xx-qos.common as qos';
 'require bcm685xx-qos.rnr_hook as rnrHook';
 
-var COS_LABELS = {
-	'7': _('Q7 · Control / DNS / ICMP'),
-	'6': _('Q6 · Games / Voice / ACK'),
-	'5': _('Q5 · Interactive / Remote'),
-	'4': _('Q4 · Video / Web Fast'),
-	'3': _('Q3 · Web Balanced'),
-	'2': _('Q2 · Default / Normal'),
-	'1': _('Q1 · Elephant / CDN Bulk'),
-	'0': _('Q0 · BT / P2P / Scavenger')
-};
+function queueOptionLabel(meta) {
+	return 'Q' + meta.q + ' · ' + meta.label;
+}
+
+function addQueueOptions(opt) {
+	qos.QUEUE_META.forEach(function(meta) {
+		opt.value(String(meta.q), queueOptionLabel(meta));
+	});
+}
 
 function getSampleJsonImport() {
 	return JSON.stringify([
@@ -491,8 +490,9 @@ function openCatalogManager(initialTab, onDirtyClose) {
 		var applyNode = null;
 		if (state.applying && canWrite) {
 			var ap = state.applying;
-			var cosSel = E('select', {}, ['7', '6', '5', '4', '3', '2', '1', '0'].map(function(v) {
-				return E('option', { value: v, selected: ap.cos === v ? 'selected' : null }, [COS_LABELS[v]]);
+			var cosSel = E('select', {}, qos.QUEUE_META.map(function(meta) {
+				var v = String(meta.q);
+				return E('option', { value: v, selected: ap.cos === v ? 'selected' : null }, [queueOptionLabel(meta)]);
 			}));
 			var apErr = E('div', { class: 'bcm-qos-cat-result is-error', style: 'display:none' });
 			var confirmApBtn = E('button', {
@@ -2275,7 +2275,7 @@ return view.extend({
 		o.default = '1'; o.rmempty = false;
 
 		o = sDpi.option(form.ListValue, 'bt_cos', _('BT / P2P Target Queue'));
-		for (var c = 0; c <= 7; c++) o.value(String(c), 'Q' + c);
+		addQueueOptions(o);
 		o.default = '0';
 
 		o = sDpi.option(form.Flag, 'elephant_enabled', _('Elephant Flow Auto-Demotion'),
@@ -2286,7 +2286,7 @@ return view.extend({
 		o.datatype = 'range(1,512)'; o.default = '2';
 
 		o = sDpi.option(form.ListValue, 'elephant_cos', _('Elephant Flow Target Queue'));
-		for (var c2 = 0; c2 <= 7; c2++) o.value(String(c2), 'Q' + c2);
+		addQueueOptions(o);
 		o.default = '1';
 
 		o = sDpi.option(form.Flag, 'pps_guard_enabled', _('Game Queue PPS Guard'),
@@ -2309,11 +2309,11 @@ return view.extend({
 		o.default = '1'; o.rmempty = false;
 
 		o = sGlb.option(form.Flag, 'pure_ack_boost', _('Pure TCP ACK Acceleration'),
-			_('Prioritizes pure TCP ACK packets (<=80 bytes) via high-priority DSCP into Core 1 Q0 Real-Time queue to prevent download stalls under uplink saturation.'));
+			_('Prioritizes pure TCP ACK packets (<=80 bytes) via high-priority DSCP into Core 1 Q6 high-priority queue (or configured Pure ACK Queue) to prevent download stalls under uplink saturation.'));
 		o.default = '1'; o.rmempty = false;
 
 		o = sGlb.option(form.ListValue, 'pure_ack_cos', _('Pure ACK Queue'));
-		for (var ca = 0; ca <= 7; ca++) o.value(String(ca), 'Q' + ca);
+		addQueueOptions(o);
 		o.default = '6';
 
 		o = sGlb.option(form.Flag, 'web_jhash', _('Web Multi-Queue Hash Balancing (Q4 / Q3 / Q2)'),
@@ -2331,7 +2331,7 @@ return view.extend({
 		o.datatype = 'range(64,1024)'; o.default = '256';
 
 		o = sGlb.option(form.ListValue, 'default_cos', _('Default Baseline Queue (Unclassified Flows)'));
-		for (var cd = 0; cd <= 7; cd++) o.value(String(cd), 'Q' + cd);
+		addQueueOptions(o);
 		o.default = '2';
 
 		/* Section 3: Console Game One-Click Boost */
@@ -2346,7 +2346,7 @@ return view.extend({
 		Object.keys(hints).forEach(function(k) { if (k !== '_byIp') o.value(k, hints[k].label); });
 		o = sCon.option(form.Value, 'exclude_ports', _('Exclude UDP Ports')); o.default = '!=80,443';
 		o = sCon.option(form.ListValue, 'cos', _('Queue'));
-		for (var cg = 7; cg >= 0; cg--) o.value(String(cg), 'Q' + cg);
+		addQueueOptions(o);
 		o.default = '6';
 
 		/* Section 4: App Category / App Rules (Catalog + SNI + dnsmasq nftset) */
@@ -2458,18 +2458,13 @@ return view.extend({
 			return E('div', { style: 'min-width:260px' }, [hiddenNode, selectedEl, searchInp, listEl]);
 		};
 		o = sApp.option(form.ListValue, 'cos', _('Target Queue'));
-		for (var cc = 7; cc >= 0; cc--) o.value(String(cc), COS_LABELS[String(cc)]);
+		addQueueOptions(o);
 		o.default = '6'; o.rmempty = false;
 		o = sApp.option(form.Value, 'dscp_set', _('Rewrite DSCP'));
 		o.modalonly = true; o.placeholder = _('Keep unchanged'); o.rmempty = true;
-		[
-			['ef', _('ef (46 · Voice / Gaming)')],
-			['cs6', _('cs6 (48 · Control)')],
-			['cs5', _('cs5 (40 · Real-time Video)')],
-			['af41', _('af41 (34 · Video Meeting)')],
-			['cs1', _('cs1 (8 · Background)')],
-			['cs0', _('cs0 (0 · Clear / Default)')]
-		].forEach(function(pair) { o.value(pair[0], pair[1]); });
+		qos.QUEUE_META.forEach(function(meta) {
+			o.value(meta.dscpKey, meta.dscpKey + ' (' + meta.dscpVal + ' · Q' + meta.q + ' ' + meta.label + ')');
+		});
 
 		/* Section 5: Custom Classify Rules (IPv6 Suffix Mask & ≠ Port Exclusion) */
 		var sCls = m.section(form.GridSection, 'classify', _('Custom Classification Rules (Supports IPv6 Suffix Mask & ≠ Port Exclusion)'),
@@ -2487,7 +2482,7 @@ return view.extend({
 		o = sCls.option(form.Value, 'dst_port', _('Dst Port (supports ≠)'));
 		o.placeholder = '3074,27015-27050 or !=80,443'; o.optional = true;
 		o = sCls.option(form.ListValue, 'cos', _('Queue'));
-		for (var cr = 7; cr >= 0; cr--) o.value(String(cr), 'Q' + cr);
+		addQueueOptions(o);
 		o.default = '6';
 		o = sCls.option(form.Flag, 'exempt', _('Exempt Bulk')); o.default = '0';
 

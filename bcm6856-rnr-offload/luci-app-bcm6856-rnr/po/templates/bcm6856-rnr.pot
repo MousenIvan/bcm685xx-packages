@@ -244,9 +244,6 @@ msgstr ""
 msgid "All 8/8 cores active (+ 14-Check DoS Shield + IPTV M2U/VXLAN + Core 7 Dual-CPU RX RSS Q1 + QUIC HW drop)"
 msgstr ""
 
-msgid "All TCAM hardware rules flushed"
-msgstr ""
-
 msgid "All fields are combined with AND; blank fields are hardware ternary wildcards (Don't Care). Lower slot index wins first."
 msgstr ""
 
@@ -376,7 +373,7 @@ msgstr ""
 msgid "Broadcom XRDP 2×Quad · 128-Thread Topology & Memory Hierarchy"
 msgstr ""
 
-msgid "Burst Pacer & 4Q TX QoS"
+msgid "Burst Pacer & 8Q TX QoS"
 msgstr ""
 
 msgid "Bus / Reset GPIO"
@@ -700,10 +697,10 @@ msgstr ""
 msgid "Flush All"
 msgstr ""
 
-msgid "Flush All TCAM Rules"
+msgid "Flush Flows"
 msgstr ""
 
-msgid "Flush Flows"
+msgid "Flush Manual TCAM Rules"
 msgstr ""
 
 msgid "Flush NATC Flow Table"
@@ -742,7 +739,7 @@ msgstr ""
 msgid "GN28L97B BoB Optical DDM"
 msgstr ""
 
-msgid "Gaming / VoIP RT Q0"
+msgid "Gaming / VoIP RT Q6"
 msgstr ""
 
 msgid "Gated"
@@ -931,7 +928,7 @@ msgstr ""
 msgid "Ingress Port"
 msgstr ""
 
-msgid "Invalidate all hardware TCAM entries and clear saved TCAM rules? Core 0 will automatically enter 3-cycle bypass mode."
+msgid "Invalidate manual hardware TCAM entries (#0–#23) and clear saved manual rules? Managed Multi-WAN (#24–#31) and Smart QoS (#32–#63) slots are preserved. If no rules remain, Core 0 enters 3-cycle bypass mode."
 msgstr ""
 
 msgid "Isolated"
@@ -1000,13 +997,16 @@ msgstr ""
 msgid "Maestro PMC v3.1 Closed-Loop AVS"
 msgstr ""
 
+msgid "Manual TCAM hardware rules (#0–#23) flushed; managed QoS and Multi-WAN slots preserved"
+msgstr ""
+
 msgid "Mask %s"
 msgstr ""
 
 msgid "Match DSCP (0–63)"
 msgstr ""
 
-msgid "Match DSCP EF (46) UDP traffic into hardware Q0 RT queue with EF remark"
+msgid "Match DSCP EF (46) UDP traffic into hardware Q6 Games/Voice queue with EF remark"
 msgstr ""
 
 msgid "Measured"
@@ -1016,6 +1016,9 @@ msgid "Measured CPU Clock (PMCCNTR)"
 msgstr ""
 
 msgid "Microcode"
+msgstr ""
+
+msgid "Multi-WAN"
 msgstr ""
 
 msgid "N/A"
@@ -1312,31 +1315,43 @@ msgstr ""
 msgid "Q0 %s · Q1 %s · IER %s"
 msgstr ""
 
-msgid "Q0 · RT"
+msgid "Q0 · BT / P2P / Scavenger"
 msgstr ""
 
-msgid "Q0 · Real-Time (Game / VoIP)"
+msgid "Q0 · BT / P2P / Scavenger (Lowest)"
 msgstr ""
 
-msgid "Q1 · Interactive"
+msgid "Q1 · Elephant / CDN Bulk"
 msgstr ""
 
-msgid "Q1 · Interactive / Proxy"
+msgid "Q2 · Default / Normal"
 msgstr ""
 
-msgid "Q2 · Default"
+msgid "Q3 · Web Balanced"
 msgstr ""
 
-msgid "Q3 · Bulk"
+msgid "Q4 · Video / Web Fast"
 msgstr ""
 
-msgid "Q3 · Bulk / Background"
+msgid "Q5 · Interactive / Remote"
+msgstr ""
+
+msgid "Q6 · Games / Voice / ACK"
+msgstr ""
+
+msgid "Q7 · Control / DNS / ICMP"
+msgstr ""
+
+msgid "Q7 · Control / DNS / ICMP (Highest)"
 msgstr ""
 
 msgid "QoS Classify & DSCP Remark"
 msgstr ""
 
 msgid "QoS Classify & Remark"
+msgstr ""
+
+msgid "QoS Managed"
 msgstr ""
 
 msgid "Quad / Core"
@@ -1378,19 +1393,28 @@ msgstr ""
 msgid "Released"
 msgstr ""
 
-msgid "Remark AF31 (26) · Low-Latency"
+msgid "Remark AF11 (10) · CDN Bulk"
 msgstr ""
 
-msgid "Remark AF41 (34) · Video"
+msgid "Remark AF21 (18) · Web Balanced"
+msgstr ""
+
+msgid "Remark AF31 (26) · Video / Fast"
+msgstr ""
+
+msgid "Remark AF41 (34) · Interactive"
 msgstr ""
 
 msgid "Remark BE (0) · Best Effort"
 msgstr ""
 
-msgid "Remark CS1 (8) · Bulk"
+msgid "Remark CS1 (8) · BT / P2P"
 msgstr ""
 
-msgid "Remark EF (46) · Real-Time"
+msgid "Remark CS6 (48) · Control / DNS"
+msgstr ""
+
+msgid "Remark EF (46) · Games / VoIP"
 msgstr ""
 
 msgid "Remove hardware TCAM rule #%d%s from BCM68560_B1 TCAM banks and UCI config?"
@@ -1876,7 +1900,7 @@ msgstr ""
 msgid "e.g. aa:bb:cc:dd:ee:ff"
 msgstr ""
 
-msgid "e.g. game_q0 / block_iot"
+msgid "e.g. game_q6 / block_iot"
 msgstr ""
 
 msgid "hrtimer"
@@ -1913,67 +1937,4 @@ msgid "v4 %s · v6 %s · %s"
 msgstr ""
 
 msgid "v6 Hits %s · Miss %s"
-msgstr ""
-
-msgid "Burst Pacer & 8Q TX QoS"
-msgstr ""
-
-msgid "Gaming / VoIP RT Q6"
-msgstr ""
-
-msgid "Match DSCP EF (46) UDP traffic into hardware Q6 Games/Voice queue with EF remark"
-msgstr ""
-
-msgid "Q0 · BT / P2P / Scavenger"
-msgstr ""
-
-msgid "Q0 · BT / P2P / Scavenger (Lowest)"
-msgstr ""
-
-msgid "Q1 · Elephant / CDN Bulk"
-msgstr ""
-
-msgid "Q2 · Default / Normal"
-msgstr ""
-
-msgid "Q3 · Web Balanced"
-msgstr ""
-
-msgid "Q4 · Video / Web Fast"
-msgstr ""
-
-msgid "Q5 · Interactive / Remote"
-msgstr ""
-
-msgid "Q6 · Games / Voice / ACK"
-msgstr ""
-
-msgid "Q7 · Control / DNS / ICMP"
-msgstr ""
-
-msgid "Q7 · Control / DNS / ICMP (Highest)"
-msgstr ""
-
-msgid "Remark AF11 (10) · CDN Bulk"
-msgstr ""
-
-msgid "Remark AF21 (18) · Web Balanced"
-msgstr ""
-
-msgid "Remark AF31 (26) · Video / Fast"
-msgstr ""
-
-msgid "Remark AF41 (34) · Interactive"
-msgstr ""
-
-msgid "Remark CS1 (8) · BT / P2P"
-msgstr ""
-
-msgid "Remark CS6 (48) · Control / DNS"
-msgstr ""
-
-msgid "Remark EF (46) · Games / VoIP"
-msgstr ""
-
-msgid "e.g. game_q6 / block_iot"
 msgstr ""

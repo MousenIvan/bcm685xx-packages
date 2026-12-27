@@ -178,11 +178,13 @@ export function parse_tcam_rules(text) {
 			let slot = int(kv.slot ?? -1);
 			if (slot < 0)
 				continue;
+			let act = '' + (kv.action || '');
 			let r = {
 				slot: slot,
 				en: int(kv.en || 0) == 1,
-				action: '' + (kv.action || ''),
+				action: act,
 				q: int(kv.q || 0),
+				q_en: kv.q_en != null ? (int(kv.q_en) == 1) : (act == 'qos_classify'),
 				dscp_rmk: int(kv.dscp_rmk ?? -1),
 				hits: int(kv.hits || 0),
 				port: '' + (kv.port || 'any'),

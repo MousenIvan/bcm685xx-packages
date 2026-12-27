@@ -163,7 +163,7 @@ return {
 		},
 		tcam_add_rule: {
 			args: {
-				slot: -1, enabled: true, action: 'qos_classify', q: 0, dscp_rmk: -1,
+				slot: -1, enabled: true, action: 'qos_classify', q: -1, dscp_rmk: -1,
 				port: '', vlan: '', et: '', proto: '', dscp: '',
 				src: '', dst: '', sport: '', dport: '', smac: '', dmac: '', name: ''
 			},
